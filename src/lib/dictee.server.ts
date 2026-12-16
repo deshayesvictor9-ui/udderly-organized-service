@@ -1,5 +1,6 @@
 // Analyse de la dictée par Google Gemini. Côté serveur uniquement : la clé ne quitte jamais le serveur.
-const MODELE = "gemini-2.5-flash";
+// gemini-2.5-flash (demandé) est refusé par Google aux nouvelles clés : on prend l'alias du Flash courant.
+const MODELE = "gemini-flash-latest";
 
 const CONSIGNE = `Tu es l'assistant d'un technicien de maintenance de robots de traite et de matériel d'élevage (robots de traite, systèmes de désinfection vapeur, groupes de vide, tanks à lait, compresseurs).
 Écoute l'enregistrement dicté par le technicien à la fin de son intervention dans une ferme.
