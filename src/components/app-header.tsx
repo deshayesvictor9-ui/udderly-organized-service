@@ -1,15 +1,20 @@
 import { Link } from "@tanstack/react-router";
-import { ClipboardList, Menu, Tractor } from "lucide-react";
+import { ClipboardList, LogOut, Menu, Tractor, Users } from "lucide-react";
 import { useState } from "react";
+import { useDeconnexion } from "@/hooks/use-deconnexion";
+import { useStore } from "@/lib/store";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 const LIENS = [
   { to: "/", label: "Fermes", icon: Tractor },
   { to: "/secretariat", label: "Secrétariat", icon: ClipboardList },
+  { to: "/parametres", label: "Équipe", icon: Users },
 ] as const;
 
 export function AppHeader() {
   const [ouvert, setOuvert] = useState(false);
+  const { profil } = useStore();
+  const deconnexion = useDeconnexion();
   return (
     <header className="sticky top-0 z-40 bg-primary text-primary-foreground shadow-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
@@ -32,6 +37,14 @@ export function AppHeader() {
               {label}
             </Link>
           ))}
+          <button
+            type="button"
+            onClick={() => void deconnexion()}
+            className="flex h-11 items-center gap-2 rounded-lg px-3 font-display text-lg font-semibold text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground focus-visible:outline-3 focus-visible:outline-ring"
+          >
+            <LogOut className="size-5" aria-hidden />
+            Déconnexion
+          </button>
         </nav>
 
         <Sheet open={ouvert} onOpenChange={setOuvert}>
@@ -47,7 +60,9 @@ export function AppHeader() {
           <SheetContent side="right" className="w-72">
             <SheetHeader>
               <SheetTitle className="font-display text-2xl">Menu</SheetTitle>
-              <SheetDescription>Choisissez un écran.</SheetDescription>
+              <SheetDescription>
+                {profil.nomComplet} · {profil.concessionNom}
+              </SheetDescription>
             </SheetHeader>
             <nav className="mt-2 flex flex-col gap-3 px-4" aria-label="Menu">
               {LIENS.map(({ to, label, icon: Icon }) => (
@@ -62,6 +77,10 @@ export function AppHeader() {
                   {label}
                 </Link>
               ))}
+              <button type="button" className="tap justify-start text-destructive" onClick={() => void deconnexion()}>
+                <LogOut className="size-6" aria-hidden />
+                Déconnexion
+              </button>
             </nav>
           </SheetContent>
         </Sheet>

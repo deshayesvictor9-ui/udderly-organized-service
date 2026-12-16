@@ -1,13 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight, KeyRound, MapPin, Phone, Plus, TriangleAlert } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { ChevronRight, KeyRound, MapPin, Pencil, Phone, Plus, TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
 import { Introuvable, Page, Retour } from "@/components/page";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStore } from "@/lib/store";
-import { CATEGORIES, lienTelephone, type Categorie } from "@/lib/traite";
+import { alerteRecurrente, aujourdhui, lienTelephone } from "@/lib/traite";
 
-export const Route = createFileRoute("/fermes/$fermeId")({
+export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
   head: () => ({
     meta: [
       { title: "Fiche ferme — TraiteTrack" },
@@ -24,56 +23,49 @@ export const Route = createFileRoute("/fermes/$fermeId")({
 
 function FicheFerme() {
   const { fermeId } = Route.useParams();
-  const { fermes, equipements, ajouterEquipement } = useStore();
+  const { fermes, equipements, interventions } = useStore();
   const [ajout, setAjout] = useState(false);
-  const [nom, setNom] = useState("");
-  const [categorie, setCategorie] = useState<Categorie>("Robot de traite");
-  const [serie, setSerie] = useState("");
+  const [modif, setModif] = useState(false);
 
   const ferme = fermes.find((f) => f.id === fermeId);
   if (!ferme) return <Introuvable quoi="Ferme" />;
   const eqs = equipements.filter((e) => e.fermeId === ferme.id);
-
-  function valider(e: FormEvent) {
-    e.preventDefault();
-    if (!nom.trim()) return;
-    ajouterEquipement({
-      id: crypto.randomUUID(),
-      fermeId,
-      nom: nom.trim(),
-      categorie,
-      numeroSerie: serie.trim() || "Non renseigné",
-      alerte: "",
-    });
-    toast.success(`${nom.trim()} ajouté`);
-    setNom("");
-    setSerie("");
-    setCategorie("Robot de traite");
-    setAjout(false);
-  }
+  const jour = aujourdhui();
 
   return (
     <Page>
       <Retour to="/" label="Fermes" />
       <section className="panel overflow-hidden">
         <div className="bg-primary p-5 text-primary-foreground">
-          <h1 className="text-4xl font-bold leading-tight">{ferme.nom}</h1>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+            <h1 className="text-4xl font-bold leading-tight">{ferme.nom}</h1>
+            <button
+              type="button"
+              onClick={() => setModif(true)}
+              className="flex h-12 shrink-0 items-center gap-2 rounded-lg border-2 border-primary-foreground/60 px-3 font-display text-lg font-semibold hover:bg-primary-foreground/10 focus-visible:outline-3 focus-visible:outline-ring"
+            >
+              <Pencil className="size-5" aria-hidden />
+              Modifier
+            </button>
+          </div>
           <p className="mt-1 flex items-center gap-2 text-lg text-primary-foreground/85">
             <MapPin className="size-5 shrink-0" aria-hidden />
-            {ferme.commune}
+            {ferme.commune || "Commune non renseignée"}
           </p>
         </div>
         <div className="flex flex-col gap-4 p-5">
-          <a href={lienTelephone(ferme.telephone)} className="tap tap-action w-full text-2xl">
-            <Phone className="size-7" aria-hidden />
-            {ferme.telephone}
-          </a>
+          {ferme.telephone && (
+            <a href={lienTelephone(ferme.telephone)} className="tap tap-action w-full text-2xl">
+              <Phone className="size-7" aria-hidden />
+              {ferme.telephone}
+            </a>
+          )}
           <div className="rounded-xl bg-secondary p-4">
             <h2 className="flex items-center gap-2 text-xl font-bold">
               <KeyRound className="size-5" aria-hidden />
               Note d'accès
             </h2>
-            <p className="mt-1 text-lg leading-snug">{ferme.noteAcces}</p>
+            <p className="mt-1 text-lg leading-snug">{ferme.noteAcces || "Aucune note d'accès."}</p>
           </div>
         </div>
       </section>
@@ -92,7 +84,7 @@ function FicheFerme() {
               <div className="min-w-0">
                 <p className="flex items-center gap-2 font-display text-2xl font-bold">
                   <span className="truncate">{e.nom}</span>
-                  {e.alerte && (
+                  {alerteRecurrente(interventions.filter((i) => i.equipementId === e.id), jour) && (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive px-2.5 py-0.5 font-sans text-sm font-bold text-destructive-foreground">
                       <TriangleAlert className="size-4" aria-hidden />
                       Alerte
@@ -100,7 +92,8 @@ function FicheFerme() {
                   )}
                 </p>
                 <p className="truncate text-muted-foreground">
-                  {e.categorie} · N° {e.numeroSerie}
+                  {e.categorie}
+                  {e.numeroSerie && ` · N° ${e.numeroSerie}`}
                 </p>
               </div>
               <ChevronRight className="size-8 shrink-0 text-primary" aria-hidden />
@@ -113,35 +106,8 @@ function FicheFerme() {
         Ajouter un équipement
       </button>
 
-      <Dialog open={ajout} onOpenChange={setAjout}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="font-display text-2xl">Ajouter un équipement</DialogTitle>
-            <DialogDescription className="text-base">{ferme.nom}</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={valider} className="flex flex-col gap-4">
-            <label className="flex flex-col gap-1.5 font-semibold">
-              Nom de l'équipement
-              <input className="field font-normal" value={nom} onChange={(e) => setNom(e.target.value)} placeholder="Ex. Robot 3" required />
-            </label>
-            <label className="flex flex-col gap-1.5 font-semibold">
-              Catégorie
-              <select className="field font-normal" value={categorie} onChange={(e) => setCategorie(e.target.value as Categorie)}>
-                {CATEGORIES.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1.5 font-semibold">
-              Numéro de série
-              <input className="field font-normal" value={serie} onChange={(e) => setSerie(e.target.value)} placeholder="Facultatif" />
-            </label>
-            <button type="submit" className="tap tap-action w-full">
-              Ajouter
-            </button>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <EquipementDialog open={ajout} onOpenChange={setAjout} fermeId={ferme.id} fermeNom={ferme.nom} />
+      <FermeDialog open={modif} onOpenChange={setModif} ferme={ferme} />
     </Page>
   );
 }

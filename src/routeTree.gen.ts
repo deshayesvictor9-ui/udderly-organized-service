@@ -9,140 +9,211 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as SecretariatRouteImport } from './routes/secretariat'
-import { Route as EquipementsEquipementIdRouteImport } from './routes/equipements.$equipementId'
-import { Route as FermesFermeIdRouteImport } from './routes/fermes.$fermeId'
-import { Route as EquipementsEquipementIdInterventionRouteImport } from './routes/equipements.$equipementId_.intervention'
+import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
+import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedParametresRouteImport } from './routes/_authenticated/parametres'
+import { Route as AuthenticatedSecretariatRouteImport } from './routes/_authenticated/secretariat'
+import { Route as AuthenticatedEquipementsEquipementIdRouteImport } from './routes/_authenticated/equipements.$equipementId'
+import { Route as AuthenticatedFermesFermeIdRouteImport } from './routes/_authenticated/fermes.$fermeId'
+import { Route as AuthenticatedEquipementsEquipementIdInterventionRouteImport } from './routes/_authenticated/equipements.$equipementId_.intervention'
 
-const IndexRoute = IndexRouteImport.update({
+const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
+  id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const SecretariatRoute = SecretariatRouteImport.update({
-  id: '/secretariat',
-  path: '/secretariat',
-  getParentRoute: () => rootRouteImport,
+const AuthenticatedParametresRoute = AuthenticatedParametresRouteImport.update({
+  id: '/parametres',
+  path: '/parametres',
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const EquipementsEquipementIdRoute = EquipementsEquipementIdRouteImport.update({
-  id: '/equipements/$equipementId',
-  path: '/equipements/$equipementId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FermesFermeIdRoute = FermesFermeIdRouteImport.update({
-  id: '/fermes/$fermeId',
-  path: '/fermes/$fermeId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const EquipementsEquipementIdInterventionRoute =
-  EquipementsEquipementIdInterventionRouteImport.update({
+const AuthenticatedSecretariatRoute =
+  AuthenticatedSecretariatRouteImport.update({
+    id: '/secretariat',
+    path: '/secretariat',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedEquipementsEquipementIdRoute =
+  AuthenticatedEquipementsEquipementIdRouteImport.update({
+    id: '/equipements/$equipementId',
+    path: '/equipements/$equipementId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedFermesFermeIdRoute =
+  AuthenticatedFermesFermeIdRouteImport.update({
+    id: '/fermes/$fermeId',
+    path: '/fermes/$fermeId',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedEquipementsEquipementIdInterventionRoute =
+  AuthenticatedEquipementsEquipementIdInterventionRouteImport.update({
     id: '/equipements/$equipementId_/intervention',
     path: '/equipements/$equipementId/intervention',
-    getParentRoute: () => rootRouteImport,
+    getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/secretariat': typeof SecretariatRoute
-  '/equipements/$equipementId': typeof EquipementsEquipementIdRoute
-  '/fermes/$fermeId': typeof FermesFermeIdRoute
-  '/equipements/$equipementId/intervention': typeof EquipementsEquipementIdInterventionRoute
+  '/': typeof AuthenticatedIndexRoute
+  '/auth': typeof AuthRoute
+  '/parametres': typeof AuthenticatedParametresRoute
+  '/secretariat': typeof AuthenticatedSecretariatRoute
+  '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
+  '/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
+  '/equipements/$equipementId/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/secretariat': typeof SecretariatRoute
-  '/equipements/$equipementId': typeof EquipementsEquipementIdRoute
-  '/fermes/$fermeId': typeof FermesFermeIdRoute
-  '/equipements/$equipementId/intervention': typeof EquipementsEquipementIdInterventionRoute
+  '/auth': typeof AuthRoute
+  '/parametres': typeof AuthenticatedParametresRoute
+  '/secretariat': typeof AuthenticatedSecretariatRoute
+  '/': typeof AuthenticatedIndexRoute
+  '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
+  '/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
+  '/equipements/$equipementId/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/secretariat': typeof SecretariatRoute
-  '/equipements/$equipementId': typeof EquipementsEquipementIdRoute
-  '/fermes/$fermeId': typeof FermesFermeIdRoute
-  '/equipements/$equipementId_/intervention': typeof EquipementsEquipementIdInterventionRoute
+  '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
+  '/auth': typeof AuthRoute
+  '/_authenticated/parametres': typeof AuthenticatedParametresRoute
+  '/_authenticated/secretariat': typeof AuthenticatedSecretariatRoute
+  '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
+  '/_authenticated/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
+  '/_authenticated/equipements/$equipementId_/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/auth'
+    | '/parametres'
     | '/secretariat'
     | '/equipements/$equipementId'
     | '/fermes/$fermeId'
     | '/equipements/$equipementId/intervention'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
+    | '/auth'
+    | '/parametres'
     | '/secretariat'
+    | '/'
     | '/equipements/$equipementId'
     | '/fermes/$fermeId'
     | '/equipements/$equipementId/intervention'
   id:
     | '__root__'
-    | '/'
-    | '/secretariat'
-    | '/equipements/$equipementId'
-    | '/fermes/$fermeId'
-    | '/equipements/$equipementId_/intervention'
+    | '/_authenticated'
+    | '/auth'
+    | '/_authenticated/parametres'
+    | '/_authenticated/secretariat'
+    | '/_authenticated/'
+    | '/_authenticated/equipements/$equipementId'
+    | '/_authenticated/fermes/$fermeId'
+    | '/_authenticated/equipements/$equipementId_/intervention'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  SecretariatRoute: typeof SecretariatRoute
-  EquipementsEquipementIdRoute: typeof EquipementsEquipementIdRoute
-  FermesFermeIdRoute: typeof FermesFermeIdRoute
-  EquipementsEquipementIdInterventionRoute: typeof EquipementsEquipementIdInterventionRoute
+  AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
+  AuthRoute: typeof AuthRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
+    '/_authenticated': {
+      id: '/_authenticated'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/': {
+      id: '/_authenticated/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/secretariat': {
-      id: '/secretariat'
+    '/_authenticated/parametres': {
+      id: '/_authenticated/parametres'
+      path: '/parametres'
+      fullPath: '/parametres'
+      preLoaderRoute: typeof AuthenticatedParametresRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/secretariat': {
+      id: '/_authenticated/secretariat'
       path: '/secretariat'
       fullPath: '/secretariat'
-      preLoaderRoute: typeof SecretariatRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedSecretariatRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/equipements/$equipementId': {
-      id: '/equipements/$equipementId'
+    '/_authenticated/equipements/$equipementId': {
+      id: '/_authenticated/equipements/$equipementId'
       path: '/equipements/$equipementId'
       fullPath: '/equipements/$equipementId'
-      preLoaderRoute: typeof EquipementsEquipementIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedEquipementsEquipementIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/fermes/$fermeId': {
-      id: '/fermes/$fermeId'
+    '/_authenticated/fermes/$fermeId': {
+      id: '/_authenticated/fermes/$fermeId'
       path: '/fermes/$fermeId'
       fullPath: '/fermes/$fermeId'
-      preLoaderRoute: typeof FermesFermeIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedFermesFermeIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/equipements/$equipementId_/intervention': {
-      id: '/equipements/$equipementId_/intervention'
+    '/_authenticated/equipements/$equipementId_/intervention': {
+      id: '/_authenticated/equipements/$equipementId_/intervention'
       path: '/equipements/$equipementId/intervention'
       fullPath: '/equipements/$equipementId/intervention'
-      preLoaderRoute: typeof EquipementsEquipementIdInterventionRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthenticatedEquipementsEquipementIdInterventionRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
   }
 }
 
+interface AuthenticatedRouteRouteChildren {
+  AuthenticatedParametresRoute: typeof AuthenticatedParametresRoute
+  AuthenticatedSecretariatRoute: typeof AuthenticatedSecretariatRoute
+  AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedEquipementsEquipementIdRoute: typeof AuthenticatedEquipementsEquipementIdRoute
+  AuthenticatedFermesFermeIdRoute: typeof AuthenticatedFermesFermeIdRoute
+  AuthenticatedEquipementsEquipementIdInterventionRoute: typeof AuthenticatedEquipementsEquipementIdInterventionRoute
+}
+
+const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedParametresRoute: AuthenticatedParametresRoute,
+  AuthenticatedSecretariatRoute: AuthenticatedSecretariatRoute,
+  AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedEquipementsEquipementIdRoute:
+    AuthenticatedEquipementsEquipementIdRoute,
+  AuthenticatedFermesFermeIdRoute: AuthenticatedFermesFermeIdRoute,
+  AuthenticatedEquipementsEquipementIdInterventionRoute:
+    AuthenticatedEquipementsEquipementIdInterventionRoute,
+}
+
+const AuthenticatedRouteRouteWithChildren =
+  AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  SecretariatRoute: SecretariatRoute,
-  EquipementsEquipementIdRoute: EquipementsEquipementIdRoute,
-  FermesFermeIdRoute: FermesFermeIdRoute,
-  EquipementsEquipementIdInterventionRoute:
-    EquipementsEquipementIdInterventionRoute,
+  AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
+  AuthRoute: AuthRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

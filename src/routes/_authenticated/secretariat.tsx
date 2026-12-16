@@ -5,7 +5,7 @@ import { aRecommander, formatDate, formatTemps, LIBELLE_TYPE, nombrePieces, trie
 
 const DESCRIPTION = "Toutes les interventions récentes à saisir dans Codial, avec les pièces à recommander.";
 
-export const Route = createFileRoute("/secretariat")({
+export const Route = createFileRoute("/_authenticated/secretariat")({
   head: () => ({
     meta: [
       { title: "Secrétariat — TraiteTrack" },

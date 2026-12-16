@@ -1,6 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight, MapPin, QrCode, Search } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ChevronRight, MapPin, Plus, QrCode, Search } from "lucide-react";
 import { useState } from "react";
+import { FermeDialog } from "@/components/fiche-dialogs";
 import { Page } from "@/components/page";
 import { ScannerDialog } from "@/components/qr-dialogs";
 import { useStore } from "@/lib/store";
@@ -9,7 +10,7 @@ import { formatDate, trierParDateDesc } from "@/lib/traite";
 const DESCRIPTION =
   "Retrouvez vos fermes, scannez un équipement et saisissez vos interventions sur robots de traite depuis le terrain.";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
     meta: [
       { title: "TraiteTrack — Fermes et interventions" },
@@ -34,12 +35,20 @@ function Accueil() {
   const { fermes, equipements, interventions } = useStore();
   const [recherche, setRecherche] = useState("");
   const [scanner, setScanner] = useState(false);
+  const [ajout, setAjout] = useState(false);
+  const navigate = useNavigate();
 
   const filtrees = fermes.filter((f) => normaliser(f.nom).includes(normaliser(recherche.trim())));
 
   return (
     <Page className="max-w-5xl">
-      <h1 className="text-4xl font-bold">Fermes</h1>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+        <h1 className="text-4xl font-bold">Fermes</h1>
+        <button type="button" className="tap tap-outline px-4" onClick={() => setAjout(true)}>
+          <Plus className="size-7" aria-hidden />
+          Ajouter une ferme
+        </button>
+      </div>
 
       <div className="relative mt-4">
         <Search className="pointer-events-none absolute left-4 top-1/2 size-6 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -69,7 +78,7 @@ function Accueil() {
                   <h2 className="text-2xl font-bold leading-tight">{f.nom}</h2>
                   <p className="mt-1 flex items-center gap-1.5 text-muted-foreground">
                     <MapPin className="size-4 shrink-0" aria-hidden />
-                    <span className="truncate">{f.commune}</span>
+                    <span className="truncate">{f.commune || "Commune non renseignée"}</span>
                   </p>
                   <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-medium">
                     <span>
@@ -87,7 +96,11 @@ function Accueil() {
         })}
       </ul>
       {filtrees.length === 0 && (
-        <p className="panel mt-5 p-6 text-center text-lg">Aucune ferme ne correspond à « {recherche} ».</p>
+        <p className="panel mt-5 p-6 text-center text-lg">
+          {fermes.length === 0
+            ? "Aucune ferme pour l'instant. Ajoutez la première avec le bouton « Ajouter une ferme »."
+            : `Aucune ferme ne correspond à « ${recherche} ».`}
+        </p>
       )}
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:justify-end md:p-8">
@@ -101,6 +114,11 @@ function Accueil() {
         </button>
       </div>
       <ScannerDialog open={scanner} onOpenChange={setScanner} />
+      <FermeDialog
+        open={ajout}
+        onOpenChange={setAjout}
+        onCreee={(id) => void navigate({ to: "/fermes/$fermeId", params: { fermeId: id } })}
+      />
     </Page>
   );
 }

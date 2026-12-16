@@ -6,7 +6,7 @@ import { Introuvable, Page, Retour } from "@/components/page";
 import { useStore } from "@/lib/store";
 import { LIBELLE_TYPE, type Piece, type TypeIntervention } from "@/lib/traite";
 
-export const Route = createFileRoute("/equipements/$equipementId_/intervention")({
+export const Route = createFileRoute("/_authenticated/equipements/$equipementId_/intervention")({
   head: () => ({
     meta: [
       { title: "Nouvelle intervention — TraiteTrack" },
@@ -146,7 +146,7 @@ function NouvelleIntervention() {
 
       <form onSubmit={enregistrer} className="mt-4 flex flex-col gap-5">
         <div role="radiogroup" aria-label="Type d'intervention" className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-primary bg-card p-1.5">
-          {(["depannage", "preventive"] as const).map((t) => (
+          {(["depannage", "preventif"] as const).map((t) => (
             <button
               key={t}
               type="button"

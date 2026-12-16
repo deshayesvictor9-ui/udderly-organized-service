@@ -1,13 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Lock, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react";
-import { useState } from "react";
+import { Lock, Pencil, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { EquipementDialog } from "@/components/fiche-dialogs";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { QrCodeDialog } from "@/components/qr-dialogs";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStore } from "@/lib/store";
-import { formatDate, formatTemps, LIBELLE_TYPE, trierParDateDesc } from "@/lib/traite";
+import { alerteRecurrente, aujourdhui, formatDate, formatTemps, LIBELLE_TYPE, trierParDateDesc } from "@/lib/traite";
 
-export const Route = createFileRoute("/equipements/$equipementId")({
+export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
   head: () => ({
     meta: [
       { title: "Fiche équipement — TraiteTrack" },
@@ -25,26 +26,72 @@ export const Route = createFileRoute("/equipements/$equipementId")({
 const ONGLET =
   "h-12 flex-1 rounded-lg font-display text-xl font-bold text-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground";
 
+/** Notes privées de l'équipe : enregistrées peu après la dernière frappe, et dès qu'on quitte le champ. */
+function NotesTechs({ equipementId, initial }: { equipementId: string; initial: string }) {
+  const { enregistrerNote } = useStore();
+  const [texte, setTexte] = useState(initial);
+  const [etat, setEtat] = useState<"ok" | "saisie" | "erreur">("ok");
+  const enregistre = useRef(initial);
+
+  function sauver(valeur: string) {
+    if (valeur === enregistre.current) return;
+    enregistrerNote(equipementId, valeur)
+      .then(() => {
+        enregistre.current = valeur;
+        setEtat("ok");
+      })
+      .catch(() => setEtat("erreur"));
+  }
+
+  useEffect(() => {
+    if (texte === enregistre.current) return;
+    setEtat("saisie");
+    const t = setTimeout(() => sauver(texte), 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [texte]);
+
+  return (
+    <>
+      <textarea
+        id="notes-techs"
+        className="field mt-1.5 min-h-48"
+        value={texte}
+        onChange={(e) => setTexte(e.target.value)}
+        onBlur={() => sauver(texte)}
+        placeholder="Astuces, points de vigilance, historique non officiel…"
+      />
+      <p className={"mt-2 text-sm " + (etat === "erreur" ? "font-semibold text-destructive" : "text-muted-foreground")} aria-live="polite">
+        {etat === "ok" && "Enregistré."}
+        {etat === "saisie" && "Enregistrement…"}
+        {etat === "erreur" && "Non enregistré : vérifiez le réseau, puis modifiez la note pour réessayer."}
+      </p>
+    </>
+  );
+}
+
 function FicheEquipement() {
   const { equipementId } = Route.useParams();
-  const { equipements, fermes, interventions, notes, enregistrerNote } = useStore();
+  const { equipements, fermes, interventions } = useStore();
   const [qr, setQr] = useState(false);
+  const [modif, setModif] = useState(false);
 
   const eq = equipements.find((e) => e.id === equipementId);
   if (!eq) return <Introuvable quoi="Équipement" />;
   const ferme = fermes.find((f) => f.id === eq.fermeId);
   const historique = trierParDateDesc(interventions.filter((i) => i.equipementId === eq.id));
+  const alerte = alerteRecurrente(historique, aujourdhui());
 
   return (
     <Page>
       <Retour to="/fermes/$fermeId" params={{ fermeId: eq.fermeId }} label={ferme?.nom ?? "Ferme"} />
 
-      {eq.alerte && (
+      {alerte && (
         <div role="alert" className="mb-4 flex items-start gap-3 rounded-xl bg-destructive p-4 text-destructive-foreground shadow-card">
           <TriangleAlert className="mt-0.5 size-8 shrink-0" aria-hidden />
           <div>
             <p className="font-display text-xl font-bold uppercase tracking-wide">Panne récurrente</p>
-            <p className="text-lg font-medium leading-snug">{eq.alerte}</p>
+            <p className="text-lg font-medium leading-snug">{alerte}</p>
           </div>
         </div>
       )}
@@ -140,18 +187,12 @@ function FicheEquipement() {
             <label htmlFor="notes-techs" className="mt-4 block font-semibold">
               Notes entre techniciens
             </label>
-            <textarea
-              id="notes-techs"
-              className="field mt-1.5 min-h-48"
-              value={notes[eq.id] ?? ""}
-              onChange={(e) => enregistrerNote(eq.id, e.target.value)}
-              placeholder="Astuces, points de vigilance, historique non officiel…"
-            />
-            <p className="mt-2 text-sm text-muted-foreground">Enregistré au fil de la saisie.</p>
+            <NotesTechs key={eq.id} equipementId={eq.id} initial={eq.notes} />
           </div>
         </TabsContent>
       </Tabs>
 
+      <EquipementDialog open={modif} onOpenChange={setModif} fermeId={eq.fermeId} fermeNom={ferme?.nom ?? ""} equipement={eq} />
       <QrCodeDialog open={qr} onOpenChange={setQr} nom={eq.nom} numeroSerie={eq.numeroSerie} />
     </Page>
   );

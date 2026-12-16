@@ -1,0 +1,26 @@
+import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { AppHeader } from "@/components/app-header";
+import { useDeconnexion } from "@/hooks/use-deconnexion";
+import { supabase } from "@/integrations/supabase/client";
+import { StoreProvider } from "@/lib/store";
+
+// Tout ce qui est sous ce dossier exige d'être connecté. La session vit dans le navigateur,
+// d'où ssr: false ; les données restent protégées côté base par les règles de concession.
+export const Route = createFileRoute("/_authenticated")({
+  ssr: false,
+  beforeLoad: async () => {
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) throw redirect({ to: "/auth" });
+  },
+  component: Espace,
+});
+
+function Espace() {
+  const deconnexion = useDeconnexion();
+  return (
+    <StoreProvider onDeconnexion={() => void deconnexion()}>
+      <AppHeader />
+      <Outlet />
+    </StoreProvider>
+  );
+}
