@@ -42,18 +42,29 @@ function dessiner(d: DonneesRapport, echelle: number): jsPDF {
       gauche = MARGE;
     }
   }
-  const coordonnees = [d.adresse.replace(/\s*[\r\n]+\s*/g, ", ").trim(), d.telephone.trim() ? `Tél. ${d.telephone.trim()}` : ""].filter(Boolean).join("  ·  ");
+  // Coordonnées : l'adresse sur deux lignes au plus, le téléphone toujours sur sa propre ligne.
   const largeurTitre = LARGEUR - MARGE - gauche - 50;
+  const adresse = d.adresse.replace(/\s*[\r\n]+\s*/g, ", ").trim();
+  const telephone = d.telephone.trim() ? `Tél. ${d.telephone.trim()}` : "";
+  const coordonnees = adresse !== "" || telephone !== "";
   const concession = (doc.splitTextToSize(d.concession || "Concession", largeurTitre) as string[])[0] ?? "";
-  doc.text(concession, gauche, coordonnees ? 12 : 14);
+  doc.text(concession, gauche, coordonnees ? 10.5 : 14);
   doc.setFontSize(pt(13));
-  doc.text(formatDate(d.date), LARGEUR - MARGE, 14, { align: "right" });
+  doc.text(formatDate(d.date), LARGEUR - MARGE, coordonnees ? 10.5 : 14, { align: "right" });
   doc.setFont("helvetica", "normal");
   doc.setFontSize(pt(10.5));
-  doc.text("Rapport d'intervention", gauche, coordonnees ? 19 : 22);
+  if (coordonnees) doc.text("Rapport d'intervention", LARGEUR - MARGE, 17, { align: "right" });
+  else doc.text("Rapport d'intervention", gauche, 22);
   if (coordonnees) {
     doc.setFontSize(pt(9));
-    doc.text((doc.splitTextToSize(coordonnees, LARGEUR - MARGE - gauche) as string[])[0] ?? "", gauche, 25.5);
+    const lignes = adresse ? (doc.splitTextToSize(adresse, largeurTitre) as string[]) : [];
+    const visibles = lignes.slice(0, 2);
+    if (lignes.length > 2 && visibles[1]) visibles[1] = `${visibles[1].slice(0, -1).trimEnd()}…`;
+    let y = 16;
+    for (const ligne of [...visibles, telephone].filter(Boolean)) {
+      doc.text(ligne, gauche, y);
+      y += 4.3;
+    }
   }
 
   // Badge du type et technicien

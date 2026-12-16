@@ -344,6 +344,11 @@ describe("coordonnées de la concession dans le PDF et mail au secrétariat", ()
     expect(pdf).not.toContain("NOTEPRIVEEEQUIPE");
   });
 
+  it("une adresse très longue ne fait jamais disparaître le téléphone du PDF", () => {
+    const longue = { ...concession, adresse: "Zone artisanale des Quatre Vents, bâtiment C, ".repeat(5) };
+    expect(textePdf(octetsRapportPdf(donneesRapport(longue, DEPANNAGE, equipement, ferme)))).toContain("02 98 00 00 00");
+  });
+
   it("un logo illisible ne bloque jamais la création du PDF", () => {
     const d = { ...donneesRapport(concession, DEPANNAGE, equipement, ferme), logo: "data:image/png;base64,AAAA" };
     expect(textePdf(octetsRapportPdf(d))).toContain("RT-2021-004587");

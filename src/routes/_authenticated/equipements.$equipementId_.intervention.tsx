@@ -64,7 +64,7 @@ const cle = (equipementId: string) => `traitetrack:brouillon:${equipementId}`;
 
 function NouvelleIntervention() {
   const { equipementId } = Route.useParams();
-  const { equipements, fermes, ajouterIntervention, profil, catalogue, catalogueCharge } = useStore();
+  const { equipements, fermes, ajouterIntervention, profil, catalogue } = useStore();
   const { preferences } = usePreferences();
   const navigate = useNavigate();
   const [b, setB] = useState<Brouillon>(VIDE);
@@ -125,11 +125,8 @@ function NouvelleIntervention() {
   function traiterCode(code: string, ligne: number | null) {
     const connue = trouverParCodeBarres(catalogue, code);
     if (connue) return ajouterPiece(connue, ligne);
-    if (!catalogueCharge) {
-      // Catalogue pas encore chargé (pas de réseau) : le code sert de référence, comme avant.
-      ajouterPiece({ reference: code, designation: "" }, ligne);
-      return;
-    }
+    // Code inconnu, ou catalogue pas encore chargé (pas de réseau) : le technicien identifie la pièce,
+    // qui rejoint l'intervention même si le catalogue n'a pas pu être mis à jour.
     setInconnu({ code, ligne });
   }
 
