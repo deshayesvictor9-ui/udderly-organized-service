@@ -14,16 +14,312 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      concessions: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      equipements: {
+        Row: {
+          category: string
+          concession_id: string
+          created_at: string
+          ferme_id: string
+          id: string
+          name: string
+          serial_number: string
+          tech_notes: string
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string
+          concession_id?: string
+          created_at?: string
+          ferme_id: string
+          id?: string
+          name: string
+          serial_number?: string
+          tech_notes?: string
+        }
+        Update: {
+          category?: string
+          concession_id?: string
+          created_at?: string
+          ferme_id?: string
+          id?: string
+          name?: string
+          serial_number?: string
+          tech_notes?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "equipements_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipements_ferme_id_concession_id_fkey"
+            columns: ["ferme_id", "concession_id"]
+            isOneToOne: false
+            referencedRelation: "fermes"
+            referencedColumns: ["id", "concession_id"]
+          },
+        ]
+      }
+      fermes: {
+        Row: {
+          access_notes: string
+          city: string
+          concession_id: string
+          created_at: string
+          id: string
+          name: string
+          phone: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_notes?: string
+          city?: string
+          concession_id?: string
+          created_at?: string
+          id?: string
+          name: string
+          phone?: string
+        }
+        Update: {
+          access_notes?: string
+          city?: string
+          concession_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          phone?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fermes_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      intervention_parts: {
+        Row: {
+          concession_id: string
+          id: string
+          intervention_id: string
+          part_name: string
+          part_ref: string
+          quantity: number
+          to_reorder: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id?: string
+          id?: string
+          intervention_id: string
+          part_name?: string
+          part_ref: string
+          quantity?: number
+          to_reorder?: boolean
+        }
+        Update: {
+          concession_id?: string
+          id?: string
+          intervention_id?: string
+          part_name?: string
+          part_ref?: string
+          quantity?: number
+          to_reorder?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "intervention_parts_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "intervention_parts_intervention_id_concession_id_fkey"
+            columns: ["intervention_id", "concession_id"]
+            isOneToOne: false
+            referencedRelation: "interventions"
+            referencedColumns: ["id", "concession_id"]
+          },
+        ]
+      }
+      interventions: {
+        Row: {
+          concession_id: string
+          created_at: string
+          date: string
+          duration_minutes: number | null
+          equipement_id: string
+          id: string
+          maintenance_remarks: string
+          problem_description: string
+          processed_erp: boolean
+          tech_id: string | null
+          tech_name: string
+          type: string
+          work_done: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id?: string
+          created_at?: string
+          date?: string
+          duration_minutes?: number | null
+          equipement_id: string
+          id?: string
+          maintenance_remarks?: string
+          problem_description?: string
+          processed_erp?: boolean
+          tech_id?: string | null
+          tech_name: string
+          type: string
+          work_done?: string
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          date?: string
+          duration_minutes?: number | null
+          equipement_id?: string
+          id?: string
+          maintenance_remarks?: string
+          problem_description?: string
+          processed_erp?: boolean
+          tech_id?: string | null
+          tech_name?: string
+          type?: string
+          work_done?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "interventions_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interventions_equipement_id_concession_id_fkey"
+            columns: ["equipement_id", "concession_id"]
+            isOneToOne: false
+            referencedRelation: "equipements"
+            referencedColumns: ["id", "concession_id"]
+          },
+          {
+            foreignKeyName: "interventions_tech_id_concession_id_fkey"
+            columns: ["tech_id", "concession_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "concession_id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          concession_id: string
+          created_at: string
+          full_name: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          created_at?: string
+          full_name?: string
+          id: string
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          full_name?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "profiles_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      creer_intervention: {
+        Args: {
+          p_date: string
+          p_duration_minutes: number
+          p_equipement_id: string
+          p_maintenance_remarks: string
+          p_parts: Json
+          p_problem_description: string
+          p_tech_name: string
+          p_type: string
+          p_work_done: string
+        }
+        Returns: string
+      }
+      current_concession_id: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "tech" | "secretaire"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +446,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "tech", "secretaire"],
+    },
   },
 } as const
