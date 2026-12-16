@@ -31,7 +31,10 @@ use the editor.
 
 ## Project rules
 
-- All app data lives in the in-memory store `src/lib/store.tsx` (seeded from `src/lib/demo-data.ts`); screens read and write through `useStore()`. Why: no database until the user validates the interface, and one swap point when a backend is added.
+- Screens read and write app data only through `useStore()` (`src/lib/store.tsx`), which wraps the Supabase calls and row mapping in `src/lib/donnees.ts`. Why: one place for queries, cache keys and DB-to-app naming.
+- Tenant isolation is enforced in the database: every data table carries `concession_id` (default `current_concession_id()`), RLS compares it to the caller's, and child tables use composite foreign keys `(parent_id, concession_id)`. Never filter by concession in app code as the security boundary, and never accept a concession id from the browser.
+- Roles live in `public.user_roles` (enum `app_role`), not on `profiles`; privileged actions are server functions that check `has_role` through the caller's client before using the admin client. Why: prevents self-promotion.
+- Signed-in pages live under `src/routes/_authenticated/` (client-side gate, `ssr: false`); `/auth` is the only public page. Server functions get the session bearer from `src/lib/supabase-bearer.ts`, registered in `src/start.ts`.
 - Pure display/business helpers and types live in `src/lib/traite.ts`, tested in `src/test/traite.test.ts`. Why: keeps rules testable without rendering.
 - Installability is manifest-only (`public/manifest.webmanifest`), with no service worker. Why: service workers break Lovable previews; add offline only through the PWA skill's guarded path.
 - Touch UI uses the `tap*`, `field`, `bigcheck` and `panel` utilities from `src/styles.css`. Why: guarantees 56px glove-friendly targets and consistent contrast.

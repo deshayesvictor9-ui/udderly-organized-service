@@ -107,9 +107,20 @@ function FicheEquipement() {
             QR Code
           </button>
         </div>
-        <p className="mt-3 text-muted-foreground">
-          N° de série : <span className="break-all font-mono font-semibold text-foreground">{eq.numeroSerie}</span>
-        </p>
+        <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+          <p className="text-muted-foreground">
+            N° de série :{" "}
+            <span className="break-all font-mono font-semibold text-foreground">{eq.numeroSerie || "Non renseigné"}</span>
+          </p>
+          <button
+            type="button"
+            onClick={() => setModif(true)}
+            className="flex h-12 shrink-0 items-center gap-2 rounded-lg px-3 font-display text-lg font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-ring"
+          >
+            <Pencil className="size-5" aria-hidden />
+            Modifier
+          </button>
+        </div>
         <Link
           to="/equipements/$equipementId/intervention"
           params={{ equipementId: eq.id }}

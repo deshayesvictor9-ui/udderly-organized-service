@@ -38,10 +38,11 @@ function Parametres() {
   const [role, setRole] = useState<"tech" | "secretaire">("tech");
 
   const ajout = useMutation({
-    mutationFn: ajouter,
+    mutationFn: (membre: { nomComplet: string; email: string; motDePasse: string; role: "tech" | "secretaire" }) =>
+      ajouter({ data: membre }),
     onSuccess: (resultat, variables) => {
       if (!resultat.ok) return void toast.error(resultat.erreur);
-      toast.success(`${variables.data.nomComplet} a été ajouté à l'équipe`);
+      toast.success(`${variables.nomComplet.trim()} a été ajouté à l'équipe`);
       setNomComplet("");
       setEmail("");
       setMotDePasse("");
@@ -53,7 +54,7 @@ function Parametres() {
 
   function valider(e: FormEvent) {
     e.preventDefault();
-    ajout.mutate({ data: { nomComplet, email, motDePasse, role } });
+    ajout.mutate({ nomComplet, email, motDePasse, role });
   }
 
   const etiquette = "flex flex-col gap-1.5 font-semibold";

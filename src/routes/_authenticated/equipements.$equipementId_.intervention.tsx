@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { useStore } from "@/lib/store";
-import { LIBELLE_TYPE, type Piece, type TypeIntervention } from "@/lib/traite";
+import { aujourdhui, LIBELLE_TYPE, type Piece, type TypeIntervention } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId_/intervention")({
   head: () => ({
@@ -47,28 +47,27 @@ const VIDE: Brouillon = {
   pieces: [],
 };
 
-function aujourdhui(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 const cle = (equipementId: string) => `traitetrack:brouillon:${equipementId}`;
 
 function NouvelleIntervention() {
   const { equipementId } = Route.useParams();
-  const { equipements, fermes, ajouterIntervention } = useStore();
+  const { equipements, fermes, ajouterIntervention, profil } = useStore();
   const navigate = useNavigate();
   const [b, setB] = useState<Brouillon>(VIDE);
   const [charge, setCharge] = useState(false);
   const [repris, setRepris] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
 
   // Reprise du brouillon enregistré sur l'appareil.
   useEffect(() => {
-    let depart: Brouillon = { ...VIDE, date: aujourdhui() };
+    let depart: Brouillon = { ...VIDE, date: aujourdhui(), technicien: profil.nomComplet };
     try {
       const brut = window.localStorage.getItem(cle(equipementId));
       if (brut) {
         depart = { ...depart, ...(JSON.parse(brut) as Partial<Brouillon>) };
+        // Les brouillons d'avant la base utilisaient un autre libellé interne.
+        if (depart.type !== "depannage") depart.type = "preventif";
+        if (!depart.technicien) depart.technicien = profil.nomComplet;
         setRepris(true);
       }
     } catch {
@@ -76,6 +75,7 @@ function NouvelleIntervention() {
     }
     setB(depart);
     setCharge(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [equipementId]);
 
   // Sauvegarde automatique à chaque modification.
@@ -105,24 +105,30 @@ function NouvelleIntervention() {
     }
   }
 
-  function enregistrer(e: FormEvent) {
+  async function enregistrer(e: FormEvent) {
     e.preventDefault();
     const duree = (Number(b.heures) || 0) * 60 + (Number(b.minutes) || 0);
-    ajouterIntervention({
-      id: crypto.randomUUID(),
-      equipementId,
-      date: b.date || aujourdhui(),
-      type: b.type,
-      technicien: b.technicien.trim(),
-      dureeMinutes: depannage ? duree : null,
-      probleme: depannage ? b.probleme.trim() : "",
-      travaux: b.travaux.trim(),
-      remarques: depannage ? "" : b.remarques.trim(),
-      pieces: b.pieces
-        .filter((p) => p.reference.trim())
-        .map((p) => ({ ...p, reference: p.reference.trim(), designation: p.designation.trim(), quantite: Math.max(1, p.quantite || 1) })),
-      saisiCodial: false,
-    });
+    setEnvoi(true);
+    try {
+      await ajouterIntervention({
+        equipementId,
+        date: b.date || aujourdhui(),
+        type: b.type,
+        technicien: b.technicien.trim(),
+        dureeMinutes: depannage ? duree : null,
+        probleme: depannage ? b.probleme.trim() : "",
+        travaux: b.travaux.trim(),
+        remarques: depannage ? "" : b.remarques.trim(),
+        pieces: b.pieces
+          .filter((p) => p.reference.trim())
+          .map((p) => ({ ...p, reference: p.reference.trim(), designation: p.designation.trim(), quantite: Math.max(1, p.quantite || 1) })),
+      });
+    } catch {
+      // Le brouillon reste sur l'appareil : rien n'est perdu.
+      toast.error("Pas de réseau ? L'intervention n'a pas été envoyée. Votre brouillon est conservé, réessayez plus tard.");
+      setEnvoi(false);
+      return;
+    }
     effacer();
     setCharge(false);
     toast.success("Intervention enregistrée");
@@ -305,14 +311,14 @@ function NouvelleIntervention() {
           </button>
         </section>
 
-        <button type="submit" className="tap tap-action min-h-18 w-full text-2xl">
-          Enregistrer l'intervention
+        <button type="submit" className="tap tap-action min-h-18 w-full text-2xl" disabled={envoi}>
+          {envoi ? "Envoi…" : "Enregistrer l'intervention"}
         </button>
         <button
           type="button"
           className="tap w-full text-muted-foreground underline underline-offset-4"
           onClick={() => {
-            setB({ ...VIDE, date: aujourdhui() });
+            setB({ ...VIDE, date: aujourdhui(), technicien: profil.nomComplet });
             setRepris(false);
           }}
         >
