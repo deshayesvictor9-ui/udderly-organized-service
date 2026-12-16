@@ -263,3 +263,60 @@ export function filtrerLignes(lignes: LigneSecretariat[], f: FiltresSecretariat)
     return sansAccents(texte).includes(q);
   });
 }
+
+/** Champs du formulaire d'intervention remplis par la dictée vocale. */
+export type ChampsDictes = {
+  type: TypeIntervention;
+  heures: string;
+  minutes: string;
+  probleme: string;
+  travaux: string;
+  remarques: string;
+  pieces: Piece[];
+};
+
+const texteDicte = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+
+/**
+ * Convertit la réponse de l'IA (type, duration_minutes, problem_description,
+ * work_done, maintenance_remarks, parts) en champs du formulaire.
+ * Renvoie null si la réponse n'est pas exploitable.
+ */
+export function champsDepuisDictee(brut: unknown): ChampsDictes | null {
+  if (typeof brut !== "object" || brut === null) return null;
+  const r = brut as Record<string, unknown>;
+  if (r["type"] !== "depannage" && r["type"] !== "preventif") return null;
+  const type: TypeIntervention = r["type"];
+  const depannage = type === "depannage";
+
+  // Jamais de temps passé sur une maintenance préventive.
+  const duree = depannage ? Number(r["duration_minutes"]) : NaN;
+  const dureeValide = r["duration_minutes"] !== null && Number.isFinite(duree) && duree > 0;
+  const total = dureeValide ? Math.round(duree) : 0;
+
+  const lignes: unknown[] = Array.isArray(r["parts"]) ? r["parts"] : [];
+  const pieces: Piece[] = [];
+  for (const ligne of lignes) {
+    if (typeof ligne !== "object" || ligne === null) continue;
+    const p = ligne as Record<string, unknown>;
+    const reference = texteDicte(p["part_ref"]).replace(/\s+/g, "");
+    const designation = texteDicte(p["part_name"]);
+    if (!reference && !designation) continue;
+    pieces.push({
+      reference,
+      designation,
+      quantite: Math.max(1, Math.round(Number(p["quantity"]) || 1)),
+      aRecommander: p["to_reorder"] === true,
+    });
+  }
+
+  return {
+    type,
+    heures: dureeValide ? String(Math.floor(total / 60)) : "",
+    minutes: dureeValide ? String(total % 60) : "",
+    probleme: depannage ? texteDicte(r["problem_description"]) : "",
+    travaux: texteDicte(r["work_done"]),
+    remarques: depannage ? "" : texteDicte(r["maintenance_remarks"]),
+    pieces,
+  };
+}

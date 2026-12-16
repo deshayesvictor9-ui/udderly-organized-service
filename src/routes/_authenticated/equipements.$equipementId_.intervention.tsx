@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Barcode, CloudOff, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { DicteeVocale } from "@/components/dictee-vocale";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { ScanPieceDialog } from "@/components/qr-dialogs";
 import { useStore } from "@/lib/store";
@@ -151,6 +152,14 @@ function NouvelleIntervention() {
         <CloudOff className="size-5 shrink-0" aria-hidden />
         {repris ? "Brouillon repris. " : ""}Brouillon enregistré automatiquement sur cet appareil, même sans réseau.
       </p>
+
+      <DicteeVocale
+        onChamps={(champs) => {
+          // Pré-remplissage seulement : rien n'est enregistré tant que le technicien ne valide pas.
+          setB((p) => ({ ...p, ...champs, pieces: champs.pieces.length > 0 ? champs.pieces : p.pieces }));
+          toast.success("Rapport pré-rempli. Relisez, corrigez si besoin, puis enregistrez.");
+        }}
+      />
 
       <form onSubmit={enregistrer} className="mt-4 flex flex-col gap-5">
         <div role="radiogroup" aria-label="Type d'intervention" className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-primary bg-card p-1.5">

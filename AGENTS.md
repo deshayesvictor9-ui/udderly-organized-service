@@ -38,3 +38,4 @@ use the editor.
 - Pure display/business helpers and types live in `src/lib/traite.ts`, tested in `src/test/traite.test.ts`. Why: keeps rules testable without rendering.
 - Installability is manifest-only (`public/manifest.webmanifest`), with no service worker. Why: service workers break Lovable previews; add offline only through the PWA skill's guarded path.
 - Touch UI uses the `tap*`, `field`, `bigcheck` and `panel` utilities from `src/styles.css`. Why: guarantees 56px glove-friendly targets and consistent contrast.
+- AI audio parsing is the server function in `src/lib/dictee.functions.ts` (Gemini REST call in `dictee.server.ts`, user's own `GEMINI_API_KEY`), not a Supabase Edge Function. Why: this stack does not allow new Edge Functions; the user chose their own Gemini key over the Lovable gateway.

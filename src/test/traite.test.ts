@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
-import { aRecommander, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
+import { aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
   it("affiche la durée pour un dépannage", () => {
@@ -176,5 +176,50 @@ describe("secrétariat", () => {
     expect(ids({ q: "chenes" })).toEqual(["i1"]);
     expect(ids({ q: "TANK" })).toEqual(["i2"]);
     expect(ids({ q: "4512" })).toEqual(["i1"]);
+  });
+});
+
+describe("dictée vocale", () => {
+  it("remplit un dépannage : temps en heures et minutes, références sans espaces", () => {
+    const c = champsDepuisDictee({
+      type: "depannage",
+      duration_minutes: 95,
+      problem_description: " Fuite sur le bras. ",
+      work_done: "Remplacement du flexible.",
+      maintenance_remarks: "à ignorer",
+      parts: [
+        { part_ref: "98 765 432", part_name: "Flexible", quantity: 2, to_reorder: true },
+        { part_ref: "A1", part_name: "", quantity: 0, to_reorder: false },
+      ],
+    });
+    expect(c).toEqual({
+      type: "depannage",
+      heures: "1",
+      minutes: "35",
+      probleme: "Fuite sur le bras.",
+      travaux: "Remplacement du flexible.",
+      remarques: "",
+      pieces: [
+        { reference: "98765432", designation: "Flexible", quantite: 2, aRecommander: true },
+        { reference: "A1", designation: "", quantite: 1, aRecommander: false },
+      ],
+    });
+  });
+
+  it("ne garde jamais de temps passé pour une maintenance préventive", () => {
+    const c = champsDepuisDictee({
+      type: "preventif",
+      duration_minutes: 60,
+      problem_description: "x",
+      work_done: "Entretien annuel.",
+      maintenance_remarks: "Manchons à prévoir.",
+      parts: [],
+    });
+    expect(c).toMatchObject({ type: "preventif", heures: "", minutes: "", probleme: "", remarques: "Manchons à prévoir.", pieces: [] });
+  });
+
+  it("refuse une réponse inexploitable", () => {
+    expect(champsDepuisDictee(null)).toBeNull();
+    expect(champsDepuisDictee({ type: "autre" })).toBeNull();
   });
 });

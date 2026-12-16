@@ -1,0 +1,34 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { analyserAvecGemini } from "./dictee.server";
+import { champsDepuisDictee, type ChampsDictes } from "./traite";
+
+const FORMATS = ["audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav", "audio/aac", "audio/flac"];
+
+const dictee = z.object({
+  // Environ 6 Mo d'audio : bien plus qu'une dictée de cinq minutes.
+  audio: z
+    .string()
+    .min(1)
+    .max(8_000_000)
+    .regex(/^[A-Za-z0-9+/=]+$/),
+  mimeType: z
+    .string()
+    .max(100)
+    .transform((m) => (m.split(";")[0] ?? "").trim().toLowerCase())
+    .refine((m) => FORMATS.includes(m)),
+});
+
+export type ResultatDictee = { ok: true; champs: ChampsDictes } | { ok: false; erreur: string };
+
+/** Analyse la dictée d'un membre connecté et renvoie les champs du formulaire. N'enregistre rien. */
+export const analyserAudioIntervention = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => dictee.parse(d))
+  .handler(async ({ data }): Promise<ResultatDictee> => {
+    const reponse = await analyserAvecGemini(data.audio, data.mimeType, process.env["GEMINI_API_KEY"]);
+    if (!reponse.ok) return reponse;
+    const champs = champsDepuisDictee(reponse.donnees);
+    return champs ? { ok: true, champs } : { ok: false, erreur: "ia_illisible" };
+  });
