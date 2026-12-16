@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- All app data lives in the in-memory store `src/lib/store.tsx` (seeded from `src/lib/demo-data.ts`); screens read and write through `useStore()`. Why: no database until the user validates the interface, and one swap point when a backend is added.
+- Pure display/business helpers and types live in `src/lib/traite.ts`, tested in `src/test/traite.test.ts`. Why: keeps rules testable without rendering.
+- Installability is manifest-only (`public/manifest.webmanifest`), with no service worker. Why: service workers break Lovable previews; add offline only through the PWA skill's guarded path.
+- Touch UI uses the `tap*`, `field`, `bigcheck` and `panel` utilities from `src/styles.css`. Why: guarantees 56px glove-friendly targets and consistent contrast.

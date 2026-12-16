@@ -10,33 +10,90 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SecretariatRouteImport } from './routes/secretariat'
+import { Route as EquipementsEquipementIdRouteImport } from './routes/equipements.$equipementId'
+import { Route as FermesFermeIdRouteImport } from './routes/fermes.$fermeId'
+import { Route as EquipementsEquipementIdInterventionRouteImport } from './routes/equipements.$equipementId_.intervention'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SecretariatRoute = SecretariatRouteImport.update({
+  id: '/secretariat',
+  path: '/secretariat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EquipementsEquipementIdRoute = EquipementsEquipementIdRouteImport.update({
+  id: '/equipements/$equipementId',
+  path: '/equipements/$equipementId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FermesFermeIdRoute = FermesFermeIdRouteImport.update({
+  id: '/fermes/$fermeId',
+  path: '/fermes/$fermeId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EquipementsEquipementIdInterventionRoute =
+  EquipementsEquipementIdInterventionRouteImport.update({
+    id: '/equipements/$equipementId_/intervention',
+    path: '/equipements/$equipementId/intervention',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/secretariat': typeof SecretariatRoute
+  '/equipements/$equipementId': typeof EquipementsEquipementIdRoute
+  '/fermes/$fermeId': typeof FermesFermeIdRoute
+  '/equipements/$equipementId/intervention': typeof EquipementsEquipementIdInterventionRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/secretariat': typeof SecretariatRoute
+  '/equipements/$equipementId': typeof EquipementsEquipementIdRoute
+  '/fermes/$fermeId': typeof FermesFermeIdRoute
+  '/equipements/$equipementId/intervention': typeof EquipementsEquipementIdInterventionRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/secretariat': typeof SecretariatRoute
+  '/equipements/$equipementId': typeof EquipementsEquipementIdRoute
+  '/fermes/$fermeId': typeof FermesFermeIdRoute
+  '/equipements/$equipementId_/intervention': typeof EquipementsEquipementIdInterventionRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/secretariat'
+    | '/equipements/$equipementId'
+    | '/fermes/$fermeId'
+    | '/equipements/$equipementId/intervention'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/secretariat'
+    | '/equipements/$equipementId'
+    | '/fermes/$fermeId'
+    | '/equipements/$equipementId/intervention'
+  id:
+    | '__root__'
+    | '/'
+    | '/secretariat'
+    | '/equipements/$equipementId'
+    | '/fermes/$fermeId'
+    | '/equipements/$equipementId_/intervention'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SecretariatRoute: typeof SecretariatRoute
+  EquipementsEquipementIdRoute: typeof EquipementsEquipementIdRoute
+  FermesFermeIdRoute: typeof FermesFermeIdRoute
+  EquipementsEquipementIdInterventionRoute: typeof EquipementsEquipementIdInterventionRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +105,44 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/secretariat': {
+      id: '/secretariat'
+      path: '/secretariat'
+      fullPath: '/secretariat'
+      preLoaderRoute: typeof SecretariatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/equipements/$equipementId': {
+      id: '/equipements/$equipementId'
+      path: '/equipements/$equipementId'
+      fullPath: '/equipements/$equipementId'
+      preLoaderRoute: typeof EquipementsEquipementIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/fermes/$fermeId': {
+      id: '/fermes/$fermeId'
+      path: '/fermes/$fermeId'
+      fullPath: '/fermes/$fermeId'
+      preLoaderRoute: typeof FermesFermeIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/equipements/$equipementId_/intervention': {
+      id: '/equipements/$equipementId_/intervention'
+      path: '/equipements/$equipementId/intervention'
+      fullPath: '/equipements/$equipementId/intervention'
+      preLoaderRoute: typeof EquipementsEquipementIdInterventionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SecretariatRoute: SecretariatRoute,
+  EquipementsEquipementIdRoute: EquipementsEquipementIdRoute,
+  FermesFermeIdRoute: FermesFermeIdRoute,
+  EquipementsEquipementIdInterventionRoute:
+    EquipementsEquipementIdInterventionRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

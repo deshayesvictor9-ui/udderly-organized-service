@@ -1,0 +1,324 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { CloudOff, Plus, Trash2 } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { Introuvable, Page, Retour } from "@/components/page";
+import { useStore } from "@/lib/store";
+import { LIBELLE_TYPE, type Piece, type TypeIntervention } from "@/lib/traite";
+
+export const Route = createFileRoute("/equipements/$equipementId_/intervention")({
+  head: () => ({
+    meta: [
+      { title: "Nouvelle intervention — TraiteTrack" },
+      { name: "description", content: "Saisie d'un dépannage ou d'une maintenance préventive, avec les pièces changées." },
+      { property: "og:title", content: "Nouvelle intervention — TraiteTrack" },
+      { property: "og:description", content: "Saisie d'un dépannage ou d'une maintenance préventive, avec les pièces changées." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: NouvelleIntervention,
+});
+
+type Brouillon = {
+  type: TypeIntervention;
+  date: string;
+  technicien: string;
+  heures: string;
+  minutes: string;
+  probleme: string;
+  travaux: string;
+  remarques: string;
+  pieces: Piece[];
+};
+
+const PIECE_VIDE: Piece = { reference: "", designation: "", quantite: 1, aRecommander: false };
+
+const VIDE: Brouillon = {
+  type: "depannage",
+  date: "",
+  technicien: "",
+  heures: "",
+  minutes: "",
+  probleme: "",
+  travaux: "",
+  remarques: "",
+  pieces: [],
+};
+
+function aujourdhui(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+const cle = (equipementId: string) => `traitetrack:brouillon:${equipementId}`;
+
+function NouvelleIntervention() {
+  const { equipementId } = Route.useParams();
+  const { equipements, fermes, ajouterIntervention } = useStore();
+  const navigate = useNavigate();
+  const [b, setB] = useState<Brouillon>(VIDE);
+  const [charge, setCharge] = useState(false);
+  const [repris, setRepris] = useState(false);
+
+  // Reprise du brouillon enregistré sur l'appareil.
+  useEffect(() => {
+    let depart: Brouillon = { ...VIDE, date: aujourdhui() };
+    try {
+      const brut = window.localStorage.getItem(cle(equipementId));
+      if (brut) {
+        depart = { ...depart, ...(JSON.parse(brut) as Partial<Brouillon>) };
+        setRepris(true);
+      }
+    } catch {
+      // Brouillon illisible : on repart d'un formulaire vide.
+    }
+    setB(depart);
+    setCharge(true);
+  }, [equipementId]);
+
+  // Sauvegarde automatique à chaque modification.
+  useEffect(() => {
+    if (!charge) return;
+    try {
+      window.localStorage.setItem(cle(equipementId), JSON.stringify(b));
+    } catch {
+      // Stockage indisponible : la saisie reste à l'écran.
+    }
+  }, [b, charge, equipementId]);
+
+  const eq = equipements.find((e) => e.id === equipementId);
+  if (!eq) return <Introuvable quoi="Équipement" />;
+  const ferme = fermes.find((f) => f.id === eq.fermeId);
+  const depannage = b.type === "depannage";
+
+  const maj = <K extends keyof Brouillon>(champ: K, valeur: Brouillon[K]) => setB((p) => ({ ...p, [champ]: valeur }));
+  const majPiece = (index: number, patch: Partial<Piece>) =>
+    setB((p) => ({ ...p, pieces: p.pieces.map((x, n) => (n === index ? { ...x, ...patch } : x)) }));
+
+  function effacer() {
+    try {
+      window.localStorage.removeItem(cle(equipementId));
+    } catch {
+      // rien à effacer
+    }
+  }
+
+  function enregistrer(e: FormEvent) {
+    e.preventDefault();
+    const duree = (Number(b.heures) || 0) * 60 + (Number(b.minutes) || 0);
+    ajouterIntervention({
+      id: crypto.randomUUID(),
+      equipementId,
+      date: b.date || aujourdhui(),
+      type: b.type,
+      technicien: b.technicien.trim(),
+      dureeMinutes: depannage ? duree : null,
+      probleme: depannage ? b.probleme.trim() : "",
+      travaux: b.travaux.trim(),
+      remarques: depannage ? "" : b.remarques.trim(),
+      pieces: b.pieces
+        .filter((p) => p.reference.trim())
+        .map((p) => ({ ...p, reference: p.reference.trim(), designation: p.designation.trim(), quantite: Math.max(1, p.quantite || 1) })),
+      saisiCodial: false,
+    });
+    effacer();
+    setCharge(false);
+    toast.success("Intervention enregistrée");
+    void navigate({ to: "/equipements/$equipementId", params: { equipementId } });
+  }
+
+  const etiquette = "flex flex-col gap-1.5 font-semibold";
+
+  return (
+    <Page>
+      <Retour to="/equipements/$equipementId" params={{ equipementId }} label={eq.nom} />
+      <h1 className="text-4xl font-bold leading-tight">Nouvelle intervention</h1>
+      <p className="text-lg text-muted-foreground">
+        {eq.nom} · {ferme?.nom}
+      </p>
+
+      <p className="mt-3 flex items-center gap-2 rounded-lg bg-secondary px-3 py-2 text-sm font-medium" aria-live="polite">
+        <CloudOff className="size-5 shrink-0" aria-hidden />
+        {repris ? "Brouillon repris. " : ""}Brouillon enregistré automatiquement sur cet appareil, même sans réseau.
+      </p>
+
+      <form onSubmit={enregistrer} className="mt-4 flex flex-col gap-5">
+        <div role="radiogroup" aria-label="Type d'intervention" className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-primary bg-card p-1.5">
+          {(["depannage", "preventive"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              role="radio"
+              aria-checked={b.type === t}
+              onClick={() => maj("type", t)}
+              className={
+                "tap min-h-16 px-2 text-center leading-tight " +
+                (b.type === t ? (t === "depannage" ? "tap-action" : "tap-primary") : "text-primary hover:bg-secondary")
+              }
+            >
+              {LIBELLE_TYPE[t]}
+            </button>
+          ))}
+        </div>
+
+        <section className="panel flex flex-col gap-4 p-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className={etiquette}>
+              Date
+              <input type="date" className="field font-normal" value={b.date} onChange={(e) => maj("date", e.target.value)} required />
+            </label>
+            <label className={etiquette}>
+              Nom du technicien
+              <input
+                className="field font-normal"
+                value={b.technicien}
+                onChange={(e) => maj("technicien", e.target.value)}
+                autoComplete="name"
+                required
+              />
+            </label>
+          </div>
+
+          {depannage && (
+            <fieldset>
+              <legend className="font-semibold">Temps passé</legend>
+              <div className="mt-1.5 grid grid-cols-2 gap-3">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={24}
+                    className="field"
+                    value={b.heures}
+                    onChange={(e) => maj("heures", e.target.value)}
+                    placeholder="0"
+                    aria-label="Heures"
+                  />
+                  <span className="font-semibold">heures</span>
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={59}
+                    step={5}
+                    className="field"
+                    value={b.minutes}
+                    onChange={(e) => maj("minutes", e.target.value)}
+                    placeholder="0"
+                    aria-label="Minutes"
+                  />
+                  <span className="font-semibold">minutes</span>
+                </label>
+              </div>
+            </fieldset>
+          )}
+
+          {depannage && (
+            <label className={etiquette}>
+              Problème constaté
+              <textarea className="field min-h-28 font-normal" value={b.probleme} onChange={(e) => maj("probleme", e.target.value)} required />
+            </label>
+          )}
+
+          <label className={etiquette}>
+            Travaux effectués
+            <textarea className="field min-h-28 font-normal" value={b.travaux} onChange={(e) => maj("travaux", e.target.value)} required />
+          </label>
+
+          {!depannage && (
+            <label className={etiquette}>
+              Remarques spéciales maintenance
+              <textarea className="field min-h-28 font-normal" value={b.remarques} onChange={(e) => maj("remarques", e.target.value)} />
+            </label>
+          )}
+        </section>
+
+        <section className="panel p-4">
+          <h2 className="text-2xl font-bold">Pièces changées</h2>
+          {b.pieces.length === 0 && <p className="mt-1 text-muted-foreground">Aucune pièce pour l'instant.</p>}
+          <ul className="mt-3 flex flex-col gap-4">
+            {b.pieces.map((p, n) => (
+              <li key={n} className="rounded-xl border-2 border-border bg-background p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-lg font-bold">Pièce {n + 1}</span>
+                  <button
+                    type="button"
+                    className="flex size-12 items-center justify-center rounded-lg text-destructive hover:bg-destructive/10 focus-visible:outline-3 focus-visible:outline-ring"
+                    aria-label={`Supprimer la pièce ${n + 1}`}
+                    onClick={() => setB((prev) => ({ ...prev, pieces: prev.pieces.filter((_, k) => k !== n) }))}
+                  >
+                    <Trash2 className="size-6" aria-hidden />
+                  </button>
+                </div>
+                <div className="mt-1 grid gap-3 sm:grid-cols-[1fr_1.4fr_6.5rem]">
+                  <label className={etiquette}>
+                    Référence pièce
+                    <input
+                      className="field font-mono font-normal"
+                      inputMode="numeric"
+                      value={p.reference}
+                      onChange={(e) => majPiece(n, { reference: e.target.value })}
+                    />
+                  </label>
+                  <label className={etiquette}>
+                    <span>
+                      Désignation <span className="font-normal text-muted-foreground">(optionnelle)</span>
+                    </span>
+                    <input className="field font-normal" value={p.designation} onChange={(e) => majPiece(n, { designation: e.target.value })} />
+                  </label>
+                  <label className={etiquette}>
+                    Quantité
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      className="field font-normal"
+                      value={p.quantite}
+                      onChange={(e) => majPiece(n, { quantite: Number(e.target.value) })}
+                    />
+                  </label>
+                </div>
+                <label className="mt-3 flex min-h-12 cursor-pointer items-center gap-3 font-semibold">
+                  <input
+                    type="checkbox"
+                    className="bigcheck"
+                    checked={p.aRecommander}
+                    onChange={(e) => majPiece(n, { aRecommander: e.target.checked })}
+                  />
+                  À recommander
+                </label>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="tap tap-outline mt-4 w-full border-dashed"
+            onClick={() => setB((prev) => ({ ...prev, pieces: [...prev.pieces, { ...PIECE_VIDE }] }))}
+          >
+            <Plus className="size-7" aria-hidden />
+            Ajouter une pièce
+          </button>
+        </section>
+
+        <button type="submit" className="tap tap-action min-h-18 w-full text-2xl">
+          Enregistrer l'intervention
+        </button>
+        <button
+          type="button"
+          className="tap w-full text-muted-foreground underline underline-offset-4"
+          onClick={() => {
+            setB({ ...VIDE, date: aujourdhui() });
+            setRepris(false);
+          }}
+        >
+          Vider le brouillon
+        </button>
+      </form>
+    </Page>
+  );
+}

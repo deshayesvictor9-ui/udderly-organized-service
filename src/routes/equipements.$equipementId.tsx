@@ -1,0 +1,158 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Lock, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react";
+import { useState } from "react";
+import { Introuvable, Page, Retour } from "@/components/page";
+import { QrCodeDialog } from "@/components/qr-dialogs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useStore } from "@/lib/store";
+import { formatDate, formatTemps, LIBELLE_TYPE, trierParDateDesc } from "@/lib/traite";
+
+export const Route = createFileRoute("/equipements/$equipementId")({
+  head: () => ({
+    meta: [
+      { title: "Fiche équipement — TraiteTrack" },
+      { name: "description", content: "Historique des interventions et notes d'équipe pour cet équipement." },
+      { property: "og:title", content: "Fiche équipement — TraiteTrack" },
+      { property: "og:description", content: "Historique des interventions et notes d'équipe pour cet équipement." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: FicheEquipement,
+});
+
+const ONGLET =
+  "h-12 flex-1 rounded-lg font-display text-xl font-bold text-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground";
+
+function FicheEquipement() {
+  const { equipementId } = Route.useParams();
+  const { equipements, fermes, interventions, notes, enregistrerNote } = useStore();
+  const [qr, setQr] = useState(false);
+
+  const eq = equipements.find((e) => e.id === equipementId);
+  if (!eq) return <Introuvable quoi="Équipement" />;
+  const ferme = fermes.find((f) => f.id === eq.fermeId);
+  const historique = trierParDateDesc(interventions.filter((i) => i.equipementId === eq.id));
+
+  return (
+    <Page>
+      <Retour to="/fermes/$fermeId" params={{ fermeId: eq.fermeId }} label={ferme?.nom ?? "Ferme"} />
+
+      {eq.alerte && (
+        <div role="alert" className="mb-4 flex items-start gap-3 rounded-xl bg-destructive p-4 text-destructive-foreground shadow-card">
+          <TriangleAlert className="mt-0.5 size-8 shrink-0" aria-hidden />
+          <div>
+            <p className="font-display text-xl font-bold uppercase tracking-wide">Panne récurrente</p>
+            <p className="text-lg font-medium leading-snug">{eq.alerte}</p>
+          </div>
+        </div>
+      )}
+
+      <section className="panel p-5">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+          <div className="min-w-0">
+            <h1 className="text-4xl font-bold leading-tight">{eq.nom}</h1>
+            <p className="mt-1 inline-block rounded-full bg-secondary px-3 py-1 font-semibold">{eq.categorie}</p>
+          </div>
+          <button type="button" className="tap tap-outline shrink-0 px-4" onClick={() => setQr(true)}>
+            <QrCode className="size-7" aria-hidden />
+            QR Code
+          </button>
+        </div>
+        <p className="mt-3 text-muted-foreground">
+          N° de série : <span className="break-all font-mono font-semibold text-foreground">{eq.numeroSerie}</span>
+        </p>
+        <Link
+          to="/equipements/$equipementId/intervention"
+          params={{ equipementId: eq.id }}
+          className="tap tap-action mt-5 min-h-18 w-full text-2xl"
+        >
+          <Plus className="size-8" aria-hidden />
+          Nouvelle intervention
+        </Link>
+      </section>
+
+      <Tabs defaultValue="historique" className="mt-6">
+        <TabsList className="h-auto w-full gap-1 rounded-xl border-2 border-primary bg-card p-1">
+          <TabsTrigger value="historique" className={ONGLET}>
+            Historique
+          </TabsTrigger>
+          <TabsTrigger value="notes" className={ONGLET}>
+            Notes entre techs
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="historique" className="mt-4">
+          {historique.length === 0 ? (
+            <p className="panel p-6 text-center text-lg">Aucune intervention enregistrée pour cet équipement.</p>
+          ) : (
+            <ol className="flex flex-col gap-3">
+              {historique.map((i) => (
+                <li key={i.id} className="panel p-4">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
+                    <span
+                      className={
+                        i.type === "depannage"
+                          ? "rounded-full bg-action px-3 py-0.5 text-sm font-bold text-action-foreground"
+                          : "rounded-full bg-primary px-3 py-0.5 text-sm font-bold text-primary-foreground"
+                      }
+                    >
+                      {LIBELLE_TYPE[i.type]}
+                    </span>
+                    {i.type === "depannage" && <span className="font-semibold">{formatTemps(i)}</span>}
+                  </div>
+                  <p className="mt-1 flex items-center gap-1.5 text-muted-foreground">
+                    <Wrench className="size-4" aria-hidden />
+                    {i.technicien}
+                  </p>
+                  <p className="mt-2 text-lg leading-snug">{i.type === "depannage" ? i.probleme || i.travaux : i.travaux}</p>
+                  {i.remarques && <p className="mt-1 italic text-muted-foreground">Remarque : {i.remarques}</p>}
+                  {i.pieces.length > 0 && (
+                    <ul className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
+                      {i.pieces.map((p, n) => (
+                        <li key={n} className="flex flex-wrap items-center gap-x-2">
+                          <span className="font-mono font-semibold">{p.reference}</span>
+                          {p.designation && <span>· {p.designation}</span>}
+                          <span className="text-muted-foreground">× {p.quantite}</span>
+                          {p.aRecommander && (
+                            <span className="rounded-full bg-destructive px-2 py-0.5 text-xs font-bold text-destructive-foreground">
+                              À recommander
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+        </TabsContent>
+
+        <TabsContent value="notes" className="mt-4">
+          <div className="panel p-4">
+            <p className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2.5 font-semibold text-primary-foreground">
+              <Lock className="size-5 shrink-0" aria-hidden />
+              Privé équipe - jamais imprimé sur le rapport
+            </p>
+            <label htmlFor="notes-techs" className="mt-4 block font-semibold">
+              Notes entre techniciens
+            </label>
+            <textarea
+              id="notes-techs"
+              className="field mt-1.5 min-h-48"
+              value={notes[eq.id] ?? ""}
+              onChange={(e) => enregistrerNote(eq.id, e.target.value)}
+              placeholder="Astuces, points de vigilance, historique non officiel…"
+            />
+            <p className="mt-2 text-sm text-muted-foreground">Enregistré au fil de la saisie.</p>
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      <QrCodeDialog open={qr} onOpenChange={setQr} nom={eq.nom} numeroSerie={eq.numeroSerie} />
+    </Page>
+  );
+}

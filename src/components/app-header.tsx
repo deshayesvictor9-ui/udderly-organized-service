@@ -1,0 +1,71 @@
+import { Link } from "@tanstack/react-router";
+import { ClipboardList, Menu, Tractor } from "lucide-react";
+import { useState } from "react";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+
+const LIENS = [
+  { to: "/", label: "Fermes", icon: Tractor },
+  { to: "/secretariat", label: "Secrétariat", icon: ClipboardList },
+] as const;
+
+export function AppHeader() {
+  const [ouvert, setOuvert] = useState(false);
+  return (
+    <header className="sticky top-0 z-40 bg-primary text-primary-foreground shadow-md">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
+        <Link to="/" className="flex items-center gap-3 rounded-md focus-visible:outline-3 focus-visible:outline-ring">
+          <img src="/favicon.svg" alt="" width={36} height={36} className="size-9 rounded-lg ring-1 ring-primary-foreground/30" />
+          <span className="font-display text-2xl font-bold tracking-wide">
+            Traite<span className="text-action">Track</span>
+          </span>
+        </Link>
+
+        <nav className="hidden items-center gap-2 md:flex" aria-label="Navigation principale">
+          {LIENS.map(({ to, label, icon: Icon }) => (
+            <Link
+              key={to}
+              to={to}
+              activeOptions={{ exact: to === "/" }}
+              className="flex h-11 items-center gap-2 rounded-lg px-4 font-display text-lg font-semibold text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground data-[status=active]:bg-primary-foreground/15 data-[status=active]:text-primary-foreground"
+            >
+              <Icon className="size-5" aria-hidden />
+              {label}
+            </Link>
+          ))}
+        </nav>
+
+        <Sheet open={ouvert} onOpenChange={setOuvert}>
+          <SheetTrigger asChild>
+            <button
+              type="button"
+              className="flex size-12 items-center justify-center rounded-lg hover:bg-primary-foreground/10 focus-visible:outline-3 focus-visible:outline-ring md:hidden"
+              aria-label="Ouvrir le menu"
+            >
+              <Menu className="size-8" aria-hidden />
+            </button>
+          </SheetTrigger>
+          <SheetContent side="right" className="w-72">
+            <SheetHeader>
+              <SheetTitle className="font-display text-2xl">Menu</SheetTitle>
+              <SheetDescription>Choisissez un écran.</SheetDescription>
+            </SheetHeader>
+            <nav className="mt-2 flex flex-col gap-3 px-4" aria-label="Menu">
+              {LIENS.map(({ to, label, icon: Icon }) => (
+                <Link
+                  key={to}
+                  to={to}
+                  activeOptions={{ exact: to === "/" }}
+                  onClick={() => setOuvert(false)}
+                  className="tap tap-outline justify-start data-[status=active]:bg-primary data-[status=active]:text-primary-foreground"
+                >
+                  <Icon className="size-6" aria-hidden />
+                  {label}
+                </Link>
+              ))}
+            </nav>
+          </SheetContent>
+        </Sheet>
+      </div>
+    </header>
+  );
+}
