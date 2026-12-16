@@ -4,10 +4,10 @@ import autoTable from "jspdf-autotable";
 import { formatDate, formatTemps, type DonneesRapport } from "./traite";
 
 type RVB = [number, number, number];
-const MARINE: RVB = [20, 33, 61];
-const ORANGE: RVB = [217, 95, 2];
-const ROUGE: RVB = [200, 30, 30];
-const ARDOISE: RVB = [228, 233, 241];
+const MARINE: RVB = [0, 75, 147];
+const ORANGE: RVB = [0, 136, 206]; // accent bleu clair du thème
+const ROUGE: RVB = [220, 38, 38];
+const ARDOISE: RVB = [220, 229, 240];
 const GRIS: RVB = [95, 105, 120];
 
 const LARGEUR = 210;
@@ -117,7 +117,7 @@ function dessiner(d: DonneesRapport, echelle: number): jsPDF {
   doc.setTextColor(...GRIS);
   for (let page = 1; page <= doc.getNumberOfPages(); page++) {
     doc.setPage(page);
-    doc.text("Rapport généré avec TraiteTrack", MARGE, 290);
+    doc.text("Rapport généré avec Lait's Fix", MARGE, 290);
   }
   return doc;
 }

@@ -9,9 +9,9 @@ import { aujourdhui, pannesRecurrentes, lienTelephone } from "@/lib/traite";
 export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
   head: () => ({
     meta: [
-      { title: "Fiche ferme — TraiteTrack" },
+      { title: "Fiche ferme — Lait's Fix" },
       { name: "description", content: "Coordonnées, note d'accès et équipements suivis sur la ferme." },
-      { property: "og:title", content: "Fiche ferme — TraiteTrack" },
+      { property: "og:title", content: "Fiche ferme — Lait's Fix" },
       { property: "og:description", content: "Coordonnées, note d'accès et équipements suivis sur la ferme." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

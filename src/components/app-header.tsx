@@ -16,12 +16,12 @@ export function AppHeader() {
   const { profil } = useStore();
   const deconnexion = useDeconnexion();
   return (
-    <header className="sticky top-0 z-40 bg-primary text-primary-foreground shadow-md">
+    <header className="sticky top-0 z-40 bg-primary-strong text-primary-foreground shadow-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
         <Link to="/" className="flex items-center gap-3 rounded-md focus-visible:outline-3 focus-visible:outline-ring">
           <img src="/favicon.svg" alt="" width={36} height={36} className="size-9 rounded-lg ring-1 ring-primary-foreground/30" />
           <span className="font-display text-2xl font-bold tracking-wide">
-            Traite<span className="text-action">Track</span>
+            Lait's <span className="text-action">Fix</span>
           </span>
         </Link>
 

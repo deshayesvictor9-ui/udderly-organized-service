@@ -12,9 +12,9 @@ import { aujourdhui, formatDate, formatTemps, LIBELLE_TYPE, pannesRecurrentes, t
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
   head: () => ({
     meta: [
-      { title: "Fiche équipement — TraiteTrack" },
+      { title: "Fiche équipement — Lait's Fix" },
       { name: "description", content: "Historique des interventions et notes d'équipe pour cet équipement." },
-      { property: "og:title", content: "Fiche équipement — TraiteTrack" },
+      { property: "og:title", content: "Fiche équipement — Lait's Fix" },
       { property: "og:description", content: "Historique des interventions et notes d'équipe pour cet équipement." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -35,9 +35,9 @@ export const Route = createFileRoute("/_authenticated/secretariat")({
   search: { middlewares: [stripSearchParams(SANS_FILTRE)] },
   head: () => ({
     meta: [
-      { title: "Secrétariat — TraiteTrack" },
+      { title: "Secrétariat — Lait's Fix" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Secrétariat — TraiteTrack" },
+      { property: "og:title", content: "Secrétariat — Lait's Fix" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

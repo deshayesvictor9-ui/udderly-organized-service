@@ -15,9 +15,9 @@ const DESCRIPTION = "Votre concession et les membres de l'équipe qui y ont acc�
 export const Route = createFileRoute("/_authenticated/parametres")({
   head: () => ({
     meta: [
-      { title: "Paramètres / Équipe — TraiteTrack" },
+      { title: "Paramètres / Équipe — Lait's Fix" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Paramètres / Équipe — TraiteTrack" },
+      { property: "og:title", content: "Paramètres / Équipe — Lait's Fix" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

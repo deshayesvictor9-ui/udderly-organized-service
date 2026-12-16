@@ -175,7 +175,7 @@ export function urlEquipement(origine: string, equipementId: string): string {
   return `${origine}/equipements/${equipementId}`;
 }
 
-/** Identifiant d'équipement lu dans un QR code TraiteTrack, ou null si ce n'en est pas un. */
+/** Identifiant d'équipement lu dans un QR code Lait's Fix, ou null si ce n'en est pas un. */
 export function idEquipementDepuisScan(texte: string): string | null {
   const m = /\/equipements\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]|$)/i.exec(texte.trim());
   return m?.[1]?.toLowerCase() ?? null;
