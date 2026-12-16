@@ -145,7 +145,11 @@ export async function enregistrerNote(equipementId: string, texte: string): Prom
 }
 
 /** `aPrevoir` : texte "À prévoir à la prochaine visite", "" s'il n'y en a pas. */
-export type SaisieIntervention = Omit<Intervention, "id" | "saisiCodial"> & { aPrevoir: string };
+export type SaisieIntervention = Omit<Intervention, "id" | "saisiCodial"> & {
+  aPrevoir: string;
+  /** Identifiant d'envoi du brouillon : rejouer le même envoi ne crée jamais de doublon. */
+  demande: string;
+};
 
 /** L'intervention, ses pièces, ses photos et son éventuel rappel sont enregistrés ensemble : tout ou rien. */
 export async function creerIntervention(i: SaisieIntervention): Promise<string> {
@@ -157,6 +161,7 @@ export async function creerIntervention(i: SaisieIntervention): Promise<string> 
   }));
   return verifier(
     await supabase.rpc("creer_intervention_suivie", {
+      p_request_id: i.demande,
       p_equipement_id: i.equipementId,
       p_date: i.date,
       p_type: i.type,

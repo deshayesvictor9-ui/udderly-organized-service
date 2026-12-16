@@ -278,6 +278,7 @@ export type Database = {
           preventive_visit_number: number | null
           problem_description: string
           processed_erp: boolean
+          request_id: string | null
           tech_id: string | null
           tech_name: string
           type: string
@@ -296,6 +297,7 @@ export type Database = {
           preventive_visit_number?: number | null
           problem_description?: string
           processed_erp?: boolean
+          request_id?: string | null
           tech_id?: string | null
           tech_name: string
           type: string
@@ -313,6 +315,7 @@ export type Database = {
           preventive_visit_number?: number | null
           problem_description?: string
           processed_erp?: boolean
+          request_id?: string | null
           tech_id?: string | null
           tech_name?: string
           type?: string
@@ -501,6 +504,7 @@ export type Database = {
           p_parts: Json
           p_photo_urls: string[]
           p_problem_description: string
+          p_request_id: string
           p_tech_name: string
           p_type: string
           p_visit_number: number

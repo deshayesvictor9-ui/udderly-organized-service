@@ -8,6 +8,7 @@ import { Introuvable, Page, Retour } from "@/components/page";
 import { SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { PieceCatalogueDialog } from "@/components/piece-catalogue-dialog";
 import { ScanPieceDialog } from "@/components/qr-dialogs";
+import { garderPhotosBrouillon, lirePhotosBrouillon } from "@/lib/photos-brouillon";
 import { usePreferences } from "@/lib/preferences";
 import { useStore } from "@/lib/store";
 import {
@@ -50,6 +51,8 @@ type Brouillon = {
   /** Numéro de visite choisi à la main ; null = proposé d'après le dernier préventif. */
   visite: number | null;
   aPrevoir: string;
+  /** Identifiant d'envoi : le même tant que le brouillon n'est pas enregistré, pour ne jamais doubler. */
+  demande: string;
 };
 
 const PIECE_VIDE: Piece = { reference: "", designation: "", quantite: 1, aRecommander: false };
@@ -66,6 +69,7 @@ const VIDE: Brouillon = {
   pieces: [],
   visite: null,
   aPrevoir: "",
+  demande: "",
 };
 
 const cle = (equipementId: string) => `traitetrack:brouillon:${equipementId}`;
@@ -79,8 +83,28 @@ function NouvelleIntervention() {
   const [charge, setCharge] = useState(false);
   const [repris, setRepris] = useState(false);
   const [envoi, setEnvoi] = useState(false);
-  // Les photos restent en mémoire (trop lourdes pour le brouillon) et partent à l'enregistrement.
+  // Les photos du brouillon sont gardées à part sur l'appareil et partent à l'enregistrement.
   const [photos, setPhotos] = useState<PhotoChoisie[]>([]);
+  const [photosChargees, setPhotosChargees] = useState(false);
+  const [preparation, setPreparation] = useState(false);
+
+  useEffect(() => {
+    let actif = true;
+    setPhotosChargees(false);
+    void lirePhotosBrouillon(cle(equipementId)).then((gardees) => {
+      if (!actif) return;
+      setPhotos(gardees.map((p) => ({ ...p, apercu: URL.createObjectURL(p.image) })));
+      setPhotosChargees(true);
+    });
+    return () => {
+      actif = false;
+    };
+  }, [equipementId]);
+
+  useEffect(() => {
+    if (!photosChargees || !charge) return;
+    void garderPhotosBrouillon(cle(equipementId), photos);
+  }, [photos, photosChargees, charge, equipementId]);
   // Scan d'un sachet : `ligne` vaut le numéro de la ligne à remplir, ou null pour une nouvelle pièce.
   const [scan, setScan] = useState<{ ligne: number | null } | null>(null);
   const [inconnu, setInconnu] = useState<{ code: string; ligne: number | null } | null>(null);
@@ -95,11 +119,13 @@ function NouvelleIntervention() {
         // Les brouillons d'avant la base utilisaient un autre libellé interne.
         if (depart.type !== "depannage") depart.type = "preventif";
         if (!depart.technicien) depart.technicien = profil.nomComplet;
+        if (typeof depart.demande !== "string") depart.demande = "";
         setRepris(true);
       }
     } catch {
       // Brouillon illisible : on repart d'un formulaire vide.
     }
+    if (!depart.demande) depart.demande = crypto.randomUUID();
     setB(depart);
     setCharge(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -180,6 +206,7 @@ function NouvelleIntervention() {
         numeroVisite: depannage ? null : visite,
         photos: chemins,
         aPrevoir: b.aPrevoir.trim(),
+        demande: b.demande,
       });
     } catch {
       // Le brouillon reste sur l'appareil : rien n'est perdu.
@@ -188,6 +215,7 @@ function NouvelleIntervention() {
       return;
     }
     effacer();
+    void garderPhotosBrouillon(cle(equipementId), []);
     for (const p of photos) URL.revokeObjectURL(p.apercu);
     setCharge(false);
     toast.success("Intervention enregistrée");
@@ -415,7 +443,7 @@ function NouvelleIntervention() {
           </button>
         </section>
 
-        <SelecteurPhotos photos={photos} onChange={setPhotos} disabled={envoi} />
+        <SelecteurPhotos photos={photos} onChange={setPhotos} onPreparation={setPreparation} disabled={envoi || !photosChargees} />
 
         <section className="panel p-4">
           <label className={etiquette}>
@@ -433,14 +461,14 @@ function NouvelleIntervention() {
           </label>
         </section>
 
-        <button type="submit" className="tap tap-action min-h-18 w-full text-2xl" disabled={envoi}>
-          {envoi ? "Envoi…" : "Enregistrer l'intervention"}
+        <button type="submit" className="tap tap-action min-h-18 w-full text-2xl" disabled={envoi || preparation || !photosChargees}>
+          {envoi ? "Envoi…" : preparation ? "Préparation des photos…" : "Enregistrer l'intervention"}
         </button>
         <button
           type="button"
           className="tap w-full text-muted-foreground underline underline-offset-4"
           onClick={() => {
-            setB({ ...VIDE, date: aujourdhui(), technicien: profil.nomComplet });
+            setB({ ...VIDE, date: aujourdhui(), technicien: profil.nomComplet, demande: crypto.randomUUID() });
             for (const p of photos) URL.revokeObjectURL(p.apercu);
             setPhotos([]);
             setRepris(false);

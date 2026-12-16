@@ -90,7 +90,15 @@ export function BoutonPhotos({ chemins, compact }: { chemins: string[]; compact?
 /** Photo choisie dans le formulaire : compressée tout de suite, envoyée à l'enregistrement. */
 export type PhotoChoisie = { id: string; image: Blob; apercu: string; /** Emplacement une fois envoyée. */ chemin?: string };
 
-export function SelecteurPhotos({ photos, onChange, disabled }: { photos: PhotoChoisie[]; onChange: (p: PhotoChoisie[]) => void; disabled?: boolean }) {
+type Props = {
+  photos: PhotoChoisie[];
+  onChange: (maj: (avant: PhotoChoisie[]) => PhotoChoisie[]) => void;
+  /** Prévient quand des photos sont en cours de compression : l'envoi doit attendre. */
+  onPreparation?: (enCours: boolean) => void;
+  disabled?: boolean;
+};
+
+export function SelecteurPhotos({ photos, onChange, onPreparation, disabled }: Props) {
   const fichier = useRef<HTMLInputElement>(null);
   const [enCours, setEnCours] = useState(false);
   const [ouverte, setOuverte] = useState<string | null>(null);
@@ -99,6 +107,7 @@ export function SelecteurPhotos({ photos, onChange, disabled }: { photos: PhotoC
   async function ajouter(choisis: File[]) {
     if (choisis.length > places) toast.error(`${PHOTOS_MAX} photos au plus par intervention.`);
     setEnCours(true);
+    onPreparation?.(true);
     const ajoutees: PhotoChoisie[] = [];
     for (const f of choisis.slice(0, places)) {
       try {
@@ -108,8 +117,9 @@ export function SelecteurPhotos({ photos, onChange, disabled }: { photos: PhotoC
         toast.error("Cette image n'a pas pu être lue. Essayez une autre photo.");
       }
     }
+    if (ajoutees.length > 0) onChange((avant) => [...avant, ...ajoutees].slice(0, PHOTOS_MAX));
     setEnCours(false);
-    if (ajoutees.length > 0) onChange([...photos, ...ajoutees]);
+    onPreparation?.(false);
   }
 
   return (
@@ -129,7 +139,7 @@ export function SelecteurPhotos({ photos, onChange, disabled }: { photos: PhotoC
                 disabled={disabled}
                 onClick={() => {
                   URL.revokeObjectURL(p.apercu);
-                  onChange(photos.filter((x) => x.id !== p.id));
+                  onChange((avant) => avant.filter((x) => x.id !== p.id));
                 }}
                 aria-label={`Retirer la photo ${n + 1}`}
                 className="absolute -right-2 -top-2 flex size-11 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-card focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
@@ -144,7 +154,7 @@ export function SelecteurPhotos({ photos, onChange, disabled }: { photos: PhotoC
         <ImagePlus className="size-7 shrink-0" aria-hidden />
         {enCours ? "Préparation…" : places <= 0 ? `${PHOTOS_MAX} photos ajoutées` : "Prendre / Ajouter une photo"}
       </button>
-      <p className="mt-2 text-sm text-muted-foreground">Les photos sont allégées avant l'envoi. Elles ne sont pas gardées dans le brouillon si vous quittez cette page.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Les photos sont allégées avant l'envoi et gardées dans le brouillon sur cet appareil.</p>
       <input
         ref={fichier}
         type="file"
