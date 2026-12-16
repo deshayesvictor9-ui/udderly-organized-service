@@ -19,12 +19,13 @@ type Store = {
 
 const StoreContext = createContext<Store | null>(null);
 
-const CLES = {
-  profil: ["profil"],
-  fermes: ["fermes"],
-  equipements: ["equipements"],
-  interventions: ["interventions"],
-} as const;
+// Les clés portent l'utilisateur : le cache d'un compte n'est jamais relu par un autre.
+const cles = (userId: string) => ({
+  profil: ["profil", userId] as const,
+  fermes: ["fermes", userId] as const,
+  equipements: ["equipements", userId] as const,
+  interventions: ["interventions", userId] as const,
+});
 
 function Etat({ children }: { children: ReactNode }) {
   return (
@@ -35,10 +36,11 @@ function Etat({ children }: { children: ReactNode }) {
 }
 
 // Toutes les données viennent de Supabase ; les écrans passent par useStore().
-export function StoreProvider({ children, onDeconnexion }: { children: ReactNode; onDeconnexion: () => void }) {
+export function StoreProvider({ children, userId, onDeconnexion }: { children: ReactNode; userId: string; onDeconnexion: () => void }) {
   const qc = useQueryClient();
-  const profil = useQuery({ queryKey: CLES.profil, queryFn: donnees.chargerProfil });
-  const pret = !!profil.data;
+  const CLES = useMemo(() => cles(userId), [userId]);
+  const profil = useQuery({ queryKey: CLES.profil, queryFn: () => donnees.chargerProfil(userId) });
+  const pret = profil.data?.id === userId;
   const fermes = useQuery({ queryKey: CLES.fermes, queryFn: donnees.chargerFermes, enabled: pret });
   const equipements = useQuery({ queryKey: CLES.equipements, queryFn: donnees.chargerEquipements, enabled: pret });
   const interventions = useQuery({ queryKey: CLES.interventions, queryFn: donnees.chargerInterventions, enabled: pret });
@@ -49,7 +51,7 @@ export function StoreProvider({ children, onDeconnexion }: { children: ReactNode
       await qc.invalidateQueries({ queryKey: CLES.fermes });
       return id;
     },
-    [qc],
+    [qc, CLES],
   );
   const enregistrerEquipement = useCallback(
     async (e: SaisieEquipement) => {
@@ -57,14 +59,14 @@ export function StoreProvider({ children, onDeconnexion }: { children: ReactNode
       await qc.invalidateQueries({ queryKey: CLES.equipements });
       return id;
     },
-    [qc],
+    [qc, CLES],
   );
   const ajouterIntervention = useCallback(
     async (i: SaisieIntervention) => {
       await donnees.creerIntervention(i);
       await qc.invalidateQueries({ queryKey: CLES.interventions });
     },
-    [qc],
+    [qc, CLES],
   );
   const enregistrerNote = useCallback(
     async (equipementId: string, texte: string) => {
@@ -73,7 +75,7 @@ export function StoreProvider({ children, onDeconnexion }: { children: ReactNode
         prev?.map((e) => (e.id === equipementId ? { ...e, notes: texte } : e)),
       );
     },
-    [qc],
+    [qc, CLES],
   );
   const basculerCodial = useCallback(
     (interventionId: string) => {
@@ -89,12 +91,12 @@ export function StoreProvider({ children, onDeconnexion }: { children: ReactNode
         toast.error("La case n'a pas pu être enregistrée. Vérifiez le réseau et réessayez.");
       });
     },
-    [qc],
+    [qc, CLES],
   );
 
   const value = useMemo<Store | null>(
     () =>
-      profil.data && fermes.data && equipements.data && interventions.data
+      profil.data?.id === userId && fermes.data && equipements.data && interventions.data
         ? {
             profil: profil.data,
             fermes: fermes.data,
@@ -107,7 +109,7 @@ export function StoreProvider({ children, onDeconnexion }: { children: ReactNode
             basculerCodial,
           }
         : null,
-    [profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, ajouterIntervention, enregistrerNote, basculerCodial],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, ajouterIntervention, enregistrerNote, basculerCodial],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {

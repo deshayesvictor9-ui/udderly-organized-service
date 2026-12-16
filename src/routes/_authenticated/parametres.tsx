@@ -30,7 +30,7 @@ export const Route = createFileRoute("/_authenticated/parametres")({
 function Parametres() {
   const { profil } = useStore();
   const qc = useQueryClient();
-  const equipe = useQuery({ queryKey: ["equipe"], queryFn: chargerEquipe });
+  const equipe = useQuery({ queryKey: ["equipe", profil.id], queryFn: chargerEquipe });
   const ajouter = useServerFn(ajouterMembre);
   const [nomComplet, setNomComplet] = useState("");
   const [email, setEmail] = useState("");
@@ -47,7 +47,7 @@ function Parametres() {
       setEmail("");
       setMotDePasse("");
       setRole("tech");
-      void qc.invalidateQueries({ queryKey: ["equipe"] });
+      void qc.invalidateQueries({ queryKey: ["equipe", profil.id] });
     },
     onError: () => toast.error("Le membre n'a pas pu être ajouté. Vérifiez le réseau et réessayez."),
   });

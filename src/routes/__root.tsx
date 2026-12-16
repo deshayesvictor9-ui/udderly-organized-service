@@ -8,7 +8,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { Toaster } from "../components/ui/sonner";
@@ -131,10 +131,18 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+  const utilisateur = useRef<string | null | undefined>(undefined);
 
   // Seul abonnement aux changements de session : il relance la garde d'accès et le cache.
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((event) => {
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      // Changement de personne (y compris depuis un autre onglet) : on jette tout ce qui est en cache.
+      const id = session?.user.id ?? null;
+      if (utilisateur.current !== undefined && utilisateur.current !== id) {
+        void queryClient.cancelQueries();
+        queryClient.clear();
+      }
+      utilisateur.current = id;
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       void router.invalidate();
       if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();

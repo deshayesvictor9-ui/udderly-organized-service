@@ -11,14 +11,16 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth" });
+    return { userId: data.user.id };
   },
   component: Espace,
 });
 
 function Espace() {
   const deconnexion = useDeconnexion();
+  const { userId } = Route.useRouteContext();
   return (
-    <StoreProvider onDeconnexion={() => void deconnexion()}>
+    <StoreProvider userId={userId} onDeconnexion={() => void deconnexion()}>
       <AppHeader />
       <Outlet />
     </StoreProvider>

@@ -31,22 +31,33 @@ function NotesTechs({ equipementId, initial }: { equipementId: string; initial: 
   const { enregistrerNote } = useStore();
   const [texte, setTexte] = useState(initial);
   const [etat, setEtat] = useState<"ok" | "saisie" | "erreur">("ok");
-  const enregistre = useRef(initial);
+  const enregistre = useRef(initial); // dernier texte confirmé par la base
+  const voulu = useRef(initial); // dernier texte tapé
+  const enVol = useRef(false);
 
-  function sauver(valeur: string) {
-    if (valeur === enregistre.current) return;
-    enregistrerNote(equipementId, valeur)
-      .then(() => {
+  // Une seule écriture à la fois ; à chaque retour, on revérifie le texte voulu.
+  async function sauver() {
+    if (enVol.current) return;
+    enVol.current = true;
+    try {
+      while (voulu.current !== enregistre.current) {
+        const valeur = voulu.current;
+        await enregistrerNote(equipementId, valeur);
         enregistre.current = valeur;
-        setEtat("ok");
-      })
-      .catch(() => setEtat("erreur"));
+      }
+      setEtat("ok");
+    } catch {
+      setEtat("erreur");
+    } finally {
+      enVol.current = false;
+    }
   }
 
   useEffect(() => {
-    if (texte === enregistre.current) return;
+    voulu.current = texte;
+    if (texte === enregistre.current && !enVol.current) return;
     setEtat("saisie");
-    const t = setTimeout(() => sauver(texte), 700);
+    const t = setTimeout(() => void sauver(), 700);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [texte]);
@@ -58,7 +69,7 @@ function NotesTechs({ equipementId, initial }: { equipementId: string; initial: 
         className="field mt-1.5 min-h-48"
         value={texte}
         onChange={(e) => setTexte(e.target.value)}
-        onBlur={() => sauver(texte)}
+        onBlur={() => void sauver()}
         placeholder="Astuces, points de vigilance, historique non officiel…"
       />
       <p className={"mt-2 text-sm " + (etat === "erreur" ? "font-semibold text-destructive" : "text-muted-foreground")} aria-live="polite">

@@ -10,10 +10,7 @@ function verifier<T>(res: { data: T; error: { message: string } | null }): NonNu
   return res.data;
 }
 
-export async function chargerProfil(): Promise<Profil | null> {
-  const { data: session } = await supabase.auth.getSession();
-  const userId = session.session?.user.id;
-  if (!userId) return null;
+export async function chargerProfil(userId: string): Promise<Profil | null> {
   const [profil, role] = await Promise.all([
     supabase.from("profiles").select("id, full_name, concession_id, concessions(name)").eq("id", userId).maybeSingle(),
     supabase.from("user_roles").select("role").eq("user_id", userId).maybeSingle(),
@@ -39,8 +36,20 @@ export async function chargerEquipe(): Promise<Membre[]> {
   return verifier(profils).map((p) => ({ id: p.id, nomComplet: p.full_name, role: parId.get(p.id) ?? "tech" }));
 }
 
+const PAGE = 1000;
+
+/** Lit toutes les lignes par pages : Supabase en renvoie 1000 au plus par requête. */
+async function toutLire<T>(page: (debut: number, fin: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const tout: T[] = [];
+  for (let debut = 0; ; debut += PAGE) {
+    const lignes = verifier(await page(debut, debut + PAGE - 1));
+    tout.push(...lignes);
+    if (lignes.length < PAGE) return tout;
+  }
+}
+
 export async function chargerFermes(): Promise<Ferme[]> {
-  const lignes = verifier(await supabase.from("fermes").select("*").order("name"));
+  const lignes = await toutLire((d, f) => supabase.from("fermes").select("*").order("name").order("id").range(d, f));
   return lignes.map((f) => ({ id: f.id, nom: f.name, commune: f.city, telephone: f.phone, noteAcces: f.access_notes }));
 }
 
@@ -49,7 +58,7 @@ function categorie(valeur: string): Categorie {
 }
 
 export async function chargerEquipements(): Promise<Equipement[]> {
-  const lignes = verifier(await supabase.from("equipements").select("*").order("created_at"));
+  const lignes = await toutLire((d, f) => supabase.from("equipements").select("*").order("created_at").order("id").range(d, f));
   return lignes.map((e) => ({
     id: e.id,
     fermeId: e.ferme_id,
@@ -59,8 +68,6 @@ export async function chargerEquipements(): Promise<Equipement[]> {
     notes: e.tech_notes,
   }));
 }
-
-const PAGE = 1000;
 
 /** Toutes les interventions de la concession, lues par pages (Supabase renvoie 1000 lignes au plus par requête). */
 export async function chargerInterventions(): Promise<Intervention[]> {
