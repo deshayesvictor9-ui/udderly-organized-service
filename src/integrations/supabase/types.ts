@@ -109,6 +109,68 @@ export type Database = {
           },
         ]
       }
+      equipment_followups: {
+        Row: {
+          concession_id: string
+          created_at: string
+          created_by_name: string
+          description: string
+          done_at: string | null
+          done_by_name: string | null
+          equipement_id: string
+          id: string
+          is_done: boolean
+          source_intervention_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id?: string
+          created_at?: string
+          created_by_name?: string
+          description: string
+          done_at?: string | null
+          done_by_name?: string | null
+          equipement_id: string
+          id?: string
+          is_done?: boolean
+          source_intervention_id?: string | null
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          created_by_name?: string
+          description?: string
+          done_at?: string | null
+          done_by_name?: string | null
+          equipement_id?: string
+          id?: string
+          is_done?: boolean
+          source_intervention_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "equipment_followups_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "equipment_followups_equipement_fkey"
+            columns: ["equipement_id", "concession_id"]
+            isOneToOne: false
+            referencedRelation: "equipements"
+            referencedColumns: ["id", "concession_id"]
+          },
+          {
+            foreignKeyName: "equipment_followups_intervention_fkey"
+            columns: ["source_intervention_id", "concession_id"]
+            isOneToOne: false
+            referencedRelation: "interventions"
+            referencedColumns: ["id", "concession_id"]
+          },
+        ]
+      }
       fermes: {
         Row: {
           access_notes: string
@@ -212,6 +274,8 @@ export type Database = {
           equipement_id: string
           id: string
           maintenance_remarks: string
+          photo_urls: string[]
+          preventive_visit_number: number | null
           problem_description: string
           processed_erp: boolean
           tech_id: string | null
@@ -228,6 +292,8 @@ export type Database = {
           equipement_id: string
           id?: string
           maintenance_remarks?: string
+          photo_urls?: string[]
+          preventive_visit_number?: number | null
           problem_description?: string
           processed_erp?: boolean
           tech_id?: string | null
@@ -243,6 +309,8 @@ export type Database = {
           equipement_id?: string
           id?: string
           maintenance_remarks?: string
+          photo_urls?: string[]
+          preventive_visit_number?: number | null
           problem_description?: string
           processed_erp?: boolean
           tech_id?: string | null
@@ -419,6 +487,23 @@ export type Database = {
           p_problem_description: string
           p_tech_name: string
           p_type: string
+          p_work_done: string
+        }
+        Returns: string
+      }
+      creer_intervention_suivie: {
+        Args: {
+          p_date: string
+          p_duration_minutes: number
+          p_equipement_id: string
+          p_followup: string
+          p_maintenance_remarks: string
+          p_parts: Json
+          p_photo_urls: string[]
+          p_problem_description: string
+          p_tech_name: string
+          p_type: string
+          p_visit_number: number
           p_work_done: string
         }
         Returns: string

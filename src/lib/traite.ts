@@ -73,10 +73,6 @@ export type Ferme = {
   commune: string;
   telephone: string;
   noteAcces: string;
-  /** Infos réseau & DelPro. */
-  planIp: string;
-  ipServeur: string;
-  versionLogiciel: string;
 };
 
 export type Equipement = {
@@ -147,7 +143,19 @@ export type Intervention = {
   remarques: string;
   pieces: Piece[];
   saisiCodial: boolean;
+  /** Numéro de visite du cycle préventif (1 à 12) ; null pour un dépannage ou un ancien préventif. */
+  numeroVisite: number | null;
+  /** Emplacements des photos dans le dossier des photos (3 au plus). */
+  photos: string[];
 };
+
+/** Rappel "À prévoir à la prochaine visite", épinglé sur un équipement tant qu'il n'est pas fait. */
+export type Rappel = { id: string; equipementId: string; description: string; auteur: string; /** AAAA-MM-JJ */ date: string };
+
+export const VISITES_CYCLE = 12;
+export const PHOTOS_MAX = 3;
+export const PHOTO_LARGEUR_MAX = 1200;
+export const PHOTO_QUALITE = 0.75;
 
 export const LIBELLE_TYPE: Record<TypeIntervention, string> = {
   depannage: "Dépannage",
@@ -178,6 +186,49 @@ export function formatDate(iso: string): string {
 }
 
 /** Temps affiché au secrétariat : la durée pour un dépannage, "Préventif" pour une maintenance. */
+/** "2026-08-12" -> "12/08/2026". */
+export function formatDateCourte(iso: string): string {
+  const [a, m, j] = iso.split("-");
+  if (!a || !m || !j) return iso;
+  return `${j}/${m}/${a}`;
+}
+
+type Visite = Pick<Intervention, "type" | "date" | "numeroVisite">;
+
+/** Le préventif le plus récent de la liste (interventions d'un même équipement), ou null. */
+function dernierPreventif<T extends Visite>(interventions: T[]): T | null {
+  let dernier: T | null = null;
+  for (const i of interventions) if (i.type === "preventif" && (!dernier || i.date > dernier.date)) dernier = i;
+  return dernier;
+}
+
+/** Visite proposée pour le prochain préventif : dernière + 1, retour à 1 après la 12, 1 sans préventif numéroté. */
+export function prochaineVisite(interventions: Visite[]): number {
+  const n = dernierPreventif(interventions)?.numeroVisite;
+  if (!n || n < 1 || n >= VISITES_CYCLE) return 1;
+  return n + 1;
+}
+
+/** Bandeau de suivi de la fiche équipement, ou null si aucun préventif n'a été enregistré. */
+export function suiviPreventif(interventions: Visite[]): string | null {
+  const dernier = dernierPreventif(interventions);
+  if (!dernier) return null;
+  const visite = dernier.numeroVisite ? `Visite ${dernier.numeroVisite} (${formatDateCourte(dernier.date)})` : formatDateCourte(dernier.date);
+  return `Dernier préventif : ${visite} → Prochaine : Visite ${prochaineVisite(interventions)}`;
+}
+
+/** "Dépannage", "Maintenance préventive" ou "Maintenance préventive — Visite 5/12". */
+export function libelleIntervention(i: Pick<Intervention, "type" | "numeroVisite">): string {
+  if (i.type === "preventif" && i.numeroVisite) return `${LIBELLE_TYPE.preventif} — Visite ${i.numeroVisite}/${VISITES_CYCLE}`;
+  return LIBELLE_TYPE[i.type];
+}
+
+/** Taille d'une photo avant envoi : jamais plus de 1200 px de large, proportions gardées, jamais agrandie. */
+export function dimensionsPhoto(largeur: number, hauteur: number, max = PHOTO_LARGEUR_MAX): { largeur: number; hauteur: number } {
+  const echelle = Math.min(1, max / Math.max(largeur, 1));
+  return { largeur: Math.max(1, Math.round(largeur * echelle)), hauteur: Math.max(1, Math.round(hauteur * echelle)) };
+}
+
 export function formatTemps(i: Pick<Intervention, "type" | "dureeMinutes">): string {
   if (i.type === "preventif") return "Préventif";
   const total = i.dureeMinutes ?? 0;
@@ -288,6 +339,8 @@ export type DonneesRapport = {
   logo?: string;
   date: string;
   type: TypeIntervention;
+  /** Numéro de visite du cycle préventif, null pour un dépannage. */
+  numeroVisite: number | null;
   technicien: string;
   ferme: string;
   ville: string;
@@ -314,6 +367,7 @@ export function donneesRapport(
     telephone: c.telephone,
     date: i.date,
     type: i.type,
+    numeroVisite: depannage ? null : i.numeroVisite,
     technicien: i.technicien,
     ferme: ferme?.nom ?? "",
     ville: ferme?.commune ?? "",

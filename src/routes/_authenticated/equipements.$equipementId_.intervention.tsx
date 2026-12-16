@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ChampSuggere } from "@/components/champ-suggere";
 import { DicteeVocale } from "@/components/dictee-vocale";
 import { Introuvable, Page, Retour } from "@/components/page";
+import { SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { PieceCatalogueDialog } from "@/components/piece-catalogue-dialog";
 import { ScanPieceDialog } from "@/components/qr-dialogs";
 import { usePreferences } from "@/lib/preferences";
@@ -14,6 +15,8 @@ import {
   aujourdhui,
   completerDesignations,
   LIBELLE_TYPE,
+  prochaineVisite,
+  VISITES_CYCLE,
   trouverParCodeBarres,
   type Piece,
   type TypeIntervention,
@@ -44,6 +47,9 @@ type Brouillon = {
   travaux: string;
   remarques: string;
   pieces: Piece[];
+  /** Numéro de visite choisi à la main ; null = proposé d'après le dernier préventif. */
+  visite: number | null;
+  aPrevoir: string;
 };
 
 const PIECE_VIDE: Piece = { reference: "", designation: "", quantite: 1, aRecommander: false };
@@ -58,19 +64,23 @@ const VIDE: Brouillon = {
   travaux: "",
   remarques: "",
   pieces: [],
+  visite: null,
+  aPrevoir: "",
 };
 
 const cle = (equipementId: string) => `traitetrack:brouillon:${equipementId}`;
 
 function NouvelleIntervention() {
   const { equipementId } = Route.useParams();
-  const { equipements, fermes, ajouterIntervention, profil, catalogue } = useStore();
+  const { equipements, fermes, interventions, ajouterIntervention, envoyerPhoto, profil, catalogue } = useStore();
   const { preferences } = usePreferences();
   const navigate = useNavigate();
   const [b, setB] = useState<Brouillon>(VIDE);
   const [charge, setCharge] = useState(false);
   const [repris, setRepris] = useState(false);
   const [envoi, setEnvoi] = useState(false);
+  // Les photos restent en mémoire (trop lourdes pour le brouillon) et partent à l'enregistrement.
+  const [photos, setPhotos] = useState<PhotoChoisie[]>([]);
   // Scan d'un sachet : `ligne` vaut le numéro de la ligne à remplir, ou null pour une nouvelle pièce.
   const [scan, setScan] = useState<{ ligne: number | null } | null>(null);
   const [inconnu, setInconnu] = useState<{ code: string; ligne: number | null } | null>(null);
@@ -109,6 +119,9 @@ function NouvelleIntervention() {
   if (!eq) return <Introuvable quoi="Équipement" />;
   const ferme = fermes.find((f) => f.id === eq.fermeId);
   const depannage = b.type === "depannage";
+  // Cycle préventif : dernière visite + 1, sauf si le technicien a choisi un autre numéro.
+  const visiteProposee = prochaineVisite(interventions.filter((i) => i.equipementId === equipementId));
+  const visite = b.visite && b.visite >= 1 && b.visite <= VISITES_CYCLE ? b.visite : visiteProposee;
 
   const maj = <K extends keyof Brouillon>(champ: K, valeur: Brouillon[K]) => setB((p) => ({ ...p, [champ]: valeur }));
   const majPiece = (index: number, patch: Partial<Piece>) =>
@@ -143,6 +156,15 @@ function NouvelleIntervention() {
     const duree = (Number(b.heures) || 0) * 60 + (Number(b.minutes) || 0);
     setEnvoi(true);
     try {
+      // Une photo déjà envoyée lors d'un essai précédent n'est pas renvoyée.
+      const chemins: string[] = [];
+      let envoyees = photos;
+      for (const p of photos) {
+        const chemin = p.chemin ?? (await envoyerPhoto(p.image));
+        chemins.push(chemin);
+        envoyees = envoyees.map((x) => (x.id === p.id ? { ...x, chemin } : x));
+        setPhotos(envoyees);
+      }
       await ajouterIntervention({
         equipementId,
         date: b.date || aujourdhui(),
@@ -155,6 +177,9 @@ function NouvelleIntervention() {
         pieces: b.pieces
           .filter((p) => p.reference.trim())
           .map((p) => ({ ...p, reference: p.reference.trim(), designation: p.designation.trim(), quantite: Math.max(1, p.quantite || 1) })),
+        numeroVisite: depannage ? null : visite,
+        photos: chemins,
+        aPrevoir: b.aPrevoir.trim(),
       });
     } catch {
       // Le brouillon reste sur l'appareil : rien n'est perdu.
@@ -163,6 +188,7 @@ function NouvelleIntervention() {
       return;
     }
     effacer();
+    for (const p of photos) URL.revokeObjectURL(p.apercu);
     setCharge(false);
     toast.success("Intervention enregistrée");
     void navigate({ to: "/equipements/$equipementId", params: { equipementId } });
@@ -212,6 +238,19 @@ function NouvelleIntervention() {
         </div>
 
         <section className="panel flex flex-col gap-4 p-4">
+          {!depannage && (
+            <label className={etiquette}>
+              Numéro de visite (cycle 1 à {VISITES_CYCLE})
+              <select className="field font-normal" value={visite} onChange={(e) => maj("visite", Number(e.target.value))}>
+                {Array.from({ length: VISITES_CYCLE }, (_, n) => n + 1).map((n) => (
+                  <option key={n} value={n}>
+                    Visite {n}
+                    {n === visiteProposee ? " (suite du cycle)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <label className={etiquette}>
               Date
@@ -376,6 +415,24 @@ function NouvelleIntervention() {
           </button>
         </section>
 
+        <SelecteurPhotos photos={photos} onChange={setPhotos} disabled={envoi} />
+
+        <section className="panel p-4">
+          <label className={etiquette}>
+            <span>
+              À prévoir à la prochaine visite <span className="font-normal text-muted-foreground">(optionnel)</span>
+            </span>
+            <textarea
+              className="field min-h-24 font-normal"
+              value={b.aPrevoir}
+              onChange={(e) => maj("aPrevoir", e.target.value)}
+              placeholder="Ex: flexible hydraulique qui suinte, accumulateur à contrôler..."
+              maxLength={1000}
+            />
+            <span className="text-sm font-normal text-muted-foreground">Restera épinglé sur la fiche de l'équipement jusqu'à ce qu'il soit marqué fait.</span>
+          </label>
+        </section>
+
         <button type="submit" className="tap tap-action min-h-18 w-full text-2xl" disabled={envoi}>
           {envoi ? "Envoi…" : "Enregistrer l'intervention"}
         </button>
@@ -384,6 +441,8 @@ function NouvelleIntervention() {
           className="tap w-full text-muted-foreground underline underline-offset-4"
           onClick={() => {
             setB({ ...VIDE, date: aujourdhui(), technicien: profil.nomComplet });
+            for (const p of photos) URL.revokeObjectURL(p.apercu);
+            setPhotos([]);
             setRepris(false);
           }}
         >

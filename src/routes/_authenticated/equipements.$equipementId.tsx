@@ -1,15 +1,17 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Lock, Pencil, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react";
+import { CalendarCheck, Lock, Pencil, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { EquipementDialog } from "@/components/fiche-dialogs";
 import { BadgesIdentite } from "@/components/identite-technique";
 import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
+import { PhotosIntervention } from "@/components/photos";
 import { QrCodeDialog } from "@/components/qr-dialogs";
+import { EncartRappels } from "@/components/rappels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStore } from "@/lib/store";
-import { aujourdhui, docsPourEquipement, formatDate, formatTemps, LIBELLE_TYPE, pannesRecurrentes, trierParDateDesc } from "@/lib/traite";
+import { aujourdhui, docsPourEquipement, formatDate, formatTemps, libelleIntervention, pannesRecurrentes, suiviPreventif, trierParDateDesc } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
   head: () => ({
@@ -94,6 +96,7 @@ function FicheEquipement() {
   if (!eq) return <Introuvable quoi="Équipement" />;
   const ferme = fermes.find((f) => f.id === eq.fermeId);
   const historique = trierParDateDesc(interventions.filter((i) => i.equipementId === eq.id));
+  const suivi = suiviPreventif(historique);
   const docsEquipement = docsPourEquipement(docs, eq);
   const recurrences = pannesRecurrentes(historique, aujourdhui(), { min: concession.alerteMin, jours: concession.alerteJours });
 
@@ -126,6 +129,8 @@ function FicheEquipement() {
           </div>
         </div>
       )}
+
+      <EncartRappels equipementId={eq.id} />
 
       <section className="panel p-5">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
@@ -167,6 +172,13 @@ function FicheEquipement() {
         </Link>
       </section>
 
+      {suivi && (
+        <p className="mt-3 flex items-center gap-2 rounded-xl border border-accent/50 bg-accent/15 px-4 py-2.5 font-semibold leading-snug">
+          <CalendarCheck className="size-6 shrink-0 text-primary" aria-hidden />
+          {suivi}
+        </p>
+      )}
+
       <Tabs defaultValue="historique" className="mt-6">
         <TabsList className="h-auto w-full gap-1 rounded-xl border-2 border-primary bg-card p-1">
           <TabsTrigger value="historique" className={ONGLET}>
@@ -196,7 +208,7 @@ function FicheEquipement() {
                           : "rounded-full bg-primary px-3 py-0.5 text-sm font-bold text-primary-foreground"
                       }
                     >
-                      {LIBELLE_TYPE[i.type]}
+                      {libelleIntervention(i)}
                     </span>
                     {i.type === "depannage" && <span className="font-semibold">{formatTemps(i)}</span>}
                   </div>
@@ -221,6 +233,11 @@ function FicheEquipement() {
                         </li>
                       ))}
                     </ul>
+                  )}
+                  {i.photos.length > 0 && (
+                    <div className="mt-3 border-t border-border pt-3">
+                      <PhotosIntervention chemins={i.photos} />
+                    </div>
                   )}
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     <BoutonPdf intervention={i} />

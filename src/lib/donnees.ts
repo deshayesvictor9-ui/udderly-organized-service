@@ -2,7 +2,7 @@
 // imposé par la base (RLS) : aucun filtre de concession n'est nécessaire ici.
 import { supabase } from "@/integrations/supabase/client";
 import { enDataUrl } from "./images";
-import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, TypeIntervention } from "./traite";
+import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, Rappel, TypeIntervention } from "./traite";
 import { ALERTE_DEFAUT, categorieDepuisBase, cibleDepuisBase, GENERATIONS, generationDepuisBase, identiteAEnregistrer, optionDepuisBase, optionsDepuisBase, orientationDepuisBase } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
@@ -61,7 +61,7 @@ async function toutLire<T>(page: (debut: number, fin: number) => PromiseLike<{ d
 
 export async function chargerFermes(): Promise<Ferme[]> {
   const lignes = await toutLire((d, f) => supabase.from("fermes").select("*").order("name").order("id").range(d, f));
-  return lignes.map((f) => ({ id: f.id, nom: f.name, commune: f.city, telephone: f.phone, noteAcces: f.access_notes, planIp: f.ip_plan, ipServeur: f.server_ip, versionLogiciel: f.software_version }));
+  return lignes.map((f) => ({ id: f.id, nom: f.name, commune: f.city, telephone: f.phone, noteAcces: f.access_notes }));
 }
 
 export async function chargerEquipements(): Promise<Equipement[]> {
@@ -110,6 +110,8 @@ export async function chargerInterventions(): Promise<Intervention[]> {
           aRecommander: p.to_reorder,
         })),
         saisiCodial: i.processed_erp,
+        numeroVisite: i.preventive_visit_number,
+        photos: i.photo_urls,
       });
     }
     if (lignes.length < PAGE) return resultat;
@@ -127,13 +129,6 @@ export async function enregistrerFerme(f: SaisieFerme): Promise<string> {
   return verifier(await supabase.from("fermes").insert(valeurs).select("id").single()).id;
 }
 
-export type SaisieReseau = Pick<Ferme, "planIp" | "ipServeur" | "versionLogiciel">;
-
-export async function enregistrerReseau(fermeId: string, r: SaisieReseau): Promise<void> {
-  const valeurs = { ip_plan: r.planIp.trim(), server_ip: r.ipServeur.trim(), software_version: r.versionLogiciel.trim() };
-  verifier(await supabase.from("fermes").update(valeurs).eq("id", fermeId).select("id").single());
-}
-
 export type SaisieEquipement = { id?: string; fermeId: string; nom: string; categorie: Categorie; numeroSerie: string } & IdentiteTechnique;
 
 export async function enregistrerEquipement(e: SaisieEquipement): Promise<string> {
@@ -149,9 +144,10 @@ export async function enregistrerNote(equipementId: string, texte: string): Prom
   verifier(await supabase.from("equipements").update({ tech_notes: texte }).eq("id", equipementId).select("id").single());
 }
 
-export type SaisieIntervention = Omit<Intervention, "id" | "saisiCodial">;
+/** `aPrevoir` : texte "À prévoir à la prochaine visite", "" s'il n'y en a pas. */
+export type SaisieIntervention = Omit<Intervention, "id" | "saisiCodial"> & { aPrevoir: string };
 
-/** L'intervention et ses pièces sont enregistrées ensemble : tout ou rien. */
+/** L'intervention, ses pièces, ses photos et son éventuel rappel sont enregistrés ensemble : tout ou rien. */
 export async function creerIntervention(i: SaisieIntervention): Promise<string> {
   const pieces = i.pieces.map((p: Piece) => ({
     part_ref: p.reference,
@@ -160,7 +156,7 @@ export async function creerIntervention(i: SaisieIntervention): Promise<string> 
     to_reorder: p.aRecommander,
   }));
   return verifier(
-    await supabase.rpc("creer_intervention", {
+    await supabase.rpc("creer_intervention_suivie", {
       p_equipement_id: i.equipementId,
       p_date: i.date,
       p_type: i.type,
@@ -170,6 +166,9 @@ export async function creerIntervention(i: SaisieIntervention): Promise<string> 
       p_work_done: i.travaux,
       p_maintenance_remarks: i.remarques,
       p_parts: pieces,
+      p_visit_number: i.numeroVisite ?? 1, // ignoré par la base pour un dépannage
+      p_photo_urls: i.photos,
+      p_followup: i.aPrevoir.trim(),
     }),
   );
 }
@@ -335,4 +334,52 @@ export async function lierDocs(chemins: string[]): Promise<Record<string, string
   const liens: Record<string, string> = {};
   for (const l of res.data) if (l.path && l.signedUrl && !l.error) liens[l.path] = l.signedUrl;
   return liens;
+}
+
+// ---------------------------------------------------------------------------
+// Photos d'intervention (dossier privé : déposées et lues par les membres de la concession)
+// ---------------------------------------------------------------------------
+
+const PHOTOS = "intervention-photos";
+
+/** Dépose une photo déjà compressée (JPEG) et renvoie son emplacement. */
+export async function envoyerPhoto(concessionId: string, photo: Blob): Promise<string> {
+  const chemin = `${concessionId}/${crypto.randomUUID()}.jpg`;
+  const depot = await supabase.storage.from(PHOTOS).upload(chemin, photo, { contentType: "image/jpeg" });
+  if (depot.error) throw new Error(depot.error.message);
+  return chemin;
+}
+
+/** Liens temporaires d'affichage des photos, par emplacement. */
+export async function lierPhotos(chemins: string[]): Promise<Record<string, string>> {
+  if (chemins.length === 0) return {};
+  const res = await supabase.storage.from(PHOTOS).createSignedUrls(chemins, 3600);
+  if (res.error) throw new Error(res.error.message);
+  const liens: Record<string, string> = {};
+  for (const l of res.data) if (l.path && l.signedUrl && !l.error) liens[l.path] = l.signedUrl;
+  return liens;
+}
+
+// ---------------------------------------------------------------------------
+// Rappels "À prévoir à la prochaine visite"
+// ---------------------------------------------------------------------------
+
+const COLONNES_RAPPEL = "id, equipement_id, description, created_by_name, created_at";
+type LigneRappel = { id: string; equipement_id: string; description: string; created_by_name: string; created_at: string };
+const versRappel = (l: LigneRappel): Rappel => ({ id: l.id, equipementId: l.equipement_id, description: l.description, auteur: l.created_by_name, date: l.created_at.slice(0, 10) });
+
+/** Rappels encore à faire, du plus ancien au plus récent. */
+export async function chargerRappels(): Promise<Rappel[]> {
+  const lignes = await toutLire((d, f) => supabase.from("equipment_followups").select(COLONNES_RAPPEL).eq("is_done", false).order("created_at").order("id").range(d, f));
+  return lignes.map(versRappel);
+}
+
+/** L'auteur est inscrit par la base (nom du compte connecté). */
+export async function ajouterRappel(equipementId: string, description: string): Promise<Rappel> {
+  return versRappel(verifier(await supabase.from("equipment_followups").insert({ equipement_id: equipementId, description: description.trim() }).select(COLONNES_RAPPEL).single()));
+}
+
+/** La date et le nom de celui qui marque "fait" sont inscrits par la base. */
+export async function marquerRappelFait(id: string): Promise<void> {
+  verifier(await supabase.from("equipment_followups").update({ is_done: true }).eq("id", id).select("id").single());
 }

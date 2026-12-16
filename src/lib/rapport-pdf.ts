@@ -1,7 +1,7 @@
 // Rapport d'intervention au format PDF, une page A4. Chargé à la demande (import dynamique).
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { formatDate, formatTemps, type DonneesRapport } from "./traite";
+import { formatDate, formatTemps, VISITES_CYCLE, type DonneesRapport } from "./traite";
 
 type RVB = [number, number, number];
 const MARINE: RVB = [0, 75, 147];
@@ -68,7 +68,7 @@ function dessiner(d: DonneesRapport, echelle: number): jsPDF {
   }
 
   // Badge du type et technicien
-  const libelle = depannage ? "DÉPANNAGE" : "MAINTENANCE PRÉVENTIVE";
+  const libelle = depannage ? "DÉPANNAGE" : d.numeroVisite ? `MAINTENANCE PRÉVENTIVE — Visite ${d.numeroVisite}/${VISITES_CYCLE}` : "MAINTENANCE PRÉVENTIVE";
   doc.setFont("helvetica", "bold");
   doc.setFontSize(pt(13));
   const largeurBadge = doc.getTextWidth(libelle) + 10;

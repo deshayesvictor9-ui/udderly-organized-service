@@ -2,8 +2,8 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { toast } from "sonner";
 import * as donnees from "./donnees";
-import type { SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue, SaisieReseau } from "./donnees";
-import type { Concession, DocTechnique, Equipement, Ferme, Intervention, LigneCatalogue, PieceCatalogue, Profil } from "./traite";
+import type { SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
+import type { Concession, DocTechnique, Equipement, Ferme, Intervention, LigneCatalogue, PieceCatalogue, Profil, Rappel } from "./traite";
 
 type Store = {
   profil: Profil;
@@ -28,8 +28,12 @@ type Store = {
   enregistrerConcession: (c: SaisieConcession) => Promise<void>;
   envoyerLogo: (image: Blob) => Promise<void>;
   supprimerLogo: () => Promise<void>;
-  /** Infos réseau & DelPro d'une ferme. */
-  enregistrerReseau: (fermeId: string, r: SaisieReseau) => Promise<void>;
+  /** Rappels "À prévoir à la prochaine visite" encore à faire ; vide tant qu'ils ne sont pas chargés. */
+  rappels: Rappel[];
+  ajouterRappel: (equipementId: string, description: string) => Promise<void>;
+  marquerRappelFait: (id: string) => Promise<void>;
+  /** Dépose une photo d'intervention déjà compressée et renvoie son emplacement. */
+  envoyerPhoto: (photo: Blob) => Promise<string>;
   /** Bibliothèque de documents PDF de la concession ; vide tant qu'elle n'est pas chargée. */
   docs: DocTechnique[];
   docsCharges: boolean;
@@ -50,6 +54,7 @@ const cles = (userId: string) => ({
   interventions: ["interventions", userId] as const,
   catalogue: ["catalogue", userId] as const,
   logo: ["logo", userId] as const,
+  rappels: ["rappels", userId] as const,
   docs: ["docs", userId] as const,
   liensDocs: ["liens-docs", userId] as const,
 });
@@ -97,12 +102,29 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     placeholderData: keepPreviousData,
   });
 
-  const enregistrerReseau = useCallback(
-    async (fermeId: string, r: SaisieReseau) => {
-      await donnees.enregistrerReseau(fermeId, r);
-      await qc.invalidateQueries({ queryKey: CLES.fermes });
+  // Les rappels ne bloquent rien non plus : sans eux, les fiches s'affichent sans encart.
+  const rappels = useQuery({ queryKey: CLES.rappels, queryFn: donnees.chargerRappels, enabled: pret });
+  const ajouterRappel = useCallback(
+    async (equipementId: string, description: string) => {
+      const rappel = await donnees.ajouterRappel(equipementId, description);
+      qc.setQueryData<Rappel[]>(CLES.rappels, (prev) => (prev ? [...prev, rappel] : prev));
+      void qc.invalidateQueries({ queryKey: CLES.rappels });
     },
     [qc, CLES],
+  );
+  const marquerRappelFait = useCallback(
+    async (id: string) => {
+      await donnees.marquerRappelFait(id);
+      qc.setQueryData<Rappel[]>(CLES.rappels, (prev) => prev?.filter((r) => r.id !== id));
+    },
+    [qc, CLES],
+  );
+  const envoyerPhoto = useCallback(
+    async (photo: Blob) => {
+      if (!concession) throw new Error("Concession inconnue");
+      return donnees.envoyerPhoto(concession.id, photo);
+    },
+    [concession],
   );
   const ajouterDoc = useCallback(
     async (d: SaisieDoc, pdf: Blob) => {
@@ -194,6 +216,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const ajouterIntervention = useCallback(
     async (i: SaisieIntervention) => {
       await donnees.creerIntervention(i);
+      if (i.aPrevoir.trim()) void qc.invalidateQueries({ queryKey: CLES.rappels });
       await qc.invalidateQueries({ queryKey: CLES.interventions });
     },
     [qc, CLES],
@@ -247,7 +270,10 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             enregistrerConcession,
             envoyerLogo,
             supprimerLogo,
-            enregistrerReseau,
+            rappels: rappels.data ?? [],
+            ajouterRappel,
+            marquerRappelFait,
+            envoyerPhoto,
             docs: docs.data ?? [],
             docsCharges: docs.isSuccess,
             liensDocs: liens.data ?? {},
@@ -256,7 +282,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             supprimerDoc,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, enregistrerReseau, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {
@@ -299,4 +325,16 @@ export function useStore(): Store {
   const ctx = useContext(StoreContext);
   if (!ctx) throw new Error("useStore doit être utilisé dans StoreProvider");
   return ctx;
+}
+
+/** Liens d'affichage des photos d'une intervention (dossier privé) ; demandés seulement quand `actif`. */
+export function useLiensPhotos(chemins: string[], actif = true): { liens: Record<string, string>; erreur: boolean } {
+  const q = useQuery({
+    queryKey: ["liens-photos", ...chemins],
+    queryFn: () => donnees.lierPhotos(chemins),
+    enabled: actif && chemins.length > 0,
+    staleTime: 30 * 60_000,
+    gcTime: 40 * 60_000,
+  });
+  return { liens: q.data ?? {}, erreur: q.isError };
 }

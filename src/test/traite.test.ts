@@ -96,6 +96,8 @@ const DEPANNAGE: Intervention = {
     { reference: "45120078", designation: "", quantite: 2, aRecommander: false },
   ],
   saisiCodial: false,
+  numeroVisite: null,
+  photos: [],
 };
 const PREVENTIF: Intervention = {
   ...DEPANNAGE,
@@ -422,5 +424,47 @@ describe("documents techniques assignés à un équipement", () => {
 
   it("un équipement Autre ne reçoit que les docs Toutes ou Autre", async () => {
     expect(await titres({ categorie: "Autre", generation: null, options: [] })).toEqual(["Mémo général", "Notice tank"]);
+  });
+});
+
+describe("cycle des 12 visites de maintenance préventive", () => {
+  const prev = (date: string, numeroVisite: number | null) => ({ type: "preventif" as const, date, numeroVisite });
+  const dep = (date: string) => ({ type: "depannage" as const, date, numeroVisite: null });
+
+  it("propose la dernière visite + 1, repasse à 1 après la 12, et 1 sans préventif", async () => {
+    const { prochaineVisite } = await import("@/lib/traite");
+    expect(prochaineVisite([])).toBe(1);
+    expect(prochaineVisite([dep("2026-09-01")])).toBe(1);
+    expect(prochaineVisite([prev("2026-08-12", 4), prev("2026-05-02", 3), dep("2026-09-01")])).toBe(5);
+    expect(prochaineVisite([prev("2026-05-02", 3), prev("2026-08-12", 4)])).toBe(5);
+    expect(prochaineVisite([prev("2026-08-12", 12), prev("2026-05-02", 11)])).toBe(1);
+  });
+
+  it("résume le suivi sur la fiche équipement seulement s'il existe un préventif", async () => {
+    const { suiviPreventif } = await import("@/lib/traite");
+    expect(suiviPreventif([dep("2026-09-01")])).toBeNull();
+    expect(suiviPreventif([prev("2026-08-12", 4), dep("2026-09-01")])).toBe("Dernier préventif : Visite 4 (12/08/2026) → Prochaine : Visite 5");
+  });
+
+  it("affiche le numéro de visite à côté du type, y compris dans le PDF", async () => {
+    const { libelleIntervention } = await import("@/lib/traite");
+    expect(libelleIntervention({ type: "preventif", numeroVisite: 5 })).toBe("Maintenance préventive — Visite 5/12");
+    expect(libelleIntervention({ type: "preventif", numeroVisite: null })).toBe("Maintenance préventive");
+    expect(libelleIntervention({ type: "depannage", numeroVisite: null })).toBe("Dépannage");
+    const d = donneesRapport("Concession", { ...PREVENTIF, numeroVisite: 5 }, undefined, undefined);
+    expect(d.numeroVisite).toBe(5);
+    expect(donneesRapport("Concession", { ...DEPANNAGE, numeroVisite: 5 }, undefined, undefined).numeroVisite).toBeNull();
+    expect(textePdf(octetsRapportPdf(d))).toContain("Visite 5/12");
+  });
+});
+
+describe("photos d'intervention", () => {
+  it("réduit à 1200 px de large au plus, sans déformer ni agrandir", async () => {
+    const { dimensionsPhoto, PHOTOS_MAX, PHOTO_QUALITE } = await import("@/lib/traite");
+    expect(dimensionsPhoto(4000, 3000)).toEqual({ largeur: 1200, hauteur: 900 });
+    expect(dimensionsPhoto(3000, 4000)).toEqual({ largeur: 1200, hauteur: 1600 });
+    expect(dimensionsPhoto(800, 600)).toEqual({ largeur: 800, hauteur: 600 });
+    expect(PHOTOS_MAX).toBe(3);
+    expect(PHOTO_QUALITE).toBe(0.75);
   });
 });

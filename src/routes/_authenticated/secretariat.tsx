@@ -4,13 +4,15 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { Page } from "@/components/page";
+import { BoutonPhotos } from "@/components/photos";
+import { BadgeRappels } from "@/components/rappels";
 import { useStore } from "@/lib/store";
 import {
   aRecommander,
   filtrerLignes,
   formatDate,
   formatTemps,
-  LIBELLE_TYPE,
+  libelleIntervention,
   nombrePieces,
   textePieces,
   trierParDateDesc,
@@ -192,8 +194,13 @@ function Secretariat() {
                 <tr key={i.id} className={"border-t border-border " + (i.saisiCodial ? "bg-muted/60 text-muted-foreground" : "hover:bg-secondary/60")}>
                   <td className="whitespace-nowrap px-3 py-3 font-semibold">{formatDate(i.date)}</td>
                   <td className="px-3 py-3">{ferme}</td>
-                  <td className="px-3 py-3">{equipement}</td>
-                  <td className="px-3 py-3">{LIBELLE_TYPE[i.type]}</td>
+                  <td className="px-3 py-3">
+                    {equipement}
+                    <span className="mt-1 block empty:hidden">
+                      <BadgeRappels equipementId={i.equipementId} equipement={equipement} />
+                    </span>
+                  </td>
+                  <td className="px-3 py-3">{libelleIntervention(i)}</td>
                   <td className="whitespace-nowrap px-3 py-3">{formatTemps(i)}</td>
                   <td className="px-3 py-3">{i.technicien}</td>
                   <td className="px-3 py-3 text-center tabular-nums">{nombrePieces(i)}</td>
@@ -203,6 +210,7 @@ function Secretariat() {
                       <BoutonPdf intervention={i} compact />
                       <BoutonMail intervention={i} compact />
                       <BoutonCopier intervention={i} compact />
+                      <BoutonPhotos chemins={i.photos} compact />
                     </div>
                   </td>
                   <td className="px-3 py-3 text-center">
@@ -228,17 +236,19 @@ function Secretariat() {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
               {aRecommander(i) && <BadgeRecommander />}
+              <BadgeRappels equipementId={i.equipementId} equipement={equipement} />
             </div>
             <p className="mt-1 text-lg font-semibold">
               {ferme} · {equipement}
             </p>
             <p className="text-muted-foreground">
-              {LIBELLE_TYPE[i.type]} · {formatTemps(i)} · {i.technicien} · {nombrePieces(i)} pièce{nombrePieces(i) > 1 ? "s" : ""}
+              {i.type === "preventif" ? libelleIntervention(i) : `${libelleIntervention(i)} · ${formatTemps(i)}`} · {i.technicien} · {nombrePieces(i)} pièce{nombrePieces(i) > 1 ? "s" : ""}
             </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <BoutonPdf intervention={i} />
               <BoutonMail intervention={i} />
               <BoutonCopier intervention={i} />
+              <BoutonPhotos chemins={i.photos} />
             </div>
             <label className="mt-3 flex min-h-12 cursor-pointer items-center gap-3 border-t border-border pt-3 font-semibold">
               <input type="checkbox" className="bigcheck" checked={i.saisiCodial} onChange={() => basculerCodial(i.id)} />
