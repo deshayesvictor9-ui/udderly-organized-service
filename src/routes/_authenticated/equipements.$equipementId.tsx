@@ -6,7 +6,7 @@ import { Introuvable, Page, Retour } from "@/components/page";
 import { QrCodeDialog } from "@/components/qr-dialogs";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStore } from "@/lib/store";
-import { alerteRecurrente, aujourdhui, formatDate, formatTemps, LIBELLE_TYPE, trierParDateDesc } from "@/lib/traite";
+import { aujourdhui, formatDate, formatTemps, LIBELLE_TYPE, pannesRecurrentes, trierParDateDesc } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
   head: () => ({
@@ -91,18 +91,34 @@ function FicheEquipement() {
   if (!eq) return <Introuvable quoi="Équipement" />;
   const ferme = fermes.find((f) => f.id === eq.fermeId);
   const historique = trierParDateDesc(interventions.filter((i) => i.equipementId === eq.id));
-  const alerte = alerteRecurrente(historique, aujourdhui());
+  const recurrences = pannesRecurrentes(historique, aujourdhui());
 
   return (
     <Page>
       <Retour to="/fermes/$fermeId" params={{ fermeId: eq.fermeId }} label={ferme?.nom ?? "Ferme"} />
 
-      {alerte && (
+      {recurrences.length > 0 && (
         <div role="alert" className="mb-4 flex items-start gap-3 rounded-xl bg-destructive p-4 text-destructive-foreground shadow-card">
           <TriangleAlert className="mt-0.5 size-8 shrink-0" aria-hidden />
-          <div>
+          <div className="min-w-0">
             <p className="font-display text-xl font-bold uppercase tracking-wide">Panne récurrente</p>
-            <p className="text-lg font-medium leading-snug">{alerte}</p>
+            <p className="font-medium">Sur les 90 derniers jours :</p>
+            <ul className="mt-2 flex flex-col gap-3">
+              {recurrences.map((r) => (
+                <li key={r.reference}>
+                  <p className="text-lg font-bold leading-snug">
+                    Pièce réf. <span className="break-all font-mono">{r.reference}</span> remplacée {r.nombre} fois
+                  </p>
+                  <ul className="mt-0.5 font-medium">
+                    {r.remplacements.map((x, n) => (
+                      <li key={n}>
+                        {formatDate(x.date)} · {x.technicien}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       )}
@@ -215,7 +231,7 @@ function FicheEquipement() {
       </Tabs>
 
       <EquipementDialog open={modif} onOpenChange={setModif} fermeId={eq.fermeId} fermeNom={ferme?.nom ?? ""} equipement={eq} />
-      <QrCodeDialog open={qr} onOpenChange={setQr} nom={eq.nom} numeroSerie={eq.numeroSerie} />
+      <QrCodeDialog open={qr} onOpenChange={setQr} equipement={eq} fermeNom={ferme?.nom ?? ""} />
     </Page>
   );
 }

@@ -1,8 +1,9 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CloudOff, Plus, Trash2 } from "lucide-react";
+import { Barcode, CloudOff, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Introuvable, Page, Retour } from "@/components/page";
+import { ScanPieceDialog } from "@/components/qr-dialogs";
 import { useStore } from "@/lib/store";
 import { aujourdhui, LIBELLE_TYPE, type Piece, type TypeIntervention } from "@/lib/traite";
 
@@ -57,6 +58,7 @@ function NouvelleIntervention() {
   const [charge, setCharge] = useState(false);
   const [repris, setRepris] = useState(false);
   const [envoi, setEnvoi] = useState(false);
+  const [scanPiece, setScanPiece] = useState<number | null>(null);
 
   // Reprise du brouillon enregistré sur l'appareil.
   useEffect(() => {
@@ -262,15 +264,25 @@ function NouvelleIntervention() {
                   </button>
                 </div>
                 <div className="mt-1 grid gap-3 sm:grid-cols-[1fr_1.4fr_6.5rem]">
-                  <label className={etiquette}>
-                    Référence pièce
-                    <input
-                      className="field font-mono font-normal"
-                      inputMode="numeric"
-                      value={p.reference}
-                      onChange={(e) => majPiece(n, { reference: e.target.value })}
-                    />
-                  </label>
+                  <div className={etiquette}>
+                    <label htmlFor={`piece-ref-${n}`}>Référence pièce</label>
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                      <input
+                        id={`piece-ref-${n}`}
+                        className="field font-mono font-normal"
+                        value={p.reference}
+                        onChange={(e) => majPiece(n, { reference: e.target.value })}
+                      />
+                      <button
+                        type="button"
+                        className="tap tap-outline shrink-0 px-0 aspect-square"
+                        aria-label={`Scanner le code-barres de la pièce ${n + 1}`}
+                        onClick={() => setScanPiece(n)}
+                      >
+                        <Barcode className="size-7" aria-hidden />
+                      </button>
+                    </div>
+                  </div>
                   <label className={etiquette}>
                     <span>
                       Désignation <span className="font-normal text-muted-foreground">(optionnelle)</span>
@@ -325,6 +337,15 @@ function NouvelleIntervention() {
           Vider le brouillon
         </button>
       </form>
+      <ScanPieceDialog
+        open={scanPiece !== null}
+        onOpenChange={(o) => !o && setScanPiece(null)}
+        onReference={(reference) => {
+          if (scanPiece !== null) majPiece(scanPiece, { reference });
+          setScanPiece(null);
+          toast.success(`Référence ${reference} ajoutée`);
+        }}
+      />
     </Page>
   );
 }

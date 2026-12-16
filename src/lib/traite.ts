@@ -127,24 +127,56 @@ export function aujourdhui(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** Référence comparable : majuscules, sans espaces ("ab 12-c" et "AB12-C" désignent la même pièce). */
+export function normaliserReference(reference: string): string {
+  return reference.replace(/\s+/g, "").toUpperCase();
+}
+
+export type Recurrence = {
+  reference: string;
+  nombre: number;
+  remplacements: { date: string; technicien: string }[];
+};
+
 /**
- * Panne récurrente : une même référence de pièce changée lors d'au moins 2 interventions
- * sur les 90 derniers jours. Renvoie le texte de l'alerte, ou "" s'il n'y en a pas.
+ * Pannes récurrentes d'un équipement : une même référence de pièce (normalisée) posée lors d'au
+ * moins 2 interventions sur les 90 derniers jours. Liste vide s'il n'y a aucune récurrence.
+ * `interventions` : celles de CET équipement uniquement.
  */
-export function alerteRecurrente(interventions: Pick<Intervention, "date" | "pieces">[], jour: string): string {
+export function pannesRecurrentes(
+  interventions: Pick<Intervention, "date" | "technicien" | "pieces">[],
+  jour: string,
+): Recurrence[] {
   const limite = new Date(`${jour}T00:00:00Z`);
   limite.setUTCDate(limite.getUTCDate() - 90);
   const debut = limite.toISOString().slice(0, 10);
-  const compte = new Map<string, number>();
+  const parRef = new Map<string, { date: string; technicien: string }[]>();
   for (const i of interventions) {
     if (i.date < debut || i.date > jour) continue;
-    for (const ref of new Set(i.pieces.map((p) => p.reference))) {
-      compte.set(ref, (compte.get(ref) ?? 0) + 1);
+    const refs = new Set(i.pieces.map((p) => normaliserReference(p.reference)).filter(Boolean));
+    for (const ref of refs) {
+      const liste = parRef.get(ref) ?? [];
+      liste.push({ date: i.date, technicien: i.technicien });
+      parRef.set(ref, liste);
     }
   }
-  let pire: [string, number] | null = null;
-  for (const entree of compte) {
-    if (entree[1] >= 2 && (!pire || entree[1] > pire[1])) pire = entree;
-  }
-  return pire ? `Alerte : la pièce ref ${pire[0]} a été changée ${pire[1]} fois ces 90 derniers jours` : "";
+  return [...parRef]
+    .filter(([, liste]) => liste.length >= 2)
+    .map(([reference, liste]) => ({
+      reference,
+      nombre: liste.length,
+      remplacements: trierParDateDesc(liste),
+    }))
+    .sort((a, b) => b.nombre - a.nombre || a.reference.localeCompare(b.reference));
+}
+
+/** Adresse encodée dans le QR code d'un équipement. */
+export function urlEquipement(origine: string, equipementId: string): string {
+  return `${origine}/equipements/${equipementId}`;
+}
+
+/** Identifiant d'équipement lu dans un QR code TraiteTrack, ou null si ce n'en est pas un. */
+export function idEquipementDepuisScan(texte: string): string | null {
+  const m = /\/equipements\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]|$)/i.exec(texte.trim());
+  return m?.[1]?.toLowerCase() ?? null;
 }

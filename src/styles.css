@@ -241,3 +241,63 @@
     top: 50%;
   }
 }
+
+/* Étiquette QR d'équipement : invisible à l'écran, seule chose imprimée quand elle est présente. */
+.zone-impression {
+  display: none;
+}
+@media print {
+  @page {
+    margin: 10mm;
+  }
+  body:has(> .zone-impression) > :not(.zone-impression) {
+    display: none !important;
+  }
+  body:has(> .zone-impression) {
+    background: #fff;
+  }
+  .zone-impression {
+    display: block;
+    color: #000;
+    font-family: Barlow, Arial, sans-serif;
+  }
+  .etiquette {
+    display: flex;
+    align-items: center;
+    gap: 6mm;
+    width: 100mm;
+    padding: 4mm;
+    border: 0.5mm solid #000;
+    border-radius: 3mm;
+    break-inside: avoid;
+  }
+  .etiquette-qr {
+    flex: none;
+    width: 38mm;
+    height: 38mm;
+  }
+  .etiquette-texte {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .etiquette-ferme {
+    font-size: 11pt;
+    font-weight: 600;
+  }
+  .etiquette-nom {
+    font-size: 18pt;
+    font-weight: 700;
+    line-height: 1.1;
+    margin: 1mm 0;
+  }
+  .etiquette-serie {
+    font-size: 10pt;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+  }
+  .etiquette-marque {
+    margin-top: 2mm;
+    font-size: 8pt;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+}
