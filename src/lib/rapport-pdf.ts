@@ -1,0 +1,143 @@
+// Rapport d'intervention au format PDF, une page A4. Chargé à la demande (import dynamique).
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
+import { formatDate, formatTemps, type DonneesRapport } from "./traite";
+
+type RVB = [number, number, number];
+const MARINE: RVB = [20, 33, 61];
+const ORANGE: RVB = [217, 95, 2];
+const ROUGE: RVB = [200, 30, 30];
+const ARDOISE: RVB = [228, 233, 241];
+const GRIS: RVB = [95, 105, 120];
+
+const LARGEUR = 210;
+const MARGE = 15;
+const UTILE = LARGEUR - 2 * MARGE;
+
+function dessiner(d: DonneesRapport, echelle: number): jsPDF {
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const pt = (n: number) => n * echelle;
+  const depannage = d.type === "depannage";
+  const finTable = () => (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 0;
+
+  // En-tête : concession, date
+  doc.setFillColor(...MARINE);
+  doc.rect(0, 0, LARGEUR, 30, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(pt(19));
+  const concession = (doc.splitTextToSize(d.concession || "Concession", UTILE - 50) as string[])[0] ?? "";
+  doc.text(concession, MARGE, 14);
+  doc.setFontSize(pt(13));
+  doc.text(formatDate(d.date), LARGEUR - MARGE, 14, { align: "right" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(pt(10.5));
+  doc.text("Rapport d'intervention", MARGE, 22);
+
+  // Badge du type et technicien
+  const libelle = depannage ? "DÉPANNAGE" : "MAINTENANCE PRÉVENTIVE";
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(pt(13));
+  const largeurBadge = doc.getTextWidth(libelle) + 10;
+  doc.setFillColor(...(depannage ? ORANGE : MARINE));
+  doc.roundedRect(MARGE, 36, largeurBadge, 10, 2, 2, "F");
+  doc.text(libelle, MARGE + 5, 42.8);
+  doc.setTextColor(0, 0, 0);
+  doc.setFontSize(pt(11));
+  doc.text(`Technicien : ${d.technicien}`, LARGEUR - MARGE, 42.8, { align: "right", maxWidth: UTILE - largeurBadge - 6 });
+
+  const base = { fontSize: pt(10.5), cellPadding: 2 * echelle, textColor: [0, 0, 0] as RVB, lineColor: ARDOISE, lineWidth: 0.2, overflow: "linebreak" as const };
+  const titre = { fillColor: ARDOISE, textColor: MARINE, fontStyle: "bold" as const, fontSize: pt(10.5) };
+  const marges = { left: MARGE, right: MARGE, bottom: 14 };
+
+  // Bloc client
+  autoTable(doc, {
+    startY: 51,
+    margin: marges,
+    theme: "grid",
+    styles: base,
+    headStyles: titre,
+    head: [[{ content: "CLIENT", colSpan: 4 }]],
+    body: [
+      ["Ferme", d.ferme || "-", "Ville", d.ville || "-"],
+      ["Équipement", d.equipement || "-", "N° de série", d.numeroSerie || "-"],
+    ],
+    columnStyles: {
+      0: { fontStyle: "bold", cellWidth: 26, textColor: GRIS },
+      2: { fontStyle: "bold", cellWidth: 26, textColor: GRIS },
+    },
+  });
+
+  // Dépannage : temps + problème + travaux. Préventif : travaux + remarques, jamais de temps.
+  const blocs: [string, string][] = depannage
+    ? [
+        ["TEMPS PASSÉ", formatTemps(d)],
+        ["PROBLÈME CONSTATÉ", d.probleme || "-"],
+        ["TRAVAUX EFFECTUÉS", d.travaux || "-"],
+      ]
+    : [
+        ["TRAVAUX EFFECTUÉS", d.travaux || "-"],
+        ["REMARQUES SPÉCIALES MAINTENANCE", d.remarques || "Aucune"],
+      ];
+  for (const [nom, texte] of blocs) {
+    autoTable(doc, {
+      startY: finTable() + 4 * echelle,
+      margin: marges,
+      theme: "grid",
+      styles: base,
+      headStyles: titre,
+      head: [[nom]],
+      body: [[texte]],
+    });
+  }
+
+  // Pièces changées
+  autoTable(doc, {
+    startY: finTable() + 4 * echelle,
+    margin: marges,
+    theme: "grid",
+    styles: base,
+    headStyles: { ...titre, fillColor: MARINE, textColor: [255, 255, 255] },
+    head: [[{ content: "PIÈCES CHANGÉES", colSpan: 4, styles: titre }], ["Référence", "Désignation", "Quantité", "Statut"]],
+    body:
+      d.pieces.length > 0
+        ? d.pieces.map((p) => [p.reference, p.designation || "-", String(p.quantite), p.aRecommander ? "À RECOMMANDER" : "OK"])
+        : [[{ content: "Aucune pièce changée.", colSpan: 4, styles: { textColor: GRIS } }]],
+    columnStyles: { 0: { cellWidth: 40 }, 2: { cellWidth: 22, halign: "center" }, 3: { cellWidth: 40 } },
+    didParseCell: (cellule) => {
+      if (cellule.section === "body" && cellule.column.index === 3 && cellule.cell.raw === "À RECOMMANDER") {
+        cellule.cell.styles.textColor = ROUGE;
+        cellule.cell.styles.fontStyle = "bold";
+      }
+    },
+  });
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(...GRIS);
+  for (let page = 1; page <= doc.getNumberOfPages(); page++) {
+    doc.setPage(page);
+    doc.text("Rapport généré avec TraiteTrack", MARGE, 290);
+  }
+  return doc;
+}
+
+/** Réduit la taille du texte tant que le rapport ne tient pas sur une page A4. */
+export function octetsRapportPdf(d: DonneesRapport): ArrayBuffer {
+  let doc = dessiner(d, 1);
+  for (const echelle of [0.9, 0.8, 0.7]) {
+    if (doc.getNumberOfPages() === 1) break;
+    doc = dessiner(d, echelle);
+  }
+  return doc.output("arraybuffer");
+}
+
+export function genererRapportPdf(d: DonneesRapport): Blob {
+  return new Blob([octetsRapportPdf(d)], { type: "application/pdf" });
+}
+
+export function nomFichierRapport(d: DonneesRapport): string {
+  const propre = (s: string) =>
+    s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return ["rapport", d.date, propre(d.ferme), propre(d.equipement)].filter(Boolean).join("-") + ".pdf";
+}

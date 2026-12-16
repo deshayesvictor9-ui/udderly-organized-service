@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Lock, Pencil, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { BoutonPdf } from "@/components/bouton-pdf";
 import { EquipementDialog } from "@/components/fiche-dialogs";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { QrCodeDialog } from "@/components/qr-dialogs";
@@ -210,6 +211,7 @@ function FicheEquipement() {
                       ))}
                     </ul>
                   )}
+                  <BoutonPdf intervention={i} className="mt-3" />
                 </li>
               ))}
             </ol>

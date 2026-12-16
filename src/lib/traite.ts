@@ -180,3 +180,86 @@ export function idEquipementDepuisScan(texte: string): string | null {
   const m = /\/equipements\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]|$)/i.exec(texte.trim());
   return m?.[1]?.toLowerCase() ?? null;
 }
+
+/** Texte sans accents ni majuscules, pour les recherches. */
+export function sansAccents(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+/**
+ * Contenu du rapport PDF remis au client. Les champs sont recopiés un par un : les
+ * « Notes entre techs » de l'équipement n'en font volontairement pas partie.
+ */
+export type DonneesRapport = {
+  concession: string;
+  date: string;
+  type: TypeIntervention;
+  technicien: string;
+  ferme: string;
+  ville: string;
+  equipement: string;
+  numeroSerie: string;
+  dureeMinutes: number | null;
+  probleme: string;
+  travaux: string;
+  remarques: string;
+  pieces: Piece[];
+};
+
+export function donneesRapport(
+  concession: string,
+  i: Intervention,
+  equipement: Pick<Equipement, "nom" | "numeroSerie"> | undefined,
+  ferme: Pick<Ferme, "nom" | "commune"> | undefined,
+): DonneesRapport {
+  const depannage = i.type === "depannage";
+  return {
+    concession,
+    date: i.date,
+    type: i.type,
+    technicien: i.technicien,
+    ferme: ferme?.nom ?? "",
+    ville: ferme?.commune ?? "",
+    equipement: equipement?.nom ?? "",
+    numeroSerie: equipement?.numeroSerie ?? "",
+    dureeMinutes: depannage ? i.dureeMinutes : null,
+    probleme: depannage ? i.probleme : "",
+    travaux: i.travaux,
+    remarques: depannage ? "" : i.remarques,
+    pieces: i.pieces.map((p) => ({ reference: p.reference, designation: p.designation, quantite: p.quantite, aRecommander: p.aRecommander })),
+  };
+}
+
+/** Liste des pièces à coller dans un mail ou un bon de commande : une pièce par ligne. */
+export function textePieces(i: Pick<Intervention, "pieces">): string {
+  return i.pieces
+    .map((p) => `${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}${p.aRecommander ? " [À RECOMMANDER]" : ""}`)
+    .join("\n");
+}
+
+export type FiltresSecretariat = {
+  q: string;
+  ferme: string; // identifiant de ferme, "" = toutes
+  tech: string; // nom du technicien, "" = tous
+  nonSaisis: boolean;
+  aCommander: boolean;
+};
+
+export type LigneSecretariat = { i: Intervention; equipement: string; ferme: string; fermeId: string };
+
+export function filtrerLignes(lignes: LigneSecretariat[], f: FiltresSecretariat): LigneSecretariat[] {
+  const q = sansAccents(f.q.trim());
+  return lignes.filter(({ i, equipement, ferme, fermeId }) => {
+    if (f.ferme && fermeId !== f.ferme) return false;
+    if (f.tech && i.technicien !== f.tech) return false;
+    if (f.nonSaisis && i.saisiCodial) return false;
+    if (f.aCommander && !aRecommander(i)) return false;
+    if (!q) return true;
+    const texte = [ferme, equipement, i.technicien, formatDate(i.date), LIBELLE_TYPE[i.type], i.probleme, i.travaux, i.remarques,
+      ...i.pieces.flatMap((p) => [p.reference, p.designation])].join(" ");
+    return sansAccents(texte).includes(q);
+  });
+}
