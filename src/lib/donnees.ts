@@ -314,11 +314,14 @@ export async function modifierDoc(id: string, d: SaisieDoc): Promise<DocTechniqu
   return versDoc(verifier(await supabase.from("technical_docs").update(valeursDoc(d)).eq("id", id).select(COLONNES_DOC).single()));
 }
 
-/** Supprime la fiche, puis le fichier dans le dossier des documents. */
+/**
+ * Supprime le fichier, puis la fiche. Dans cet ordre, un échec laisse toujours la fiche en place :
+ * l'admin peut relancer la suppression (retirer un fichier déjà absent n'est pas une erreur).
+ */
 export async function supprimerDoc(doc: Pick<DocTechnique, "id" | "chemin">): Promise<void> {
-  verifier(await supabase.from("technical_docs").delete().eq("id", doc.id).select("id").single());
   const retrait = await supabase.storage.from(DOCS).remove([doc.chemin]);
-  if (retrait.error) console.error("Fichier du document non supprimé", retrait.error.message);
+  if (retrait.error) throw new Error(retrait.error.message);
+  verifier(await supabase.from("technical_docs").delete().eq("id", doc.id).select("id").single());
 }
 
 /** Durée de validité des liens d'ouverture ; ils sont renouvelés bien avant. */
