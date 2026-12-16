@@ -2,8 +2,8 @@
 // imposé par la base (RLS) : aucun filtre de concession n'est nécessaire ici.
 import { supabase } from "@/integrations/supabase/client";
 import { enDataUrl } from "./images";
-import type { Categorie, Concession, Equipement, Ferme, Intervention, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, TypeIntervention } from "./traite";
-import { ALERTE_DEFAUT, CATEGORIES } from "./traite";
+import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, TypeIntervention } from "./traite";
+import { ALERTE_DEFAUT, categorieDepuisBase, cibleDepuisBase, GENERATIONS, generationDepuisBase, identiteAEnregistrer, optionDepuisBase, optionsDepuisBase, orientationDepuisBase } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (res.error) throw new Error(res.error.message);
@@ -61,11 +61,7 @@ async function toutLire<T>(page: (debut: number, fin: number) => PromiseLike<{ d
 
 export async function chargerFermes(): Promise<Ferme[]> {
   const lignes = await toutLire((d, f) => supabase.from("fermes").select("*").order("name").order("id").range(d, f));
-  return lignes.map((f) => ({ id: f.id, nom: f.name, commune: f.city, telephone: f.phone, noteAcces: f.access_notes }));
-}
-
-function categorie(valeur: string): Categorie {
-  return (CATEGORIES as readonly string[]).includes(valeur) ? (valeur as Categorie) : "Autre";
+  return lignes.map((f) => ({ id: f.id, nom: f.name, commune: f.city, telephone: f.phone, noteAcces: f.access_notes, planIp: f.ip_plan, ipServeur: f.server_ip, versionLogiciel: f.software_version }));
 }
 
 export async function chargerEquipements(): Promise<Equipement[]> {
@@ -74,9 +70,12 @@ export async function chargerEquipements(): Promise<Equipement[]> {
     id: e.id,
     fermeId: e.ferme_id,
     nom: e.name,
-    categorie: categorie(e.category),
+    categorie: categorieDepuisBase(e.category),
     numeroSerie: e.serial_number,
     notes: e.tech_notes,
+    generation: generationDepuisBase(e.generation),
+    orientation: orientationDepuisBase(e.orientation),
+    options: optionsDepuisBase(e.options),
   }));
 }
 
@@ -128,10 +127,17 @@ export async function enregistrerFerme(f: SaisieFerme): Promise<string> {
   return verifier(await supabase.from("fermes").insert(valeurs).select("id").single()).id;
 }
 
-export type SaisieEquipement = { id?: string; fermeId: string; nom: string; categorie: Categorie; numeroSerie: string };
+export type SaisieReseau = Pick<Ferme, "planIp" | "ipServeur" | "versionLogiciel">;
+
+export async function enregistrerReseau(fermeId: string, r: SaisieReseau): Promise<void> {
+  const valeurs = { ip_plan: r.planIp.trim(), server_ip: r.ipServeur.trim(), software_version: r.versionLogiciel.trim() };
+  verifier(await supabase.from("fermes").update(valeurs).eq("id", fermeId).select("id").single());
+}
+
+export type SaisieEquipement = { id?: string; fermeId: string; nom: string; categorie: Categorie; numeroSerie: string } & IdentiteTechnique;
 
 export async function enregistrerEquipement(e: SaisieEquipement): Promise<string> {
-  const valeurs = { name: e.nom, category: e.categorie, serial_number: e.numeroSerie };
+  const valeurs = { name: e.nom, category: e.categorie, serial_number: e.numeroSerie, ...identiteAEnregistrer(e.categorie, e) };
   if (e.id) {
     verifier(await supabase.from("equipements").update(valeurs).eq("id", e.id).select("id").single());
     return e.id;
@@ -258,4 +264,72 @@ export async function lireLogo(chemin: string): Promise<string> {
   const res = await supabase.storage.from(LOGOS).download(chemin);
   if (res.error) throw new Error(res.error.message);
   return enDataUrl(res.data);
+}
+
+// ---------------------------------------------------------------------------
+// Documents techniques (PDF) : lus par tous les membres, gérés par l'admin (la base refuse les autres rôles)
+// ---------------------------------------------------------------------------
+
+const DOCS = "technical-docs";
+const COLONNES_DOC = "id, title, file_path, target_category, target_generations, required_option";
+type LigneDoc = { id: string; title: string; file_path: string; target_category: string; target_generations: string[]; required_option: string | null };
+
+const versDoc = (l: LigneDoc): DocTechnique => ({
+  id: l.id,
+  titre: l.title,
+  chemin: l.file_path,
+  categorieCible: cibleDepuisBase(l.target_category),
+  generations: GENERATIONS.filter((g) => l.target_generations.includes(g)),
+  optionRequise: optionDepuisBase(l.required_option),
+});
+
+export async function chargerDocs(): Promise<DocTechnique[]> {
+  const lignes = await toutLire((d, f) => supabase.from("technical_docs").select(COLONNES_DOC).order("title").order("id").range(d, f));
+  return lignes.map(versDoc);
+}
+
+export type SaisieDoc = Pick<DocTechnique, "titre" | "categorieCible" | "generations" | "optionRequise">;
+
+const valeursDoc = (d: SaisieDoc) => ({
+  title: d.titre.trim(),
+  target_category: d.categorieCible,
+  target_generations: d.generations,
+  required_option: d.optionRequise,
+});
+
+/** Dépose le PDF puis enregistre sa fiche ; si la fiche échoue, le fichier est retiré. */
+export async function ajouterDoc(concessionId: string, d: SaisieDoc, pdf: Blob): Promise<DocTechnique> {
+  const chemin = `${concessionId}/${crypto.randomUUID()}.pdf`;
+  const depot = await supabase.storage.from(DOCS).upload(chemin, pdf, { contentType: "application/pdf" });
+  if (depot.error) throw new Error(depot.error.message);
+  try {
+    return versDoc(verifier(await supabase.from("technical_docs").insert({ ...valeursDoc(d), file_path: chemin, file_url: chemin }).select(COLONNES_DOC).single()));
+  } catch (e) {
+    void supabase.storage.from(DOCS).remove([chemin]);
+    throw e;
+  }
+}
+
+export async function modifierDoc(id: string, d: SaisieDoc): Promise<DocTechnique> {
+  return versDoc(verifier(await supabase.from("technical_docs").update(valeursDoc(d)).eq("id", id).select(COLONNES_DOC).single()));
+}
+
+/** Supprime la fiche, puis le fichier dans le dossier des documents. */
+export async function supprimerDoc(doc: Pick<DocTechnique, "id" | "chemin">): Promise<void> {
+  verifier(await supabase.from("technical_docs").delete().eq("id", doc.id).select("id").single());
+  const retrait = await supabase.storage.from(DOCS).remove([doc.chemin]);
+  if (retrait.error) console.error("Fichier du document non supprimé", retrait.error.message);
+}
+
+/** Durée de validité des liens d'ouverture ; ils sont renouvelés bien avant. */
+export const VALIDITE_LIENS_S = 2 * 3600;
+
+/** Liens temporaires d'ouverture des PDF (dossier privé, réservé aux membres de la concession), par emplacement. */
+export async function lierDocs(chemins: string[]): Promise<Record<string, string>> {
+  if (chemins.length === 0) return {};
+  const res = await supabase.storage.from(DOCS).createSignedUrls(chemins, VALIDITE_LIENS_S);
+  if (res.error) throw new Error(res.error.message);
+  const liens: Record<string, string> = {};
+  for (const l of res.data) if (l.path && l.signedUrl && !l.error) liens[l.path] = l.signedUrl;
+  return liens;
 }

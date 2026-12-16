@@ -1,16 +1,18 @@
 import { createFileRoute, getRouteApi, Link, stripSearchParams } from "@tanstack/react-router";
-import { BellRing, Building2, ScanBarcode, Users } from "lucide-react";
+import { BellRing, Building2, FileText, ScanBarcode, Users } from "lucide-react";
 import { z } from "zod";
 import { Page } from "@/components/page";
 import { OngletAlertes } from "@/components/parametres/onglet-alertes";
+import { OngletDocs } from "@/components/parametres/onglet-docs";
 import { OngletConcession } from "@/components/parametres/onglet-concession";
 import { OngletEquipe } from "@/components/parametres/onglet-equipe";
 import { OngletPieces } from "@/components/parametres/onglet-pieces";
 
-const DESCRIPTION = "Catalogue de pièces, concession, alertes, préférences et équipe.";
+const DESCRIPTION = "Catalogue de pièces, documents techniques, concession, alertes, préférences et équipe.";
 
 const ONGLETS = [
   { id: "pieces", label: "Pièces & Codes-barres", icon: ScanBarcode },
+  { id: "docs", label: "Docs techniques", icon: FileText },
   { id: "concession", label: "Concession", icon: Building2 },
   { id: "alertes", label: "Alertes & App", icon: BellRing },
   { id: "equipe", label: "Équipe & Compte", icon: Users },
@@ -53,7 +55,7 @@ function Parametres() {
     <Page>
       <h1 className="text-4xl font-bold">Paramètres</h1>
 
-      <div role="tablist" aria-label="Rubriques des paramètres" className="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-primary bg-card p-1.5 md:grid-cols-4">
+      <div role="tablist" aria-label="Rubriques des paramètres" className="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-primary bg-card p-1.5 md:grid-cols-5">
         {ONGLETS.map(({ id, label, icon: Icon }) => (
           <Link
             key={id}
@@ -75,6 +77,7 @@ function Parametres() {
         {actif === "pieces" && (
           <OngletPieces recherche={q} onRecherche={(texte) => void navigate({ to: ".", search: (avant) => ({ ...avant, q: texte }), replace: true })} />
         )}
+        {actif === "docs" && <OngletDocs />}
         {actif === "concession" && <OngletConcession />}
         {actif === "alertes" && <OngletAlertes />}
         {actif === "equipe" && <OngletEquipe email={email} />}

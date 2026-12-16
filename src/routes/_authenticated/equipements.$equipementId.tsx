@@ -3,11 +3,13 @@ import { Lock, Pencil, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react"
 import { useEffect, useRef, useState } from "react";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { EquipementDialog } from "@/components/fiche-dialogs";
+import { BadgesIdentite } from "@/components/identite-technique";
+import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { QrCodeDialog } from "@/components/qr-dialogs";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStore } from "@/lib/store";
-import { aujourdhui, formatDate, formatTemps, LIBELLE_TYPE, pannesRecurrentes, trierParDateDesc } from "@/lib/traite";
+import { aujourdhui, docsPourEquipement, formatDate, formatTemps, LIBELLE_TYPE, pannesRecurrentes, trierParDateDesc } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
   head: () => ({
@@ -25,7 +27,7 @@ export const Route = createFileRoute("/_authenticated/equipements/$equipementId"
 });
 
 const ONGLET =
-  "h-12 flex-1 rounded-lg font-display text-xl font-bold text-primary data-[state=active]:bg-primary data-[state=active]:text-primary-foreground";
+  "h-auto min-h-12 flex-1 whitespace-normal rounded-lg px-1.5 font-display text-lg font-bold leading-tight text-primary sm:text-xl data-[state=active]:bg-primary data-[state=active]:text-primary-foreground";
 
 /** Notes privées de l'équipe : enregistrées peu après la dernière frappe, et dès qu'on quitte le champ. */
 function NotesTechs({ equipementId, initial }: { equipementId: string; initial: string }) {
@@ -84,7 +86,7 @@ function NotesTechs({ equipementId, initial }: { equipementId: string; initial: 
 
 function FicheEquipement() {
   const { equipementId } = Route.useParams();
-  const { equipements, fermes, interventions, concession } = useStore();
+  const { equipements, fermes, interventions, concession, docs, docsCharges } = useStore();
   const [qr, setQr] = useState(false);
   const [modif, setModif] = useState(false);
 
@@ -92,6 +94,7 @@ function FicheEquipement() {
   if (!eq) return <Introuvable quoi="Équipement" />;
   const ferme = fermes.find((f) => f.id === eq.fermeId);
   const historique = trierParDateDesc(interventions.filter((i) => i.equipementId === eq.id));
+  const docsEquipement = docsPourEquipement(docs, eq);
   const recurrences = pannesRecurrentes(historique, aujourdhui(), { min: concession.alerteMin, jours: concession.alerteJours });
 
   return (
@@ -149,6 +152,11 @@ function FicheEquipement() {
             Modifier
           </button>
         </div>
+        {eq.categorie === "Station de traite" && (
+          <div className="mt-2">
+            <BadgesIdentite equipement={eq} />
+          </div>
+        )}
         <Link
           to="/equipements/$equipementId/intervention"
           params={{ equipementId: eq.id }}
@@ -166,6 +174,9 @@ function FicheEquipement() {
           </TabsTrigger>
           <TabsTrigger value="notes" className={ONGLET}>
             Notes entre techs
+          </TabsTrigger>
+          <TabsTrigger value="docs" className={ONGLET}>
+            Docs ({docsEquipement.length})
           </TabsTrigger>
         </TabsList>
 
@@ -232,6 +243,10 @@ function FicheEquipement() {
             </label>
             <NotesTechs key={eq.id} equipementId={eq.id} initial={eq.notes} />
           </div>
+        </TabsContent>
+
+        <TabsContent value="docs" className="mt-4">
+          <ListeDocs docs={docsEquipement} charge={docsCharges} />
         </TabsContent>
       </Tabs>
 

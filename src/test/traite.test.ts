@@ -372,3 +372,55 @@ describe("coordonnées de la concession dans le PDF et mail au secrétariat", ()
     expect(corps).not.toContain("NOTEPRIVEEEQUIPE");
   });
 });
+
+describe("catégories et carte d'identité technique", () => {
+  it("ne propose que 2 catégories, Station de traite en premier", async () => {
+    const { CATEGORIES } = await import("@/lib/traite");
+    expect([...CATEGORIES]).toEqual(["Station de traite", "Autre"]);
+  });
+
+  it("convertit les anciennes catégories : Robot de traite devient Station de traite, le reste Autre", async () => {
+    const { categorieDepuisBase } = await import("@/lib/traite");
+    expect(categorieDepuisBase("Robot de traite")).toBe("Station de traite");
+    expect(categorieDepuisBase("Station de traite")).toBe("Station de traite");
+    for (const ancienne of ["Système de désinfection", "Groupe de vide", "Tank", "Compresseur", "Autre"]) expect(categorieDepuisBase(ancienne)).toBe("Autre");
+  });
+
+  it("un équipement Autre n'a jamais de carte d'identité technique", async () => {
+    const { identiteAEnregistrer } = await import("@/lib/traite");
+    const saisie = { generation: "2021-2022", orientation: "Droite (R)", options: ["PCF", "TCA"] } as const;
+    expect(identiteAEnregistrer("Autre", { ...saisie, options: [...saisie.options] })).toEqual({ generation: null, orientation: null, options: [] });
+    expect(identiteAEnregistrer("Station de traite", { ...saisie, options: [...saisie.options] })).toEqual({ generation: "2021-2022", orientation: "Droite (R)", options: ["PCF", "TCA"] });
+  });
+});
+
+describe("documents techniques assignés à un équipement", () => {
+  const doc = (titre: string, categorieCible: "Toutes" | "Station de traite" | "Autre", generations: string[] = [], optionRequise: string | null = null) =>
+    ({ titre, categorieCible, generations, optionRequise }) as { titre: string } & Parameters<typeof import("@/lib/traite").docsPourEquipement>[0][number];
+  const docs = [
+    doc("Mémo général", "Toutes"),
+    doc("Schéma 2023", "Station de traite", ["2023-juin 2025"]),
+    doc("Schéma ancien", "Station de traite", ["Avant 2021", "2021-2022"]),
+    doc("Aide HN100", "Station de traite", [], "HN100 / HN500"),
+    doc("FRM 2023", "Toutes", ["2023-juin 2025"], "FRM actif"),
+    doc("Notice tank", "Autre"),
+  ];
+  const titres = async (eq: Parameters<typeof import("@/lib/traite").docsPourEquipement>[1]) => {
+    const { docsPourEquipement } = await import("@/lib/traite");
+    return docsPourEquipement(docs, eq).map((d) => d.titre);
+  };
+
+  it("garde les docs de la catégorie, de la génération et de l'option de l'équipement", async () => {
+    expect(await titres({ categorie: "Station de traite", generation: "2023-juin 2025", options: ["HN100 / HN500"] })).toEqual(["Mémo général", "Schéma 2023", "Aide HN100"]);
+    expect(await titres({ categorie: "Station de traite", generation: "2023-juin 2025", options: ["FRM actif"] })).toEqual(["Mémo général", "Schéma 2023", "FRM 2023"]);
+    expect(await titres({ categorie: "Station de traite", generation: "2021-2022", options: [] })).toEqual(["Mémo général", "Schéma ancien"]);
+  });
+
+  it("une station sans génération ne reçoit que les docs valables pour toutes les années", async () => {
+    expect(await titres({ categorie: "Station de traite", generation: null, options: [] })).toEqual(["Mémo général"]);
+  });
+
+  it("un équipement Autre ne reçoit que les docs Toutes ou Autre", async () => {
+    expect(await titres({ categorie: "Autre", generation: null, options: [] })).toEqual(["Mémo général", "Notice tank"]);
+  });
+});

@@ -3,6 +3,7 @@ import { ChevronRight, KeyRound, MapPin, Pencil, Phone, Plus, TriangleAlert } fr
 import { useState } from "react";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
 import { Introuvable, Page, Retour } from "@/components/page";
+import { ReseauFerme } from "@/components/reseau-ferme";
 import { useStore } from "@/lib/store";
 import { aujourdhui, pannesRecurrentes, lienTelephone } from "@/lib/traite";
 
@@ -68,6 +69,7 @@ function FicheFerme() {
             </h2>
             <p className="mt-1 text-lg leading-snug">{ferme.noteAcces || "Aucune note d'accès."}</p>
           </div>
+          <ReseauFerme ferme={ferme} />
         </div>
       </section>
 

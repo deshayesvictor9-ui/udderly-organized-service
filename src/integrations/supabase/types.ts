@@ -57,8 +57,11 @@ export type Database = {
           concession_id: string
           created_at: string
           ferme_id: string
+          generation: string | null
           id: string
           name: string
+          options: string[]
+          orientation: string | null
           serial_number: string
           tech_notes: string
         }
@@ -68,8 +71,11 @@ export type Database = {
           concession_id?: string
           created_at?: string
           ferme_id: string
+          generation?: string | null
           id?: string
           name: string
+          options?: string[]
+          orientation?: string | null
           serial_number?: string
           tech_notes?: string
         }
@@ -78,8 +84,11 @@ export type Database = {
           concession_id?: string
           created_at?: string
           ferme_id?: string
+          generation?: string | null
           id?: string
           name?: string
+          options?: string[]
+          orientation?: string | null
           serial_number?: string
           tech_notes?: string
         }
@@ -107,8 +116,11 @@ export type Database = {
           concession_id: string
           created_at: string
           id: string
+          ip_plan: string
           name: string
           phone: string
+          server_ip: string
+          software_version: string
         }
         ComputedFields: never
         Insert: {
@@ -117,8 +129,11 @@ export type Database = {
           concession_id?: string
           created_at?: string
           id?: string
+          ip_plan?: string
           name: string
           phone?: string
+          server_ip?: string
+          software_version?: string
         }
         Update: {
           access_notes?: string
@@ -126,8 +141,11 @@ export type Database = {
           concession_id?: string
           created_at?: string
           id?: string
+          ip_plan?: string
           name?: string
           phone?: string
+          server_ip?: string
+          software_version?: string
         }
         Relationships: [
           {
@@ -315,6 +333,51 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "profiles_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      technical_docs: {
+        Row: {
+          concession_id: string
+          created_at: string
+          file_path: string
+          file_url: string
+          id: string
+          required_option: string | null
+          target_category: string
+          target_generations: string[]
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id?: string
+          created_at?: string
+          file_path: string
+          file_url: string
+          id?: string
+          required_option?: string | null
+          target_category?: string
+          target_generations?: string[]
+          title: string
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          file_path?: string
+          file_url?: string
+          id?: string
+          required_option?: string | null
+          target_category?: string
+          target_generations?: string[]
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "technical_docs_concession_id_fkey"
             columns: ["concession_id"]
             isOneToOne: false
             referencedRelation: "concessions"

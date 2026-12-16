@@ -1,9 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { toast } from "sonner";
 import * as donnees from "./donnees";
-import type { SaisieConcession, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
-import type { Concession, Equipement, Ferme, Intervention, LigneCatalogue, PieceCatalogue, Profil } from "./traite";
+import type { SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue, SaisieReseau } from "./donnees";
+import type { Concession, DocTechnique, Equipement, Ferme, Intervention, LigneCatalogue, PieceCatalogue, Profil } from "./traite";
 
 type Store = {
   profil: Profil;
@@ -28,6 +28,16 @@ type Store = {
   enregistrerConcession: (c: SaisieConcession) => Promise<void>;
   envoyerLogo: (image: Blob) => Promise<void>;
   supprimerLogo: () => Promise<void>;
+  /** Infos réseau & DelPro d'une ferme. */
+  enregistrerReseau: (fermeId: string, r: SaisieReseau) => Promise<void>;
+  /** Bibliothèque de documents PDF de la concession ; vide tant qu'elle n'est pas chargée. */
+  docs: DocTechnique[];
+  docsCharges: boolean;
+  /** Lien d'ouverture de chaque PDF, par emplacement ; absent tant qu'il n'est pas prêt. */
+  liensDocs: Record<string, string>;
+  ajouterDoc: (d: SaisieDoc, pdf: Blob) => Promise<void>;
+  modifierDoc: (id: string, d: SaisieDoc) => Promise<void>;
+  supprimerDoc: (doc: DocTechnique) => Promise<void>;
 };
 
 const StoreContext = createContext<Store | null>(null);
@@ -40,6 +50,8 @@ const cles = (userId: string) => ({
   interventions: ["interventions", userId] as const,
   catalogue: ["catalogue", userId] as const,
   logo: ["logo", userId] as const,
+  docs: ["docs", userId] as const,
+  liensDocs: ["liens-docs", userId] as const,
 });
 
 function Etat({ children }: { children: ReactNode }) {
@@ -70,6 +82,50 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     staleTime: Infinity,
   });
   const concession = profil.data?.concession;
+
+  // Les documents non plus ne bloquent rien. Leurs liens d'ouverture sont temporaires : ils sont
+  // préparés d'avance (un vrai lien s'ouvre partout, même sur iPhone) et renouvelés avant d'expirer.
+  const docs = useQuery({ queryKey: CLES.docs, queryFn: donnees.chargerDocs, enabled: pret });
+  const chemins = useMemo(() => (docs.data ?? []).map((d) => d.chemin).sort(), [docs.data]);
+  const liens = useQuery({
+    queryKey: [...CLES.liensDocs, chemins.join("|")],
+    queryFn: () => donnees.lierDocs(chemins),
+    enabled: pret && chemins.length > 0,
+    staleTime: 20 * 60_000,
+    refetchInterval: 20 * 60_000,
+    refetchIntervalInBackground: true,
+    placeholderData: keepPreviousData,
+  });
+
+  const enregistrerReseau = useCallback(
+    async (fermeId: string, r: SaisieReseau) => {
+      await donnees.enregistrerReseau(fermeId, r);
+      await qc.invalidateQueries({ queryKey: CLES.fermes });
+    },
+    [qc, CLES],
+  );
+  const ajouterDoc = useCallback(
+    async (d: SaisieDoc, pdf: Blob) => {
+      if (!concession) return;
+      await donnees.ajouterDoc(concession.id, d, pdf);
+      await qc.invalidateQueries({ queryKey: CLES.docs });
+    },
+    [qc, CLES, concession],
+  );
+  const modifierDoc = useCallback(
+    async (id: string, d: SaisieDoc) => {
+      await donnees.modifierDoc(id, d);
+      await qc.invalidateQueries({ queryKey: CLES.docs });
+    },
+    [qc, CLES],
+  );
+  const supprimerDoc = useCallback(
+    async (doc: DocTechnique) => {
+      await donnees.supprimerDoc(doc);
+      qc.setQueryData<DocTechnique[]>(CLES.docs, (prev) => prev?.filter((x) => x.id !== doc.id));
+    },
+    [qc, CLES],
+  );
 
   const enregistrerPieceCatalogue = useCallback(
     async (p: SaisiePieceCatalogue) => {
@@ -191,9 +247,16 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             enregistrerConcession,
             envoyerLogo,
             supprimerLogo,
+            enregistrerReseau,
+            docs: docs.data ?? [],
+            docsCharges: docs.isSuccess,
+            liensDocs: liens.data ?? {},
+            ajouterDoc,
+            modifierDoc,
+            supprimerDoc,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, enregistrerReseau, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {

@@ -1,12 +1,69 @@
-export const CATEGORIES = [
-  "Robot de traite",
-  "Système de désinfection",
-  "Groupe de vide",
-  "Tank",
-  "Compresseur",
-  "Autre",
-] as const;
+/** Deux catégories seulement : la station de traite porte une carte d'identité technique. */
+export const CATEGORIES = ["Station de traite", "Autre"] as const;
 export type Categorie = (typeof CATEGORIES)[number];
+
+export const GENERATIONS = ["Avant 2021", "2021-2022", "2023-juin 2025", "Après juin 2025", "VMS Classic"] as const;
+export type Generation = (typeof GENERATIONS)[number];
+
+export const ORIENTATIONS = ["Gauche (L)", "Droite (R)"] as const;
+export type Orientation = (typeof ORIENTATIONS)[number];
+
+export const OPTIONS_EQUIPEMENT = ["FRM actif", "SBF Vapeur", "PCF", "OCC", "HN100 / HN500", "TCA", "Litière sable"] as const;
+export type OptionEquipement = (typeof OPTIONS_EQUIPEMENT)[number];
+
+/** Noms proposés d'un appui pour une station de traite ; le champ reste libre. */
+export const NOMS_RAPIDES = ["Robot 1", "Robot 2", "Robot 3", "Robot 4"] as const;
+
+const dansListe = <T extends string>(liste: readonly T[], valeur: unknown): valeur is T => (liste as readonly unknown[]).includes(valeur);
+
+/** Catégorie lue en base : l'ancien "Robot de traite" est une station de traite, tout le reste est "Autre". */
+export function categorieDepuisBase(valeur: string): Categorie {
+  return valeur === "Station de traite" || valeur === "Robot de traite" ? "Station de traite" : "Autre";
+}
+export const generationDepuisBase = (valeur: unknown): Generation | null => (dansListe(GENERATIONS, valeur) ? valeur : null);
+export const orientationDepuisBase = (valeur: unknown): Orientation | null => (dansListe(ORIENTATIONS, valeur) ? valeur : null);
+export const optionDepuisBase = (valeur: unknown): OptionEquipement | null => (dansListe(OPTIONS_EQUIPEMENT, valeur) ? valeur : null);
+export function optionsDepuisBase(valeurs: readonly unknown[] | null | undefined): OptionEquipement[] {
+  return OPTIONS_EQUIPEMENT.filter((o) => (valeurs ?? []).includes(o));
+}
+
+export type IdentiteTechnique = { generation: Generation | null; orientation: Orientation | null; options: OptionEquipement[] };
+
+/** Seule une station de traite garde une carte d'identité technique ; "Autre" n'en a jamais. */
+export function identiteAEnregistrer(categorie: Categorie, identite: IdentiteTechnique): IdentiteTechnique {
+  if (categorie !== "Station de traite") return { generation: null, orientation: null, options: [] };
+  return { generation: identite.generation, orientation: identite.orientation, options: optionsDepuisBase(identite.options) };
+}
+
+export const CIBLES_DOC = ["Toutes", "Station de traite", "Autre"] as const;
+export type CibleDoc = (typeof CIBLES_DOC)[number];
+export const cibleDepuisBase = (valeur: unknown): CibleDoc => (dansListe(CIBLES_DOC, valeur) ? valeur : "Toutes");
+
+/** Un PDF de la bibliothèque et les équipements auxquels il s'adresse. */
+export type DocTechnique = {
+  id: string;
+  titre: string;
+  /** Emplacement du fichier dans le dossier des documents. */
+  chemin: string;
+  categorieCible: CibleDoc;
+  /** Vide = toutes les générations. */
+  generations: Generation[];
+  /** null = aucune option requise. */
+  optionRequise: OptionEquipement | null;
+};
+
+/** Documents qui concernent cet équipement : catégorie, puis génération, puis option requise. */
+export function docsPourEquipement<T extends Pick<DocTechnique, "categorieCible" | "generations" | "optionRequise">>(
+  docs: T[],
+  eq: Pick<Equipement, "categorie" | "generation" | "options">,
+): T[] {
+  return docs.filter(
+    (d) =>
+      (d.categorieCible === "Toutes" || d.categorieCible === eq.categorie) &&
+      (d.generations.length === 0 || (eq.generation !== null && d.generations.includes(eq.generation))) &&
+      (!d.optionRequise || eq.options.includes(d.optionRequise)),
+  );
+}
 
 export type TypeIntervention = "depannage" | "preventif";
 
@@ -16,6 +73,10 @@ export type Ferme = {
   commune: string;
   telephone: string;
   noteAcces: string;
+  /** Infos réseau & DelPro. */
+  planIp: string;
+  ipServeur: string;
+  versionLogiciel: string;
 };
 
 export type Equipement = {
@@ -25,6 +86,9 @@ export type Equipement = {
   categorie: Categorie;
   numeroSerie: string;
   notes: string;
+  generation: Generation | null;
+  orientation: Orientation | null;
+  options: OptionEquipement[];
 };
 
 export type Role = "admin" | "tech" | "secretaire";

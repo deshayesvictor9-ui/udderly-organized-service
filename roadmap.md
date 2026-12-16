@@ -7,4 +7,5 @@
 - [x] Page Paramètres en 4 onglets (pièces, concession, alertes & app, équipe & compte)
 - [x] Formulaire d'intervention : scan de sachet, code inconnu, auto-complétion, dictée complétée par le catalogue
 - [x] Alertes réglables, logo/adresse/téléphone dans le PDF, bouton Mail secrétariat
+- [x] 2 catégories, carte d'identité technique, bloc réseau ferme, bibliothèque de docs PDF
 - [ ] (en attente de vos comptes) Vérification dans l'application avec de vrais comptes
