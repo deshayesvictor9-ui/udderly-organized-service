@@ -1,10 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight, KeyRound, MapPin, Pencil, Phone, Plus, TriangleAlert } from "lucide-react";
+import { ChevronRight, FileText, KeyRound, MapPin, Pencil, Phone, Plus, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
+import { BadgesFerme } from "@/components/identite-technique";
+import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStore } from "@/lib/store";
-import { aujourdhui, pannesRecurrentes, lienTelephone } from "@/lib/traite";
+import { aujourdhui, docsPourFerme, libelleModele, pannesRecurrentes, lienTelephone, resumeFerme } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
   head: () => ({
@@ -23,15 +26,17 @@ export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
 
 function FicheFerme() {
   const { fermeId } = Route.useParams();
-  const { fermes, equipements, interventions, concession } = useStore();
+  const { fermes, equipements, interventions, concession, docs, docsCharges } = useStore();
   const regle = { min: concession.alerteMin, jours: concession.alerteJours };
   const [ajout, setAjout] = useState(false);
   const [modif, setModif] = useState(false);
+  const [docsOuverts, setDocsOuverts] = useState(false);
 
   const ferme = fermes.find((f) => f.id === fermeId);
   if (!ferme) return <Introuvable quoi="Ferme" />;
   const eqs = equipements.filter((e) => e.fermeId === ferme.id);
   const jour = aujourdhui();
+  const docsFerme = docsPourFerme(docs, ferme);
 
   return (
     <Page>
@@ -53,6 +58,9 @@ function FicheFerme() {
             <MapPin className="size-5 shrink-0" aria-hidden />
             {ferme.commune || "Commune non renseignée"}
           </p>
+          <div className="mt-3 empty:hidden">
+            <BadgesFerme badges={resumeFerme(ferme, eqs)} />
+          </div>
         </div>
         <div className="flex flex-col gap-4 p-5">
           {ferme.telephone && (
@@ -68,6 +76,10 @@ function FicheFerme() {
             </h2>
             <p className="mt-1 text-lg leading-snug">{ferme.noteAcces || "Aucune note d'accès."}</p>
           </div>
+          <button type="button" className="tap tap-outline w-full" onClick={() => setDocsOuverts(true)}>
+            <FileText className="size-7 shrink-0" aria-hidden />
+            Docs ferme ({docsFerme.length})
+          </button>
         </div>
       </section>
 
@@ -93,7 +105,7 @@ function FicheFerme() {
                   )}
                 </p>
                 <p className="truncate text-muted-foreground">
-                  {e.categorie}
+                  {libelleModele(e) || e.categorie}
                   {e.numeroSerie && ` · N° ${e.numeroSerie}`}
                 </p>
               </div>
@@ -108,6 +120,15 @@ function FicheFerme() {
       </button>
 
       <EquipementDialog open={ajout} onOpenChange={setAjout} fermeId={ferme.id} fermeNom={ferme.nom} />
+      <Dialog open={docsOuverts} onOpenChange={setDocsOuverts}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">Docs ferme</DialogTitle>
+            <DialogDescription className="text-base">Documents généraux et ceux liés aux options de {ferme.nom}.</DialogDescription>
+          </DialogHeader>
+          <ListeDocs docs={docsFerme} charge={docsCharges} vide="Aucun document général pour cette ferme." />
+        </DialogContent>
+      </Dialog>
       <FermeDialog open={modif} onOpenChange={setModif} ferme={ferme} />
     </Page>
   );

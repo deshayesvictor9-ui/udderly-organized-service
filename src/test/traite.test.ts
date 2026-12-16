@@ -388,42 +388,89 @@ describe("catégories et carte d'identité technique", () => {
     for (const ancienne of ["Système de désinfection", "Groupe de vide", "Tank", "Compresseur", "Autre"]) expect(categorieDepuisBase(ancienne)).toBe("Autre");
   });
 
-  it("un équipement Autre n'a jamais de carte d'identité technique", async () => {
+  it("un équipement Autre n'a jamais de carte d'identité technique, et l'année suit le modèle", async () => {
     const { identiteAEnregistrer } = await import("@/lib/traite");
-    const saisie = { generation: "2021-2022", orientation: "Droite (R)", options: ["PCF", "TCA"] } as const;
-    expect(identiteAEnregistrer("Autre", { ...saisie, options: [...saisie.options] })).toEqual({ generation: null, orientation: null, options: [] });
-    expect(identiteAEnregistrer("Station de traite", { ...saisie, options: [...saisie.options] })).toEqual({ generation: "2021-2022", orientation: "Droite (R)", options: ["PCF", "TCA"] });
+    const saisie = { modele: "VMS V300", generation: "2021-2022", orientation: "Droite (R)", options: ["OCC", "MCA"] } as const;
+    expect(identiteAEnregistrer("Autre", { ...saisie, options: [...saisie.options] })).toEqual({ modele: null, generation: null, orientation: null, options: [] });
+    expect(identiteAEnregistrer("Station de traite", { ...saisie, options: [...saisie.options] })).toEqual({ modele: "VMS V300", generation: "2021-2022", orientation: "Droite (R)", options: ["OCC", "MCA"] });
+    // Une année V300 ne reste pas sur un VMS Classic.
+    expect(identiteAEnregistrer("Station de traite", { ...saisie, modele: "VMS Classic", options: [] }).generation).toBeNull();
+  });
+
+  it("liste officielle : 4 tranches par modèle, options sans PCF, TCA ni Litière sable", async () => {
+    const { generationsDuModele, generationsDuDoc, OPTIONS_EQUIPEMENT, OPTIONS_DOC, libelleModele } = await import("@/lib/traite");
+    expect([...generationsDuModele("VMS Classic")]).toEqual(["2006-2011", "2012-2013", "2014-2015", "2016-2017"]);
+    expect([...generationsDuModele("VMS V300")]).toEqual(["2018-2020 (Avant 2021)", "2021-2022", "2023-juin 2025", "Après juin 2025"]);
+    expect(generationsDuDoc("Tous")).toHaveLength(8);
+    expect([...OPTIONS_EQUIPEMENT]).toEqual(["HN", "RePro", "OCC", "MCA", "SBF Vapeur", "FRM", "Antenne ID Multi"]);
+    expect(OPTIONS_DOC[0]).toBe("Porte intelligente");
+    expect(libelleModele({ modele: "VMS Classic", generation: "2012-2013" })).toBe("VMS Classic • 2012-2013");
   });
 });
 
-describe("documents techniques assignés à un équipement", () => {
-  const doc = (titre: string, categorieCible: "Toutes" | "Station de traite" | "Autre", generations: string[] = [], optionRequise: string | null = null) =>
-    ({ titre, categorieCible, generations, optionRequise }) as { titre: string } & Parameters<typeof import("@/lib/traite").docsPourEquipement>[0][number];
+describe("documents techniques assignés automatiquement", () => {
+  type Docs = Parameters<typeof import("@/lib/traite").docsPourEquipement>[0];
+  const doc = (titre: string, cible: Partial<Docs[number]> = {}) => ({ titre, categorieCible: "Toutes", modeleCible: "Tous", generations: [], optionRequise: null, ...cible }) as Docs[number] & { titre: string };
   const docs = [
-    doc("Mémo général", "Toutes"),
-    doc("Schéma 2023", "Station de traite", ["2023-juin 2025"]),
-    doc("Schéma ancien", "Station de traite", ["Avant 2021", "2021-2022"]),
-    doc("Aide HN100", "Station de traite", [], "HN100 / HN500"),
-    doc("FRM 2023", "Toutes", ["2023-juin 2025"], "FRM actif"),
-    doc("Notice tank", "Autre"),
+    doc("Réseau DelPro"),
+    doc("Schéma V300 2023", { categorieCible: "Station de traite", modeleCible: "VMS V300", generations: ["2023-juin 2025"] }),
+    doc("Schéma Classic 2012", { categorieCible: "Station de traite", modeleCible: "VMS Classic", generations: ["2012-2013"] }),
+    doc("Mémo V300", { modeleCible: "VMS V300" }),
+    doc("Aide HN", { optionRequise: "HN" }),
+    doc("Portes intelligentes", { optionRequise: "Porte intelligente" }),
+    doc("Notice tank", { categorieCible: "Autre" }),
   ];
-  const titres = async (eq: Parameters<typeof import("@/lib/traite").docsPourEquipement>[1]) => {
+  const fermeNue = { portesIntelligentes: 0, options: [] };
+  const titres = async (eq: Parameters<typeof import("@/lib/traite").docsPourEquipement>[1], ferme: Parameters<typeof import("@/lib/traite").docsPourEquipement>[2]) => {
     const { docsPourEquipement } = await import("@/lib/traite");
-    return docsPourEquipement(docs, eq).map((d) => d.titre);
+    return docsPourEquipement(docs, eq, ferme).map((d) => d.titre);
   };
+  const v300 = { categorie: "Station de traite", modele: "VMS V300", generation: "2023-juin 2025", options: [] } as const;
+  const classic = { categorie: "Station de traite", modele: "VMS Classic", generation: "2012-2013", options: [] } as const;
 
-  it("garde les docs de la catégorie, de la génération et de l'option de l'équipement", async () => {
-    expect(await titres({ categorie: "Station de traite", generation: "2023-juin 2025", options: ["HN100 / HN500"] })).toEqual(["Mémo général", "Schéma 2023", "Aide HN100"]);
-    expect(await titres({ categorie: "Station de traite", generation: "2023-juin 2025", options: ["FRM actif"] })).toEqual(["Mémo général", "Schéma 2023", "FRM 2023"]);
-    expect(await titres({ categorie: "Station de traite", generation: "2021-2022", options: [] })).toEqual(["Mémo général", "Schéma ancien"]);
+  it("trie par catégorie, modèle et année exacte", async () => {
+    expect(await titres({ ...v300, options: [] }, fermeNue)).toEqual(["Réseau DelPro", "Schéma V300 2023", "Mémo V300"]);
+    expect(await titres({ ...classic, options: [] }, fermeNue)).toEqual(["Réseau DelPro", "Schéma Classic 2012"]);
+    expect(await titres({ ...v300, generation: "2021-2022", options: [] }, fermeNue)).toEqual(["Réseau DelPro", "Mémo V300"]);
+    expect(await titres({ categorie: "Autre", modele: null, generation: null, options: [] }, fermeNue)).toEqual(["Réseau DelPro", "Notice tank"]);
   });
 
-  it("une station sans génération ne reçoit que les docs valables pour toutes les années", async () => {
-    expect(await titres({ categorie: "Station de traite", generation: null, options: [] })).toEqual(["Mémo général"]);
+  it("une option requise compte si elle est cochée sur le robot OU sur la ferme", async () => {
+    expect(await titres({ ...classic, options: ["HN"] }, fermeNue)).toContain("Aide HN");
+    expect(await titres({ ...classic, options: [] }, { portesIntelligentes: 0, options: ["HN"] })).toContain("Aide HN");
+    expect(await titres({ ...classic, options: ["OCC"] }, fermeNue)).not.toContain("Aide HN");
   });
 
-  it("un équipement Autre ne reçoit que les docs Toutes ou Autre", async () => {
-    expect(await titres({ categorie: "Autre", generation: null, options: [] })).toEqual(["Mémo général", "Notice tank"]);
+  it("l'option Porte intelligente dépend du nombre de portes de la ferme", async () => {
+    expect(await titres({ ...classic, options: [] }, { portesIntelligentes: 2, options: [] })).toContain("Portes intelligentes");
+    expect(await titres({ ...classic, options: [] }, fermeNue)).not.toContain("Portes intelligentes");
+    expect(await titres({ ...classic, options: [] }, undefined)).not.toContain("Portes intelligentes");
+  });
+
+  it("Docs ferme : docs générales, portes si présentes, options de la ferme, jamais les docs propres à un robot", async () => {
+    const { docsPourFerme } = await import("@/lib/traite");
+    expect(docsPourFerme(docs, fermeNue).map((d) => d.titre)).toEqual(["Réseau DelPro", "Notice tank"]);
+    expect(docsPourFerme(docs, { portesIntelligentes: 1, options: ["HN"] }).map((d) => d.titre)).toEqual(["Réseau DelPro", "Aide HN", "Portes intelligentes", "Notice tank"]);
+  });
+});
+
+describe("configurateur de ferme", () => {
+  it("résume la ferme en badges : robots par modèle, portes, options", async () => {
+    const { resumeFerme } = await import("@/lib/traite");
+    const eqs = [
+      { categorie: "Station de traite", modele: "VMS Classic" },
+      { categorie: "Station de traite", modele: "VMS V300" },
+      { categorie: "Autre", modele: null },
+    ] as const;
+    expect(resumeFerme({ portesIntelligentes: 2, options: ["MCA", "HN", "OCC"] }, [...eqs])).toEqual(["1x VMS Classic", "1x VMS V300", "2 Portes intelligentes", "HN", "OCC", "MCA"]);
+    expect(resumeFerme({ portesIntelligentes: 0, options: [] }, [])).toEqual([]);
+  });
+
+  it("pré-remplit le nom des robots ajoutés : Robot 1, Robot 2...", async () => {
+    const { robotSuivant } = await import("@/lib/traite");
+    const premier = robotSuivant([]);
+    expect(premier).toEqual({ nom: "Robot 1", modele: "VMS V300", generation: null, orientation: null });
+    expect(robotSuivant([premier]).nom).toBe("Robot 2");
   });
 });
 

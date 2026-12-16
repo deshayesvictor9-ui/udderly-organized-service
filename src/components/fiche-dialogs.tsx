@@ -2,8 +2,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStore } from "@/lib/store";
-import { ChampsIdentite, Pastille } from "@/components/identite-technique";
-import { CATEGORIES, NOMS_RAPIDES, type Categorie, type Equipement, type Ferme, type IdentiteTechnique } from "@/lib/traite";
+import { Minus, Plus, Trash2 } from "lucide-react";
+import { ChampsIdentite, ChoixGeneration, ChoixModele, ChoixOptions, ChoixOrientation, Pastille } from "@/components/identite-technique";
+import { CATEGORIES, NOMS_RAPIDES, generationPourModele, robotSuivant, type Categorie, type Equipement, type Ferme, type IdentiteTechnique, type OptionEquipement, type RobotSaisi } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 const ECHEC = "Enregistrement impossible. Vérifiez le réseau et réessayez.";
@@ -17,7 +18,12 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
   const [commune, setCommune] = useState("");
   const [telephone, setTelephone] = useState("");
   const [noteAcces, setNoteAcces] = useState("");
+  const [portes, setPortes] = useState(0);
+  const [options, setOptions] = useState<OptionEquipement[]>([]);
+  const [robots, setRobots] = useState<RobotSaisi[]>([]);
+  const [creerPortes, setCreerPortes] = useState(true);
   const [enCours, setEnCours] = useState(false);
+  const majRobot = (n: number, patch: Partial<RobotSaisi>) => setRobots((avant) => avant.map((r, k) => (k === n ? { ...r, ...patch } : r)));
 
   useEffect(() => {
     if (!open) return;
@@ -25,6 +31,10 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
     setCommune(ferme?.commune ?? "");
     setTelephone(ferme?.telephone ?? "");
     setNoteAcces(ferme?.noteAcces ?? "");
+    setPortes(ferme?.portesIntelligentes ?? 0);
+    setOptions(ferme?.options ?? []);
+    setRobots([]);
+    setCreerPortes(true);
   }, [open, ferme]);
 
   async function valider(e: FormEvent) {
@@ -38,8 +48,12 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
         commune: commune.trim(),
         telephone: telephone.trim(),
         noteAcces: noteAcces.trim(),
+        portesIntelligentes: portes,
+        options,
+        ...(ferme ? {} : { robots, creerPortes }),
       });
-      toast.success(ferme ? "Ferme modifiée" : `${nom.trim()} ajoutée`);
+      const parc = robots.filter((r) => r.nom.trim()).length;
+      toast.success(ferme ? "Ferme modifiée" : parc > 0 ? `${nom.trim()} ajoutée avec ${parc} robot${parc > 1 ? "s" : ""}` : `${nom.trim()} ajoutée`);
       onOpenChange(false);
       if (!ferme) onCreee?.(id);
     } catch {
@@ -73,6 +87,73 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
             Note d'accès
             <textarea className="field min-h-28 font-normal" value={noteAcces} onChange={(e) => setNoteAcces(e.target.value)} maxLength={2000} />
           </label>
+
+          <fieldset className="flex flex-col gap-4 rounded-xl border-2 border-border p-3">
+            <legend className="px-1 font-display text-xl font-bold">Options de l'exploitation</legend>
+            <div className="flex flex-col gap-2">
+              <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 font-semibold">
+                Porte(s) intelligente(s)
+                <span className="flex items-center gap-2">
+                  <span className="font-normal text-muted-foreground">{portes > 0 ? "Oui" : "Non"}</span>
+                  <input type="checkbox" role="switch" className="bigcheck" checked={portes > 0} onChange={(e) => setPortes(e.target.checked ? 1 : 0)} />
+                </span>
+              </label>
+              {portes > 0 && (
+                <div role="group" aria-label="Nombre de portes intelligentes" className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
+                  <button type="button" className="tap tap-outline aspect-square px-0" onClick={() => setPortes((n) => Math.max(1, n - 1))} disabled={portes <= 1} aria-label="Une porte de moins">
+                    <Minus className="size-7" aria-hidden />
+                  </button>
+                  <output className="text-center font-display text-3xl font-bold" aria-live="polite">
+                    {portes}
+                  </output>
+                  <button type="button" className="tap tap-outline aspect-square px-0" onClick={() => setPortes((n) => Math.min(50, n + 1))} disabled={portes >= 50} aria-label="Une porte de plus">
+                    <Plus className="size-7" aria-hidden />
+                  </button>
+                </div>
+              )}
+              {!ferme && portes > 0 && (
+                <label className="flex min-h-12 cursor-pointer items-center gap-3 font-semibold">
+                  <input type="checkbox" className="bigcheck" checked={creerPortes} onChange={(e) => setCreerPortes(e.target.checked)} />
+                  Créer aussi un équipement « Portes intelligentes » dans Autre
+                </label>
+              )}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="font-semibold">Options présentes sur la ferme</span>
+              <ChoixOptions valeur={options} onChange={setOptions} label="Options présentes sur la ferme" />
+            </div>
+          </fieldset>
+
+          {!ferme && (
+            <fieldset className="flex flex-col gap-3 rounded-xl border-2 border-border p-3">
+              <legend className="px-1 font-display text-xl font-bold">Parc robots de la ferme</legend>
+              {robots.length === 0 && <p className="text-muted-foreground">Facultatif : ajoutez les robots maintenant, ils seront créés avec la ferme.</p>}
+              <ul className="flex flex-col gap-3">
+                {robots.map((r, n) => (
+                  <li key={n} className="flex flex-col gap-2 rounded-xl border-2 border-border bg-background p-3">
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                      <input className="field font-normal" value={r.nom} onChange={(e) => majRobot(n, { nom: e.target.value })} maxLength={200} aria-label={`Nom du robot ${n + 1}`} required />
+                      <button
+                        type="button"
+                        className="flex size-14 items-center justify-center rounded-lg text-destructive hover:bg-destructive/10 focus-visible:outline-3 focus-visible:outline-ring"
+                        aria-label={`Retirer ${r.nom || `le robot ${n + 1}`}`}
+                        onClick={() => setRobots((avant) => avant.filter((_, k) => k !== n))}
+                      >
+                        <Trash2 className="size-6" aria-hidden />
+                      </button>
+                    </div>
+                    <ChoixModele valeur={r.modele} onChange={(modele) => majRobot(n, { modele, generation: generationPourModele(modele, r.generation) })} />
+                    <ChoixGeneration modele={r.modele} valeur={r.generation} onChange={(generation) => majRobot(n, { generation })} label={`Année du robot ${n + 1}`} />
+                    <ChoixOrientation valeur={r.orientation} onChange={(orientation) => majRobot(n, { orientation })} />
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className="tap tap-outline w-full border-dashed" onClick={() => setRobots((avant) => [...avant, robotSuivant(avant)])} disabled={robots.length >= 30}>
+                <Plus className="size-7" aria-hidden />
+                Ajouter un robot
+              </button>
+            </fieldset>
+          )}
           <button type="submit" className="tap tap-action w-full" disabled={enCours}>
             {enCours ? "Enregistrement…" : ferme ? "Enregistrer" : "Ajouter"}
           </button>
@@ -94,7 +175,7 @@ export function EquipementDialog({
   const [nom, setNom] = useState("");
   const [categorie, setCategorie] = useState<Categorie>("Station de traite");
   const [serie, setSerie] = useState("");
-  const [identite, setIdentite] = useState<IdentiteTechnique>({ generation: null, orientation: null, options: [] });
+  const [identite, setIdentite] = useState<IdentiteTechnique>({ modele: "VMS V300", generation: null, orientation: null, options: [] });
   const station = categorie === "Station de traite";
   const [enCours, setEnCours] = useState(false);
 
@@ -103,7 +184,7 @@ export function EquipementDialog({
     setNom(equipement?.nom ?? "");
     setCategorie(equipement?.categorie ?? "Station de traite");
     setSerie(equipement?.numeroSerie ?? "");
-    setIdentite({ generation: equipement?.generation ?? null, orientation: equipement?.orientation ?? null, options: equipement?.options ?? [] });
+    setIdentite({ modele: equipement?.modele ?? "VMS V300", generation: equipement?.generation ?? null, orientation: equipement?.orientation ?? null, options: equipement?.options ?? [] });
   }, [open, equipement]);
 
   async function valider(e: FormEvent) {

@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStore } from "@/lib/store";
-import { CIBLES_DOC, GENERATIONS, OPTIONS_EQUIPEMENT, type CibleDoc, type DocTechnique, type Generation, type OptionEquipement } from "@/lib/traite";
+import { CIBLES_DOC, generationsDuDoc, MODELES_DOC, OPTIONS_DOC, type CibleDoc, type DocTechnique, type Generation, type ModeleDoc, type OptionDoc } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 const TAILLE_MAX = 25 * 1024 * 1024;
@@ -26,7 +26,9 @@ function DocDialog({ open, onOpenChange, doc }: { open: boolean; onOpenChange: (
   const [titre, setTitre] = useState("");
   const [cible, setCible] = useState<CibleDoc>("Toutes");
   const [generations, setGenerations] = useState<Generation[]>([]);
-  const [option, setOption] = useState<OptionEquipement | null>(null);
+  const [option, setOption] = useState<OptionDoc | null>(null);
+  const [modele, setModele] = useState<ModeleDoc>("Tous");
+  const annees = generationsDuDoc(modele);
   const [pdf, setPdf] = useState<File | null>(null);
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
@@ -36,6 +38,7 @@ function DocDialog({ open, onOpenChange, doc }: { open: boolean; onOpenChange: (
     if (!open) return;
     setTitre(doc?.titre ?? "");
     setCible(doc?.categorieCible ?? "Toutes");
+    setModele(doc?.modeleCible ?? "Tous");
     setGenerations(doc?.generations ?? []);
     setOption(doc?.optionRequise ?? null);
     setPdf(null);
@@ -54,7 +57,7 @@ function DocDialog({ open, onOpenChange, doc }: { open: boolean; onOpenChange: (
     e.preventDefault();
     if (!titre.trim()) return;
     if (!doc && !pdf) return setErreur("Choisissez le fichier PDF à ajouter.");
-    const saisie = { titre, categorieCible: cible, generations: GENERATIONS.filter((g) => generations.includes(g)), optionRequise: option };
+    const saisie = { titre, categorieCible: cible, modeleCible: modele, generations: annees.filter((g) => generations.includes(g)), optionRequise: option };
     setEnCours(true);
     try {
       if (doc) await modifierDoc(doc.id, saisie);
@@ -114,10 +117,19 @@ function DocDialog({ open, onOpenChange, doc }: { open: boolean; onOpenChange: (
             </select>
           </label>
 
-          <div role="group" aria-label="Générations cibles" className="flex flex-col gap-1.5">
-            <span className="font-semibold">Générations cibles</span>
+          <label className={ETIQUETTE}>
+            Modèle ciblé
+            <select className="field font-normal" value={modele} onChange={(e) => setModele(MODELES_DOC.find((m) => m === e.target.value) ?? "Tous")}>
+              {MODELES_DOC.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </select>
+          </label>
+
+          <div role="group" aria-label="Années ciblées" className="flex flex-col gap-1.5">
+            <span className="font-semibold">Années ciblées</span>
             <div className="flex flex-wrap gap-2">
-              {GENERATIONS.map((g) => {
+              {annees.map((g) => {
                 const actif = generations.includes(g);
                 return (
                   <Pastille key={g} actif={actif} onClick={() => setGenerations(actif ? generations.filter((x) => x !== g) : [...generations, g])}>
@@ -126,17 +138,18 @@ function DocDialog({ open, onOpenChange, doc }: { open: boolean; onOpenChange: (
                 );
               })}
             </div>
-            <span className="text-sm text-muted-foreground">{generations.length === 0 ? "Rien de coché : toutes les années." : "Seulement les générations cochées."}</span>
+            <span className="text-sm text-muted-foreground">{annees.some((g) => generations.includes(g)) ? "Seulement les années cochées." : "Rien de coché : toutes les années."}</span>
           </div>
 
           <label className={ETIQUETTE}>
             Option requise
-            <select className="field font-normal" value={option ?? ""} onChange={(e) => setOption(OPTIONS_EQUIPEMENT.find((o) => o === e.target.value) ?? null)}>
+            <select className="field font-normal" value={option ?? ""} onChange={(e) => setOption(OPTIONS_DOC.find((o) => o === e.target.value) ?? null)}>
               <option value="">Aucune</option>
-              {OPTIONS_EQUIPEMENT.map((o) => (
+              {OPTIONS_DOC.map((o) => (
                 <option key={o}>{o}</option>
               ))}
             </select>
+            <span className="text-sm font-normal text-muted-foreground">Présente sur le robot ou sur sa ferme.</span>
           </label>
 
           {erreur && (

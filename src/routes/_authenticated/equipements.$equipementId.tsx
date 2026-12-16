@@ -97,7 +97,7 @@ function FicheEquipement() {
   const ferme = fermes.find((f) => f.id === eq.fermeId);
   const historique = trierParDateDesc(interventions.filter((i) => i.equipementId === eq.id));
   const suivi = suiviPreventif(historique);
-  const docsEquipement = docsPourEquipement(docs, eq);
+  const docsEquipement = docsPourEquipement(docs, eq, ferme);
   const recurrences = pannesRecurrentes(historique, aujourdhui(), { min: concession.alerteMin, jours: concession.alerteJours });
 
   return (

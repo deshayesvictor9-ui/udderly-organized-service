@@ -2,8 +2,8 @@
 // imposé par la base (RLS) : aucun filtre de concession n'est nécessaire ici.
 import { supabase } from "@/integrations/supabase/client";
 import { enDataUrl } from "./images";
-import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, Rappel, TypeIntervention } from "./traite";
-import { ALERTE_DEFAUT, categorieDepuisBase, cibleDepuisBase, GENERATIONS, generationDepuisBase, identiteAEnregistrer, optionDepuisBase, optionsDepuisBase, orientationDepuisBase } from "./traite";
+import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
+import { ALERTE_DEFAUT, categorieDepuisBase, cibleDepuisBase, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (res.error) throw new Error(res.error.message);
@@ -61,11 +61,13 @@ async function toutLire<T>(page: (debut: number, fin: number) => PromiseLike<{ d
 
 export async function chargerFermes(): Promise<Ferme[]> {
   const lignes = await toutLire((d, f) => supabase.from("fermes").select("*").order("name").order("id").range(d, f));
-  return lignes.map((f) => ({ id: f.id, nom: f.name, commune: f.city, telephone: f.phone, noteAcces: f.access_notes }));
+  return lignes.map((f) => ({ id: f.id, nom: f.name, commune: f.city, telephone: f.phone, noteAcces: f.access_notes, portesIntelligentes: f.smart_gates_count, options: optionsDepuisBase(f.farm_options) }));
 }
 
 export async function chargerEquipements(): Promise<Equipement[]> {
   const lignes = await toutLire((d, f) => supabase.from("equipements").select("*").order("created_at").order("id").range(d, f));
+  // Les robots créés avec leur ferme ont la même date : le nom ("Robot 1", "Robot 2"...) les départage.
+  lignes.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.name.localeCompare(b.name, "fr", { numeric: true }));
   return lignes.map((e) => ({
     id: e.id,
     fermeId: e.ferme_id,
@@ -73,6 +75,7 @@ export async function chargerEquipements(): Promise<Equipement[]> {
     categorie: categorieDepuisBase(e.category),
     numeroSerie: e.serial_number,
     notes: e.tech_notes,
+    modele: modeleDepuisBase(e.robot_model),
     generation: generationDepuisBase(e.generation),
     orientation: orientationDepuisBase(e.orientation),
     options: optionsDepuisBase(e.options),
@@ -118,21 +121,50 @@ export async function chargerInterventions(): Promise<Intervention[]> {
   }
 }
 
-export type SaisieFerme = { id?: string; nom: string; commune: string; telephone: string; noteAcces: string };
+export type SaisieFerme = {
+  id?: string;
+  nom: string;
+  commune: string;
+  telephone: string;
+  noteAcces: string;
+  portesIntelligentes: number;
+  options: Ferme["options"];
+  /** À la création seulement : parc de robots créé avec la ferme. */
+  robots?: RobotSaisi[];
+  /** À la création seulement : créer aussi l'équipement "Portes intelligentes" (catégorie Autre). */
+  creerPortes?: boolean;
+};
 
+/** Modification d'une ferme, ou création de la ferme et de son parc de robots ensemble (tout ou rien). */
 export async function enregistrerFerme(f: SaisieFerme): Promise<string> {
-  const valeurs = { name: f.nom, city: f.commune, phone: f.telephone, access_notes: f.noteAcces };
+  const portes = Math.max(0, Math.min(50, Math.round(f.portesIntelligentes) || 0));
+  const options = optionsDepuisBase(f.options);
   if (f.id) {
+    const valeurs = { name: f.nom, city: f.commune, phone: f.telephone, access_notes: f.noteAcces, smart_gates_count: portes, farm_options: options };
     verifier(await supabase.from("fermes").update(valeurs).eq("id", f.id).select("id").single());
     return f.id;
   }
-  return verifier(await supabase.from("fermes").insert(valeurs).select("id").single()).id;
+  return verifier(
+    await supabase.rpc("creer_ferme_equipee", {
+      p_name: f.nom,
+      p_city: f.commune,
+      p_phone: f.telephone,
+      p_access_notes: f.noteAcces,
+      p_smart_gates_count: portes,
+      p_farm_options: options,
+      p_robots: (f.robots ?? [])
+        .filter((r) => r.nom.trim())
+        .map((r, rang) => ({ name: r.nom.trim(), robot_model: r.modele, generation: generationPourModele(r.modele, r.generation) ?? "", orientation: r.orientation ?? "", rang })),
+      p_create_gates: (f.creerPortes ?? false) && portes > 0,
+    }),
+  );
 }
 
 export type SaisieEquipement = { id?: string; fermeId: string; nom: string; categorie: Categorie; numeroSerie: string } & IdentiteTechnique;
 
 export async function enregistrerEquipement(e: SaisieEquipement): Promise<string> {
-  const valeurs = { name: e.nom, category: e.categorie, serial_number: e.numeroSerie, ...identiteAEnregistrer(e.categorie, e) };
+  const { modele, ...identite } = identiteAEnregistrer(e.categorie, e);
+  const valeurs = { name: e.nom, category: e.categorie, serial_number: e.numeroSerie, robot_model: modele, ...identite };
   if (e.id) {
     verifier(await supabase.from("equipements").update(valeurs).eq("id", e.id).select("id").single());
     return e.id;
@@ -275,16 +307,17 @@ export async function lireLogo(chemin: string): Promise<string> {
 // ---------------------------------------------------------------------------
 
 const DOCS = "technical-docs";
-const COLONNES_DOC = "id, title, file_path, target_category, target_generations, required_option";
-type LigneDoc = { id: string; title: string; file_path: string; target_category: string; target_generations: string[]; required_option: string | null };
+const COLONNES_DOC = "id, title, file_path, target_category, target_model, target_generations, required_option";
+type LigneDoc = { id: string; title: string; file_path: string; target_category: string; target_model: string; target_generations: string[]; required_option: string | null };
 
 const versDoc = (l: LigneDoc): DocTechnique => ({
   id: l.id,
   titre: l.title,
   chemin: l.file_path,
   categorieCible: cibleDepuisBase(l.target_category),
+  modeleCible: modeleDocDepuisBase(l.target_model),
   generations: GENERATIONS.filter((g) => l.target_generations.includes(g)),
-  optionRequise: optionDepuisBase(l.required_option),
+  optionRequise: optionDocDepuisBase(l.required_option),
 });
 
 export async function chargerDocs(): Promise<DocTechnique[]> {
@@ -292,11 +325,12 @@ export async function chargerDocs(): Promise<DocTechnique[]> {
   return lignes.map(versDoc);
 }
 
-export type SaisieDoc = Pick<DocTechnique, "titre" | "categorieCible" | "generations" | "optionRequise">;
+export type SaisieDoc = Pick<DocTechnique, "titre" | "categorieCible" | "modeleCible" | "generations" | "optionRequise">;
 
 const valeursDoc = (d: SaisieDoc) => ({
   title: d.titre.trim(),
   target_category: d.categorieCible,
+  target_model: d.modeleCible,
   target_generations: d.generations,
   required_option: d.optionRequise,
 });

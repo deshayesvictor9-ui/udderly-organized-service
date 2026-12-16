@@ -9,4 +9,5 @@
 - [x] Alertes réglables, logo/adresse/téléphone dans le PDF, bouton Mail secrétariat
 - [x] 2 catégories, carte d'identité technique, bloc réseau ferme, bibliothèque de docs PDF
 - [x] Cycle des 12 visites, rappels « À prévoir », photos d'intervention ; bloc réseau retiré
+- [x] Modèles VMS Classic / V300, configurateur de ferme, tri des docs par modèle et options
 - [ ] (en attente de vos comptes) Vérification dans l'application avec de vrais comptes

@@ -62,6 +62,7 @@ export type Database = {
           name: string
           options: string[]
           orientation: string | null
+          robot_model: string | null
           serial_number: string
           tech_notes: string
         }
@@ -76,6 +77,7 @@ export type Database = {
           name: string
           options?: string[]
           orientation?: string | null
+          robot_model?: string | null
           serial_number?: string
           tech_notes?: string
         }
@@ -89,6 +91,7 @@ export type Database = {
           name?: string
           options?: string[]
           orientation?: string | null
+          robot_model?: string | null
           serial_number?: string
           tech_notes?: string
         }
@@ -177,11 +180,13 @@ export type Database = {
           city: string
           concession_id: string
           created_at: string
+          farm_options: string[]
           id: string
           ip_plan: string
           name: string
           phone: string
           server_ip: string
+          smart_gates_count: number
           software_version: string
         }
         ComputedFields: never
@@ -190,11 +195,13 @@ export type Database = {
           city?: string
           concession_id?: string
           created_at?: string
+          farm_options?: string[]
           id?: string
           ip_plan?: string
           name: string
           phone?: string
           server_ip?: string
+          smart_gates_count?: number
           software_version?: string
         }
         Update: {
@@ -202,11 +209,13 @@ export type Database = {
           city?: string
           concession_id?: string
           created_at?: string
+          farm_options?: string[]
           id?: string
           ip_plan?: string
           name?: string
           phone?: string
           server_ip?: string
+          smart_gates_count?: number
           software_version?: string
         }
         Relationships: [
@@ -421,6 +430,7 @@ export type Database = {
           required_option: string | null
           target_category: string
           target_generations: string[]
+          target_model: string
           title: string
         }
         ComputedFields: never
@@ -433,6 +443,7 @@ export type Database = {
           required_option?: string | null
           target_category?: string
           target_generations?: string[]
+          target_model?: string
           title: string
         }
         Update: {
@@ -444,6 +455,7 @@ export type Database = {
           required_option?: string | null
           target_category?: string
           target_generations?: string[]
+          target_model?: string
           title?: string
         }
         Relationships: [
@@ -480,6 +492,19 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      creer_ferme_equipee: {
+        Args: {
+          p_access_notes: string
+          p_city: string
+          p_create_gates: boolean
+          p_farm_options: string[]
+          p_name: string
+          p_phone: string
+          p_robots: Json
+          p_smart_gates_count: number
+        }
+        Returns: string
+      }
       creer_intervention: {
         Args: {
           p_date: string

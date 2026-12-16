@@ -200,7 +200,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const enregistrerFerme = useCallback(
     async (f: SaisieFerme) => {
       const id = await donnees.enregistrerFerme(f);
-      await qc.invalidateQueries({ queryKey: CLES.fermes });
+      // Une ferme créée arrive avec son parc de robots.
+      await Promise.all([qc.invalidateQueries({ queryKey: CLES.fermes }), ...(f.id ? [] : [qc.invalidateQueries({ queryKey: CLES.equipements })])]);
       return id;
     },
     [qc, CLES],

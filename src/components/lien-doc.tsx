@@ -22,10 +22,10 @@ export function LienDoc({ doc, className, children }: { doc: Pick<DocTechnique, 
 }
 
 /** Documents de la bibliothèque qui concernent un équipement. */
-export function ListeDocs({ docs, charge }: { docs: DocTechnique[]; charge: boolean }) {
+export function ListeDocs({ docs, charge, vide }: { docs: DocTechnique[]; charge: boolean; vide?: string }) {
   if (!charge) return <p className="panel p-6 text-center text-lg text-muted-foreground">Chargement des documents…</p>;
   if (docs.length === 0) {
-    return <p className="panel p-6 text-center text-lg">Aucun document pour cet équipement. L'admin en ajoute dans Paramètres, onglet « Docs techniques ».</p>;
+    return <p className="panel p-6 text-center text-lg">{vide ?? "Aucun document pour cet équipement."} L'admin en ajoute dans Paramètres, onglet « Docs techniques ».</p>;
   }
   return (
     <ul className="flex flex-col gap-3">

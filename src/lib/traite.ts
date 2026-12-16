@@ -2,14 +2,29 @@
 export const CATEGORIES = ["Station de traite", "Autre"] as const;
 export type Categorie = (typeof CATEGORIES)[number];
 
-export const GENERATIONS = ["Avant 2021", "2021-2022", "2023-juin 2025", "Après juin 2025", "VMS Classic"] as const;
-export type Generation = (typeof GENERATIONS)[number];
+/** Les deux familles de robots ; le V300 est proposé par défaut. */
+export const MODELES = ["VMS V300", "VMS Classic"] as const;
+export type Modele = (typeof MODELES)[number];
+
+/** Tranches d'années de chaque modèle. */
+export const GENERATIONS_PAR_MODELE = {
+  "VMS Classic": ["2006-2011", "2012-2013", "2014-2015", "2016-2017"],
+  "VMS V300": ["2018-2020 (Avant 2021)", "2021-2022", "2023-juin 2025", "Après juin 2025"],
+} as const satisfies Record<Modele, readonly string[]>;
+export type Generation = (typeof GENERATIONS_PAR_MODELE)[Modele][number];
+export const GENERATIONS: readonly Generation[] = [...GENERATIONS_PAR_MODELE["VMS Classic"], ...GENERATIONS_PAR_MODELE["VMS V300"]];
 
 export const ORIENTATIONS = ["Gauche (L)", "Droite (R)"] as const;
 export type Orientation = (typeof ORIENTATIONS)[number];
 
-export const OPTIONS_EQUIPEMENT = ["FRM actif", "SBF Vapeur", "PCF", "OCC", "HN100 / HN500", "TCA", "Litière sable"] as const;
+/** Options cochables, sur un robot comme sur une ferme. */
+export const OPTIONS_EQUIPEMENT = ["HN", "RePro", "OCC", "MCA", "SBF Vapeur", "FRM", "Antenne ID Multi"] as const;
 export type OptionEquipement = (typeof OPTIONS_EQUIPEMENT)[number];
+
+/** Option qu'un document peut exiger : une option cochée, ou la présence de portes intelligentes sur la ferme. */
+export const PORTE_INTELLIGENTE = "Porte intelligente";
+export const OPTIONS_DOC = [PORTE_INTELLIGENTE, ...OPTIONS_EQUIPEMENT] as const;
+export type OptionDoc = (typeof OPTIONS_DOC)[number];
 
 /** Noms proposés d'un appui pour une station de traite ; le champ reste libre. */
 export const NOMS_RAPIDES = ["Robot 1", "Robot 2", "Robot 3", "Robot 4"] as const;
@@ -20,24 +35,53 @@ const dansListe = <T extends string>(liste: readonly T[], valeur: unknown): vale
 export function categorieDepuisBase(valeur: string): Categorie {
   return valeur === "Station de traite" || valeur === "Robot de traite" ? "Station de traite" : "Autre";
 }
+export const modeleDepuisBase = (valeur: unknown): Modele | null => (dansListe(MODELES, valeur) ? valeur : null);
 export const generationDepuisBase = (valeur: unknown): Generation | null => (dansListe(GENERATIONS, valeur) ? valeur : null);
 export const orientationDepuisBase = (valeur: unknown): Orientation | null => (dansListe(ORIENTATIONS, valeur) ? valeur : null);
-export const optionDepuisBase = (valeur: unknown): OptionEquipement | null => (dansListe(OPTIONS_EQUIPEMENT, valeur) ? valeur : null);
+export const optionDocDepuisBase = (valeur: unknown): OptionDoc | null => (dansListe(OPTIONS_DOC, valeur) ? valeur : null);
 export function optionsDepuisBase(valeurs: readonly unknown[] | null | undefined): OptionEquipement[] {
   return OPTIONS_EQUIPEMENT.filter((o) => (valeurs ?? []).includes(o));
 }
 
-export type IdentiteTechnique = { generation: Generation | null; orientation: Orientation | null; options: OptionEquipement[] };
+/** Tranches d'années proposées pour un modèle. */
+export function generationsDuModele(modele: Modele): readonly Generation[] {
+  return GENERATIONS_PAR_MODELE[modele];
+}
+/** L'année n'est gardée que si elle appartient au modèle choisi. */
+export function generationPourModele(modele: Modele | null, generation: Generation | null): Generation | null {
+  return modele && generation && dansListe(generationsDuModele(modele), generation) ? generation : null;
+}
+
+export type IdentiteTechnique = { modele: Modele | null; generation: Generation | null; orientation: Orientation | null; options: OptionEquipement[] };
 
 /** Seule une station de traite garde une carte d'identité technique ; "Autre" n'en a jamais. */
 export function identiteAEnregistrer(categorie: Categorie, identite: IdentiteTechnique): IdentiteTechnique {
-  if (categorie !== "Station de traite") return { generation: null, orientation: null, options: [] };
-  return { generation: identite.generation, orientation: identite.orientation, options: optionsDepuisBase(identite.options) };
+  if (categorie !== "Station de traite") return { modele: null, generation: null, orientation: null, options: [] };
+  return {
+    modele: identite.modele,
+    generation: generationPourModele(identite.modele, identite.generation),
+    orientation: identite.orientation,
+    options: optionsDepuisBase(identite.options),
+  };
+}
+
+/** "VMS Classic • 2012-2013", "VMS V300", ou "" quand le modèle n'est pas renseigné. */
+export function libelleModele(eq: Pick<Equipement, "modele" | "generation">): string {
+  return [eq.modele, eq.generation].filter(Boolean).join(" • ");
 }
 
 export const CIBLES_DOC = ["Toutes", "Station de traite", "Autre"] as const;
 export type CibleDoc = (typeof CIBLES_DOC)[number];
 export const cibleDepuisBase = (valeur: unknown): CibleDoc => (dansListe(CIBLES_DOC, valeur) ? valeur : "Toutes");
+
+export const MODELES_DOC = ["Tous", ...MODELES] as const;
+export type ModeleDoc = (typeof MODELES_DOC)[number];
+export const modeleDocDepuisBase = (valeur: unknown): ModeleDoc => (dansListe(MODELES_DOC, valeur) ? valeur : "Tous");
+
+/** Années proposées pour un document selon le modèle ciblé ("Tous" : les deux groupes). */
+export function generationsDuDoc(modele: ModeleDoc): readonly Generation[] {
+  return modele === "Tous" ? GENERATIONS : generationsDuModele(modele);
+}
 
 /** Un PDF de la bibliothèque et les équipements auxquels il s'adresse. */
 export type DocTechnique = {
@@ -46,23 +90,64 @@ export type DocTechnique = {
   /** Emplacement du fichier dans le dossier des documents. */
   chemin: string;
   categorieCible: CibleDoc;
-  /** Vide = toutes les générations. */
+  modeleCible: ModeleDoc;
+  /** Vide = toutes les années. */
   generations: Generation[];
   /** null = aucune option requise. */
-  optionRequise: OptionEquipement | null;
+  optionRequise: OptionDoc | null;
 };
+type CibleDeDoc = Pick<DocTechnique, "categorieCible" | "modeleCible" | "generations" | "optionRequise">;
+type OptionsFerme = Pick<Ferme, "portesIntelligentes" | "options">;
 
-/** Documents qui concernent cet équipement : catégorie, puis génération, puis option requise. */
-export function docsPourEquipement<T extends Pick<DocTechnique, "categorieCible" | "generations" | "optionRequise">>(
+/** L'option exigée est-elle présente ? Portes : sur la ferme. Sinon : cochée sur le robot ou sur la ferme. */
+function optionPresente(option: OptionDoc | null, optionsRobot: readonly OptionEquipement[], ferme: OptionsFerme | undefined): boolean {
+  if (!option) return true;
+  if (option === PORTE_INTELLIGENTE) return (ferme?.portesIntelligentes ?? 0) > 0;
+  return optionsRobot.includes(option) || (ferme?.options.includes(option) ?? false);
+}
+
+/** Documents qui concernent cet équipement : catégorie, modèle, année exacte, puis option requise (robot ou ferme). */
+export function docsPourEquipement<T extends CibleDeDoc>(
   docs: T[],
-  eq: Pick<Equipement, "categorie" | "generation" | "options">,
+  eq: Pick<Equipement, "categorie" | "modele" | "generation" | "options">,
+  ferme: OptionsFerme | undefined,
 ): T[] {
   return docs.filter(
     (d) =>
       (d.categorieCible === "Toutes" || d.categorieCible === eq.categorie) &&
+      (d.modeleCible === "Tous" || d.modeleCible === eq.modele) &&
       (d.generations.length === 0 || (eq.generation !== null && d.generations.includes(eq.generation))) &&
-      (!d.optionRequise || eq.options.includes(d.optionRequise)),
+      optionPresente(d.optionRequise, eq.options, ferme),
   );
+}
+
+/** Docs globales de la ferme : ni modèle ni année de robot visés, et l'option exigée est présente sur la ferme. */
+export function docsPourFerme<T extends CibleDeDoc>(docs: T[], ferme: OptionsFerme): T[] {
+  return docs.filter(
+    (d) => d.categorieCible !== "Station de traite" && d.modeleCible === "Tous" && d.generations.length === 0 && optionPresente(d.optionRequise, [], ferme),
+  );
+}
+
+/** Résumé en badges de la fiche ferme : "1x VMS Classic", "1x VMS V300", "2 Portes intelligentes", "HN"... */
+export function resumeFerme(ferme: OptionsFerme, equipements: Pick<Equipement, "categorie" | "modele">[]): string[] {
+  const stations = equipements.filter((e) => e.categorie === "Station de traite");
+  const badges: string[] = [];
+  for (const m of [...MODELES].reverse()) {
+    const n = stations.filter((e) => e.modele === m).length;
+    if (n > 0) badges.push(`${n}x ${m}`);
+  }
+  const sansModele = stations.filter((e) => e.modele === null).length;
+  if (sansModele > 0) badges.push(`${sansModele}x Station de traite`);
+  if (ferme.portesIntelligentes > 0) badges.push(`${ferme.portesIntelligentes} Porte${ferme.portesIntelligentes > 1 ? "s" : ""} intelligente${ferme.portesIntelligentes > 1 ? "s" : ""}`);
+  return [...badges, ...OPTIONS_EQUIPEMENT.filter((o) => ferme.options.includes(o))];
+}
+
+/** Un robot du parc saisi à la création d'une ferme. */
+export type RobotSaisi = { nom: string; modele: Modele; generation: Generation | null; orientation: Orientation | null };
+
+/** Nouvelle ligne du parc : "Robot 1", "Robot 2"... en VMS V300 par défaut. */
+export function robotSuivant(robots: readonly RobotSaisi[]): RobotSaisi {
+  return { nom: `Robot ${robots.length + 1}`, modele: "VMS V300", generation: null, orientation: null };
 }
 
 export type TypeIntervention = "depannage" | "preventif";
@@ -73,6 +158,9 @@ export type Ferme = {
   commune: string;
   telephone: string;
   noteAcces: string;
+  /** Nombre de portes intelligentes sur la ferme (0 = aucune). */
+  portesIntelligentes: number;
+  options: OptionEquipement[];
 };
 
 export type Equipement = {
@@ -82,6 +170,8 @@ export type Equipement = {
   categorie: Categorie;
   numeroSerie: string;
   notes: string;
+  /** Modèle du robot ; null pour "Autre" ou une station pas encore renseignée. */
+  modele: Modele | null;
   generation: Generation | null;
   orientation: Orientation | null;
   options: OptionEquipement[];
