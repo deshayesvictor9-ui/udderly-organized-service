@@ -46,6 +46,10 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-strong: var(--primary-strong);
+  /* Texte et contours : une teinte lisible aussi sur fond sombre. */
+  --text-color-primary: var(--primary-text);
+  --border-color-primary: var(--primary-text);
+  --text-color-destructive: var(--destructive-text);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -91,6 +95,8 @@
   --primary: oklch(0.4174 0.1348 254.43);
   --primary-foreground: oklch(1 0 0);
   --primary-strong: oklch(0.3183 0.1052 255.1);
+  --primary-text: var(--primary);
+  --destructive-text: var(--destructive);
   --secondary: oklch(0.945 0.02 250);
   --secondary-foreground: oklch(0.3183 0.1052 255.1);
   --muted: oklch(0.955 0.012 254);
@@ -120,6 +126,32 @@
   --sidebar-ring: oklch(0.601 0.1434 242.3);
   --shadow-card-value: 0 1px 2px color-mix(in oklab, var(--primary) 14%, transparent), 0 6px 16px -8px color-mix(in oklab, var(--primary) 30%, transparent);
   --shadow-fab-value: 0 10px 28px -6px color-mix(in oklab, var(--action) 70%, transparent), 0 4px 10px color-mix(in oklab, var(--primary) 35%, transparent);
+}
+
+/* Mode sombre (préférence terrain) : fonds nuit, accents #004B93 / #0088CE / #DC2626 conservés. */
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.16 0.03 255);
+  --foreground: oklch(0.97 0.005 255);
+  --card: oklch(0.215 0.035 255);
+  --card-foreground: oklch(0.97 0.005 255);
+  --popover: oklch(0.215 0.035 255);
+  --popover-foreground: oklch(0.97 0.005 255);
+  --secondary: oklch(0.29 0.05 255);
+  --secondary-foreground: oklch(0.96 0.01 255);
+  --muted: oklch(0.26 0.04 255);
+  --muted-foreground: oklch(0.82 0.03 255);
+  --border: oklch(0.4 0.05 255);
+  --input: oklch(0.58 0.05 255);
+  --primary-text: oklch(0.82 0.09 245);
+  --destructive-text: oklch(0.76 0.16 25);
+  --success: oklch(0.75 0.14 155);
+  --shadow-card-value: 0 1px 2px oklch(0 0 0 / 0.5);
+}
+
+/* Texte agrandi (préférence terrain) : tout grandit ensemble, boutons compris. */
+html.texte-agrandi {
+  font-size: 118%;
 }
 
 @layer base {
@@ -191,7 +223,7 @@
 @utility tap-outline {
   background-color: var(--card);
   color: var(--foreground);
-  border: 2px solid var(--primary);
+  border: 2px solid var(--primary-text);
   &:hover {
     background-color: var(--secondary);
   }

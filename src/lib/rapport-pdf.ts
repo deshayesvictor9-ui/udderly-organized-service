@@ -26,13 +26,35 @@ function dessiner(d: DonneesRapport, echelle: number): jsPDF {
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(pt(19));
-  const concession = (doc.splitTextToSize(d.concession || "Concession", UTILE - 50) as string[])[0] ?? "";
-  doc.text(concession, MARGE, 14);
+  // Logo de la concession : facultatif, et jamais bloquant si l'image est illisible.
+  let gauche = MARGE;
+  if (d.logo) {
+    try {
+      const image = doc.getImageProperties(d.logo);
+      const echelleLogo = Math.min(20 / image.width, 20 / image.height);
+      const largeur = image.width * echelleLogo;
+      const hauteur = image.height * echelleLogo;
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(MARGE, 4, 22, 22, 2, 2, "F");
+      doc.addImage(d.logo, image.fileType, MARGE + 1 + (20 - largeur) / 2, 5 + (20 - hauteur) / 2, largeur, hauteur);
+      gauche = MARGE + 26;
+    } catch {
+      gauche = MARGE;
+    }
+  }
+  const coordonnees = [d.adresse.replace(/\s*[\r\n]+\s*/g, ", ").trim(), d.telephone.trim() ? `Tél. ${d.telephone.trim()}` : ""].filter(Boolean).join("  ·  ");
+  const largeurTitre = LARGEUR - MARGE - gauche - 50;
+  const concession = (doc.splitTextToSize(d.concession || "Concession", largeurTitre) as string[])[0] ?? "";
+  doc.text(concession, gauche, coordonnees ? 12 : 14);
   doc.setFontSize(pt(13));
   doc.text(formatDate(d.date), LARGEUR - MARGE, 14, { align: "right" });
   doc.setFont("helvetica", "normal");
   doc.setFontSize(pt(10.5));
-  doc.text("Rapport d'intervention", MARGE, 22);
+  doc.text("Rapport d'intervention", gauche, coordonnees ? 19 : 22);
+  if (coordonnees) {
+    doc.setFontSize(pt(9));
+    doc.text((doc.splitTextToSize(coordonnees, LARGEUR - MARGE - gauche) as string[])[0] ?? "", gauche, 25.5);
+  }
 
   // Badge du type et technicien
   const libelle = depannage ? "DÉPANNAGE" : "MAINTENANCE PRÉVENTIVE";

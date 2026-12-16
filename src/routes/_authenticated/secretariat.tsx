@@ -2,7 +2,7 @@ import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { ClipboardCopy, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
-import { BoutonPdf } from "@/components/bouton-pdf";
+import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { Page } from "@/components/page";
 import { useStore } from "@/lib/store";
 import {
@@ -201,6 +201,7 @@ function Secretariat() {
                   <td className="px-3 py-3">
                     <div className="flex gap-2">
                       <BoutonPdf intervention={i} compact />
+                      <BoutonMail intervention={i} compact />
                       <BoutonCopier intervention={i} compact />
                     </div>
                   </td>
@@ -236,6 +237,7 @@ function Secretariat() {
             </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <BoutonPdf intervention={i} />
+              <BoutonMail intervention={i} />
               <BoutonCopier intervention={i} />
             </div>
             <label className="mt-3 flex min-h-12 cursor-pointer items-center gap-3 border-t border-border pt-3 font-semibold">

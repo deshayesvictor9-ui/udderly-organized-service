@@ -1,12 +1,23 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Barcode, CloudOff, Plus, Trash2 } from "lucide-react";
+import { Barcode, CloudOff, Plus, ScanBarcode, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { ChampSuggere } from "@/components/champ-suggere";
 import { DicteeVocale } from "@/components/dictee-vocale";
 import { Introuvable, Page, Retour } from "@/components/page";
+import { PieceCatalogueDialog } from "@/components/piece-catalogue-dialog";
 import { ScanPieceDialog } from "@/components/qr-dialogs";
+import { usePreferences } from "@/lib/preferences";
 import { useStore } from "@/lib/store";
-import { aujourdhui, LIBELLE_TYPE, type Piece, type TypeIntervention } from "@/lib/traite";
+import {
+  ajouterPieceScannee,
+  aujourdhui,
+  completerDesignations,
+  LIBELLE_TYPE,
+  trouverParCodeBarres,
+  type Piece,
+  type TypeIntervention,
+} from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId_/intervention")({
   head: () => ({
@@ -53,13 +64,16 @@ const cle = (equipementId: string) => `traitetrack:brouillon:${equipementId}`;
 
 function NouvelleIntervention() {
   const { equipementId } = Route.useParams();
-  const { equipements, fermes, ajouterIntervention, profil } = useStore();
+  const { equipements, fermes, ajouterIntervention, profil, catalogue, catalogueCharge } = useStore();
+  const { preferences } = usePreferences();
   const navigate = useNavigate();
   const [b, setB] = useState<Brouillon>(VIDE);
   const [charge, setCharge] = useState(false);
   const [repris, setRepris] = useState(false);
   const [envoi, setEnvoi] = useState(false);
-  const [scanPiece, setScanPiece] = useState<number | null>(null);
+  // Scan d'un sachet : `ligne` vaut le numéro de la ligne à remplir, ou null pour une nouvelle pièce.
+  const [scan, setScan] = useState<{ ligne: number | null } | null>(null);
+  const [inconnu, setInconnu] = useState<{ code: string; ligne: number | null } | null>(null);
 
   // Reprise du brouillon enregistré sur l'appareil.
   useEffect(() => {
@@ -99,6 +113,25 @@ function NouvelleIntervention() {
   const maj = <K extends keyof Brouillon>(champ: K, valeur: Brouillon[K]) => setB((p) => ({ ...p, [champ]: valeur }));
   const majPiece = (index: number, patch: Partial<Piece>) =>
     setB((p) => ({ ...p, pieces: p.pieces.map((x, n) => (n === index ? { ...x, ...patch } : x)) }));
+
+  /** Pièce reconnue : nouvelle ligne, ou +1 sur la ligne qui porte déjà cette référence. */
+  function ajouterPiece(piece: { reference: string; designation: string }, ligne: number | null) {
+    const resultat = ajouterPieceScannee(b.pieces, piece, preferences.recommanderParDefaut, ligne ?? undefined);
+    setB((p) => ({ ...p, pieces: resultat.pieces }));
+    if (resultat.quantite !== null) toast.success(`${piece.reference} : quantité passée à ${resultat.quantite}`);
+    else toast.success(`${piece.reference} ajoutée`);
+  }
+
+  function traiterCode(code: string, ligne: number | null) {
+    const connue = trouverParCodeBarres(catalogue, code);
+    if (connue) return ajouterPiece(connue, ligne);
+    if (!catalogueCharge) {
+      // Catalogue pas encore chargé (pas de réseau) : le code sert de référence, comme avant.
+      ajouterPiece({ reference: code, designation: "" }, ligne);
+      return;
+    }
+    setInconnu({ code, ligne });
+  }
 
   function effacer() {
     try {
@@ -156,7 +189,8 @@ function NouvelleIntervention() {
       <DicteeVocale
         onChamps={(champs) => {
           // Pré-remplissage seulement : rien n'est enregistré tant que le technicien ne valide pas.
-          setB((p) => ({ ...p, ...champs, pieces: champs.pieces.length > 0 ? champs.pieces : p.pieces }));
+          const pieces = completerDesignations(champs.pieces, catalogue);
+          setB((p) => ({ ...p, ...champs, pieces: pieces.length > 0 ? pieces : p.pieces }));
           toast.success("Rapport pré-rempli. Relisez, corrigez si besoin, puis enregistrez.");
         }}
       />
@@ -257,6 +291,10 @@ function NouvelleIntervention() {
 
         <section className="panel p-4">
           <h2 className="text-2xl font-bold">Pièces changées</h2>
+          <button type="button" className="tap tap-primary mt-3 min-h-16 w-full text-xl" onClick={() => setScan({ ligne: null })}>
+            <ScanBarcode className="size-8" aria-hidden />
+            Scanner un sachet
+          </button>
           {b.pieces.length === 0 && <p className="mt-1 text-muted-foreground">Aucune pièce pour l'instant.</p>}
           <ul className="mt-3 flex flex-col gap-4">
             {b.pieces.map((p, n) => (
@@ -276,28 +314,37 @@ function NouvelleIntervention() {
                   <div className={etiquette}>
                     <label htmlFor={`piece-ref-${n}`}>Référence pièce</label>
                     <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                      <input
+                      <ChampSuggere
                         id={`piece-ref-${n}`}
                         className="field font-mono font-normal"
                         value={p.reference}
-                        onChange={(e) => majPiece(n, { reference: e.target.value })}
+                        onChange={(reference) => majPiece(n, { reference })}
+                        catalogue={catalogue}
+                        onChoisir={(c) => majPiece(n, { reference: c.reference, designation: c.designation || p.designation })}
                       />
                       <button
                         type="button"
                         className="tap tap-outline shrink-0 px-0 aspect-square"
                         aria-label={`Scanner le code-barres de la pièce ${n + 1}`}
-                        onClick={() => setScanPiece(n)}
+                        onClick={() => setScan({ ligne: n })}
                       >
                         <Barcode className="size-7" aria-hidden />
                       </button>
                     </div>
                   </div>
-                  <label className={etiquette}>
-                    <span>
+                  <div className={etiquette}>
+                    <label htmlFor={`piece-designation-${n}`}>
                       Désignation <span className="font-normal text-muted-foreground">(optionnelle)</span>
-                    </span>
-                    <input className="field font-normal" value={p.designation} onChange={(e) => majPiece(n, { designation: e.target.value })} />
-                  </label>
+                    </label>
+                    <ChampSuggere
+                      id={`piece-designation-${n}`}
+                      className="field font-normal"
+                      value={p.designation}
+                      onChange={(designation) => majPiece(n, { designation })}
+                      catalogue={catalogue}
+                      onChoisir={(c) => majPiece(n, { reference: c.reference, designation: c.designation || p.designation })}
+                    />
+                  </div>
                   <label className={etiquette}>
                     Quantité
                     <input
@@ -325,7 +372,7 @@ function NouvelleIntervention() {
           <button
             type="button"
             className="tap tap-outline mt-4 w-full border-dashed"
-            onClick={() => setB((prev) => ({ ...prev, pieces: [...prev.pieces, { ...PIECE_VIDE }] }))}
+            onClick={() => setB((prev) => ({ ...prev, pieces: [...prev.pieces, { ...PIECE_VIDE, aRecommander: preferences.recommanderParDefaut }] }))}
           >
             <Plus className="size-7" aria-hidden />
             Ajouter une pièce
@@ -347,13 +394,20 @@ function NouvelleIntervention() {
         </button>
       </form>
       <ScanPieceDialog
-        open={scanPiece !== null}
-        onOpenChange={(o) => !o && setScanPiece(null)}
-        onReference={(reference) => {
-          if (scanPiece !== null) majPiece(scanPiece, { reference });
-          setScanPiece(null);
-          toast.success(`Référence ${reference} ajoutée`);
+        open={scan !== null}
+        onOpenChange={(o) => !o && setScan(null)}
+        onReference={(code) => {
+          const ligne = scan?.ligne ?? null;
+          setScan(null);
+          traiterCode(code, ligne);
         }}
+      />
+      <PieceCatalogueDialog
+        open={inconnu !== null}
+        onOpenChange={(o) => !o && setInconnu(null)}
+        {...(inconnu ? { codeInconnu: inconnu.code } : {})}
+        onEnregistree={(piece) => ajouterPiece(piece, inconnu?.ligne ?? null)}
+        onHorsLigne={(piece) => ajouterPiece(piece, inconnu?.ligne ?? null)}
       />
     </Page>
   );

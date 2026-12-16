@@ -35,13 +35,32 @@ export const LIBELLE_ROLE: Record<Role, string> = {
   secretaire: "Secrétaire",
 };
 
+/** Réglage par défaut du détecteur de pannes récurrentes. */
+export const ALERTE_DEFAUT = { min: 2, jours: 90 } as const;
+
+export type Concession = {
+  id: string;
+  nom: string;
+  /** Emplacement du logo dans le dossier des logos, "" s'il n'y en a pas. */
+  logoChemin: string;
+  adresse: string;
+  telephone: string;
+  emailSecretariat: string;
+  alerteMin: number;
+  alerteJours: number;
+};
+
 export type Profil = {
   id: string;
   nomComplet: string;
   role: Role;
   concessionId: string;
   concessionNom: string;
+  concession: Concession;
 };
+
+/** Une pièce connue du catalogue de la concession, retrouvée par son code-barres. */
+export type PieceCatalogue = { id: string; codeBarres: string; reference: string; designation: string };
 
 export type Membre = { id: string; nomComplet: string; role: Role };
 
@@ -140,15 +159,19 @@ export type Recurrence = {
 
 /**
  * Pannes récurrentes d'un équipement : une même référence de pièce (normalisée) posée lors d'au
- * moins 2 interventions sur les 90 derniers jours. Liste vide s'il n'y a aucune récurrence.
+ * moins `regle.min` interventions sur les `regle.jours` derniers jours (2 et 90 par défaut,
+ * réglables par concession). Liste vide s'il n'y a aucune récurrence.
  * `interventions` : celles de CET équipement uniquement.
  */
 export function pannesRecurrentes(
   interventions: Pick<Intervention, "date" | "technicien" | "pieces">[],
   jour: string,
+  regle: { min: number; jours: number } = ALERTE_DEFAUT,
 ): Recurrence[] {
+  const min = Math.max(2, Math.round(regle.min) || ALERTE_DEFAUT.min);
+  const jours = Math.max(1, Math.round(regle.jours) || ALERTE_DEFAUT.jours);
   const limite = new Date(`${jour}T00:00:00Z`);
-  limite.setUTCDate(limite.getUTCDate() - 90);
+  limite.setUTCDate(limite.getUTCDate() - jours);
   const debut = limite.toISOString().slice(0, 10);
   const parRef = new Map<string, { date: string; technicien: string }[]>();
   for (const i of interventions) {
@@ -161,7 +184,7 @@ export function pannesRecurrentes(
     }
   }
   return [...parRef]
-    .filter(([, liste]) => liste.length >= 2)
+    .filter(([, liste]) => liste.length >= min)
     .map(([reference, liste]) => ({
       reference,
       nombre: liste.length,
@@ -195,6 +218,10 @@ export function sansAccents(s: string): string {
  */
 export type DonneesRapport = {
   concession: string;
+  adresse: string;
+  telephone: string;
+  /** Logo de la concession (image PNG ou JPEG en data URL), ajouté au moment de créer le PDF. */
+  logo?: string;
   date: string;
   type: TypeIntervention;
   technicien: string;
@@ -210,14 +237,17 @@ export type DonneesRapport = {
 };
 
 export function donneesRapport(
-  concession: string,
+  concession: string | Pick<Concession, "nom" | "adresse" | "telephone">,
   i: Intervention,
   equipement: Pick<Equipement, "nom" | "numeroSerie"> | undefined,
   ferme: Pick<Ferme, "nom" | "commune"> | undefined,
 ): DonneesRapport {
   const depannage = i.type === "depannage";
+  const c = typeof concession === "string" ? { nom: concession, adresse: "", telephone: "" } : concession;
   return {
-    concession,
+    concession: c.nom,
+    adresse: c.adresse,
+    telephone: c.telephone,
     date: i.date,
     type: i.type,
     technicien: i.technicien,
@@ -319,4 +349,203 @@ export function champsDepuisDictee(brut: unknown): ChampsDictes | null {
     remarques: depannage ? "" : texteDicte(r["maintenance_remarks"]),
     pieces,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Catalogue de pièces (codes-barres)
+// ---------------------------------------------------------------------------
+
+export type LigneCatalogue = Omit<PieceCatalogue, "id">;
+
+export function filtrerCatalogue<T extends LigneCatalogue>(catalogue: T[], recherche: string): T[] {
+  const q = sansAccents(recherche.trim());
+  if (!q) return catalogue;
+  return catalogue.filter((p) => sansAccents(`${p.codeBarres} ${p.reference} ${p.designation}`).includes(q));
+}
+
+export function trouverParCodeBarres<T extends LigneCatalogue>(catalogue: T[], code: string): T | undefined {
+  const c = code.trim();
+  return c ? catalogue.find((p) => p.codeBarres === c) : undefined;
+}
+
+/** Suggestions pendant la saisie d'une référence ou d'une désignation : une ligne par référence. */
+export function suggererPieces<T extends LigneCatalogue>(catalogue: T[], texte: string, max = 5): T[] {
+  const q = sansAccents(texte.trim());
+  if (!q) return [];
+  const qRef = normaliserReference(texte);
+  const vues = new Set<string>();
+  const debut: T[] = [];
+  const reste: T[] = [];
+  for (const p of catalogue) {
+    const ref = normaliserReference(p.reference);
+    if (vues.has(ref)) continue;
+    if (qRef && ref.startsWith(qRef)) debut.push(p);
+    else if (sansAccents(`${p.reference} ${p.designation}`).includes(q) || (qRef && ref.includes(qRef))) reste.push(p);
+    else continue;
+    vues.add(ref);
+  }
+  return [...debut, ...reste].slice(0, max);
+}
+
+/**
+ * Ajoute à l'intervention une pièce venue d'un scan. Si sa référence y est déjà, aucune ligne
+ * n'est créée : la quantité de la ligne existante augmente de 1 (`quantite` renvoie le nouveau total).
+ * `ligne` : numéro de la ligne à remplir quand le scan vient du bouton d'une ligne existante.
+ */
+export function ajouterPieceScannee(
+  pieces: Piece[],
+  piece: { reference: string; designation: string },
+  aRecommanderParDefaut: boolean,
+  ligne?: number,
+): { pieces: Piece[]; quantite: number | null } {
+  const ref = normaliserReference(piece.reference);
+  const deja = ref ? pieces.findIndex((p) => normaliserReference(p.reference) === ref) : -1;
+  if (deja >= 0) {
+    const quantite = Math.max(1, pieces[deja]?.quantite || 1) + 1;
+    return { pieces: pieces.map((p, n) => (n === deja ? { ...p, quantite } : p)), quantite };
+  }
+  if (ligne !== undefined && pieces[ligne]) {
+    return {
+      pieces: pieces.map((p, n) => (n === ligne ? { ...p, reference: piece.reference, designation: piece.designation || p.designation } : p)),
+      quantite: null,
+    };
+  }
+  return {
+    pieces: [...pieces, { reference: piece.reference, designation: piece.designation, quantite: 1, aRecommander: aRecommanderParDefaut }],
+    quantite: null,
+  };
+}
+
+/** Complète depuis le catalogue la désignation des pièces qui n'en ont pas (dictée vocale). */
+export function completerDesignations(pieces: Piece[], catalogue: LigneCatalogue[]): Piece[] {
+  if (catalogue.length === 0) return pieces;
+  const parRef = new Map<string, string>();
+  for (const c of catalogue) {
+    const ref = normaliserReference(c.reference);
+    if (ref && c.designation && !parRef.has(ref)) parRef.set(ref, c.designation);
+  }
+  return pieces.map((p) => (p.designation.trim() ? p : { ...p, designation: parRef.get(normaliserReference(p.reference)) ?? "" }));
+}
+
+/** Lit un fichier CSV en UTF-8, ou en Windows-1252 (export Excel) si ce n'est pas de l'UTF-8 valide. */
+export function decoderCsv(octets: ArrayBuffer): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(octets);
+  } catch {
+    return new TextDecoder("windows-1252").decode(octets);
+  }
+}
+
+function lignesCsv(texte: string, separateur: string): string[][] {
+  const lignes: string[][] = [];
+  let ligne: string[] = [];
+  let champ = "";
+  let guillemets = false;
+  for (let n = 0; n < texte.length; n++) {
+    const c = texte[n];
+    if (guillemets) {
+      if (c === '"' && texte[n + 1] === '"') {
+        champ += '"';
+        n++;
+      } else if (c === '"') guillemets = false;
+      else champ += c;
+    } else if (c === '"' && champ === "") guillemets = true;
+    else if (c === separateur) {
+      ligne.push(champ);
+      champ = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && texte[n + 1] === "\n") n++;
+      ligne.push(champ);
+      lignes.push(ligne);
+      ligne = [];
+      champ = "";
+    } else champ += c;
+  }
+  if (champ !== "" || ligne.length > 0) {
+    ligne.push(champ);
+    lignes.push(ligne);
+  }
+  return lignes.filter((l) => l.some((c) => c.trim() !== ""));
+}
+
+const COLONNES_CSV = {
+  codeBarres: ["barcode", "codebarres", "codebarre", "ean", "code"],
+  reference: ["partref", "reference", "ref", "referencepiece"],
+  designation: ["partname", "designation", "nom", "libelle", "description"],
+} as const;
+
+export type ImportCsv = { lignes: LigneCatalogue[]; ignorees: number; erreur: string };
+
+/**
+ * Lit un catalogue au format CSV : séparateur `;` ou `,` détecté tout seul, colonnes
+ * barcode / part_ref / part_name ou code_barres / reference / designation.
+ * Un même code-barres présent plusieurs fois ne garde que sa dernière ligne.
+ */
+export function analyserCsvCatalogue(texte: string): ImportCsv {
+  const propre = texte.replace(/^\uFEFF/, "");
+  const premiere = propre.split(/\r?\n/, 1)[0] ?? "";
+  const separateur = (premiere.match(/;/g)?.length ?? 0) >= (premiere.match(/,/g)?.length ?? 0) ? ";" : ",";
+  const [entete, ...corps] = lignesCsv(propre, separateur);
+  if (!entete) return { lignes: [], ignorees: 0, erreur: "Le fichier est vide." };
+  const cles = entete.map((c) => sansAccents(c).replace(/[^a-z0-9]/g, ""));
+  const colonne = (noms: readonly string[]) => cles.findIndex((c) => noms.includes(c));
+  const iCode = colonne(COLONNES_CSV.codeBarres);
+  const iRef = colonne(COLONNES_CSV.reference);
+  const iNom = colonne(COLONNES_CSV.designation);
+  if (iCode < 0 || iRef < 0) {
+    return { lignes: [], ignorees: 0, erreur: "Colonnes introuvables : il faut au moins « barcode » (ou « code_barres ») et « part_ref » (ou « reference »)." };
+  }
+  const parCode = new Map<string, LigneCatalogue>();
+  let ignorees = 0;
+  for (const l of corps) {
+    const codeBarres = (l[iCode] ?? "").trim().slice(0, 200);
+    const reference = (l[iRef] ?? "").trim().slice(0, 200);
+    if (!codeBarres || !reference) {
+      ignorees++;
+      continue;
+    }
+    parCode.set(codeBarres, { codeBarres, reference, designation: (iNom >= 0 ? (l[iNom] ?? "") : "").trim().slice(0, 300) });
+  }
+  return { lignes: [...parCode.values()], ignorees, erreur: "" };
+}
+
+/** Catalogue au format CSV (séparateur `;`, relisible par l'import). */
+export function exporterCsvCatalogue(catalogue: LigneCatalogue[]): string {
+  const champ = (v: string) => (/[";\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return [["barcode", "part_ref", "part_name"], ...catalogue.map((p) => [p.codeBarres, p.reference, p.designation])]
+    .map((l) => l.map(champ).join(";"))
+    .join("\r\n");
+}
+
+// ---------------------------------------------------------------------------
+// Mail au secrétariat
+// ---------------------------------------------------------------------------
+
+const lignePiece = (p: Piece) => `- ${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}`;
+
+/** Lien mailto: pré-rempli avec le récapitulatif de l'intervention (jamais les notes entre techs). */
+export function lienMailSecretariat(email: string, d: DonneesRapport): string {
+  const depannage = d.type === "depannage";
+  const aCommander = d.pieces.filter((p) => p.aRecommander);
+  const objet = `Rapport Lait's Fix - ${d.ferme || "Ferme"} - ${d.equipement || "Équipement"} - ${formatDate(d.date)}`;
+  const corps = [
+    `Rapport d'intervention - ${depannage ? "DÉPANNAGE" : "MAINTENANCE PRÉVENTIVE"}`,
+    `Date : ${formatDate(d.date)}`,
+    `Technicien : ${d.technicien}`,
+    `Ferme : ${d.ferme}${d.ville ? ` (${d.ville})` : ""}`,
+    `Équipement : ${d.equipement}${d.numeroSerie ? ` (n° de série ${d.numeroSerie})` : ""}`,
+    ...(depannage ? [`Temps passé : ${formatTemps(d)}`, "", "Problème constaté :", d.probleme || "-"] : []),
+    "",
+    "Travaux effectués :",
+    d.travaux || "-",
+    ...(depannage ? [] : ["", "Remarques spéciales maintenance :", d.remarques || "Aucune"]),
+    "",
+    "Pièces changées :",
+    ...(d.pieces.length > 0 ? d.pieces.map(lignePiece) : ["Aucune"]),
+    "",
+    "PIÈCES À RECOMMANDER :",
+    ...(aCommander.length > 0 ? aCommander.map(lignePiece) : ["Aucune"]),
+  ].join("\n");
+  const destinataire = /^[^\s@?&]+@[^\s@?&]+$/.test(email.trim()) ? email.trim() : "";
+  return `mailto:${destinataire}?subject=${encodeURIComponent(objet)}&body=${encodeURIComponent(corps)}`;
 }

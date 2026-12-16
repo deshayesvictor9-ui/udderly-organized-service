@@ -2,6 +2,9 @@
 
 - [x] Tables Supabase cloisonnées par concession (RLS)
 - [x] Connexion / inscription avec création automatique de la concession
-- [x] Page Paramètres / Équipe (ajout de membres par l'admin)
 - [x] Tous les écrans branchés sur Supabase
+- [x] Base : catalogue de pièces, réglages de concession, dossier des logos
+- [x] Page Paramètres en 4 onglets (pièces, concession, alertes & app, équipe & compte)
+- [x] Formulaire d'intervention : scan de sachet, code inconnu, auto-complétion, dictée complétée par le catalogue
+- [x] Alertes réglables, logo/adresse/téléphone dans le PDF, bouton Mail secrétariat
 - [ ] (en attente de vos comptes) Vérification dans l'application avec de vrais comptes

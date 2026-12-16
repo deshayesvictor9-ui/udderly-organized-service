@@ -1,16 +1,29 @@
-import { FileDown } from "lucide-react";
+import { FileDown, Mail } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import { remettreFichier } from "@/lib/telechargement";
-import { donneesRapport, type Intervention } from "@/lib/traite";
+import { donneesRapport, lienMailSecretariat, type DonneesRapport, type Intervention } from "@/lib/traite";
 import { cn } from "@/lib/utils";
 
 const charger = () => import("@/lib/rapport-pdf");
 
-/** Rapport PDF d'une intervention. Les notes entre techs n'y figurent jamais (voir donneesRapport). */
-export function BoutonPdf({ intervention, compact, className }: { intervention: Intervention; compact?: boolean; className?: string }) {
-  const { profil, equipements, fermes } = useStore();
+type Props = { intervention: Intervention; compact?: boolean; className?: string };
+
+/** Données du rapport d'une intervention. Les notes entre techs n'y figurent jamais (voir donneesRapport). */
+function useDonneesRapport(intervention: Intervention): () => DonneesRapport {
+  const { concession, equipements, fermes } = useStore();
+  return () => {
+    const eq = equipements.find((e) => e.id === intervention.equipementId);
+    const ferme = fermes.find((f) => f.id === eq?.fermeId);
+    return donneesRapport(concession, intervention, eq, ferme);
+  };
+}
+
+/** Rapport PDF d'une intervention, avec le logo et les coordonnées de la concession. */
+export function BoutonPdf({ intervention, compact, className }: Props) {
+  const { logoUrl } = useStore();
+  const donnees = useDonneesRapport(intervention);
   const [enCours, setEnCours] = useState(false);
 
   // Préchargé dès l'affichage : au clic, le fichier part sans attente (exigé par les iPhone).
@@ -22,9 +35,8 @@ export function BoutonPdf({ intervention, compact, className }: { intervention: 
     setEnCours(true);
     try {
       const { genererRapportPdf, nomFichierRapport } = await charger();
-      const eq = equipements.find((e) => e.id === intervention.equipementId);
-      const ferme = fermes.find((f) => f.id === eq?.fermeId);
-      const d = donneesRapport(profil.concessionNom, intervention, eq, ferme);
+      // Le logo est déjà en mémoire s'il a pu être lu ; sinon le rapport sort sans logo.
+      const d = { ...donnees(), ...(logoUrl ? { logo: logoUrl } : {}) };
       await remettreFichier(genererRapportPdf(d), nomFichierRapport(d));
     } catch {
       toast.error("Le PDF n'a pas pu être créé. Réessayez.");
@@ -45,5 +57,22 @@ export function BoutonPdf({ intervention, compact, className }: { intervention: 
       <FileDown className={compact ? "size-5" : "size-6"} aria-hidden />
       {compact ? "PDF" : "Télécharger / Partager PDF"}
     </button>
+  );
+}
+
+/** Ouvre le logiciel de mail avec le récapitulatif de l'intervention, adressé au secrétariat. */
+export function BoutonMail({ intervention, compact, className }: Props) {
+  const { concession } = useStore();
+  const donnees = useDonneesRapport(intervention);
+  return (
+    <a
+      href={lienMailSecretariat(concession.emailSecretariat, donnees())}
+      aria-label={compact ? "Mail secrétariat" : undefined}
+      title={compact ? "Mail secrétariat" : undefined}
+      className={cn(compact ? "tap tap-outline min-h-11 px-3 text-base" : "tap tap-outline w-full", className)}
+    >
+      <Mail className={compact ? "size-5" : "size-6"} aria-hidden />
+      {compact ? "Mail" : "Mail secrétariat"}
+    </a>
   );
 }

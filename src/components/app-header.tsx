@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ClipboardList, LogOut, Menu, Tractor, Users } from "lucide-react";
+import { ClipboardList, LogOut, Menu, Settings, Tractor } from "lucide-react";
 import { useState } from "react";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { useStore } from "@/lib/store";
@@ -8,7 +8,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 const LIENS = [
   { to: "/", label: "Fermes", icon: Tractor },
   { to: "/secretariat", label: "Secrétariat", icon: ClipboardList },
-  { to: "/parametres", label: "Équipe", icon: Users },
+  { to: "/parametres", label: "Paramètres", icon: Settings },
 ] as const;
 
 export function AppHeader() {
@@ -47,11 +47,19 @@ export function AppHeader() {
           </button>
         </nav>
 
+        <div className="flex items-center gap-1 md:hidden">
+          <Link
+            to="/parametres"
+            aria-label="Paramètres"
+            className="flex size-12 items-center justify-center rounded-lg hover:bg-primary-foreground/10 focus-visible:outline-3 focus-visible:outline-ring data-[status=active]:bg-primary-foreground/15"
+          >
+            <Settings className="size-7" aria-hidden />
+          </Link>
         <Sheet open={ouvert} onOpenChange={setOuvert}>
           <SheetTrigger asChild>
             <button
               type="button"
-              className="flex size-12 items-center justify-center rounded-lg hover:bg-primary-foreground/10 focus-visible:outline-3 focus-visible:outline-ring md:hidden"
+              className="flex size-12 items-center justify-center rounded-lg hover:bg-primary-foreground/10 focus-visible:outline-3 focus-visible:outline-ring"
               aria-label="Ouvrir le menu"
             >
               <Menu className="size-8" aria-hidden />
@@ -84,6 +92,7 @@ export function AppHeader() {
             </nav>
           </SheetContent>
         </Sheet>
+        </div>
       </div>
     </header>
   );

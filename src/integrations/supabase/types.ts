@@ -16,20 +16,38 @@ export type Database = {
     Tables: {
       concessions: {
         Row: {
+          address: string | null
+          alert_days_window: number
+          alert_min_count: number
           created_at: string
           id: string
+          logo_url: string | null
           name: string
+          phone: string | null
+          secretary_email: string | null
         }
         ComputedFields: never
         Insert: {
+          address?: string | null
+          alert_days_window?: number
+          alert_min_count?: number
           created_at?: string
           id?: string
+          logo_url?: string | null
           name: string
+          phone?: string | null
+          secretary_email?: string | null
         }
         Update: {
+          address?: string | null
+          alert_days_window?: number
+          alert_min_count?: number
           created_at?: string
           id?: string
+          logo_url?: string | null
           name?: string
+          phone?: string | null
+          secretary_email?: string | null
         }
         Relationships: []
       }
@@ -235,6 +253,42 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id", "concession_id"]
+          },
+        ]
+      }
+      parts_catalog: {
+        Row: {
+          barcode: string
+          concession_id: string
+          created_at: string
+          id: string
+          part_name: string
+          part_ref: string
+        }
+        ComputedFields: never
+        Insert: {
+          barcode: string
+          concession_id?: string
+          created_at?: string
+          id?: string
+          part_name?: string
+          part_ref: string
+        }
+        Update: {
+          barcode?: string
+          concession_id?: string
+          created_at?: string
+          id?: string
+          part_name?: string
+          part_ref?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parts_catalog_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
           },
         ]
       }

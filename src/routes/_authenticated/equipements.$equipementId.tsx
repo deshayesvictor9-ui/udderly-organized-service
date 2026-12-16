@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Lock, Pencil, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { BoutonPdf } from "@/components/bouton-pdf";
+import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { EquipementDialog } from "@/components/fiche-dialogs";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { QrCodeDialog } from "@/components/qr-dialogs";
@@ -84,7 +84,7 @@ function NotesTechs({ equipementId, initial }: { equipementId: string; initial: 
 
 function FicheEquipement() {
   const { equipementId } = Route.useParams();
-  const { equipements, fermes, interventions } = useStore();
+  const { equipements, fermes, interventions, concession } = useStore();
   const [qr, setQr] = useState(false);
   const [modif, setModif] = useState(false);
 
@@ -92,7 +92,7 @@ function FicheEquipement() {
   if (!eq) return <Introuvable quoi="Équipement" />;
   const ferme = fermes.find((f) => f.id === eq.fermeId);
   const historique = trierParDateDesc(interventions.filter((i) => i.equipementId === eq.id));
-  const recurrences = pannesRecurrentes(historique, aujourdhui());
+  const recurrences = pannesRecurrentes(historique, aujourdhui(), { min: concession.alerteMin, jours: concession.alerteJours });
 
   return (
     <Page>
@@ -103,7 +103,7 @@ function FicheEquipement() {
           <TriangleAlert className="mt-0.5 size-8 shrink-0" aria-hidden />
           <div className="min-w-0">
             <p className="font-display text-xl font-bold uppercase tracking-wide">Panne récurrente</p>
-            <p className="font-medium">Sur les 90 derniers jours :</p>
+            <p className="font-medium">Sur les {concession.alerteJours} derniers jours :</p>
             <ul className="mt-2 flex flex-col gap-3">
               {recurrences.map((r) => (
                 <li key={r.reference}>
@@ -211,7 +211,10 @@ function FicheEquipement() {
                       ))}
                     </ul>
                   )}
-                  <BoutonPdf intervention={i} className="mt-3" />
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <BoutonPdf intervention={i} />
+                    <BoutonMail intervention={i} />
+                  </div>
                 </li>
               ))}
             </ol>

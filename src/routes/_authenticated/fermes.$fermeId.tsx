@@ -23,7 +23,8 @@ export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
 
 function FicheFerme() {
   const { fermeId } = Route.useParams();
-  const { fermes, equipements, interventions } = useStore();
+  const { fermes, equipements, interventions, concession } = useStore();
+  const regle = { min: concession.alerteMin, jours: concession.alerteJours };
   const [ajout, setAjout] = useState(false);
   const [modif, setModif] = useState(false);
 
@@ -84,7 +85,7 @@ function FicheFerme() {
               <div className="min-w-0">
                 <p className="flex items-center gap-2 font-display text-2xl font-bold">
                   <span className="truncate">{e.nom}</span>
-                  {pannesRecurrentes(interventions.filter((i) => i.equipementId === e.id), jour).length > 0 && (
+                  {pannesRecurrentes(interventions.filter((i) => i.equipementId === e.id), jour, regle).length > 0 && (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive px-2.5 py-0.5 font-sans text-sm font-bold text-destructive-foreground">
                       <TriangleAlert className="size-4" aria-hidden />
                       Alerte

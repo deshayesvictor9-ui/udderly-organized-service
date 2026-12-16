@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
-import { aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
+import { ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
   it("affiche la durée pour un dépannage", () => {
@@ -221,5 +221,149 @@ describe("dictée vocale", () => {
   it("refuse une réponse inexploitable", () => {
     expect(champsDepuisDictee(null)).toBeNull();
     expect(champsDepuisDictee({ type: "autre" })).toBeNull();
+  });
+});
+
+describe("réglage du détecteur de pannes récurrentes", () => {
+  const pose = (date: string) => ({ date, technicien: "Luc", pieces: [{ reference: "AB-1", designation: "", quantite: 1, aRecommander: false }] });
+  const poses = [pose("2026-12-10"), pose("2026-11-01"), pose("2026-06-01")];
+
+  it("utilise le seuil et la période de la concession", () => {
+    expect(pannesRecurrentes(poses, "2026-12-16")).toHaveLength(1); // 2 poses en 90 jours
+    expect(pannesRecurrentes(poses, "2026-12-16", { min: 3, jours: 90 })).toEqual([]);
+    expect(pannesRecurrentes(poses, "2026-12-16", { min: 3, jours: 365 })[0]?.nombre).toBe(3);
+    expect(pannesRecurrentes(poses, "2026-12-16", { min: 2, jours: 30 })).toEqual([]);
+  });
+});
+
+describe("catalogue de pièces", () => {
+  const catalogue = [
+    { id: "1", codeBarres: "3700000000011", reference: "98765432", designation: "Vérin de bras" },
+    { id: "2", codeBarres: "3700000000028", reference: "MAN-22", designation: "Manchon trayeur" },
+    { id: "3", codeBarres: "3700000000035", reference: "FLT-9", designation: "" },
+  ];
+
+  it("retrouve une pièce par son code-barres exact", () => {
+    expect(trouverParCodeBarres(catalogue, " 3700000000028 ")?.reference).toBe("MAN-22");
+    expect(trouverParCodeBarres(catalogue, "000")).toBeUndefined();
+  });
+
+  it("filtre sur le code-barres, la référence ou la désignation", () => {
+    expect(filtrerCatalogue(catalogue, "verin").map((p) => p.id)).toEqual(["1"]);
+    expect(filtrerCatalogue(catalogue, "man-22").map((p) => p.id)).toEqual(["2"]);
+    expect(filtrerCatalogue(catalogue, "0035").map((p) => p.id)).toEqual(["3"]);
+    expect(filtrerCatalogue(catalogue, "")).toHaveLength(3);
+  });
+
+  it("suggère pendant la saisie d'une référence ou d'une désignation", () => {
+    expect(suggererPieces(catalogue, "man").map((p) => p.reference)).toEqual(["MAN-22"]);
+    expect(suggererPieces(catalogue, "bras").map((p) => p.reference)).toEqual(["98765432"]);
+    expect(suggererPieces(catalogue, "")).toEqual([]);
+  });
+
+  it("scan d'une pièce connue : nouvelle ligne avec le réglage « À recommander » du technicien", () => {
+    const r = ajouterPieceScannee([], { reference: "MAN-22", designation: "Manchon trayeur" }, true);
+    expect(r).toEqual({ pieces: [{ reference: "MAN-22", designation: "Manchon trayeur", quantite: 1, aRecommander: true }], quantite: null });
+    expect(ajouterPieceScannee([], { reference: "MAN-22", designation: "" }, false).pieces[0]?.aRecommander).toBe(false);
+  });
+
+  it("scan d'une référence déjà dans l'intervention : pas de doublon, quantité +1", () => {
+    const pieces = [{ reference: "man 22", designation: "Manchon", quantite: 2, aRecommander: false }];
+    const r = ajouterPieceScannee(pieces, { reference: "MAN22", designation: "Manchon trayeur" }, true);
+    expect(r.quantite).toBe(3);
+    expect(r.pieces).toEqual([{ reference: "man 22", designation: "Manchon", quantite: 3, aRecommander: false }]);
+  });
+
+  it("scan depuis une ligne existante : remplit cette ligne", () => {
+    const pieces = [{ reference: "", designation: "", quantite: 4, aRecommander: true }];
+    const r = ajouterPieceScannee(pieces, { reference: "FLT-9", designation: "Filtre" }, false, 0);
+    expect(r.pieces).toEqual([{ reference: "FLT-9", designation: "Filtre", quantite: 4, aRecommander: true }]);
+  });
+
+  it("dictée : complète la désignation manquante depuis le catalogue, sans écraser celle de l'IA", () => {
+    const pieces = [
+      { reference: "man-22", designation: "", quantite: 1, aRecommander: false },
+      { reference: "98765432", designation: "Vérin neuf", quantite: 1, aRecommander: false },
+      { reference: "INCONNUE", designation: "", quantite: 1, aRecommander: false },
+    ];
+    expect(completerDesignations(pieces, catalogue).map((p) => p.designation)).toEqual(["Manchon trayeur", "Vérin neuf", ""]);
+  });
+});
+
+describe("import et export CSV du catalogue", () => {
+  it("lit un CSV français à points-virgules, avec accents et guillemets", () => {
+    const csv = '\uFEFFCode_barres;Référence;Désignation\r\n123;AB-1;"Joint ; torique ""bleu"""\r\n456;CD-2;Électrovanne\r\n';
+    expect(analyserCsvCatalogue(csv)).toEqual({
+      lignes: [
+        { codeBarres: "123", reference: "AB-1", designation: 'Joint ; torique "bleu"' },
+        { codeBarres: "456", reference: "CD-2", designation: "Électrovanne" },
+      ],
+      ignorees: 0,
+      erreur: "",
+    });
+  });
+
+  it("lit un CSV à virgules avec les colonnes barcode, part_ref, part_name", () => {
+    const r = analyserCsvCatalogue("barcode,part_ref,part_name\n123,AB-1,Joint\n");
+    expect(r.lignes).toEqual([{ codeBarres: "123", reference: "AB-1", designation: "Joint" }]);
+  });
+
+  it("ignore les lignes incomplètes et ne garde qu'une ligne par code-barres", () => {
+    const r = analyserCsvCatalogue("barcode;part_ref;part_name\n123;AB-1;Ancien\n;AB-2;Sans code\n789;;Sans ref\n123;AB-1;Nouveau\n");
+    expect(r.lignes).toEqual([{ codeBarres: "123", reference: "AB-1", designation: "Nouveau" }]);
+    expect(r.ignorees).toBe(2);
+  });
+
+  it("refuse un fichier sans les colonnes attendues", () => {
+    expect(analyserCsvCatalogue("nom;prix\nJoint;3\n").erreur).not.toBe("");
+  });
+
+  it("décode un fichier Excel (Windows-1252) comme un fichier UTF-8", () => {
+    expect(decoderCsv(new Uint8Array([0x44, 0xe9, 0x73]).buffer)).toBe("Dés");
+    expect(decoderCsv(new TextEncoder().encode("Dés").buffer as ArrayBuffer)).toBe("Dés");
+  });
+
+  it("l'export se relit à l'identique", () => {
+    const pieces = [
+      { codeBarres: "123", reference: "AB-1", designation: 'Joint ; "bleu"' },
+      { codeBarres: "456", reference: "CD-2", designation: "" },
+    ];
+    expect(analyserCsvCatalogue(exporterCsvCatalogue(pieces)).lignes).toEqual(pieces);
+  });
+});
+
+describe("coordonnées de la concession dans le PDF et mail au secrétariat", () => {
+  const equipement = { nom: "Robot 1", numeroSerie: "RT-2021-004587", notes: "NOTEPRIVEEEQUIPE" };
+  const ferme = { nom: "GAEC des Trois Chenes", commune: "Plouigneau" };
+  const concession = { nom: "Concession Ouest", adresse: "12 rue du Lait\n29600 Morlaix", telephone: "02 98 00 00 00" };
+
+  it("le PDF porte l'adresse et le téléphone de la concession, jamais les notes entre techs", () => {
+    const pdf = textePdf(octetsRapportPdf(donneesRapport(concession, DEPANNAGE, equipement, ferme)));
+    expect(pdf).toContain("12 rue du Lait, 29600 Morlaix");
+    expect(pdf).toContain("02 98 00 00 00");
+    expect(pdf).not.toContain("NOTEPRIVEEEQUIPE");
+  });
+
+  it("un logo illisible ne bloque jamais la création du PDF", () => {
+    const d = { ...donneesRapport(concession, DEPANNAGE, equipement, ferme), logo: "data:image/png;base64,AAAA" };
+    expect(textePdf(octetsRapportPdf(d))).toContain("RT-2021-004587");
+  });
+
+  it("mail : destinataire, objet clair et pièces à recommander", () => {
+    const i = {
+      ...DEPANNAGE,
+      pieces: [
+        { reference: "AB-1", designation: "Joint", quantite: 2, aRecommander: true },
+        { reference: "CD-2", designation: "", quantite: 1, aRecommander: false },
+      ],
+    };
+    const lien = lienMailSecretariat("secretariat@concession.fr", donneesRapport(concession, i, equipement, ferme));
+    expect(lien.startsWith("mailto:secretariat@concession.fr?subject=")).toBe(true);
+    const parametres = new URLSearchParams(lien.slice(lien.indexOf("?") + 1));
+    expect(parametres.get("subject")).toBe(`Rapport Lait's Fix - GAEC des Trois Chenes - Robot 1 - ${formatDate(DEPANNAGE.date)}`);
+    const corps = parametres.get("body") ?? "";
+    expect(corps.slice(corps.indexOf("PIÈCES À RECOMMANDER"))).toContain("- AB-1 x 2 - Joint");
+    expect(corps.slice(corps.indexOf("PIÈCES À RECOMMANDER"))).not.toContain("CD-2");
+    expect(corps).not.toContain("NOTEPRIVEEEQUIPE");
   });
 });

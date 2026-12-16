@@ -2,8 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { toast } from "sonner";
 import * as donnees from "./donnees";
-import type { SaisieEquipement, SaisieFerme, SaisieIntervention } from "./donnees";
-import type { Equipement, Ferme, Intervention, Profil } from "./traite";
+import type { SaisieConcession, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
+import type { Concession, Equipement, Ferme, Intervention, LigneCatalogue, PieceCatalogue, Profil } from "./traite";
 
 type Store = {
   profil: Profil;
@@ -15,6 +15,19 @@ type Store = {
   ajouterIntervention: (i: SaisieIntervention) => Promise<void>;
   enregistrerNote: (equipementId: string, texte: string) => Promise<void>;
   basculerCodial: (interventionId: string) => void;
+  /** Réglages de la concession (nom, coordonnées, logo, seuils d'alerte). */
+  concession: Concession;
+  /** Logo prêt à afficher et à mettre dans le PDF (data URL), null s'il n'y en a pas ou s'il n'a pas pu être lu. */
+  logoUrl: string | null;
+  /** Catalogue de pièces de la concession ; vide tant qu'il n'est pas chargé. */
+  catalogue: PieceCatalogue[];
+  catalogueCharge: boolean;
+  enregistrerPieceCatalogue: (p: SaisiePieceCatalogue) => Promise<PieceCatalogue>;
+  supprimerPieceCatalogue: (id: string) => Promise<void>;
+  importerCatalogue: (lignes: LigneCatalogue[]) => Promise<number>;
+  enregistrerConcession: (c: SaisieConcession) => Promise<void>;
+  envoyerLogo: (image: Blob) => Promise<void>;
+  supprimerLogo: () => Promise<void>;
 };
 
 const StoreContext = createContext<Store | null>(null);
@@ -25,6 +38,8 @@ const cles = (userId: string) => ({
   fermes: ["fermes", userId] as const,
   equipements: ["equipements", userId] as const,
   interventions: ["interventions", userId] as const,
+  catalogue: ["catalogue", userId] as const,
+  logo: ["logo", userId] as const,
 });
 
 function Etat({ children }: { children: ReactNode }) {
@@ -44,6 +59,65 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const fermes = useQuery({ queryKey: CLES.fermes, queryFn: donnees.chargerFermes, enabled: pret });
   const equipements = useQuery({ queryKey: CLES.equipements, queryFn: donnees.chargerEquipements, enabled: pret });
   const interventions = useQuery({ queryKey: CLES.interventions, queryFn: donnees.chargerInterventions, enabled: pret });
+
+  // Le catalogue et le logo ne bloquent jamais l'application : sans eux, tout le reste fonctionne.
+  const catalogue = useQuery({ queryKey: CLES.catalogue, queryFn: donnees.chargerCatalogue, enabled: pret });
+  const logoChemin = profil.data?.concession.logoChemin ?? "";
+  const logo = useQuery({
+    queryKey: [...CLES.logo, logoChemin],
+    queryFn: () => donnees.lireLogo(logoChemin),
+    enabled: pret && logoChemin !== "",
+    staleTime: Infinity,
+  });
+  const concession = profil.data?.concession;
+
+  const enregistrerPieceCatalogue = useCallback(
+    async (p: SaisiePieceCatalogue) => {
+      const piece = await donnees.enregistrerPieceCatalogue(p);
+      qc.setQueryData<PieceCatalogue[]>(CLES.catalogue, (prev) => (prev ? [...prev.filter((x) => x.id !== piece.id), piece] : prev));
+      void qc.invalidateQueries({ queryKey: CLES.catalogue });
+      return piece;
+    },
+    [qc, CLES],
+  );
+  const supprimerPieceCatalogue = useCallback(
+    async (id: string) => {
+      await donnees.supprimerPieceCatalogue(id);
+      qc.setQueryData<PieceCatalogue[]>(CLES.catalogue, (prev) => prev?.filter((x) => x.id !== id));
+    },
+    [qc, CLES],
+  );
+  const importerCatalogue = useCallback(
+    async (lignes: LigneCatalogue[]) => {
+      try {
+        return await donnees.importerCatalogue(lignes);
+      } finally {
+        await qc.invalidateQueries({ queryKey: CLES.catalogue });
+      }
+    },
+    [qc, CLES],
+  );
+  const enregistrerConcession = useCallback(
+    async (c: SaisieConcession) => {
+      if (!concession) return;
+      await donnees.enregistrerConcession(concession.id, c);
+      await qc.invalidateQueries({ queryKey: CLES.profil });
+    },
+    [qc, CLES, concession],
+  );
+  const envoyerLogo = useCallback(
+    async (image: Blob) => {
+      if (!concession) return;
+      await donnees.envoyerLogo(concession, image);
+      await qc.invalidateQueries({ queryKey: CLES.profil });
+    },
+    [qc, CLES, concession],
+  );
+  const supprimerLogo = useCallback(async () => {
+    if (!concession) return;
+    await donnees.supprimerLogo(concession);
+    await qc.invalidateQueries({ queryKey: CLES.profil });
+  }, [qc, CLES, concession]);
 
   const enregistrerFerme = useCallback(
     async (f: SaisieFerme) => {
@@ -107,9 +181,19 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             ajouterIntervention,
             enregistrerNote,
             basculerCodial,
+            concession: profil.data.concession,
+            logoUrl: logoChemin ? (logo.data ?? null) : null,
+            catalogue: catalogue.data ?? [],
+            catalogueCharge: catalogue.isSuccess,
+            enregistrerPieceCatalogue,
+            supprimerPieceCatalogue,
+            importerCatalogue,
+            enregistrerConcession,
+            envoyerLogo,
+            supprimerLogo,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, ajouterIntervention, enregistrerNote, basculerCodial],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {

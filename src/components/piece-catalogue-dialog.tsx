@@ -1,0 +1,147 @@
+import { Barcode } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { CameraScanner } from "@/components/camera-scanner";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { CodeBarresDejaPris } from "@/lib/donnees";
+import { useStore } from "@/lib/store";
+import type { LigneCatalogue, PieceCatalogue } from "@/lib/traite";
+
+const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
+
+type Props = {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  /** Pièce à modifier ; absente pour un ajout. */
+  piece?: PieceCatalogue;
+  /** Code-barres scanné et inconnu : seules la référence et la désignation sont demandées. */
+  codeInconnu?: string;
+  onEnregistree?: (piece: LigneCatalogue) => void;
+  /** Sans réseau : la saisie est rendue quand même, pour ne pas bloquer l'intervention en cours. */
+  onHorsLigne?: (piece: LigneCatalogue) => void;
+};
+
+/** Ajout ou modification d'une pièce du catalogue (code-barres, référence, désignation). */
+export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, onEnregistree, onHorsLigne }: Props) {
+  const { enregistrerPieceCatalogue } = useStore();
+  const [codeBarres, setCodeBarres] = useState("");
+  const [reference, setReference] = useState("");
+  const [designation, setDesignation] = useState("");
+  const [scan, setScan] = useState(false);
+  const [enCours, setEnCours] = useState(false);
+  const inconnu = codeInconnu !== undefined;
+
+  useEffect(() => {
+    if (!open) return;
+    setCodeBarres(piece?.codeBarres ?? codeInconnu ?? "");
+    setReference(piece?.reference ?? "");
+    setDesignation(piece?.designation ?? "");
+    setScan(false);
+  }, [open, piece, codeInconnu]);
+
+  async function valider(e: FormEvent) {
+    e.preventDefault();
+    const saisie = { codeBarres: codeBarres.trim(), reference: reference.trim(), designation: designation.trim() };
+    if (!saisie.codeBarres || !saisie.reference) return;
+    setEnCours(true);
+    try {
+      await enregistrerPieceCatalogue({ ...(piece ? { id: piece.id } : {}), ...saisie });
+      toast.success(piece ? "Pièce modifiée" : `${saisie.reference} ajoutée au catalogue`);
+      onOpenChange(false);
+      onEnregistree?.(saisie);
+    } catch (erreur) {
+      if (erreur instanceof CodeBarresDejaPris) {
+        toast.error("Ce code-barres est déjà utilisé par une autre pièce du catalogue.");
+      } else if (onHorsLigne) {
+        toast.error("Pas de réseau : la pièce n'a pas été ajoutée au catalogue, mais elle est dans l'intervention.");
+        onOpenChange(false);
+        onHorsLigne(saisie);
+      } else {
+        toast.error("Enregistrement impossible. Vérifiez le réseau et réessayez.");
+      }
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="font-display text-2xl">
+            {inconnu ? "Code-barres inconnu — Ajouter au catalogue" : piece ? "Modifier la pièce" : "Ajouter une pièce"}
+          </DialogTitle>
+          <DialogDescription className="text-base">
+            {inconnu
+              ? "Indiquez la référence et la désignation : la pièce sera reconnue au prochain scan."
+              : "Le code-barres du sachet permet de retrouver la pièce d'un simple scan."}
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={valider} className="flex flex-col gap-4">
+          <div className={ETIQUETTE}>
+            <label htmlFor="catalogue-code">Code-barres</label>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <input
+                id="catalogue-code"
+                className="field font-mono font-normal read-only:bg-muted"
+                value={codeBarres}
+                onChange={(e) => setCodeBarres(e.target.value)}
+                maxLength={200}
+                readOnly={inconnu}
+                autoComplete="off"
+                required
+              />
+              {!inconnu && (
+                <button
+                  type="button"
+                  className="tap tap-outline aspect-square shrink-0 px-0"
+                  aria-label="Scanner le code-barres du sachet"
+                  aria-pressed={scan}
+                  onClick={() => setScan((s) => !s)}
+                >
+                  <Barcode className="size-7" aria-hidden />
+                </button>
+              )}
+            </div>
+          </div>
+          {scan && (
+            <CameraScanner
+              mode="code-barres"
+              onScan={(texte) => {
+                const code = texte.trim();
+                if (!code) return false;
+                setCodeBarres(code);
+                setScan(false);
+                return true;
+              }}
+            />
+          )}
+          <div className={ETIQUETTE}>
+            <label htmlFor="catalogue-reference">Référence pièce</label>
+            <input
+              id="catalogue-reference"
+              className="field font-mono font-normal"
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              maxLength={200}
+              autoComplete="off"
+              required
+            />
+            {inconnu && !reference && (
+              <button type="button" className="self-start py-2 text-left font-normal text-primary underline underline-offset-4" onClick={() => setReference(codeBarres)}>
+                Le code-barres est la référence
+              </button>
+            )}
+          </div>
+          <label className={ETIQUETTE}>
+            Désignation
+            <input className="field font-normal" value={designation} onChange={(e) => setDesignation(e.target.value)} maxLength={300} autoComplete="off" />
+          </label>
+          <button type="submit" className="tap tap-action w-full" disabled={enCours}>
+            {enCours ? "Enregistrement…" : inconnu ? "Ajouter au catalogue et à l'intervention" : piece ? "Enregistrer" : "Ajouter"}
+          </button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
