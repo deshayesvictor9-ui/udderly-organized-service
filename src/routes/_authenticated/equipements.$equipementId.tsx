@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CalendarCheck, CalendarClock, Copy, Lock, Pencil, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BadgeAstreinte } from "@/components/astreinte";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { DupliquerDialog } from "@/components/dupliquer-dialog";
 import { EquipementDialog } from "@/components/fiche-dialogs";
@@ -240,6 +241,7 @@ function FicheEquipement() {
                     >
                       {libelleIntervention(i)}
                     </span>
+                    <BadgeAstreinte intervention={i} />
                     {i.type === "depannage" && <span className="font-semibold">{formatTemps(i)}</span>}
                   </div>
                   <p className="mt-1 flex items-center gap-1.5 text-muted-foreground">

@@ -14,7 +14,12 @@ import { usePreferences } from "@/lib/preferences";
 import { useStore } from "@/lib/store";
 import {
   ajouterPieceScannee,
+  astreinteDetectee,
   aujourdhui,
+  dureeHoraire,
+  explicationAstreinte,
+  minutesDeHeure,
+  segmentsAstreinte,
   completerDesignations,
   LIBELLE_TYPE,
   prochaineVisite,
@@ -53,6 +58,12 @@ type Brouillon = {
   /** Numéro de visite choisi à la main ; null = proposé d'après le dernier préventif. */
   visite: number | null;
   aPrevoir: string;
+  /** Heures de début et de fin "HH:MM", "" si elles ne sont pas renseignées. */
+  heureDebut: string;
+  heureFin: string;
+  /** Interrupteur "Passer en astreinte" réglé à la main ; null = suit la détection automatique. */
+  astreinte: boolean | null;
+  motifAstreinte: string;
   /** Identifiant d'envoi : le même tant que le brouillon n'est pas enregistré, pour ne jamais doubler. */
   demande: string;
 };
@@ -71,6 +82,10 @@ const VIDE: Brouillon = {
   pieces: [],
   visite: null,
   aPrevoir: "",
+  heureDebut: "",
+  heureFin: "",
+  astreinte: null,
+  motifAstreinte: "",
   demande: "",
 };
 
@@ -168,6 +183,15 @@ function NouvelleIntervention() {
   const visiteProposee = prochaineVisite(interventions.filter((i) => i.equipementId === equipementId));
   const visite = b.visite && b.visite >= 1 && b.visite <= VISITES_CYCLE ? b.visite : visiteProposee;
 
+  // Astreinte : détectée d'après le jour et les heures, mais le technicien garde la main sur l'interrupteur.
+  const heureDebut = minutesDeHeure(b.heureDebut) !== null ? b.heureDebut : null;
+  const heureFin = minutesDeHeure(b.heureFin) !== null ? b.heureFin : null;
+  const dureeSaisie = (Number(b.heures) || 0) * 60 + (Number(b.minutes) || 0);
+  const dureeRetenue = depannage ? dureeSaisie || (dureeHoraire(heureDebut, heureFin) ?? 0) : null;
+  const astreinteAuto = astreinteDetectee(b.date || aujourdhui(), heureDebut, heureFin);
+  const astreinte = b.astreinte ?? astreinteAuto;
+  const portions = astreinte ? segmentsAstreinte(b.date || aujourdhui(), heureDebut, heureFin, dureeRetenue) : [];
+
   const maj = <K extends keyof Brouillon>(champ: K, valeur: Brouillon[K]) => setB((p) => ({ ...p, [champ]: valeur }));
   const majPiece = (index: number, patch: Partial<Piece>) =>
     setB((p) => ({ ...p, pieces: p.pieces.map((x, n) => (n === index ? { ...x, ...patch } : x)) }));
@@ -198,7 +222,6 @@ function NouvelleIntervention() {
 
   async function enregistrer(e: FormEvent) {
     e.preventDefault();
-    const duree = (Number(b.heures) || 0) * 60 + (Number(b.minutes) || 0);
     setEnvoi(true);
     let enregistree = "";
     try {
@@ -216,7 +239,8 @@ function NouvelleIntervention() {
         date: b.date || aujourdhui(),
         type: b.type,
         technicien: b.technicien.trim(),
-        dureeMinutes: depannage ? duree : null,
+        // Sans temps passé saisi, les heures de début et de fin donnent la durée.
+        dureeMinutes: dureeRetenue,
         probleme: depannage ? b.probleme.trim() : "",
         travaux: b.travaux.trim(),
         remarques: depannage ? "" : b.remarques.trim(),
@@ -226,6 +250,10 @@ function NouvelleIntervention() {
         numeroVisite: depannage ? null : visite,
         photos: chemins,
         aPrevoir: b.aPrevoir.trim(),
+        astreinte,
+        heureDebut,
+        heureFin,
+        motifAstreinte: (b.motifAstreinte.trim() || (depannage ? b.probleme : b.travaux).trim()).slice(0, 200),
         demande: b.demande,
       });
     } catch {
@@ -378,6 +406,54 @@ function NouvelleIntervention() {
               Remarques spéciales maintenance
               <textarea className="field min-h-28 font-normal" value={b.remarques} onChange={(e) => maj("remarques", e.target.value)} />
             </label>
+          )}
+        </section>
+
+        <section className="panel flex flex-col gap-3 p-4" aria-label="Astreinte et horaires">
+          <h2 className="text-2xl font-bold">Astreinte / Horaires</h2>
+          <div className="grid grid-cols-2 gap-3">
+            <label className={etiquette}>
+              <span>
+                Heure début <span className="font-normal text-muted-foreground">(option)</span>
+              </span>
+              <input type="time" className="field font-normal" value={b.heureDebut} onChange={(e) => maj("heureDebut", e.target.value)} />
+            </label>
+            <label className={etiquette}>
+              <span>
+                Heure fin <span className="font-normal text-muted-foreground">(option)</span>
+              </span>
+              <input type="time" className="field font-normal" value={b.heureFin} onChange={(e) => maj("heureFin", e.target.value)} />
+            </label>
+          </div>
+          <label
+            className={
+              "flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-xl border-2 px-3 py-2 font-display text-xl font-bold " +
+              (astreinte ? "border-warning bg-warning-soft text-warning-soft-foreground" : "border-border")
+            }
+          >
+            Passer en astreinte
+            <input type="checkbox" role="switch" className="bigcheck" checked={astreinte} onChange={(e) => maj("astreinte", e.target.checked)} />
+          </label>
+          {b.astreinte === null && astreinteAuto && <p className="text-sm text-muted-foreground">Coché automatiquement : samedi, dimanche, ou horaires hors 8h–17h. Vous pouvez le décocher.</p>}
+          {astreinte && (
+            <>
+              <p className="font-semibold leading-snug" role="status">
+                {explicationAstreinte(portions, heureDebut, heureFin)}
+              </p>
+              <label className={etiquette}>
+                <span>
+                  Motif sur la feuille d'astreinte <span className="font-normal text-muted-foreground">(optionnel)</span>
+                </span>
+                <input
+                  className="field font-normal"
+                  value={b.motifAstreinte}
+                  onChange={(e) => maj("motifAstreinte", e.target.value)}
+                  maxLength={200}
+                  placeholder={depannage ? "Par défaut : le problème constaté" : "Par défaut : les travaux effectués"}
+                />
+                <span className="text-sm font-normal text-muted-foreground">La ligne reste modifiable ensuite dans « Astreinte ».</span>
+              </label>
+            </>
           )}
         </section>
 

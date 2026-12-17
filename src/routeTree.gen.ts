@@ -12,9 +12,12 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedAstreinteRouteImport } from './routes/_authenticated/astreinte'
+import { Route as AuthenticatedChronologieRouteImport } from './routes/_authenticated/chronologie'
 import { Route as AuthenticatedParametresRouteImport } from './routes/_authenticated/parametres'
 import { Route as AuthenticatedPreventifsRouteImport } from './routes/_authenticated/preventifs'
 import { Route as AuthenticatedSecretariatRouteImport } from './routes/_authenticated/secretariat'
+import { Route as AuthenticatedStatsRouteImport } from './routes/_authenticated/stats'
 import { Route as AuthenticatedEquipementsEquipementIdRouteImport } from './routes/_authenticated/equipements.$equipementId'
 import { Route as AuthenticatedFermesFermeIdRouteImport } from './routes/_authenticated/fermes.$fermeId'
 import { Route as AuthenticatedEquipementsEquipementIdInterventionRouteImport } from './routes/_authenticated/equipements.$equipementId_.intervention'
@@ -33,6 +36,17 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedAstreinteRoute = AuthenticatedAstreinteRouteImport.update({
+  id: '/astreinte',
+  path: '/astreinte',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedChronologieRoute =
+  AuthenticatedChronologieRouteImport.update({
+    id: '/chronologie',
+    path: '/chronologie',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedParametresRoute = AuthenticatedParametresRouteImport.update({
   id: '/parametres',
   path: '/parametres',
@@ -49,6 +63,11 @@ const AuthenticatedSecretariatRoute =
     path: '/secretariat',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedStatsRoute = AuthenticatedStatsRouteImport.update({
+  id: '/stats',
+  path: '/stats',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedEquipementsEquipementIdRoute =
   AuthenticatedEquipementsEquipementIdRouteImport.update({
     id: '/equipements/$equipementId',
@@ -71,18 +90,24 @@ const AuthenticatedEquipementsEquipementIdInterventionRoute =
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
+  '/astreinte': typeof AuthenticatedAstreinteRoute
+  '/chronologie': typeof AuthenticatedChronologieRoute
   '/parametres': typeof AuthenticatedParametresRoute
   '/preventifs': typeof AuthenticatedPreventifsRoute
   '/secretariat': typeof AuthenticatedSecretariatRoute
+  '/stats': typeof AuthenticatedStatsRoute
   '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
   '/equipements/$equipementId/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
+  '/astreinte': typeof AuthenticatedAstreinteRoute
+  '/chronologie': typeof AuthenticatedChronologieRoute
   '/parametres': typeof AuthenticatedParametresRoute
   '/preventifs': typeof AuthenticatedPreventifsRoute
   '/secretariat': typeof AuthenticatedSecretariatRoute
+  '/stats': typeof AuthenticatedStatsRoute
   '/': typeof AuthenticatedIndexRoute
   '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
@@ -92,9 +117,12 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/_authenticated/astreinte': typeof AuthenticatedAstreinteRoute
+  '/_authenticated/chronologie': typeof AuthenticatedChronologieRoute
   '/_authenticated/parametres': typeof AuthenticatedParametresRoute
   '/_authenticated/preventifs': typeof AuthenticatedPreventifsRoute
   '/_authenticated/secretariat': typeof AuthenticatedSecretariatRoute
+  '/_authenticated/stats': typeof AuthenticatedStatsRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/_authenticated/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
@@ -105,18 +133,24 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/astreinte'
+    | '/chronologie'
     | '/parametres'
     | '/preventifs'
     | '/secretariat'
+    | '/stats'
     | '/equipements/$equipementId'
     | '/fermes/$fermeId'
     | '/equipements/$equipementId/intervention'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
+    | '/astreinte'
+    | '/chronologie'
     | '/parametres'
     | '/preventifs'
     | '/secretariat'
+    | '/stats'
     | '/'
     | '/equipements/$equipementId'
     | '/fermes/$fermeId'
@@ -125,9 +159,12 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_authenticated'
     | '/auth'
+    | '/_authenticated/astreinte'
+    | '/_authenticated/chronologie'
     | '/_authenticated/parametres'
     | '/_authenticated/preventifs'
     | '/_authenticated/secretariat'
+    | '/_authenticated/stats'
     | '/_authenticated/'
     | '/_authenticated/equipements/$equipementId'
     | '/_authenticated/fermes/$fermeId'
@@ -162,6 +199,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/astreinte': {
+      id: '/_authenticated/astreinte'
+      path: '/astreinte'
+      fullPath: '/astreinte'
+      preLoaderRoute: typeof AuthenticatedAstreinteRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/chronologie': {
+      id: '/_authenticated/chronologie'
+      path: '/chronologie'
+      fullPath: '/chronologie'
+      preLoaderRoute: typeof AuthenticatedChronologieRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/parametres': {
       id: '/_authenticated/parametres'
       path: '/parametres'
@@ -181,6 +232,13 @@ declare module '@tanstack/react-router' {
       path: '/secretariat'
       fullPath: '/secretariat'
       preLoaderRoute: typeof AuthenticatedSecretariatRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/stats': {
+      id: '/_authenticated/stats'
+      path: '/stats'
+      fullPath: '/stats'
+      preLoaderRoute: typeof AuthenticatedStatsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/equipements/$equipementId': {
@@ -208,9 +266,12 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAstreinteRoute: typeof AuthenticatedAstreinteRoute
+  AuthenticatedChronologieRoute: typeof AuthenticatedChronologieRoute
   AuthenticatedParametresRoute: typeof AuthenticatedParametresRoute
   AuthenticatedPreventifsRoute: typeof AuthenticatedPreventifsRoute
   AuthenticatedSecretariatRoute: typeof AuthenticatedSecretariatRoute
+  AuthenticatedStatsRoute: typeof AuthenticatedStatsRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedEquipementsEquipementIdRoute: typeof AuthenticatedEquipementsEquipementIdRoute
   AuthenticatedFermesFermeIdRoute: typeof AuthenticatedFermesFermeIdRoute
@@ -218,9 +279,12 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAstreinteRoute: AuthenticatedAstreinteRoute,
+  AuthenticatedChronologieRoute: AuthenticatedChronologieRoute,
   AuthenticatedParametresRoute: AuthenticatedParametresRoute,
   AuthenticatedPreventifsRoute: AuthenticatedPreventifsRoute,
   AuthenticatedSecretariatRoute: AuthenticatedSecretariatRoute,
+  AuthenticatedStatsRoute: AuthenticatedStatsRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedEquipementsEquipementIdRoute:
     AuthenticatedEquipementsEquipementIdRoute,

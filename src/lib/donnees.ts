@@ -2,8 +2,8 @@
 // imposé par la base (RLS) : aucun filtre de concession n'est nécessaire ici.
 import { supabase } from "@/integrations/supabase/client";
 import { enDataUrl } from "./images";
-import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
-import { ALERTE_DEFAUT, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase } from "./traite";
+import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
+import { ALERTE_DEFAUT, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase, segmentsAstreinte } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (res.error) throw new Error(res.error.message);
@@ -115,6 +115,9 @@ export async function chargerInterventions(): Promise<Intervention[]> {
         saisiCodial: i.processed_erp,
         numeroVisite: i.preventive_visit_number,
         photos: i.photo_urls,
+        astreinte: i.is_on_call,
+        heureDebut: i.start_time,
+        heureFin: i.end_time,
       });
     }
     if (lignes.length < PAGE) return resultat;
@@ -185,11 +188,13 @@ export async function enregistrerNote(equipementId: string, texte: string): Prom
 /** `aPrevoir` : texte "À prévoir à la prochaine visite", "" s'il n'y en a pas. */
 export type SaisieIntervention = Omit<Intervention, "id" | "saisiCodial"> & {
   aPrevoir: string;
+  /** Motif court porté sur la feuille d'astreinte (intervention en astreinte uniquement). */
+  motifAstreinte: string;
   /** Identifiant d'envoi du brouillon : rejouer le même envoi ne crée jamais de doublon. */
   demande: string;
 };
 
-/** L'intervention, ses pièces, ses photos et son éventuel rappel sont enregistrés ensemble : tout ou rien. */
+/** L'intervention, ses pièces, ses photos, son éventuel rappel et ses lignes d'astreinte sont enregistrés ensemble : tout ou rien. */
 export async function creerIntervention(i: SaisieIntervention): Promise<string> {
   const pieces = i.pieces.map((p: Piece) => ({
     part_ref: p.reference,
@@ -197,8 +202,12 @@ export async function creerIntervention(i: SaisieIntervention): Promise<string> 
     quantity: p.quantite,
     to_reorder: p.aRecommander,
   }));
+  // Astreinte : seule la partie hors 8h–17h d'un jour de semaine est portée sur la feuille (une ligne par portion).
+  const lignes = i.astreinte
+    ? segmentsAstreinte(i.date, i.heureDebut, i.heureFin, i.dureeMinutes).map((s) => ({ entry_date: s.date, start_time: s.debut, end_time: s.fin, duration_minutes: s.minutes, period_type: s.periode }))
+    : [];
   return verifier(
-    await supabase.rpc("creer_intervention_suivie", {
+    await supabase.rpc("creer_intervention_astreinte", {
       p_request_id: i.demande,
       p_equipement_id: i.equipementId,
       p_date: i.date,
@@ -212,6 +221,11 @@ export async function creerIntervention(i: SaisieIntervention): Promise<string> 
       p_visit_number: i.numeroVisite ?? 1, // ignoré par la base pour un dépannage
       p_photo_urls: i.photos,
       p_followup: i.aPrevoir.trim(),
+      p_is_on_call: i.astreinte,
+      p_start_time: i.heureDebut ?? "",
+      p_end_time: i.heureFin ?? "",
+      p_on_call_entries: lignes,
+      p_on_call_reason: i.motifAstreinte.trim(),
     }),
   );
 }
@@ -437,4 +451,71 @@ export async function ajouterRappel(equipementId: string, description: string): 
 /** La date et le nom de celui qui marque "fait" sont inscrits par la base. */
 export async function marquerRappelFait(id: string): Promise<void> {
   verifier(await supabase.from("equipment_followups").update({ is_done: true }).eq("id", id).select("id").single());
+}
+
+// ---------------------------------------------------------------------------
+// Feuille d'astreinte : la base ne montre à un technicien que ses lignes, à l'admin et au secrétariat celles de toute la concession
+// ---------------------------------------------------------------------------
+
+const COLONNES_ASTREINTE = "id, tech_id, tech_name, intervention_id, ferme_name, entry_date, start_time, end_time, duration_minutes, period_type, reason, sent_to_secretary";
+type LigneAstreinteBase = {
+  id: string;
+  tech_id: string;
+  tech_name: string;
+  intervention_id: string | null;
+  ferme_name: string;
+  entry_date: string;
+  start_time: string;
+  end_time: string;
+  duration_minutes: number;
+  period_type: string;
+  reason: string;
+  sent_to_secretary: boolean;
+};
+const versAstreinte = (l: LigneAstreinteBase): LigneAstreinte => ({
+  id: l.id,
+  techId: l.tech_id,
+  technicien: l.tech_name,
+  interventionId: l.intervention_id,
+  ferme: l.ferme_name,
+  date: l.entry_date,
+  debut: l.start_time,
+  fin: l.end_time,
+  minutes: l.duration_minutes,
+  periode: periodeDepuisBase(l.period_type),
+  motif: l.reason,
+  envoyee: l.sent_to_secretary,
+});
+
+export async function chargerAstreintes(): Promise<LigneAstreinte[]> {
+  const lignes = await toutLire((d, f) => supabase.from("on_call_entries").select(COLONNES_ASTREINTE).order("entry_date").order("start_time").order("id").range(d, f));
+  return lignes.map(versAstreinte);
+}
+
+export type SaisieAstreinte = Pick<LigneAstreinte, "techId" | "technicien" | "ferme" | "date" | "debut" | "fin" | "minutes" | "periode" | "motif"> & { id?: string };
+
+/** Ligne manuelle ajoutée, ou ligne corrigée. La durée est recalculée par la base quand les deux heures sont données. */
+export async function enregistrerAstreinte(l: SaisieAstreinte): Promise<LigneAstreinte> {
+  const valeurs = {
+    ferme_name: l.ferme.trim(),
+    entry_date: l.date,
+    start_time: l.debut,
+    end_time: l.fin,
+    duration_minutes: Math.max(0, Math.min(2880, Math.round(l.minutes) || 0)),
+    period_type: l.periode,
+    reason: l.motif.trim(),
+  };
+  const res = l.id
+    ? await supabase.from("on_call_entries").update(valeurs).eq("id", l.id).select(COLONNES_ASTREINTE).single()
+    : await supabase.from("on_call_entries").insert({ ...valeurs, tech_id: l.techId, tech_name: l.technicien }).select(COLONNES_ASTREINTE).single();
+  return versAstreinte(verifier(res));
+}
+
+export async function supprimerAstreinte(id: string): Promise<void> {
+  verifier(await supabase.from("on_call_entries").delete().eq("id", id).select("id").single());
+}
+
+export async function marquerAstreintesEnvoyees(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  verifier(await supabase.from("on_call_entries").update({ sent_to_secretary: true }).in("id", ids).select("id"));
 }

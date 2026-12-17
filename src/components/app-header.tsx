@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { CalendarClock, ClipboardList, LogOut, Menu, Settings, Tractor } from "lucide-react";
+import { BarChart3, CalendarClock, ClipboardList, History, LogOut, MoonStar, Menu, Settings, Tractor } from "lucide-react";
 import { useState } from "react";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { useStore } from "@/lib/store";
@@ -8,7 +8,10 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 const LIENS = [
   { to: "/", label: "Fermes", icon: Tractor },
   { to: "/preventifs", label: "Préventifs", icon: CalendarClock },
+  { to: "/chronologie", label: "Chronologie", icon: History },
+  { to: "/astreinte", label: "Astreinte", icon: MoonStar },
   { to: "/secretariat", label: "Secrétariat", icon: ClipboardList },
+  { to: "/stats", label: "Stats", icon: BarChart3, admin: true },
   { to: "/parametres", label: "Paramètres", icon: Settings },
 ] as const;
 
@@ -16,9 +19,11 @@ export function AppHeader() {
   const [ouvert, setOuvert] = useState(false);
   const { profil } = useStore();
   const deconnexion = useDeconnexion();
+  // "Stats" n'apparaît que pour l'admin.
+  const liens = LIENS.filter((l) => !("admin" in l) || profil.role === "admin");
   return (
     <header className="sticky top-0 z-40 bg-primary-strong text-primary-foreground shadow-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4">
         <Link to="/" className="flex items-center gap-3 rounded-md focus-visible:outline-3 focus-visible:outline-ring">
           <img src="/favicon.svg" alt="" width={36} height={36} className="size-9 rounded-lg ring-1 ring-primary-foreground/30" />
           <span className="font-display text-2xl font-bold tracking-wide">
@@ -26,13 +31,13 @@ export function AppHeader() {
           </span>
         </Link>
 
-        <nav className="hidden items-center gap-2 md:flex" aria-label="Navigation principale">
-          {LIENS.map(({ to, label, icon: Icon }) => (
+        <nav className="hidden items-center gap-1 xl:flex" aria-label="Navigation principale">
+          {liens.map(({ to, label, icon: Icon }) => (
             <Link
               key={to}
               to={to}
               activeOptions={{ exact: to === "/" }}
-              className="flex h-11 items-center gap-2 rounded-lg px-4 font-display text-lg font-semibold text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground data-[status=active]:bg-primary-foreground/15 data-[status=active]:text-primary-foreground"
+              className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 font-display text-base font-semibold text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground data-[status=active]:bg-primary-foreground/15 data-[status=active]:text-primary-foreground"
             >
               <Icon className="size-5" aria-hidden />
               {label}
@@ -41,14 +46,15 @@ export function AppHeader() {
           <button
             type="button"
             onClick={() => void deconnexion()}
-            className="flex h-11 items-center gap-2 rounded-lg px-3 font-display text-lg font-semibold text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground focus-visible:outline-3 focus-visible:outline-ring"
+            aria-label="Déconnexion"
+            title="Déconnexion"
+            className="flex size-11 items-center justify-center rounded-lg text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground focus-visible:outline-3 focus-visible:outline-ring"
           >
             <LogOut className="size-5" aria-hidden />
-            Déconnexion
           </button>
         </nav>
 
-        <div className="flex items-center gap-1 md:hidden">
+        <div className="flex items-center gap-1 xl:hidden">
           <Link
             to="/parametres"
             aria-label="Paramètres"
@@ -66,7 +72,7 @@ export function AppHeader() {
               <Menu className="size-8" aria-hidden />
             </button>
           </SheetTrigger>
-          <SheetContent side="right" className="w-72">
+          <SheetContent side="right" className="w-72 overflow-y-auto">
             <SheetHeader>
               <SheetTitle className="font-display text-2xl">Menu</SheetTitle>
               <SheetDescription>
@@ -74,7 +80,7 @@ export function AppHeader() {
               </SheetDescription>
             </SheetHeader>
             <nav className="mt-2 flex flex-col gap-3 px-4" aria-label="Menu">
-              {LIENS.map(({ to, label, icon: Icon }) => (
+              {liens.map(({ to, label, icon: Icon }) => (
                 <Link
                   key={to}
                   to={to}

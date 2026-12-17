@@ -250,6 +250,11 @@ export type Intervention = {
   numeroVisite: number | null;
   /** Emplacements des photos dans le dossier des photos (3 au plus). */
   photos: string[];
+  /** Intervention passée en astreinte. */
+  astreinte: boolean;
+  /** Heures de début et de fin "HH:MM", null si elles ne sont pas renseignées. */
+  heureDebut: string | null;
+  heureFin: string | null;
 };
 
 /** Rappel "À prévoir à la prochaine visite", épinglé sur un équipement tant qu'il n'est pas fait. */
@@ -1152,3 +1157,336 @@ export function destinationFerme(f: LieuFerme): string {
 }
 export const lienGoogleMaps = (f: LieuFerme): string => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(destinationFerme(f))}`;
 export const lienWaze = (f: LieuFerme): string => `https://waze.com/ul?q=${encodeURIComponent(destinationFerme(f))}`;
+
+// ---------------------------------------------------------------------------
+// Astreinte : heures normales du lundi au vendredi de 08:00 à 17:00 ; tout le reste est de l'astreinte
+// ---------------------------------------------------------------------------
+
+export const DEBUT_JOURNEE = 8 * 60;
+export const FIN_JOURNEE = 17 * 60;
+const JOUR_MIN = 24 * 60;
+
+export type PeriodeAstreinte = "semaine_hors_horaires" | "weekend";
+export const PERIODES_ASTREINTE = ["semaine_hors_horaires", "weekend"] as const satisfies readonly PeriodeAstreinte[];
+export const LIBELLE_PERIODE: Record<PeriodeAstreinte, string> = { semaine_hors_horaires: "Semaine", weekend: "Week-end" };
+export const periodeDepuisBase = (valeur: unknown): PeriodeAstreinte => (valeur === "weekend" ? "weekend" : "semaine_hors_horaires");
+
+/** "18:30" -> 1110 ; null si ce n'est pas une heure HH:MM. */
+export function minutesDeHeure(heure: string | null | undefined): number | null {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec((heure ?? "").trim());
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+const heureDeMinutes = (minutes: number): string => {
+  const m = ((minutes % JOUR_MIN) + JOUR_MIN) % JOUR_MIN;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
+
+/** "2026-12-17" + 3 jours -> "2026-12-20". */
+export function ajouterJours(iso: string, jours: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return iso;
+  d.setUTCDate(d.getUTCDate() + jours);
+  return d.toISOString().slice(0, 10);
+}
+/** 0 = dimanche ... 6 = samedi. */
+export function jourSemaine(iso: string): number {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? 1 : d.getUTCDay();
+}
+export const estWeekend = (iso: string): boolean => [0, 6].includes(jourSemaine(iso));
+const NOMS_JOURS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"] as const;
+export const nomJour = (iso: string): string => NOMS_JOURS[jourSemaine(iso)] ?? "";
+const periodeDuJour = (iso: string): PeriodeAstreinte => (estWeekend(iso) ? "weekend" : "semaine_hors_horaires");
+
+/** Semaine du lundi au dimanche qui contient ce jour. */
+export function semaineDe(jour: string): { debut: string; fin: string } {
+  const debut = ajouterJours(jour, -((jourSemaine(jour) + 6) % 7));
+  return { debut, fin: ajouterJours(debut, 6) };
+}
+
+/** Durée entre deux heures, passage après minuit compris : 23:00 -> 01:00 = 120. null sans les deux heures. */
+export function dureeHoraire(debut: string | null | undefined, fin: string | null | undefined): number | null {
+  const d = minutesDeHeure(debut);
+  const f = minutesDeHeure(fin);
+  if (d === null || f === null) return null;
+  return (((f - d) % JOUR_MIN) + JOUR_MIN) % JOUR_MIN;
+}
+
+/** "6h45", "0h30". */
+export function formatDuree(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`;
+}
+
+/**
+ * L'intervention tombe-t-elle en astreinte ? Samedi ou dimanche, ou un jour de semaine avec un début
+ * avant 08:00 ou après 17:00, une fin après 17:00 ou avant 08:00, ou une fin après minuit.
+ */
+export function astreinteDetectee(date: string, debut: string | null | undefined, fin: string | null | undefined): boolean {
+  if (date && estWeekend(date)) return true;
+  const d = minutesDeHeure(debut);
+  const f = minutesDeHeure(fin);
+  if (d !== null && (d < DEBUT_JOURNEE || d >= FIN_JOURNEE)) return true;
+  if (f !== null && (f > FIN_JOURNEE || f < DEBUT_JOURNEE)) return true;
+  return d !== null && f !== null && f < d;
+}
+
+/** Une ligne à porter sur la feuille d'astreinte. Sans horaires, `debut` et `fin` sont vides. */
+export type SegmentAstreinte = { date: string; debut: string; fin: string; minutes: number; periode: PeriodeAstreinte };
+
+/**
+ * Portions d'astreinte d'une intervention. Un jour de semaine, seule la partie hors 08:00–17:00 compte
+ * (mardi 16:00 -> 18:30 = 17:00 -> 18:30 ; 06:00 -> 18:30 = deux lignes, matin et soir) ; le week-end, tout compte.
+ * Sans horaires, la durée saisie est reportée telle quelle. Une intervention entièrement en heures normales
+ * mais passée en astreinte à la main est comptée en entier.
+ */
+export function segmentsAstreinte(date: string, debut: string | null | undefined, fin: string | null | undefined, dureeMinutes: number | null): SegmentAstreinte[] {
+  const d = minutesDeHeure(debut);
+  const f = minutesDeHeure(fin);
+  if (d === null || f === null) return [{ date, debut: "", fin: "", minutes: Math.max(0, Math.round(dureeMinutes ?? 0)), periode: periodeDuJour(date) }];
+  const e = f < d ? f + JOUR_MIN : f;
+  let restes: [number, number][] = [[d, e]];
+  for (const k of [0, 1]) {
+    if (estWeekend(ajouterJours(date, k))) continue;
+    const [a, b] = [k * JOUR_MIN + DEBUT_JOURNEE, k * JOUR_MIN + FIN_JOURNEE];
+    restes = restes.flatMap(([x, y]): [number, number][] => (y <= a || x >= b ? [[x, y]] : [[x, Math.min(y, a)], [Math.max(x, b), y]]));
+  }
+  restes = restes.filter(([x, y]) => y > x);
+  if (restes.length === 0) restes = [[d, e]];
+  return restes.map(([x, y]) => {
+    const jour = ajouterJours(date, Math.floor(x / JOUR_MIN));
+    return { date: jour, debut: heureDeMinutes(x), fin: heureDeMinutes(y), minutes: y - x, periode: periodeDuJour(jour) };
+  });
+}
+
+/** Petit texte du formulaire : ce qui sera porté sur la feuille d'astreinte. */
+export function explicationAstreinte(segments: SegmentAstreinte[], debut: string | null | undefined, fin: string | null | undefined): string {
+  const total = segments.reduce((n, s) => n + s.minutes, 0);
+  if (segments.every((s) => !s.debut)) return total > 0 ? `Sans horaires : la durée saisie (${formatDuree(total)}) sera portée sur la feuille d'astreinte.` : "Sans horaires ni durée : la ligne d'astreinte sera à compléter sur la feuille.";
+  const detail = segments.map((s) => `${s.debut} → ${s.fin}`).join(" et ");
+  const partiel = total < (dureeHoraire(debut, fin) ?? 0);
+  return `${partiel ? "Seule la partie hors 8h–17h est comptée" : "Astreinte comptée"} : ${detail} (${formatDuree(total)}).`;
+}
+
+/** Une ligne de la feuille d'astreinte d'un technicien. */
+export type LigneAstreinte = {
+  id: string;
+  techId: string;
+  technicien: string;
+  interventionId: string | null;
+  ferme: string;
+  date: string;
+  /** "" quand les horaires ne sont pas connus. */
+  debut: string;
+  fin: string;
+  minutes: number;
+  periode: PeriodeAstreinte;
+  motif: string;
+  envoyee: boolean;
+};
+
+/** Lignes d'un technicien sur une période (bornes comprises), dans l'ordre chronologique. */
+export function lignesAstreinte(lignes: LigneAstreinte[], techId: string, debut: string, fin: string): LigneAstreinte[] {
+  return lignes
+    .filter((l) => l.techId === techId && l.date >= debut && l.date <= fin)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.debut.localeCompare(b.debut) || a.id.localeCompare(b.id));
+}
+
+export function totauxAstreinte(lignes: Pick<LigneAstreinte, "minutes" | "periode">[]): { semaine: number; weekend: number; total: number } {
+  const semaine = lignes.filter((l) => l.periode === "semaine_hors_horaires").reduce((n, l) => n + l.minutes, 0);
+  const weekend = lignes.filter((l) => l.periode === "weekend").reduce((n, l) => n + l.minutes, 0);
+  return { semaine, weekend, total: semaine + weekend };
+}
+
+/** Contenu de la feuille d'astreinte (PDF et mail). */
+export type DonneesAstreinte = {
+  concession: string;
+  adresse: string;
+  telephone: string;
+  logo?: string;
+  technicien: string;
+  debut: string;
+  fin: string;
+  lignes: LigneAstreinte[];
+};
+
+/** Lien mailto: vers le secrétariat avec le récapitulatif de la feuille d'astreinte. */
+export function lienMailAstreinte(email: string, d: Pick<DonneesAstreinte, "technicien" | "debut" | "fin" | "lignes">): string {
+  const t = totauxAstreinte(d.lignes);
+  const objet = `Feuille d'astreinte Lait's Fix - ${d.technicien} - ${formatDateCourte(d.debut)} au ${formatDateCourte(d.fin)}`;
+  const corps = [
+    `Feuille d'astreinte - ${d.technicien}`,
+    `Période : du ${formatDateCourte(d.debut)} au ${formatDateCourte(d.fin)}`,
+    "Plage normale : lundi au vendredi, 8h-17h",
+    "",
+    ...(d.lignes.length > 0
+      ? d.lignes.map((l) => `- ${nomJour(l.date)} ${formatDateCourte(l.date)} | ${l.debut && l.fin ? `${l.debut}-${l.fin}` : "horaires non renseignés"} | ${formatDuree(l.minutes)} | ${LIBELLE_PERIODE[l.periode]} | ${l.ferme || "-"}${l.motif ? ` | ${l.motif}` : ""}`)
+      : ["Aucune ligne d'astreinte sur cette période."]),
+    "",
+    `Total Semaine (hors 8h-17h) : ${formatDuree(t.semaine)}`,
+    `Total Week-end (Sam / Dim) : ${formatDuree(t.weekend)}`,
+    `Total général d'astreinte : ${formatDuree(t.total)}`,
+  ].join("\n");
+  const destinataire = /^[^\s@?&]+@[^\s@?&]+$/.test(email.trim()) ? email.trim() : "";
+  return `mailto:${destinataire}?subject=${encodeURIComponent(objet)}&body=${encodeURIComponent(corps)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Chronologie : toutes les interventions de la concession
+// ---------------------------------------------------------------------------
+
+export type FiltresChronologie = { q: string; ferme: string; equipement: string; tech: string; type: "" | TypeIntervention; astreinte: boolean };
+
+export function filtrerChronologie(lignes: LigneSecretariat[], f: FiltresChronologie): LigneSecretariat[] {
+  return filtrerLignes(lignes, { q: f.q, ferme: f.ferme, tech: f.tech, nonSaisis: false, aCommander: false }).filter(
+    ({ i }) => (!f.equipement || i.equipementId === f.equipement) && (!f.type || i.type === f.type) && (!f.astreinte || i.astreinte),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Bilan annuel d'une ferme (PDF client) : jamais les « Notes entre techs »
+// ---------------------------------------------------------------------------
+
+export type PieceCumulee = { reference: string; designation: string; quantite: number };
+
+/** Quantités posées par référence (normalisée), de la plus consommée à la moins consommée. */
+export function cumulerPieces(interventions: Pick<Intervention, "pieces">[]): PieceCumulee[] {
+  const parRef = new Map<string, PieceCumulee>();
+  for (const i of interventions) {
+    for (const p of i.pieces) {
+      const ref = normaliserReference(p.reference);
+      if (!ref) continue;
+      const cumul = parRef.get(ref) ?? { reference: ref, designation: "", quantite: 0 };
+      cumul.quantite += Math.max(1, p.quantite || 1);
+      if (!cumul.designation && p.designation.trim()) cumul.designation = p.designation.trim();
+      parRef.set(ref, cumul);
+    }
+  }
+  return [...parRef.values()].sort((a, b) => b.quantite - a.quantite || a.reference.localeCompare(b.reference));
+}
+
+export type DonneesBilan = {
+  concession: string;
+  adresse: string;
+  telephone: string;
+  logo?: string;
+  annee: number;
+  ferme: string;
+  ville: string;
+  equipements: { nom: string; detail: string }[];
+  preventifs: number;
+  depannages: number;
+  minutesDepannage: number;
+  lignes: { date: string; equipement: string; libelle: string; technicien: string; temps: string; resume: string }[];
+  pieces: PieceCumulee[];
+};
+
+/**
+ * Bilan de l'année pour une ferme. Chaque champ est recopié un par un depuis la ferme, ses équipements
+ * (nom, modèle, n° de série) et ses interventions : les notes entre techs n'en font volontairement pas partie.
+ */
+export function donneesBilan(
+  concession: Pick<Concession, "nom" | "adresse" | "telephone">,
+  ferme: Pick<Ferme, "id" | "nom" | "commune">,
+  equipements: Pick<Equipement, "id" | "fermeId" | "nom" | "categorie" | "numeroSerie" | "modele" | "generation">[],
+  interventions: Intervention[],
+  annee: number,
+): DonneesBilan {
+  const eqs = equipements.filter((e) => e.fermeId === ferme.id);
+  const noms = new Map(eqs.map((e) => [e.id, e.nom]));
+  const prefixe = `${annee}-`;
+  const liste = interventions.filter((i) => noms.has(i.equipementId) && i.date.startsWith(prefixe)).sort((a, b) => a.date.localeCompare(b.date));
+  const depannages = liste.filter((i) => i.type === "depannage");
+  return {
+    concession: concession.nom,
+    adresse: concession.adresse,
+    telephone: concession.telephone,
+    annee,
+    ferme: ferme.nom,
+    ville: ferme.commune,
+    equipements: eqs.map((e) => ({ nom: e.nom, detail: [libelleModele(e) || e.categorie, e.numeroSerie ? `N° ${e.numeroSerie}` : ""].filter(Boolean).join(" · ") })),
+    preventifs: liste.length - depannages.length,
+    depannages: depannages.length,
+    minutesDepannage: depannages.reduce((n, i) => n + Math.max(0, i.dureeMinutes ?? 0), 0),
+    lignes: liste.map((i) => ({
+      date: i.date,
+      equipement: noms.get(i.equipementId) ?? "",
+      libelle: i.type === "depannage" ? "Dépannage" : i.numeroVisite ? `Préventif — Visite ${i.numeroVisite}` : "Préventif",
+      technicien: i.technicien,
+      temps: i.type === "depannage" ? formatTemps(i) : "",
+      resume: (i.type === "depannage" ? [i.probleme, i.travaux] : [i.travaux, i.remarques]).map((t) => t.trim()).filter(Boolean).join(" — "),
+    })),
+    pieces: cumulerPieces(liste),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Statistiques (admin)
+// ---------------------------------------------------------------------------
+
+export const PERIODES_STATS = [
+  { id: "30j", label: "30 jours" },
+  { id: "90j", label: "90 jours" },
+  { id: "12m", label: "12 mois" },
+  { id: "annee", label: "Année en cours" },
+] as const;
+export type PeriodeStats = (typeof PERIODES_STATS)[number]["id"];
+
+/** Premier jour de la période qui se termine aujourd'hui. */
+export function debutPeriode(periode: PeriodeStats, jour: string): string {
+  if (periode === "annee") return `${jour.slice(0, 4)}-01-01`;
+  if (periode === "12m") return ajouterJours(ajouterMois(jour, -12), 1);
+  return ajouterJours(jour, periode === "30j" ? -29 : -89);
+}
+
+export type Statistiques = {
+  total: number;
+  depannages: number;
+  preventifs: number;
+  minutesDepannage: number;
+  /** Rapports de la période pas encore saisis dans Codial. */
+  enAttenteCodial: number;
+  minutesAstreinte: number;
+  topEquipements: { equipementId: string; equipement: string; ferme: string; depannages: number; minutes: number }[];
+  topPieces: PieceCumulee[];
+  parTechnicien: { technicien: string; nombre: number }[];
+};
+
+/** Indicateurs entre deux dates (bornes comprises). */
+export function statistiques(
+  interventions: Intervention[],
+  equipements: Pick<Equipement, "id" | "nom" | "fermeId">[],
+  fermes: Pick<Ferme, "id" | "nom">[],
+  astreintes: Pick<LigneAstreinte, "date" | "minutes">[],
+  debut: string,
+  fin: string,
+): Statistiques {
+  const liste = interventions.filter((i) => i.date >= debut && i.date <= fin);
+  const depannages = liste.filter((i) => i.type === "depannage");
+  const parEquipement = new Map<string, { depannages: number; minutes: number }>();
+  for (const i of depannages) {
+    const cumul = parEquipement.get(i.equipementId) ?? { depannages: 0, minutes: 0 };
+    cumul.depannages++;
+    cumul.minutes += Math.max(0, i.dureeMinutes ?? 0);
+    parEquipement.set(i.equipementId, cumul);
+  }
+  const parTech = new Map<string, number>();
+  for (const i of liste) parTech.set(i.technicien, (parTech.get(i.technicien) ?? 0) + 1);
+  return {
+    total: liste.length,
+    depannages: depannages.length,
+    preventifs: liste.length - depannages.length,
+    minutesDepannage: depannages.reduce((n, i) => n + Math.max(0, i.dureeMinutes ?? 0), 0),
+    enAttenteCodial: liste.filter((i) => !i.saisiCodial).length,
+    minutesAstreinte: astreintes.filter((a) => a.date >= debut && a.date <= fin).reduce((n, a) => n + a.minutes, 0),
+    topEquipements: [...parEquipement]
+      .map(([equipementId, c]) => {
+        const eq = equipements.find((e) => e.id === equipementId);
+        return { equipementId, equipement: eq?.nom ?? "—", ferme: fermes.find((f) => f.id === eq?.fermeId)?.nom ?? "—", ...c };
+      })
+      .sort((a, b) => b.minutes - a.minutes || b.depannages - a.depannages || a.equipement.localeCompare(b.equipement))
+      .slice(0, 5),
+    topPieces: cumulerPieces(liste).slice(0, 5),
+    parTechnicien: [...parTech].map(([technicien, nombre]) => ({ technicien, nombre })).sort((a, b) => b.nombre - a.nombre || a.technicien.localeCompare(b.technicien)),
+  };
+}

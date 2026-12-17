@@ -2,8 +2,8 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { toast } from "sonner";
 import * as donnees from "./donnees";
-import type { SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
-import type { Concession, DocTechnique, Equipement, Ferme, Intervention, LigneCatalogue, PieceCatalogue, Profil, Rappel } from "./traite";
+import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
+import type { Concession, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 type Store = {
   profil: Profil;
@@ -43,6 +43,14 @@ type Store = {
   ajouterDoc: (d: SaisieDoc, pdf: Blob) => Promise<void>;
   modifierDoc: (id: string, d: SaisieDoc) => Promise<void>;
   supprimerDoc: (doc: DocTechnique) => Promise<void>;
+  /** Lignes d'astreinte visibles par ce compte (les siennes ; toute la concession pour l'admin et le secrétariat). */
+  astreintes: LigneAstreinte[];
+  astreintesChargees: boolean;
+  enregistrerAstreinte: (l: SaisieAstreinte) => Promise<void>;
+  supprimerAstreinte: (id: string) => Promise<void>;
+  marquerAstreintesEnvoyees: (ids: string[]) => Promise<void>;
+  /** Membres de la concession ; vide tant qu'ils ne sont pas chargés. */
+  equipe: Membre[];
 };
 
 const StoreContext = createContext<Store | null>(null);
@@ -58,6 +66,8 @@ const cles = (userId: string) => ({
   rappels: ["rappels", userId] as const,
   docs: ["docs", userId] as const,
   liensDocs: ["liens-docs", userId] as const,
+  astreintes: ["astreintes", userId] as const,
+  equipe: ["equipe", userId] as const,
 });
 
 function Etat({ children }: { children: ReactNode }) {
@@ -126,6 +136,31 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       return donnees.envoyerPhoto(concession.id, photo);
     },
     [concession],
+  );
+  // La feuille d'astreinte et la liste de l'équipe ne bloquent rien non plus.
+  const astreintes = useQuery({ queryKey: CLES.astreintes, queryFn: donnees.chargerAstreintes, enabled: pret });
+  const equipe = useQuery({ queryKey: CLES.equipe, queryFn: donnees.chargerEquipe, enabled: pret });
+  const enregistrerAstreinte = useCallback(
+    async (l: SaisieAstreinte) => {
+      const ligne = await donnees.enregistrerAstreinte(l);
+      qc.setQueryData<LigneAstreinte[]>(CLES.astreintes, (prev) => (prev ? [...prev.filter((x) => x.id !== ligne.id), ligne] : prev));
+      void qc.invalidateQueries({ queryKey: CLES.astreintes });
+    },
+    [qc, CLES],
+  );
+  const supprimerAstreinte = useCallback(
+    async (id: string) => {
+      await donnees.supprimerAstreinte(id);
+      qc.setQueryData<LigneAstreinte[]>(CLES.astreintes, (prev) => prev?.filter((x) => x.id !== id));
+    },
+    [qc, CLES],
+  );
+  const marquerAstreintesEnvoyees = useCallback(
+    async (ids: string[]) => {
+      await donnees.marquerAstreintesEnvoyees(ids);
+      qc.setQueryData<LigneAstreinte[]>(CLES.astreintes, (prev) => prev?.map((x) => (ids.includes(x.id) ? { ...x, envoyee: true } : x)));
+    },
+    [qc, CLES],
   );
   const ajouterDoc = useCallback(
     async (d: SaisieDoc, pdf: Blob) => {
@@ -219,6 +254,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     async (i: SaisieIntervention) => {
       const id = await donnees.creerIntervention(i);
       if (i.aPrevoir.trim()) void qc.invalidateQueries({ queryKey: CLES.rappels });
+      if (i.astreinte) void qc.invalidateQueries({ queryKey: CLES.astreintes });
       await qc.invalidateQueries({ queryKey: CLES.interventions });
       return id;
     },
@@ -283,9 +319,15 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             ajouterDoc,
             modifierDoc,
             supprimerDoc,
+            astreintes: astreintes.data ?? [],
+            astreintesChargees: astreintes.isSuccess,
+            enregistrerAstreinte,
+            supprimerAstreinte,
+            marquerAstreintesEnvoyees,
+            equipe: equipe.data ?? [],
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {

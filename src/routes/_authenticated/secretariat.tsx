@@ -2,6 +2,7 @@ import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { ClipboardCopy, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { BadgeAstreinte } from "@/components/astreinte";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { Page } from "@/components/page";
 import { BoutonPhotos } from "@/components/photos";
@@ -200,7 +201,12 @@ function Secretariat() {
                       <BadgeRappels equipementId={i.equipementId} equipement={equipement} />
                     </span>
                   </td>
-                  <td className="px-3 py-3">{libelleIntervention(i)}</td>
+                  <td className="px-3 py-3">
+                    {libelleIntervention(i)}
+                    <span className="mt-1 block empty:hidden">
+                      <BadgeAstreinte intervention={i} />
+                    </span>
+                  </td>
                   <td className="whitespace-nowrap px-3 py-3">{formatTemps(i)}</td>
                   <td className="px-3 py-3">{i.technicien}</td>
                   <td className="px-3 py-3 text-center tabular-nums">{nombrePieces(i)}</td>
@@ -235,6 +241,7 @@ function Secretariat() {
           <li key={i.id} className={"panel p-4 " + (i.saisiCodial ? "bg-muted/60" : "")}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
+              <BadgeAstreinte intervention={i} />
               {aRecommander(i) && <BadgeRecommander />}
               <BadgeRappels equipementId={i.equipementId} equipement={equipement} />
             </div>

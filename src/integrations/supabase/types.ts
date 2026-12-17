@@ -289,14 +289,17 @@ export type Database = {
           created_at: string
           date: string
           duration_minutes: number | null
+          end_time: string | null
           equipement_id: string
           id: string
+          is_on_call: boolean
           maintenance_remarks: string
           photo_urls: string[]
           preventive_visit_number: number | null
           problem_description: string
           processed_erp: boolean
           request_id: string | null
+          start_time: string | null
           tech_id: string | null
           tech_name: string
           type: string
@@ -308,14 +311,17 @@ export type Database = {
           created_at?: string
           date?: string
           duration_minutes?: number | null
+          end_time?: string | null
           equipement_id: string
           id?: string
+          is_on_call?: boolean
           maintenance_remarks?: string
           photo_urls?: string[]
           preventive_visit_number?: number | null
           problem_description?: string
           processed_erp?: boolean
           request_id?: string | null
+          start_time?: string | null
           tech_id?: string | null
           tech_name: string
           type: string
@@ -326,14 +332,17 @@ export type Database = {
           created_at?: string
           date?: string
           duration_minutes?: number | null
+          end_time?: string | null
           equipement_id?: string
           id?: string
+          is_on_call?: boolean
           maintenance_remarks?: string
           photo_urls?: string[]
           preventive_visit_number?: number | null
           problem_description?: string
           processed_erp?: boolean
           request_id?: string | null
+          start_time?: string | null
           tech_id?: string | null
           tech_name?: string
           type?: string
@@ -360,6 +369,94 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id", "concession_id"]
+          },
+        ]
+      }
+      on_call_entries: {
+        Row: {
+          concession_id: string
+          created_at: string
+          duration_minutes: number
+          end_time: string
+          entry_date: string
+          ferme_name: string
+          id: string
+          intervention_id: string | null
+          period_type: string
+          reason: string
+          sent_to_secretary: boolean
+          start_time: string
+          tech_id: string
+          tech_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id?: string
+          created_at?: string
+          duration_minutes?: number
+          end_time?: string
+          entry_date: string
+          ferme_name?: string
+          id?: string
+          intervention_id?: string | null
+          period_type: string
+          reason?: string
+          sent_to_secretary?: boolean
+          start_time?: string
+          tech_id: string
+          tech_name?: string
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          duration_minutes?: number
+          end_time?: string
+          entry_date?: string
+          ferme_name?: string
+          id?: string
+          intervention_id?: string | null
+          period_type?: string
+          reason?: string
+          sent_to_secretary?: boolean
+          start_time?: string
+          tech_id?: string
+          tech_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "on_call_entries_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "on_call_entries_intervention_concession_fkey"
+            columns: ["intervention_id", "concession_id"]
+            isOneToOne: false
+            referencedRelation: "interventions"
+            referencedColumns: ["id", "concession_id"]
+          },
+          {
+            foreignKeyName: "on_call_entries_intervention_id_fkey"
+            columns: ["intervention_id"]
+            isOneToOne: false
+            referencedRelation: "interventions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "on_call_entries_tech_concession_fkey"
+            columns: ["tech_id", "concession_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "concession_id"]
+          },
+          {
+            foreignKeyName: "on_call_entries_tech_id_fkey"
+            columns: ["tech_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -543,6 +640,29 @@ export type Database = {
           p_problem_description: string
           p_tech_name: string
           p_type: string
+          p_work_done: string
+        }
+        Returns: string
+      }
+      creer_intervention_astreinte: {
+        Args: {
+          p_date: string
+          p_duration_minutes: number
+          p_end_time: string
+          p_equipement_id: string
+          p_followup: string
+          p_is_on_call: boolean
+          p_maintenance_remarks: string
+          p_on_call_entries: Json
+          p_on_call_reason: string
+          p_parts: Json
+          p_photo_urls: string[]
+          p_problem_description: string
+          p_request_id: string
+          p_start_time: string
+          p_tech_name: string
+          p_type: string
+          p_visit_number: number
           p_work_done: string
         }
         Returns: string

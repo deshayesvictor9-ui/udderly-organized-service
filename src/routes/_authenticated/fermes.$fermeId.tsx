@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight, FileText, KeyRound, LockKeyhole, MapPin, Navigation, Pencil, Phone, Plus, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
+import { BilanAnnuel } from "@/components/bilan-annuel";
 import { BadgesFerme } from "@/components/identite-technique";
 import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
@@ -101,6 +102,7 @@ function FicheFerme() {
             <FileText className="size-7 shrink-0" aria-hidden />
             Docs ferme ({docsFerme.length})
           </button>
+          <BilanAnnuel ferme={ferme} />
         </div>
       </section>
 

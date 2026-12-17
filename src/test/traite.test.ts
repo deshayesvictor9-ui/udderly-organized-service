@@ -98,6 +98,9 @@ const DEPANNAGE: Intervention = {
   saisiCodial: false,
   numeroVisite: null,
   photos: [],
+  astreinte: false,
+  heureDebut: null,
+  heureFin: null,
 };
 const PREVENTIF: Intervention = {
   ...DEPANNAGE,
@@ -650,5 +653,139 @@ describe("duplication et accès ferme", async () => {
   it("guide vers l'adresse, sinon vers le nom et la commune", () => {
     expect(lienGoogleMaps({ nom: "GAEC du Pré", commune: "Vitré", adresse: "12 route des Prés, 35500 Vitré" })).toBe("https://www.google.com/maps/search/?api=1&query=12%20route%20des%20Pr%C3%A9s%2C%2035500%20Vitr%C3%A9");
     expect(lienWaze({ nom: "GAEC du Pré", commune: "Vitré", adresse: "" })).toBe("https://waze.com/ul?q=GAEC%20du%20Pr%C3%A9%20Vitr%C3%A9");
+  });
+});
+
+describe("astreinte (heures normales : lundi au vendredi 8h–17h)", async () => {
+  const { astreinteDetectee, dureeHoraire, formatDuree, lienMailAstreinte, lignesAstreinte, segmentsAstreinte, semaineDe, totauxAstreinte } = await import("@/lib/traite");
+  // 2026-12-15 est un mardi, 2026-12-18 un vendredi, 2026-12-19 un samedi, 2026-12-20 un dimanche.
+
+  it("détecte l'astreinte : week-end, avant 8h ou après 17h en semaine", () => {
+    expect(astreinteDetectee("2026-12-19", null, null)).toBe(true);
+    expect(astreinteDetectee("2026-12-20", "10:00", "11:00")).toBe(true);
+    expect(astreinteDetectee("2026-12-15", "18:30", "20:00")).toBe(true);
+    expect(astreinteDetectee("2026-12-15", "06:30", "09:00")).toBe(true);
+    expect(astreinteDetectee("2026-12-15", "16:00", "18:30")).toBe(true);
+    expect(astreinteDetectee("2026-12-15", "09:00", "12:00")).toBe(false);
+    expect(astreinteDetectee("2026-12-15", "08:00", "17:00")).toBe(false);
+    expect(astreinteDetectee("2026-12-15", null, null)).toBe(false);
+  });
+
+  it("compte le passage après minuit : 23:00 → 01:00 = 120 min", () => {
+    expect(dureeHoraire("23:00", "01:00")).toBe(120);
+    expect(dureeHoraire("18:30", "20:00")).toBe(90);
+    expect(dureeHoraire("18:30", "")).toBeNull();
+    expect(segmentsAstreinte("2026-12-15", "23:00", "01:00", null)).toEqual([{ date: "2026-12-15", debut: "23:00", fin: "01:00", minutes: 120, periode: "semaine_hors_horaires" }]);
+  });
+
+  it("à cheval sur la plage normale, ne garde que la partie hors 8h–17h : mardi 16:00 → 18:30 = 1h30", () => {
+    expect(segmentsAstreinte("2026-12-15", "16:00", "18:30", 150)).toEqual([{ date: "2026-12-15", debut: "17:00", fin: "18:30", minutes: 90, periode: "semaine_hors_horaires" }]);
+  });
+
+  it("dépannage qui déborde le matin et le soir : deux lignes", () => {
+    expect(segmentsAstreinte("2026-12-15", "06:00", "18:30", null)).toEqual([
+      { date: "2026-12-15", debut: "06:00", fin: "08:00", minutes: 120, periode: "semaine_hors_horaires" },
+      { date: "2026-12-15", debut: "17:00", fin: "18:30", minutes: 90, periode: "semaine_hors_horaires" },
+    ]);
+  });
+
+  it("le week-end, toute la durée compte", () => {
+    expect(segmentsAstreinte("2026-12-19", "09:00", "12:30", null)).toEqual([{ date: "2026-12-19", debut: "09:00", fin: "12:30", minutes: 210, periode: "weekend" }]);
+  });
+
+  it("sans horaires, reporte la durée saisie pour ne rien perdre", () => {
+    expect(segmentsAstreinte("2026-12-15", null, null, 75)).toEqual([{ date: "2026-12-15", debut: "", fin: "", minutes: 75, periode: "semaine_hors_horaires" }]);
+    expect(segmentsAstreinte("2026-12-20", "", "", null)).toEqual([{ date: "2026-12-20", debut: "", fin: "", minutes: 0, periode: "weekend" }]);
+  });
+
+  const ligne = (id: string, techId: string, date: string, minutes: number, periode: "semaine_hors_horaires" | "weekend") => ({
+    id, techId, technicien: "Julien Morel", interventionId: null, ferme: "GAEC du Pré", date, debut: "18:00", fin: "19:00", minutes, periode, motif: "Alarme", envoyee: false,
+  });
+  const lignes = [ligne("a", "t1", "2026-12-15", 90, "semaine_hors_horaires"), ligne("b", "t1", "2026-12-19", 210, "weekend"), ligne("c", "t1", "2026-12-16", 105, "semaine_hors_horaires"), ligne("d", "t2", "2026-12-16", 60, "semaine_hors_horaires"), ligne("e", "t1", "2026-12-22", 30, "semaine_hors_horaires")];
+
+  it("donne la semaine du lundi au dimanche et les lignes du technicien sur la période", () => {
+    expect(semaineDe("2026-12-17")).toEqual({ debut: "2026-12-14", fin: "2026-12-20" });
+    expect(semaineDe("2026-12-20")).toEqual({ debut: "2026-12-14", fin: "2026-12-20" });
+    expect(lignesAstreinte(lignes, "t1", "2026-12-14", "2026-12-20").map((l) => l.id)).toEqual(["a", "c", "b"]);
+  });
+
+  it("totalise semaine, week-end et général au format 6h45", () => {
+    const t = totauxAstreinte(lignesAstreinte(lignes, "t1", "2026-12-14", "2026-12-20"));
+    expect([formatDuree(t.semaine), formatDuree(t.weekend), formatDuree(t.total)]).toEqual(["3h15", "3h30", "6h45"]);
+  });
+
+  it("prépare le mail au secrétariat avec l'objet et les totaux", () => {
+    const lien = lienMailAstreinte("secretariat@exemple.fr", { technicien: "Julien Morel", debut: "2026-12-14", fin: "2026-12-20", lignes: lignesAstreinte(lignes, "t1", "2026-12-14", "2026-12-20") });
+    const url = new URL(lien);
+    expect(url.pathname).toBe("secretariat@exemple.fr");
+    expect(url.searchParams.get("subject")).toBe("Feuille d'astreinte Lait's Fix - Julien Morel - 14/12/2026 au 20/12/2026");
+    expect(url.searchParams.get("body")).toContain("Total général d'astreinte : 6h45");
+  });
+
+  it("la feuille PDF porte le technicien, la plage normale et les totaux, sans signature", async () => {
+    const { octetsAstreintePdf } = await import("@/lib/astreinte-pdf");
+    const pdf = textePdf(octetsAstreintePdf({ concession: "Concession Ouest", adresse: "", telephone: "", technicien: "Julien Morel", debut: "2026-12-14", fin: "2026-12-20", lignes: lignesAstreinte(lignes, "t1", "2026-12-14", "2026-12-20") }));
+    expect(pdf).toContain("Julien Morel");
+    expect(pdf).toContain("6h45");
+    expect(pdf).not.toContain("Signature");
+  });
+});
+
+describe("chronologie, bilan annuel et stats", async () => {
+  const { cumulerPieces, debutPeriode, donneesBilan, filtrerChronologie, statistiques } = await import("@/lib/traite");
+  const NUIT: Intervention = { ...DEPANNAGE, id: "i3", date: "2026-06-10", dureeMinutes: 30, astreinte: true, heureDebut: "22:00", heureFin: "22:30", saisiCodial: true, pieces: [{ reference: "45 120078", designation: "Joint", quantite: 3, aRecommander: false }] };
+  const ANCIEN: Intervention = { ...PREVENTIF, id: "i4", equipementId: "e2", date: "2025-03-01", numeroVisite: 2 };
+  const toutes = [DEPANNAGE, PREVENTIF, NUIT, ANCIEN];
+  const lignes = toutes.map((i) => ({ i, equipement: i.equipementId === "e1" ? "Robot 1" : "Robot 2", ferme: "GAEC des Trois Chenes", fermeId: "f1" }));
+  const sans = { q: "", ferme: "", equipement: "", tech: "", type: "" as const, astreinte: false };
+
+  it("filtre la chronologie par robot, type et astreinte, sans limite de date", () => {
+    expect(filtrerChronologie(lignes, sans)).toHaveLength(4);
+    expect(filtrerChronologie(lignes, { ...sans, equipement: "e2" }).map((l) => l.i.id)).toEqual(["i4"]);
+    expect(filtrerChronologie(lignes, { ...sans, type: "preventif" }).map((l) => l.i.id)).toEqual(["i2", "i4"]);
+    expect(filtrerChronologie(lignes, { ...sans, astreinte: true }).map((l) => l.i.id)).toEqual(["i3"]);
+    expect(filtrerChronologie(lignes, { ...sans, astreinte: true, type: "preventif" })).toEqual([]);
+  });
+
+  const ferme = { id: "f1", nom: "GAEC des Trois Chenes", commune: "Plouigneau" };
+  const equipements = [
+    { id: "e1", fermeId: "f1", nom: "Robot 1", categorie: "Station de traite" as const, numeroSerie: "RT-1", modele: "VMS V300" as const, generation: null, notes: "NOTEPRIVEEEQUIPE" },
+    { id: "e2", fermeId: "f1", nom: "Robot 2", categorie: "Station de traite" as const, numeroSerie: "", modele: null, generation: null, notes: "NOTEPRIVEEEQUIPE" },
+    { id: "e9", fermeId: "f2", nom: "Ailleurs", categorie: "Autre" as const, numeroSerie: "", modele: null, generation: null, notes: "" },
+  ];
+
+  it("bilan annuel : interventions de l'année sur la ferme, chiffres et pièces, jamais les notes entre techs", async () => {
+    const d = donneesBilan({ nom: "Concession Ouest", adresse: "", telephone: "" }, ferme, equipements, toutes, 2026);
+    expect([d.preventifs, d.depannages, d.minutesDepannage]).toEqual([1, 2, 125]);
+    expect(d.lignes.map((l) => l.date)).toEqual(["2026-06-10", "2026-12-02", "2026-12-02"]);
+    expect(d.equipements.map((e) => e.nom)).toEqual(["Robot 1", "Robot 2"]);
+    expect(d.pieces).toEqual([
+      { reference: "45120078", designation: "Joint", quantite: 5 },
+      { reference: "98765432", designation: "Capteur de position bras", quantite: 1 },
+    ]);
+    expect(JSON.stringify(d)).not.toContain("NOTEPRIVEEEQUIPE");
+    const { octetsBilanPdf } = await import("@/lib/bilan-pdf");
+    const pdf = textePdf(octetsBilanPdf(d));
+    expect(pdf).toContain("Bilan annuel 2026");
+    expect(pdf).not.toContain("NOTEPRIVEEEQUIPE");
+  });
+
+  it("cumule les quantités par référence, sans tenir compte des espaces", () => {
+    expect(cumulerPieces([DEPANNAGE, NUIT]).map((p) => [p.reference, p.quantite])).toEqual([["45120078", 5], ["98765432", 1]]);
+  });
+
+  it("stats : périodes de 30 jours, 90 jours, 12 mois et année en cours", () => {
+    expect(debutPeriode("30j", "2026-12-17")).toBe("2026-11-18");
+    expect(debutPeriode("90j", "2026-12-17")).toBe("2026-09-19");
+    expect(debutPeriode("12m", "2026-12-17")).toBe("2025-12-18");
+    expect(debutPeriode("annee", "2026-12-17")).toBe("2026-01-01");
+  });
+
+  it("stats : indicateurs, tops et répartition par technicien sur la période", () => {
+    const s = statistiques(toutes, equipements, [ferme], [{ date: "2026-06-10", minutes: 30 }, { date: "2025-01-01", minutes: 600 }], "2026-01-01", "2026-12-17");
+    expect([s.total, s.depannages, s.preventifs, s.minutesDepannage, s.enAttenteCodial, s.minutesAstreinte]).toEqual([3, 2, 1, 125, 1, 30]);
+    expect(s.topEquipements).toEqual([{ equipementId: "e1", equipement: "Robot 1", ferme: "GAEC des Trois Chenes", depannages: 2, minutes: 125 }]);
+    expect(s.topPieces[0]).toEqual({ reference: "45120078", designation: "Joint", quantite: 5 });
+    expect(s.parTechnicien).toEqual([{ technicien: "Julien Morel", nombre: 2 }, { technicien: "Sophie Lambert", nombre: 1 }]);
   });
 });
