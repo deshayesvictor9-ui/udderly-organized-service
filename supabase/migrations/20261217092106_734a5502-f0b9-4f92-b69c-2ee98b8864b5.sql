@@ -1,0 +1,1 @@
+GRANT INSERT (old_refs), UPDATE (old_refs) ON public.parts_catalog TO authenticated;

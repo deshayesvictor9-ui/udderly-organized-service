@@ -327,8 +327,8 @@ describe("import et export CSV du catalogue", () => {
 
   it("l'export se relit à l'identique", () => {
     const pieces = [
-      { codeBarres: "123", reference: "AB-1", designation: 'Joint ; "bleu"' },
-      { codeBarres: "456", reference: "CD-2", designation: "" },
+      { codeBarres: "123", reference: "AB-1", designation: 'Joint ; "bleu"', anciennesRefs: "90128130, 1790128130" },
+      { codeBarres: "456", reference: "CD-2", designation: "", anciennesRefs: "" },
     ];
     expect(analyserCsvCatalogue(exporterCsvCatalogue(pieces)).lignes).toEqual(pieces);
   });
@@ -622,8 +622,12 @@ describe("anciennes références", async () => {
     const lu = analyserCsvCatalogue("barcode;part_ref;part_name;old_refs\n1;2150090128;Manchon;90128130 , 1790128130\n2;AB-1;Joint;\n");
     expect(lu.lignes).toEqual([
       { codeBarres: "1", reference: "2150090128", designation: "Manchon", anciennesRefs: "90128130, 1790128130" },
-      { codeBarres: "2", reference: "AB-1", designation: "Joint" },
+      { codeBarres: "2", reference: "AB-1", designation: "Joint", anciennesRefs: "" },
     ]);
+  });
+
+  it("CSV sans colonne old_refs : les anciennes références ne sont pas touchées", () => {
+    expect(analyserCsvCatalogue("barcode;part_ref;part_name\n2;AB-1;Joint\n").lignes).toEqual([{ codeBarres: "2", reference: "AB-1", designation: "Joint" }]);
   });
 });
 

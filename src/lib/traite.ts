@@ -737,12 +737,13 @@ export function analyserCsvCatalogue(texte: string): ImportCsv {
       ignorees++;
       continue;
     }
-    const anciennesRefs = iAnciennes >= 0 ? formaterAnciennesRefs(l[iAnciennes] ?? "").slice(0, 1000) : "";
+    // Colonne présente : une case vide efface les anciennes références. Colonne absente : elles ne sont pas touchées.
+    const anciennesRefs = iAnciennes >= 0 ? formaterAnciennesRefs(l[iAnciennes] ?? "").slice(0, 1000) : undefined;
     parCode.set(codeBarres, {
       codeBarres,
       reference,
       designation: (iNom >= 0 ? (l[iNom] ?? "") : "").trim().slice(0, 300),
-      ...(anciennesRefs ? { anciennesRefs } : {}),
+      ...(anciennesRefs !== undefined ? { anciennesRefs } : {}),
     });
   }
   return { lignes: [...parCode.values()], ignorees, erreur: "" };
