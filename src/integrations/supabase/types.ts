@@ -601,6 +601,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      corriger_horaires_intervention: {
+        Args: {
+          p_actor: string
+          p_end_time: string
+          p_entries: Json
+          p_id: string
+          p_is_on_call: boolean
+          p_reason: string
+          p_start_time: string
+        }
+        Returns: undefined
+      }
       creer_ferme_complete: {
         Args: {
           p_access_notes: string

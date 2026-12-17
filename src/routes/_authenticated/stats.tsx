@@ -36,7 +36,7 @@ const TITRE = "mt-7 text-2xl font-bold";
 const VIDE = "panel mt-3 p-4 text-muted-foreground";
 
 function Stats() {
-  const { profil, interventions, equipements, fermes, astreintes } = useStore();
+  const { profil, interventions, equipements, fermes, astreintes, astreintesChargees } = useStore();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   if (profil.role !== "admin") {
@@ -73,7 +73,7 @@ function Stats() {
         <Indicateur titre="Interventions" valeur={String(s.total)} detail={`${s.depannages} dépannage${s.depannages > 1 ? "s" : ""} · ${s.preventifs} préventif${s.preventifs > 1 ? "s" : ""}`} />
         <Indicateur titre="Heures de dépannage" valeur={formatDuree(s.minutesDepannage)} />
         <Indicateur titre="En attente de saisie Codial" valeur={String(s.enAttenteCodial)} detail="Rapports de la période" />
-        <Indicateur titre="Heures d'astreinte" valeur={formatDuree(s.minutesAstreinte)} />
+        <Indicateur titre="Heures d'astreinte" valeur={astreintesChargees ? formatDuree(s.minutesAstreinte) : "…"} />
       </div>
 
       <h2 className={TITRE}>Top 5 des équipements les plus chronophages</h2>

@@ -1,5 +1,5 @@
 import { useServerFn } from "@tanstack/react-start";
-import { marquerFeuilleEnvoyee } from "./astreinte.functions";
+import { corrigerHoraires, marquerFeuilleEnvoyee } from "./astreinte.functions";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -85,6 +85,7 @@ function Etat({ children }: { children: ReactNode }) {
 export function StoreProvider({ children, userId, onDeconnexion }: { children: ReactNode; userId: string; onDeconnexion: () => void }) {
   const qc = useQueryClient();
   const marquerSecretaire = useServerFn(marquerFeuilleEnvoyee);
+  const corriger = useServerFn(corrigerHoraires);
   const CLES = useMemo(() => cles(userId), [userId]);
   const profil = useQuery({ queryKey: CLES.profil, queryFn: () => donnees.chargerProfil(userId) });
   const pret = profil.data?.id === userId;
@@ -168,9 +169,9 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [qc, CLES, profil.data?.role, marquerSecretaire],
   );
   const modifierHorairesIntervention = useCallback(async (i: Intervention, astreinte: boolean, debut: string, fin: string, motif: string) => {
-    await donnees.modifierHorairesIntervention(i, astreinte, debut, fin, motif);
+    await corriger({ data: { id: i.id, astreinte, debut, fin, motif } });
     await Promise.all([qc.invalidateQueries({ queryKey: CLES.interventions }), qc.invalidateQueries({ queryKey: CLES.astreintes })]);
-  }, [qc, CLES]);
+  }, [qc, CLES, corriger]);
   const ajouterDoc = useCallback(
     async (d: SaisieDoc, pdf: Blob) => {
       if (!concession) return;

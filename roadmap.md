@@ -12,4 +12,4 @@
 - [x] Modèles VMS Classic / V300, configurateur de ferme, tri des docs par modèle et options
 - [x] Échéancier des préventifs à 4 mois, aperçu des kits V300, duplication vers un autre robot, anciennes références, accès rapide ferme
 - [x] Chronologie globale, feuille d’astreinte avec PDF, bilan annuel ferme et Stats admin
-- [ ] (en attente de vos comptes) Vérification dans l'application avec de vrais comptes
+- [ ] (accès de test indisponible pour Supabase externe) Vérification des écrans connectés et des téléchargements sur téléphone

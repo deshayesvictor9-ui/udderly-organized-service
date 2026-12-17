@@ -1254,7 +1254,13 @@ export function segmentsAstreinte(date: string, debut: string | null | undefined
   }
   restes = restes.filter(([x, y]) => y > x);
   if (restes.length === 0) restes = [[d, e]];
-  return restes.map(([x, y]) => {
+  // Quand la nuit traverse la frontière semaine/week-end, répartir les minutes entre les deux types.
+  const jourSuivant = ajouterJours(date, 1);
+  const portions: [number, number][] = restes.flatMap(([x, y]): [number, number][] =>
+    x < JOUR_MIN && y > JOUR_MIN && periodeDuJour(date) !== periodeDuJour(jourSuivant)
+      ? [[x, JOUR_MIN], [JOUR_MIN, y]] : [[x, y]],
+  );
+  return portions.map(([x, y]) => {
     const jour = ajouterJours(date, Math.floor(x / JOUR_MIN));
     return { date: jour, debut: heureDeMinutes(x), fin: heureDeMinutes(y), minutes: y - x, periode: periodeDuJour(jour) };
   });

@@ -789,3 +789,16 @@ describe("chronologie, bilan annuel et stats", async () => {
     expect(s.parTechnicien).toEqual([{ technicien: "Julien Morel", nombre: 2 }, { technicien: "Sophie Lambert", nombre: 1 }]);
   });
 });
+
+
+describe("astreinte à la frontière du week-end", async () => {
+  const { segmentsAstreinte, totauxAstreinte } = await import("@/lib/traite");
+  it("vendredi 23h → samedi 1h : 1h semaine et 1h week-end", () => {
+    const portions = segmentsAstreinte("2026-12-18", "23:00", "01:00", 120);
+    expect(portions).toEqual([
+      { date: "2026-12-18", debut: "23:00", fin: "00:00", minutes: 60, periode: "semaine_hors_horaires" },
+      { date: "2026-12-19", debut: "00:00", fin: "01:00", minutes: 60, periode: "weekend" },
+    ]);
+    expect(totauxAstreinte(portions)).toEqual({ semaine: 60, weekend: 60, total: 120 });
+  });
+});

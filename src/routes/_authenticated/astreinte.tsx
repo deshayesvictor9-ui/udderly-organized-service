@@ -293,11 +293,11 @@ function FeuilleAstreinte() {
       </div>
 
       <div className="mt-4 grid gap-2 sm:grid-cols-2">
-        <button type="button" className="tap tap-outline w-full" onClick={() => void telecharger()} disabled={pdf}>
+        <button type="button" className="tap tap-outline w-full" onClick={() => void telecharger()} disabled={pdf || !astreintesChargees}>
           <FileDown className="size-6 shrink-0" aria-hidden />
           {pdf ? "Création…" : "Télécharger PDF Feuille d'astreinte"}
         </button>
-        <a href={lienMailAstreinte(concession.emailSecretariat, donnees)} className="tap tap-outline w-full" onClick={envoyer}>
+        <a href={lienMailAstreinte(concession.emailSecretariat, donnees)} className="tap tap-outline w-full" aria-disabled={!astreintesChargees} onClick={(e) => { if (!astreintesChargees) e.preventDefault(); else envoyer(); }}>
           <Mail className="size-6 shrink-0" aria-hidden />
           Envoyer au secrétariat
         </a>
