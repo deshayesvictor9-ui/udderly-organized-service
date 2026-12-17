@@ -1,3 +1,4 @@
+import { HorairesIntervention } from "@/components/horaires-intervention";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CalendarCheck, CalendarClock, Copy, Lock, Pencil, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -274,6 +275,7 @@ function FicheEquipement() {
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     <BoutonPdf intervention={i} />
                     <BoutonMail intervention={i} />
+                    <HorairesIntervention intervention={i} />
                     {autresRobots && (
                       <button type="button" className="tap tap-outline w-full sm:col-span-2" onClick={() => void navigate({ to: ".", search: { dupliquer: i.id }, replace: true })}>
                         <Copy className="size-6 shrink-0" aria-hidden />

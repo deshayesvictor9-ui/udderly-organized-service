@@ -98,6 +98,7 @@ export async function chargerInterventions(): Promise<Intervention[]> {
     for (const i of lignes) {
       resultat.push({
         id: i.id,
+        techId: i.tech_id,
         equipementId: i.equipement_id,
         date: i.date,
         type: (i.type === "preventif" ? "preventif" : "depannage") satisfies TypeIntervention,
@@ -518,4 +519,10 @@ export async function supprimerAstreinte(id: string): Promise<void> {
 export async function marquerAstreintesEnvoyees(ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   verifier(await supabase.from("on_call_entries").update({ sent_to_secretary: true }).in("id", ids).select("id"));
+}
+
+export async function modifierHorairesIntervention(i: Intervention, astreinte: boolean, debut: string, fin: string, motif: string): Promise<void> {
+  const entries = astreinte ? segmentsAstreinte(i.date, debut, fin, i.dureeMinutes).map((s) => ({ entry_date: s.date, start_time: s.debut, end_time: s.fin, duration_minutes: s.minutes, period_type: s.periode })) : [];
+  const res = await supabase.rpc("modifier_horaires_intervention", { p_id: i.id, p_is_on_call: astreinte, p_start_time: debut, p_end_time: fin, p_reason: motif, p_entries: entries });
+  if (res.error) throw new Error(res.error.message);
 }

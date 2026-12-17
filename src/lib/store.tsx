@@ -1,3 +1,5 @@
+import { useServerFn } from "@tanstack/react-start";
+import { marquerFeuilleEnvoyee } from "./astreinte.functions";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -51,6 +53,7 @@ type Store = {
   marquerAstreintesEnvoyees: (ids: string[]) => Promise<void>;
   /** Membres de la concession ; vide tant qu'ils ne sont pas chargés. */
   equipe: Membre[];
+  modifierHorairesIntervention: (i: Intervention, astreinte: boolean, debut: string, fin: string, motif: string) => Promise<void>;
 };
 
 const StoreContext = createContext<Store | null>(null);
@@ -81,6 +84,7 @@ function Etat({ children }: { children: ReactNode }) {
 // Toutes les données viennent de Supabase ; les écrans passent par useStore().
 export function StoreProvider({ children, userId, onDeconnexion }: { children: ReactNode; userId: string; onDeconnexion: () => void }) {
   const qc = useQueryClient();
+  const marquerSecretaire = useServerFn(marquerFeuilleEnvoyee);
   const CLES = useMemo(() => cles(userId), [userId]);
   const profil = useQuery({ queryKey: CLES.profil, queryFn: () => donnees.chargerProfil(userId) });
   const pret = profil.data?.id === userId;
@@ -157,11 +161,16 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   );
   const marquerAstreintesEnvoyees = useCallback(
     async (ids: string[]) => {
-      await donnees.marquerAstreintesEnvoyees(ids);
+      if (profil.data?.role === "secretaire") await marquerSecretaire({ data: { ids } });
+      else await donnees.marquerAstreintesEnvoyees(ids);
       qc.setQueryData<LigneAstreinte[]>(CLES.astreintes, (prev) => prev?.map((x) => (ids.includes(x.id) ? { ...x, envoyee: true } : x)));
     },
-    [qc, CLES],
+    [qc, CLES, profil.data?.role, marquerSecretaire],
   );
+  const modifierHorairesIntervention = useCallback(async (i: Intervention, astreinte: boolean, debut: string, fin: string, motif: string) => {
+    await donnees.modifierHorairesIntervention(i, astreinte, debut, fin, motif);
+    await Promise.all([qc.invalidateQueries({ queryKey: CLES.interventions }), qc.invalidateQueries({ queryKey: CLES.astreintes })]);
+  }, [qc, CLES]);
   const ajouterDoc = useCallback(
     async (d: SaisieDoc, pdf: Blob) => {
       if (!concession) return;
@@ -325,9 +334,10 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             supprimerAstreinte,
             marquerAstreintesEnvoyees,
             equipe: equipe.data ?? [],
+            modifierHorairesIntervention,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {

@@ -235,7 +235,7 @@ function FeuilleAstreinte() {
 
   function envoyer() {
     const ids = lignes.filter((l) => !l.envoyee).map((l) => l.id);
-    if (!modifiable || ids.length === 0) return;
+    if (ids.length === 0) return;
     marquerAstreintesEnvoyees(ids).catch(() => toast.error("Les lignes n'ont pas pu être marquées comme envoyées."));
   }
 

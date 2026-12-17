@@ -236,6 +236,7 @@ export type Piece = {
 
 export type Intervention = {
   id: string;
+  techId?: string | null;
   equipementId: string;
   date: string; // AAAA-MM-JJ
   type: TypeIntervention;

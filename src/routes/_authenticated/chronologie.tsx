@@ -1,3 +1,4 @@
+import { HorairesIntervention } from "@/components/horaires-intervention";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDown, Copy, Search, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -246,6 +247,7 @@ function Chronologie() {
                   <div className="grid gap-2 sm:grid-cols-2">
                     <BoutonPdf intervention={i} />
                     <BoutonMail intervention={i} />
+                    <HorairesIntervention intervention={i} />
                     {autresRobots(i) && (
                       <button type="button" className="tap tap-outline w-full" onClick={() => setADupliquer(i)}>
                         <Copy className="size-6 shrink-0" aria-hidden />
