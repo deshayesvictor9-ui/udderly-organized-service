@@ -1497,3 +1497,19 @@ export function statistiques(
     parTechnicien: [...parTech].map(([technicien, nombre]) => ({ technicien, nombre })).sort((a, b) => b.nombre - a.nombre || a.technicien.localeCompare(b.technicien)),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Équipe
+// ---------------------------------------------------------------------------
+
+/** Traduit le refus du serveur de comptes en message clair ; un refus inconnu est montré tel quel. */
+export function messageErreurCompte(brut: string | undefined): string {
+  const m = (brut ?? "").trim();
+  if (/already (been )?registered|already exists|email_exists/i.test(m)) return "Un compte existe déjà avec cet e-mail.";
+  const longueur = /password should be at least (\d+)/i.exec(m);
+  if (longueur) return `Le mot de passe doit contenir au moins ${longueur[1]} caractères.`;
+  if (/weak|pwned|known to be|easy to guess/i.test(m)) return "Mot de passe refusé : trop simple ou déjà apparu dans une fuite de données. Choisissez-en un autre.";
+  if (/invalid.*e-?mail|e-?mail.*invalid|unable to validate email/i.test(m)) return "Adresse e-mail invalide.";
+  if (/not allowed|not authorized|invalid api key|bad_jwt|invalid jwt/i.test(m)) return `Le serveur n'a pas les droits pour gérer les comptes (clé d'administration refusée) : ${m}`;
+  return `Création refusée par le serveur : ${m || "erreur inconnue"}`;
+}

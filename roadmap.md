@@ -13,3 +13,5 @@
 - [x] Échéancier des préventifs à 4 mois, aperçu des kits V300, duplication vers un autre robot, anciennes références, accès rapide ferme
 - [x] Chronologie globale, feuille d’astreinte avec PDF, bilan annuel ferme et Stats admin
 - [ ] (accès de test indisponible pour Supabase externe) Vérification des écrans connectés et des téléchargements sur téléphone
+- [x] Équipe : ajout de membre réparé (rattachement explicite à la concession), rôle Admin, changement de rôle, retrait d'un membre
+- [ ] (attend l'autorisation de modifier la base) Date de mise en route et garantie constructeur 1 an : colonnes `equipements.commissioning_date` et `intervention_parts.under_warranty`, saisie, bandeau vert, case « Garantie (à conserver) », PDF, badge et filtre au secrétariat

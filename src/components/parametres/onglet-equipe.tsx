@@ -1,13 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Building2, LogOut, UserPlus, UserRound } from "lucide-react";
+import { Building2, Copy, Eye, EyeOff, LogOut, Trash2, UserPlus, UserRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { chargerEquipe } from "@/lib/donnees";
-import { ajouterMembre } from "@/lib/equipe.functions";
+import { ajouterMembre, changerRoleMembre, retirerMembre } from "@/lib/equipe.functions";
 import { useStore } from "@/lib/store";
-import { LIBELLE_ROLE } from "@/lib/traite";
+import { LIBELLE_ROLE, type Membre, type Role } from "@/lib/traite";
+
+const ROLES: Role[] = ["tech", "secretaire", "admin"];
+const enRole = (v: string): Role => ROLES.find((r) => r === v) ?? "tech";
+
+/** Le serveur n'a pas répondu normalement : on montre la raison reçue, jamais un texte vague. */
+function messageEchec(e: unknown): string {
+  const detail = e instanceof Error ? e.message : String(e);
+  if (/unauthorized/i.test(detail)) return "Session expirée : reconnectez-vous, puis réessayez.";
+  return `Le serveur n'a pas répondu correctement : ${detail || "réseau indisponible"}`;
+}
 
 export function OngletEquipe({ email: emailCompte }: { email: string }) {
   const { profil } = useStore();
@@ -15,32 +26,76 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
   const qc = useQueryClient();
   const equipe = useQuery({ queryKey: ["equipe", profil.id], queryFn: chargerEquipe });
   const ajouter = useServerFn(ajouterMembre);
+  const changerRole = useServerFn(changerRoleMembre);
+  const retirer = useServerFn(retirerMembre);
   const [nomComplet, setNomComplet] = useState("");
   const [email, setEmail] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
-  const [role, setRole] = useState<"tech" | "secretaire">("tech");
+  const [visible, setVisible] = useState(false);
+  const [role, setRole] = useState<Role>("tech");
+  const [erreur, setErreur] = useState("");
+  const [aRetirer, setARetirer] = useState<Membre | null>(null);
+  const admin = profil.role === "admin";
+  const rafraichir = () => qc.invalidateQueries({ queryKey: ["equipe", profil.id] });
+  const echec = (message: string) => {
+    setErreur(message);
+    toast.error(message);
+  };
 
   const ajout = useMutation({
-    mutationFn: (membre: { nomComplet: string; email: string; motDePasse: string; role: "tech" | "secretaire" }) =>
-      ajouter({ data: membre }),
+    mutationFn: (membre: { nomComplet: string; email: string; motDePasse: string; role: Role }) => ajouter({ data: membre }),
     onSuccess: (resultat, variables) => {
-      if (!resultat.ok) return void toast.error(resultat.erreur);
+      if (!resultat.ok) return echec(resultat.erreur);
+      setErreur("");
       toast.success(`${variables.nomComplet.trim()} a été ajouté à l'équipe`);
       setNomComplet("");
       setEmail("");
       setMotDePasse("");
+      setVisible(false);
       setRole("tech");
-      void qc.invalidateQueries({ queryKey: ["equipe", profil.id] });
+      void rafraichir();
     },
-    onError: () => toast.error("Le membre n'a pas pu être ajouté. Vérifiez le réseau et réessayez."),
+    onError: (e) => echec(messageEchec(e)),
+  });
+
+  const modifRole = useMutation({
+    mutationFn: (v: { id: string; role: Role; nom: string }) => changerRole({ data: { id: v.id, role: v.role } }),
+    onSuccess: (resultat, v) => {
+      if (!resultat.ok) return void toast.error(resultat.erreur);
+      toast.success(`${v.nom || "Le membre"} est maintenant ${LIBELLE_ROLE[v.role]}`);
+    },
+    onError: (e) => toast.error(messageEchec(e)),
+    onSettled: () => void rafraichir(),
+  });
+
+  const retrait = useMutation({
+    mutationFn: (m: Membre) => retirer({ data: { id: m.id } }),
+    onSuccess: (resultat, m) => {
+      if (!resultat.ok) return void toast.error(resultat.erreur);
+      toast.success(`${m.nomComplet || "Le membre"} a été retiré de l'équipe`);
+      setARetirer(null);
+    },
+    onError: (e) => toast.error(messageEchec(e)),
+    onSettled: () => void rafraichir(),
   });
 
   function valider(e: FormEvent) {
     e.preventDefault();
+    setErreur("");
     ajout.mutate({ nomComplet, email, motDePasse, role });
   }
 
+  async function copierMotDePasse() {
+    try {
+      await navigator.clipboard.writeText(motDePasse);
+      toast.success("Mot de passe copié");
+    } catch {
+      toast.error("La copie a été refusée par le navigateur.");
+    }
+  }
+
   const etiquette = "flex flex-col gap-1.5 font-semibold";
+  const carre = "tap tap-outline aspect-square shrink-0 px-0";
 
   return (
     <section aria-label="Équipe et compte">
@@ -75,32 +130,60 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
         </p>
       )}
       <ul className="mt-3 flex flex-col gap-3">
-        {equipe.data?.map((m) => (
-          <li key={m.id} className="panel grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-4">
-            <span className="truncate text-xl font-semibold">
-              {m.nomComplet || "Sans nom"}
-              {m.id === profil.id && <span className="font-normal text-muted-foreground"> (vous)</span>}
-            </span>
-            <span
-              className={
-                "shrink-0 rounded-full px-3 py-0.5 text-sm font-bold " +
-                (m.role === "admin" ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground")
-              }
-            >
-              {LIBELLE_ROLE[m.role]}
-            </span>
-          </li>
-        ))}
+        {equipe.data?.map((m) => {
+          const moi = m.id === profil.id;
+          const gerable = admin && !moi;
+          return (
+            <li key={m.id} className="panel flex flex-col gap-3 p-4">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                <span className="truncate text-xl font-semibold">
+                  {m.nomComplet || "Sans nom"}
+                  {moi && <span className="font-normal text-muted-foreground"> (vous)</span>}
+                </span>
+                {!gerable && (
+                  <span
+                    className={
+                      "shrink-0 rounded-full px-3 py-0.5 text-sm font-bold " +
+                      (m.role === "admin" ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground")
+                    }
+                  >
+                    {LIBELLE_ROLE[m.role]}
+                  </span>
+                )}
+              </div>
+              {gerable && (
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                  <select
+                    className="field font-normal"
+                    aria-label={`Rôle de ${m.nomComplet || "ce membre"}`}
+                    value={m.role}
+                    disabled={modifRole.isPending}
+                    onChange={(e) => modifRole.mutate({ id: m.id, role: enRole(e.target.value), nom: m.nomComplet })}
+                  >
+                    {ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {LIBELLE_ROLE[r]}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="button" className={carre + " text-destructive"} aria-label={`Retirer ${m.nomComplet || "ce membre"} de l'équipe`} onClick={() => setARetirer(m)}>
+                    <Trash2 className="size-6" aria-hidden />
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
 
-      {profil.role === "admin" ? (
+      {admin ? (
         <section className="panel mt-6 p-5">
           <h2 className="flex items-center gap-2 text-2xl font-bold">
             <UserPlus className="size-6" aria-hidden />
             Ajouter un membre
           </h2>
           <p className="mt-1 text-muted-foreground">
-            Le compte est créé tout de suite dans votre concession. Transmettez vous-même l'e-mail et le mot de passe provisoire à votre collègue.
+            Le compte est créé tout de suite dans votre concession, sans e-mail de confirmation. Transmettez vous-même l'e-mail et le mot de passe provisoire à votre collègue.
           </p>
           <form onSubmit={valider} className="mt-4 flex flex-col gap-4">
             <label className={etiquette}>
@@ -111,18 +194,44 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
               E-mail
               <input type="email" className="field font-normal" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" required />
             </label>
-            <label className={etiquette}>
-              Mot de passe provisoire
-              <input className="field font-mono font-normal" value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)} minLength={8} maxLength={72} autoComplete="off" required />
-              <span className="text-sm font-normal text-muted-foreground">8 caractères minimum.</span>
-            </label>
+            <div className={etiquette}>
+              <label htmlFor="mdp-provisoire">Mot de passe provisoire</label>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
+                <input
+                  id="mdp-provisoire"
+                  type={visible ? "text" : "password"}
+                  className="field font-mono font-normal"
+                  value={motDePasse}
+                  onChange={(e) => setMotDePasse(e.target.value)}
+                  minLength={6}
+                  maxLength={72}
+                  autoComplete="new-password"
+                  required
+                />
+                <button type="button" className={carre} aria-pressed={visible} aria-label={visible ? "Masquer le mot de passe" : "Afficher le mot de passe"} onClick={() => setVisible((v) => !v)}>
+                  {visible ? <EyeOff className="size-6" aria-hidden /> : <Eye className="size-6" aria-hidden />}
+                </button>
+                <button type="button" className={carre} aria-label="Copier le mot de passe" disabled={!motDePasse} onClick={() => void copierMotDePasse()}>
+                  <Copy className="size-6" aria-hidden />
+                </button>
+              </div>
+              <span className="text-sm font-normal text-muted-foreground">6 caractères minimum.</span>
+            </div>
             <label className={etiquette}>
               Rôle
-              <select className="field font-normal" value={role} onChange={(e) => setRole(e.target.value === "secretaire" ? "secretaire" : "tech")}>
-                <option value="tech">Technicien</option>
-                <option value="secretaire">Secrétaire</option>
+              <select className="field font-normal" value={role} onChange={(e) => setRole(enRole(e.target.value))}>
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {LIBELLE_ROLE[r]}
+                  </option>
+                ))}
               </select>
             </label>
+            {erreur && (
+              <p role="alert" className="rounded-xl border-2 border-destructive bg-destructive/10 p-3 font-semibold text-destructive">
+                {erreur}
+              </p>
+            )}
             <button type="submit" className="tap tap-action w-full" disabled={ajout.isPending}>
               {ajout.isPending ? "Création du compte…" : "Ajouter à l'équipe"}
             </button>
@@ -131,6 +240,32 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
       ) : (
         <p className="panel mt-6 p-4 text-muted-foreground">Seul l'admin de la concession peut ajouter des membres.</p>
       )}
+
+      <AlertDialog open={aRetirer !== null} onOpenChange={(o) => !o && !retrait.isPending && setARetirer(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-display text-2xl">Retirer {aRetirer?.nomComplet || "ce membre"} de l'équipe ?</AlertDialogTitle>
+            <AlertDialogDescription className="text-base">
+              Son compte est supprimé et il ne pourra plus se connecter. Ses interventions restent dans l'historique, avec son nom. Ses feuilles d'astreinte, elles, sont supprimées : téléchargez leurs PDF avant si vous en avez besoin. Cette action est définitive.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="tap tap-outline" disabled={retrait.isPending}>
+              Annuler
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="tap bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={retrait.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (aRetirer) retrait.mutate(aRetirer);
+              }}
+            >
+              {retrait.isPending ? "Retrait…" : "Retirer"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

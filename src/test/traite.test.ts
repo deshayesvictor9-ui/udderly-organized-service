@@ -802,3 +802,14 @@ describe("astreinte à la frontière du week-end", async () => {
     expect(totauxAstreinte(portions)).toEqual({ semaine: 60, weekend: 60, total: 120 });
   });
 });
+
+describe("messages d'erreur à l'ajout d'un membre", async () => {
+  const { messageErreurCompte } = await import("@/lib/traite");
+  it("traduit les refus connus", () => {
+    expect(messageErreurCompte("A user with this email address has already been registered")).toBe("Un compte existe déjà avec cet e-mail.");
+    expect(messageErreurCompte("Password should be at least 6 characters.")).toBe("Le mot de passe doit contenir au moins 6 caractères.");
+  });
+  it("montre tel quel un refus inconnu, jamais un texte vague", () => {
+    expect(messageErreurCompte("Database error creating new user")).toBe("Création refusée par le serveur : Database error creating new user");
+  });
+});
