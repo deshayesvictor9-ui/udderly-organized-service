@@ -696,6 +696,17 @@ export type Database = {
         }
         Returns: boolean
       }
+      modifier_horaires_intervention: {
+        Args: {
+          p_end_time: string
+          p_entries: Json
+          p_id: string
+          p_is_on_call: boolean
+          p_reason: string
+          p_start_time: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "admin" | "tech" | "secretaire"
