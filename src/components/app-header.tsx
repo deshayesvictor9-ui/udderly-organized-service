@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ClipboardList, LogOut, Menu, Settings, Tractor } from "lucide-react";
+import { CalendarClock, ClipboardList, LogOut, Menu, Settings, Tractor } from "lucide-react";
 import { useState } from "react";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { useStore } from "@/lib/store";
@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 
 const LIENS = [
   { to: "/", label: "Fermes", icon: Tractor },
+  { to: "/preventifs", label: "Préventifs", icon: CalendarClock },
   { to: "/secretariat", label: "Secrétariat", icon: ClipboardList },
   { to: "/parametres", label: "Paramètres", icon: Settings },
 ] as const;

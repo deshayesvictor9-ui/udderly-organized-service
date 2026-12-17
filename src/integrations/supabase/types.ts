@@ -177,14 +177,17 @@ export type Database = {
       fermes: {
         Row: {
           access_notes: string
+          address: string
           city: string
           concession_id: string
           created_at: string
           farm_options: string[]
+          gate_code: string
           id: string
           ip_plan: string
           name: string
           phone: string
+          phone_secondary: string
           server_ip: string
           smart_gates_count: number
           software_version: string
@@ -192,28 +195,34 @@ export type Database = {
         ComputedFields: never
         Insert: {
           access_notes?: string
+          address?: string
           city?: string
           concession_id?: string
           created_at?: string
           farm_options?: string[]
+          gate_code?: string
           id?: string
           ip_plan?: string
           name: string
           phone?: string
+          phone_secondary?: string
           server_ip?: string
           smart_gates_count?: number
           software_version?: string
         }
         Update: {
           access_notes?: string
+          address?: string
           city?: string
           concession_id?: string
           created_at?: string
           farm_options?: string[]
+          gate_code?: string
           id?: string
           ip_plan?: string
           name?: string
           phone?: string
+          phone_secondary?: string
           server_ip?: string
           smart_gates_count?: number
           software_version?: string
@@ -360,6 +369,7 @@ export type Database = {
           concession_id: string
           created_at: string
           id: string
+          old_refs: string
           part_name: string
           part_ref: string
         }
@@ -369,6 +379,7 @@ export type Database = {
           concession_id?: string
           created_at?: string
           id?: string
+          old_refs?: string
           part_name?: string
           part_ref: string
         }
@@ -377,6 +388,7 @@ export type Database = {
           concession_id?: string
           created_at?: string
           id?: string
+          old_refs?: string
           part_name?: string
           part_ref?: string
         }
@@ -492,6 +504,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      creer_ferme_complete: {
+        Args: {
+          p_access_notes: string
+          p_address: string
+          p_city: string
+          p_create_gates: boolean
+          p_farm_options: string[]
+          p_gate_code: string
+          p_name: string
+          p_phone: string
+          p_phone_secondary: string
+          p_robots: Json
+          p_smart_gates_count: number
+        }
+        Returns: string
+      }
       creer_ferme_equipee: {
         Args: {
           p_access_notes: string

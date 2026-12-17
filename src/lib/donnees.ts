@@ -3,7 +3,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { enDataUrl } from "./images";
 import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
-import { ALERTE_DEFAUT, categorieDepuisBase, cibleDepuisBase, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase } from "./traite";
+import { ALERTE_DEFAUT, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (res.error) throw new Error(res.error.message);
@@ -61,7 +61,7 @@ async function toutLire<T>(page: (debut: number, fin: number) => PromiseLike<{ d
 
 export async function chargerFermes(): Promise<Ferme[]> {
   const lignes = await toutLire((d, f) => supabase.from("fermes").select("*").order("name").order("id").range(d, f));
-  return lignes.map((f) => ({ id: f.id, nom: f.name, commune: f.city, telephone: f.phone, noteAcces: f.access_notes, portesIntelligentes: f.smart_gates_count, options: optionsDepuisBase(f.farm_options) }));
+  return lignes.map((f) => ({ id: f.id, nom: f.name, commune: f.city, telephone: f.phone, noteAcces: f.access_notes, adresse: f.address, telephone2: f.phone_secondary, codePortail: f.gate_code, portesIntelligentes: f.smart_gates_count, options: optionsDepuisBase(f.farm_options) }));
 }
 
 export async function chargerEquipements(): Promise<Equipement[]> {
@@ -127,6 +127,9 @@ export type SaisieFerme = {
   commune: string;
   telephone: string;
   noteAcces: string;
+  adresse: string;
+  telephone2: string;
+  codePortail: string;
   portesIntelligentes: number;
   options: Ferme["options"];
   /** À la création seulement : parc de robots créé avec la ferme. */
@@ -140,12 +143,12 @@ export async function enregistrerFerme(f: SaisieFerme): Promise<string> {
   const portes = Math.max(0, Math.min(50, Math.round(f.portesIntelligentes) || 0));
   const options = optionsDepuisBase(f.options);
   if (f.id) {
-    const valeurs = { name: f.nom, city: f.commune, phone: f.telephone, access_notes: f.noteAcces, smart_gates_count: portes, farm_options: options };
+    const valeurs = { name: f.nom, city: f.commune, phone: f.telephone, access_notes: f.noteAcces, address: f.adresse.trim(), phone_secondary: f.telephone2.trim(), gate_code: f.codePortail.trim(), smart_gates_count: portes, farm_options: options };
     verifier(await supabase.from("fermes").update(valeurs).eq("id", f.id).select("id").single());
     return f.id;
   }
   return verifier(
-    await supabase.rpc("creer_ferme_equipee", {
+    await supabase.rpc("creer_ferme_complete", {
       p_name: f.nom,
       p_city: f.commune,
       p_phone: f.telephone,
@@ -156,6 +159,9 @@ export async function enregistrerFerme(f: SaisieFerme): Promise<string> {
         .filter((r) => r.nom.trim())
         .map((r, rang) => ({ name: r.nom.trim(), robot_model: r.modele, generation: generationPourModele(r.modele, r.generation) ?? "", orientation: r.orientation ?? "", rang })),
       p_create_gates: (f.creerPortes ?? false) && portes > 0,
+      p_address: f.adresse,
+      p_phone_secondary: f.telephone2,
+      p_gate_code: f.codePortail,
     }),
   );
 }
@@ -221,9 +227,9 @@ export async function marquerCodial(interventionId: string, saisi: boolean): Pro
 /** Le code-barres existe déjà sur une autre pièce du catalogue. */
 export class CodeBarresDejaPris extends Error {}
 
-type LigneCatalogueBase = { id: string; barcode: string; part_ref: string; part_name: string };
-const versPiece = (l: LigneCatalogueBase): PieceCatalogue => ({ id: l.id, codeBarres: l.barcode, reference: l.part_ref, designation: l.part_name });
-const COLONNES_CATALOGUE = "id, barcode, part_ref, part_name";
+type LigneCatalogueBase = { id: string; barcode: string; part_ref: string; part_name: string; old_refs: string };
+const versPiece = (l: LigneCatalogueBase): PieceCatalogue => ({ id: l.id, codeBarres: l.barcode, reference: l.part_ref, designation: l.part_name, anciennesRefs: l.old_refs });
+const COLONNES_CATALOGUE = "id, barcode, part_ref, part_name, old_refs";
 
 export async function chargerCatalogue(): Promise<PieceCatalogue[]> {
   const lignes = await toutLire((d, f) => supabase.from("parts_catalog").select(COLONNES_CATALOGUE).order("part_ref").order("id").range(d, f));
@@ -234,7 +240,13 @@ export type SaisiePieceCatalogue = LigneCatalogue & { id?: string };
 
 /** Crée la pièce, ou la met à jour (par son identifiant, sinon par son code-barres). */
 export async function enregistrerPieceCatalogue(p: SaisiePieceCatalogue): Promise<PieceCatalogue> {
-  const valeurs = { barcode: p.codeBarres.trim(), part_ref: p.reference.trim(), part_name: p.designation.trim() };
+  // Les anciennes références ne sont touchées que si la saisie les donne (un scan de sachet ne les efface pas).
+  const valeurs = {
+    barcode: p.codeBarres.trim(),
+    part_ref: p.reference.trim(),
+    part_name: p.designation.trim(),
+    ...(p.anciennesRefs !== undefined ? { old_refs: formaterAnciennesRefs(p.anciennesRefs) } : {}),
+  };
   const res = p.id
     ? await supabase.from("parts_catalog").update(valeurs).eq("id", p.id).select(COLONNES_CATALOGUE).single()
     : await supabase.from("parts_catalog").upsert(valeurs, { onConflict: "concession_id,barcode" }).select(COLONNES_CATALOGUE).single();
@@ -249,8 +261,12 @@ export async function supprimerPieceCatalogue(id: string): Promise<void> {
 /** Import par lots : une pièce dont le code-barres existe déjà est mise à jour, jamais doublée. */
 export async function importerCatalogue(lignes: LigneCatalogue[]): Promise<number> {
   let total = 0;
+  // Sans colonne d'anciennes références dans le fichier, celles du catalogue sont laissées telles quelles.
+  const avecAnciennes = lignes.some((l) => l.anciennesRefs !== undefined);
   for (let debut = 0; debut < lignes.length; debut += 500) {
-    const lot = lignes.slice(debut, debut + 500).map((l) => ({ barcode: l.codeBarres, part_ref: l.reference, part_name: l.designation }));
+    const lot = lignes
+      .slice(debut, debut + 500)
+      .map((l) => ({ barcode: l.codeBarres, part_ref: l.reference, part_name: l.designation, ...(avecAnciennes ? { old_refs: l.anciennesRefs ?? "" } : {}) }));
     total += verifier(await supabase.from("parts_catalog").upsert(lot, { onConflict: "concession_id,barcode" }).select("id")).length;
   }
   return total;

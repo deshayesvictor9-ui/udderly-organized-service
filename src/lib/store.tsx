@@ -12,7 +12,8 @@ type Store = {
   interventions: Intervention[];
   enregistrerFerme: (f: SaisieFerme) => Promise<string>;
   enregistrerEquipement: (e: SaisieEquipement) => Promise<string>;
-  ajouterIntervention: (i: SaisieIntervention) => Promise<void>;
+  /** Renvoie l'identifiant de l'intervention enregistrée. */
+  ajouterIntervention: (i: SaisieIntervention) => Promise<string>;
   enregistrerNote: (equipementId: string, texte: string) => Promise<void>;
   basculerCodial: (interventionId: string) => void;
   /** Réglages de la concession (nom, coordonnées, logo, seuils d'alerte). */
@@ -216,9 +217,10 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   );
   const ajouterIntervention = useCallback(
     async (i: SaisieIntervention) => {
-      await donnees.creerIntervention(i);
+      const id = await donnees.creerIntervention(i);
       if (i.aPrevoir.trim()) void qc.invalidateQueries({ queryKey: CLES.rappels });
       await qc.invalidateQueries({ queryKey: CLES.interventions });
+      return id;
     },
     [qc, CLES],
   );

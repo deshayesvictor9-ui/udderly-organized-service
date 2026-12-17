@@ -5,7 +5,7 @@ import { CameraScanner } from "@/components/camera-scanner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CodeBarresDejaPris } from "@/lib/donnees";
 import { useStore } from "@/lib/store";
-import type { LigneCatalogue, PieceCatalogue } from "@/lib/traite";
+import { formaterAnciennesRefs, type LigneCatalogue, type PieceCatalogue } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 
@@ -27,6 +27,7 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, o
   const [codeBarres, setCodeBarres] = useState("");
   const [reference, setReference] = useState("");
   const [designation, setDesignation] = useState("");
+  const [anciennes, setAnciennes] = useState("");
   const [scan, setScan] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const inconnu = codeInconnu !== undefined;
@@ -36,12 +37,13 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, o
     setCodeBarres(piece?.codeBarres ?? codeInconnu ?? "");
     setReference(piece?.reference ?? "");
     setDesignation(piece?.designation ?? "");
+    setAnciennes(piece?.anciennesRefs ?? "");
     setScan(false);
   }, [open, piece, codeInconnu]);
 
   async function valider(e: FormEvent) {
     e.preventDefault();
-    const saisie = { codeBarres: codeBarres.trim(), reference: reference.trim(), designation: designation.trim() };
+    const saisie = { codeBarres: codeBarres.trim(), reference: reference.trim(), designation: designation.trim(), anciennesRefs: formaterAnciennesRefs(anciennes) };
     if (!saisie.codeBarres || !saisie.reference) return;
     setEnCours(true);
     try {
@@ -136,6 +138,20 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, o
           <label className={ETIQUETTE}>
             Désignation
             <input className="field font-normal" value={designation} onChange={(e) => setDesignation(e.target.value)} maxLength={300} autoComplete="off" />
+          </label>
+          <label className={ETIQUETTE}>
+            <span>
+              Ancienne(s) référence(s) <span className="font-normal text-muted-foreground">(optionnel)</span>
+            </span>
+            <input
+              className="field font-mono font-normal"
+              value={anciennes}
+              onChange={(e) => setAnciennes(e.target.value)}
+              maxLength={1000}
+              autoComplete="off"
+              placeholder="Ex: 90128130, 1790128130"
+            />
+            <span className="text-sm font-normal text-muted-foreground">Séparées par des virgules. Une ancienne référence saisie en intervention sera signalée et comptée avec la nouvelle.</span>
           </label>
           <button type="submit" className="tap tap-action w-full" disabled={enCours}>
             {enCours ? "Enregistrement…" : inconnu ? "Ajouter au catalogue et à l'intervention" : piece ? "Enregistrer" : "Ajouter"}

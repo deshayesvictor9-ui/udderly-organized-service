@@ -515,3 +515,136 @@ describe("photos d'intervention", () => {
     expect(PHOTO_QUALITE).toBe(0.75);
   });
 });
+
+describe("échéancier des préventifs (tous les 4 mois)", async () => {
+  const { ajouterMois, echeancePreventif, echeancierPreventifs, statutEcheance } = await import("@/lib/traite");
+  const prev = (date: string, numeroVisite: number | null) => ({ type: "preventif" as const, date, numeroVisite });
+
+  it("estime la prochaine visite 4 mois après la dernière, avec le numéro suivant", () => {
+    expect(echeancePreventif([prev("2026-04-10", 3), prev("2026-08-12", 4)], "2026-12-17")).toEqual({
+      derniereVisite: 4,
+      derniereDate: "2026-08-12",
+      prochaineVisite: 5,
+      dateEstimee: "2026-12-12",
+      statut: "retard",
+    });
+  });
+
+  it("revient à la visite 1 après la 12, et ne propose rien sans préventif", () => {
+    expect(echeancePreventif([prev("2026-11-02", 12)], "2026-12-17")?.prochaineVisite).toBe(1);
+    expect(echeancePreventif([{ type: "depannage", date: "2026-11-02", numeroVisite: null }], "2026-12-17")).toBeNull();
+  });
+
+  it("ajoute 4 mois en passant l'année et en restant dans le mois", () => {
+    expect(ajouterMois("2026-10-31", 4)).toBe("2027-02-28");
+    expect(ajouterMois("2026-09-15", 4)).toBe("2027-01-15");
+  });
+
+  it("classe l'échéance : en retard, ce mois-ci, mois prochain, à venir", () => {
+    expect(statutEcheance("2026-12-16", "2026-12-17")).toBe("retard");
+    expect(statutEcheance("2026-12-17", "2026-12-17")).toBe("ce-mois");
+    expect(statutEcheance("2026-12-31", "2026-12-17")).toBe("ce-mois");
+    expect(statutEcheance("2027-01-05", "2026-12-17")).toBe("mois-prochain");
+    expect(statutEcheance("2027-02-01", "2026-12-17")).toBe("a-venir");
+  });
+
+  it("ne liste que les stations de traite ayant déjà un préventif, la plus proche en premier", () => {
+    const eq = (id: string, categorie: "Station de traite" | "Autre") => ({ id, fermeId: "f", nom: id, categorie, numeroSerie: "", notes: "", modele: null, generation: null, orientation: null, options: [] });
+    const lignes = echeancierPreventifs(
+      [eq("R1", "Station de traite"), eq("R2", "Station de traite"), eq("R3", "Station de traite"), eq("Tank", "Autre")],
+      [
+        { equipementId: "R1", ...prev("2026-11-20", 2) },
+        { equipementId: "R2", ...prev("2026-08-01", 7) },
+        { equipementId: "R3", type: "depannage", date: "2026-12-01", numeroVisite: null },
+        { equipementId: "Tank", ...prev("2026-08-01", 1) },
+      ],
+      "2026-12-17",
+    );
+    expect(lignes.map((l) => [l.equipement.id, l.echeance.statut])).toEqual([["R2", "retard"], ["R1", "a-venir"]]);
+  });
+});
+
+describe("aperçu des kits V300", async () => {
+  const { KITS_V300, kitDeVisite, libelleKit, pointsSpecifiques } = await import("@/lib/traite");
+
+  it("donne les 12 kits V300, références 2150025306 à 2150025317", () => {
+    expect(Object.keys(KITS_V300)).toHaveLength(12);
+    expect(Array.from({ length: 12 }, (_, n) => KITS_V300[n + 1]?.reference)).toEqual(Array.from({ length: 12 }, (_, n) => `21500253${String(6 + n).padStart(2, "0")}`));
+    expect(libelleKit("VMS V300", 4)).toBe("Kit 4 — 2150025309");
+  });
+
+  it("n'a pas de kit détaillé pour un VMS Classic", () => {
+    expect(kitDeVisite("VMS Classic", 4)).toBeNull();
+    expect(libelleKit("VMS Classic", 4)).toBe("Visite 4");
+  });
+
+  it("rappelle le ressort de pompe selon l'orientation aux visites 5 et 11 seulement", () => {
+    expect(pointsSpecifiques(5, { orientation: "Gauche (L)", options: [] })).toEqual(["Ressort pompe à lait FMP55 — Gauche (L) : 99543701"]);
+    expect(pointsSpecifiques(11, { orientation: "Droite (R)", options: [] })).toEqual(["Ressort pompe à lait FMP55 — Droite (R) : 99543702"]);
+    expect(pointsSpecifiques(4, { orientation: "Droite (R)", options: [] })).toEqual([]);
+  });
+
+  it("rappelle les pièces des options OCC, HN et MCA, cochées sur le robot ou sur la ferme", () => {
+    expect(pointsSpecifiques(2, { orientation: null, options: ["OCC"] })).toEqual(["OCC : kit tuyaux (2150030426) + tuyau SSO (2150018856) + seringue (2150030427)"]);
+    expect(pointsSpecifiques(3, { orientation: null, options: ["OCC"] })).toEqual(["OCC : kit tuyaux (2150030426) + tuyau SSO (2150018856)"]);
+    const points = pointsSpecifiques(3, { orientation: null, options: ["MCA"] }, { options: ["HN"] });
+    expect(points).toEqual(["HN : flow module HN100 (2150021481), diluant (2150010268) et tuyau SSO (2150018856)", "MCA : kit joints pompe (64300901)"]);
+  });
+});
+
+describe("anciennes références", async () => {
+  const { remplacementDe, tableRemplacements } = await import("@/lib/traite");
+  const catalogue = [
+    { codeBarres: "1", reference: "2150090128", designation: "Manchon", anciennesRefs: "90128130, 17 90128130" },
+    { codeBarres: "2", reference: "AB-1", designation: "Joint" },
+  ];
+
+  it("signale la nouvelle référence quand on tape une ancienne", () => {
+    expect(remplacementDe(catalogue, " 90128130 ")?.reference).toBe("2150090128");
+    expect(remplacementDe(catalogue, "1790128130")?.reference).toBe("2150090128");
+    expect(remplacementDe(catalogue, "2150090128")).toBeUndefined();
+    expect(remplacementDe(catalogue, "AB-1")).toBeUndefined();
+  });
+
+  it("compte ensemble l'ancienne et la nouvelle référence dans les pannes récurrentes", () => {
+    const piece = (reference: string) => ({ reference, designation: "", quantite: 1, aRecommander: false });
+    const interventions = [
+      { date: "2026-10-08", technicien: "Sophie", pieces: [piece("90128130")] },
+      { date: "2026-12-02", technicien: "Julien", pieces: [piece("2150090128")] },
+    ];
+    expect(pannesRecurrentes(interventions, "2026-12-16")).toEqual([]);
+    const r = pannesRecurrentes(interventions, "2026-12-16", undefined, tableRemplacements(catalogue));
+    expect(r.map((x) => [x.reference, x.nombre])).toEqual([["2150090128", 2]]);
+  });
+
+  it("retrouve une pièce par son ancienne référence et lit la colonne old_refs du CSV", () => {
+    expect(filtrerCatalogue(catalogue, "90128130").map((p) => p.reference)).toEqual(["2150090128"]);
+    const lu = analyserCsvCatalogue("barcode;part_ref;part_name;old_refs\n1;2150090128;Manchon;90128130 , 1790128130\n2;AB-1;Joint;\n");
+    expect(lu.lignes).toEqual([
+      { codeBarres: "1", reference: "2150090128", designation: "Manchon", anciennesRefs: "90128130, 1790128130" },
+      { codeBarres: "2", reference: "AB-1", designation: "Joint" },
+    ]);
+  });
+});
+
+describe("duplication et accès ferme", async () => {
+  const { copieIntervention, lienGoogleMaps, lienWaze } = await import("@/lib/traite");
+
+  it("reprend type, visite, textes et pièces, sans le problème pour un préventif", () => {
+    const pieces = [{ reference: "AB-1", designation: "Joint", quantite: 2, aRecommander: true }];
+    expect(copieIntervention({ type: "preventif", numeroVisite: 5, probleme: "x", travaux: "Kit 5 posé", remarques: "RAS", pieces })).toEqual({
+      type: "preventif",
+      visite: 5,
+      probleme: "",
+      travaux: "Kit 5 posé",
+      remarques: "RAS",
+      pieces,
+    });
+    expect(copieIntervention({ type: "depannage", numeroVisite: null, probleme: "Fuite", travaux: "Joint changé", remarques: "", pieces: [] }).visite).toBeNull();
+  });
+
+  it("guide vers l'adresse, sinon vers le nom et la commune", () => {
+    expect(lienGoogleMaps({ nom: "GAEC du Pré", commune: "Vitré", adresse: "12 route des Prés, 35500 Vitré" })).toBe("https://www.google.com/maps/search/?api=1&query=12%20route%20des%20Pr%C3%A9s%2C%2035500%20Vitr%C3%A9");
+    expect(lienWaze({ nom: "GAEC du Pré", commune: "Vitré", adresse: "" })).toBe("https://waze.com/ul?q=GAEC%20du%20Pr%C3%A9%20Vitr%C3%A9");
+  });
+});

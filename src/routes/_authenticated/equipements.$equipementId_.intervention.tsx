@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Barcode, CloudOff, Plus, ScanBarcode, Trash2 } from "lucide-react";
+import { ArrowRight, Barcode, CloudOff, Plus, ScanBarcode, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ChampSuggere } from "@/components/champ-suggere";
@@ -8,6 +8,7 @@ import { Introuvable, Page, Retour } from "@/components/page";
 import { SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { PieceCatalogueDialog } from "@/components/piece-catalogue-dialog";
 import { ScanPieceDialog } from "@/components/qr-dialogs";
+import { cleBrouillon as cle } from "@/lib/brouillon";
 import { garderPhotosBrouillon, lirePhotosBrouillon } from "@/lib/photos-brouillon";
 import { usePreferences } from "@/lib/preferences";
 import { useStore } from "@/lib/store";
@@ -17,6 +18,7 @@ import {
   completerDesignations,
   LIBELLE_TYPE,
   prochaineVisite,
+  remplacementDe,
   VISITES_CYCLE,
   trouverParCodeBarres,
   type Piece,
@@ -72,7 +74,24 @@ const VIDE: Brouillon = {
   demande: "",
 };
 
-const cle = (equipementId: string) => `traitetrack:brouillon:${equipementId}`;
+/** Pastille "Ancienne réf → remplacée par ..." quand la référence tapée figure dans les anciennes références d'une pièce. */
+function AncienneReference({ reference, onAppliquer }: { reference: string; onAppliquer: (piece: { reference: string; designation: string }) => void }) {
+  const { catalogue } = useStore();
+  const nouvelle = remplacementDe(catalogue, reference);
+  if (!nouvelle) return null;
+  return (
+    <div role="status" className="flex flex-col gap-2 rounded-xl border-2 border-accent bg-accent/15 p-2.5 font-normal">
+      <p className="leading-snug">
+        Ancienne réf → remplacée par <span className="break-all font-mono font-bold">{nouvelle.reference}</span>
+        {nouvelle.designation && ` (${nouvelle.designation})`}
+      </p>
+      <button type="button" className="tap tap-primary min-h-12 w-full text-base" onClick={() => onAppliquer(nouvelle)}>
+        <ArrowRight className="size-5 shrink-0" aria-hidden />
+        Utiliser la nouvelle référence
+      </button>
+    </div>
+  );
+}
 
 function NouvelleIntervention() {
   const { equipementId } = Route.useParams();
@@ -181,6 +200,7 @@ function NouvelleIntervention() {
     e.preventDefault();
     const duree = (Number(b.heures) || 0) * 60 + (Number(b.minutes) || 0);
     setEnvoi(true);
+    let enregistree = "";
     try {
       // Une photo déjà envoyée lors d'un essai précédent n'est pas renvoyée.
       const chemins: string[] = [];
@@ -191,7 +211,7 @@ function NouvelleIntervention() {
         envoyees = envoyees.map((x) => (x.id === p.id ? { ...x, chemin } : x));
         setPhotos(envoyees);
       }
-      await ajouterIntervention({
+      enregistree = await ajouterIntervention({
         equipementId,
         date: b.date || aujourdhui(),
         type: b.type,
@@ -218,7 +238,15 @@ function NouvelleIntervention() {
     void garderPhotosBrouillon(cle(equipementId), []);
     for (const p of photos) URL.revokeObjectURL(p.apercu);
     setCharge(false);
-    toast.success("Intervention enregistrée");
+    // Même travail sur le robot voisin : la copie se propose tout de suite.
+    const autres = equipements.some((x) => x.fermeId === eq?.fermeId && x.id !== equipementId);
+    if (autres && enregistree) {
+      const id = enregistree;
+      toast.success("Intervention enregistrée", {
+        duration: 15000,
+        action: { label: "Dupliquer sur un autre robot", onClick: () => void navigate({ to: "/equipements/$equipementId", params: { equipementId }, search: { dupliquer: id } }) },
+      });
+    } else toast.success("Intervention enregistrée");
     void navigate({ to: "/equipements/$equipementId", params: { equipementId } });
   }
 
@@ -395,6 +423,7 @@ function NouvelleIntervention() {
                         <Barcode className="size-7" aria-hidden />
                       </button>
                     </div>
+                    <AncienneReference reference={p.reference} onAppliquer={(c) => majPiece(n, { reference: c.reference, designation: c.designation || p.designation })} />
                   </div>
                   <div className={etiquette}>
                     <label htmlFor={`piece-designation-${n}`}>

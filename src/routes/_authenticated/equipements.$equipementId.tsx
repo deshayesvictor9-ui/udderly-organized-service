@@ -1,9 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CalendarCheck, Lock, Pencil, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { CalendarCheck, CalendarClock, Copy, Lock, Pencil, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
+import { DupliquerDialog } from "@/components/dupliquer-dialog";
 import { EquipementDialog } from "@/components/fiche-dialogs";
 import { BadgesIdentite } from "@/components/identite-technique";
+import { BadgeStatut, BoutonKit } from "@/components/kit-preventif";
 import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { PhotosIntervention } from "@/components/photos";
@@ -11,9 +13,14 @@ import { QrCodeDialog } from "@/components/qr-dialogs";
 import { EncartRappels } from "@/components/rappels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStore } from "@/lib/store";
-import { aujourdhui, docsPourEquipement, formatDate, formatTemps, libelleIntervention, pannesRecurrentes, suiviPreventif, trierParDateDesc } from "@/lib/traite";
+import { aujourdhui, docsPourEquipement, echeancePreventif, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
+  // `dupliquer` : intervention dont la copie vers un autre robot est proposée.
+  validateSearch: (search: Record<string, unknown>): { dupliquer?: string } => {
+    const dupliquer = search["dupliquer"];
+    return typeof dupliquer === "string" && dupliquer ? { dupliquer } : {};
+  },
   head: () => ({
     meta: [
       { title: "Fiche équipement — Lait's Fix" },
@@ -88,7 +95,10 @@ function NotesTechs({ equipementId, initial }: { equipementId: string; initial: 
 
 function FicheEquipement() {
   const { equipementId } = Route.useParams();
-  const { equipements, fermes, interventions, concession, docs, docsCharges } = useStore();
+  const { equipements, fermes, interventions, concession, docs, docsCharges, catalogue } = useStore();
+  const { dupliquer } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
   const [qr, setQr] = useState(false);
   const [modif, setModif] = useState(false);
 
@@ -98,7 +108,11 @@ function FicheEquipement() {
   const historique = trierParDateDesc(interventions.filter((i) => i.equipementId === eq.id));
   const suivi = suiviPreventif(historique);
   const docsEquipement = docsPourEquipement(docs, eq, ferme);
-  const recurrences = pannesRecurrentes(historique, aujourdhui(), { min: concession.alerteMin, jours: concession.alerteJours });
+  const jour = aujourdhui();
+  const recurrences = pannesRecurrentes(historique, jour, { min: concession.alerteMin, jours: concession.alerteJours }, remplacements);
+  const echeance = eq.categorie === "Station de traite" ? echeancePreventif(historique, jour) : null;
+  const autresRobots = equipements.some((e) => e.fermeId === eq.fermeId && e.id !== eq.id);
+  const aDupliquer = historique.find((i) => i.id === dupliquer) ?? null;
 
   return (
     <Page>
@@ -178,6 +192,22 @@ function FicheEquipement() {
           {suivi}
         </p>
       )}
+      {echeance && (
+        <div className="panel mt-3 flex flex-col gap-3 p-4">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <p className="flex min-w-0 items-center gap-2 font-semibold leading-snug">
+              <CalendarClock className="size-6 shrink-0 text-primary" aria-hidden />
+              <span>
+                Prochaine échéance : Visite {echeance.prochaineVisite} · vers le {formatDateCourte(echeance.dateEstimee)}
+              </span>
+            </p>
+            <BadgeStatut statut={echeance.statut} />
+          </div>
+          <div>
+            <BoutonKit visite={echeance.prochaineVisite} equipement={eq} ferme={ferme} />
+          </div>
+        </div>
+      )}
 
       <Tabs defaultValue="historique" className="mt-6">
         <TabsList className="h-auto w-full gap-1 rounded-xl border-2 border-primary bg-card p-1">
@@ -242,6 +272,12 @@ function FicheEquipement() {
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     <BoutonPdf intervention={i} />
                     <BoutonMail intervention={i} />
+                    {autresRobots && (
+                      <button type="button" className="tap tap-outline w-full sm:col-span-2" onClick={() => void navigate({ to: ".", search: { dupliquer: i.id }, replace: true })}>
+                        <Copy className="size-6 shrink-0" aria-hidden />
+                        Dupliquer sur un autre robot
+                      </button>
+                    )}
                   </div>
                 </li>
               ))}
@@ -268,6 +304,7 @@ function FicheEquipement() {
       </Tabs>
 
       <EquipementDialog open={modif} onOpenChange={setModif} fermeId={eq.fermeId} fermeNom={ferme?.nom ?? ""} equipement={eq} />
+      <DupliquerDialog intervention={aDupliquer} onOpenChange={(o) => !o && void navigate({ to: ".", search: {}, replace: true })} />
       <QrCodeDialog open={qr} onOpenChange={setQr} equipement={eq} fermeNom={ferme?.nom ?? ""} />
     </Page>
   );

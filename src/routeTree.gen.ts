@@ -13,6 +13,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedParametresRouteImport } from './routes/_authenticated/parametres'
+import { Route as AuthenticatedPreventifsRouteImport } from './routes/_authenticated/preventifs'
 import { Route as AuthenticatedSecretariatRouteImport } from './routes/_authenticated/secretariat'
 import { Route as AuthenticatedEquipementsEquipementIdRouteImport } from './routes/_authenticated/equipements.$equipementId'
 import { Route as AuthenticatedFermesFermeIdRouteImport } from './routes/_authenticated/fermes.$fermeId'
@@ -35,6 +36,11 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
 const AuthenticatedParametresRoute = AuthenticatedParametresRouteImport.update({
   id: '/parametres',
   path: '/parametres',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedPreventifsRoute = AuthenticatedPreventifsRouteImport.update({
+  id: '/preventifs',
+  path: '/preventifs',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedSecretariatRoute =
@@ -66,6 +72,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
   '/parametres': typeof AuthenticatedParametresRoute
+  '/preventifs': typeof AuthenticatedPreventifsRoute
   '/secretariat': typeof AuthenticatedSecretariatRoute
   '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
@@ -74,6 +81,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/parametres': typeof AuthenticatedParametresRoute
+  '/preventifs': typeof AuthenticatedPreventifsRoute
   '/secretariat': typeof AuthenticatedSecretariatRoute
   '/': typeof AuthenticatedIndexRoute
   '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
@@ -85,6 +93,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/_authenticated/parametres': typeof AuthenticatedParametresRoute
+  '/_authenticated/preventifs': typeof AuthenticatedPreventifsRoute
   '/_authenticated/secretariat': typeof AuthenticatedSecretariatRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
@@ -97,6 +106,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/parametres'
+    | '/preventifs'
     | '/secretariat'
     | '/equipements/$equipementId'
     | '/fermes/$fermeId'
@@ -105,6 +115,7 @@ export interface FileRouteTypes {
   to:
     | '/auth'
     | '/parametres'
+    | '/preventifs'
     | '/secretariat'
     | '/'
     | '/equipements/$equipementId'
@@ -115,6 +126,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/_authenticated/parametres'
+    | '/_authenticated/preventifs'
     | '/_authenticated/secretariat'
     | '/_authenticated/'
     | '/_authenticated/equipements/$equipementId'
@@ -157,6 +169,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedParametresRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/preventifs': {
+      id: '/_authenticated/preventifs'
+      path: '/preventifs'
+      fullPath: '/preventifs'
+      preLoaderRoute: typeof AuthenticatedPreventifsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/secretariat': {
       id: '/_authenticated/secretariat'
       path: '/secretariat'
@@ -190,6 +209,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedParametresRoute: typeof AuthenticatedParametresRoute
+  AuthenticatedPreventifsRoute: typeof AuthenticatedPreventifsRoute
   AuthenticatedSecretariatRoute: typeof AuthenticatedSecretariatRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedEquipementsEquipementIdRoute: typeof AuthenticatedEquipementsEquipementIdRoute
@@ -199,6 +219,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedParametresRoute: AuthenticatedParametresRoute,
+  AuthenticatedPreventifsRoute: AuthenticatedPreventifsRoute,
   AuthenticatedSecretariatRoute: AuthenticatedSecretariatRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedEquipementsEquipementIdRoute:

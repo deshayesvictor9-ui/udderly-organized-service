@@ -158,6 +158,12 @@ export type Ferme = {
   commune: string;
   telephone: string;
   noteAcces: string;
+  /** Adresse complète pour le GPS, "" si elle n'est pas renseignée. */
+  adresse: string;
+  /** 2e numéro (associé, salarié). */
+  telephone2: string;
+  /** Code du portail ou consigne d'accès courte. */
+  codePortail: string;
   /** Nombre de portes intelligentes sur la ferme (0 = aucune). */
   portesIntelligentes: number;
   options: OptionEquipement[];
@@ -210,7 +216,14 @@ export type Profil = {
 };
 
 /** Une pièce connue du catalogue de la concession, retrouvée par son code-barres. */
-export type PieceCatalogue = { id: string; codeBarres: string; reference: string; designation: string };
+export type PieceCatalogue = {
+  id: string;
+  codeBarres: string;
+  reference: string;
+  designation: string;
+  /** Anciennes références remplacées par celle-ci, séparées par des virgules. */
+  anciennesRefs?: string;
+};
 
 export type Membre = { id: string; nomComplet: string; role: Role };
 
@@ -372,6 +385,8 @@ export function pannesRecurrentes(
   interventions: Pick<Intervention, "date" | "technicien" | "pieces">[],
   jour: string,
   regle: { min: number; jours: number } = ALERTE_DEFAUT,
+  /** Ancienne référence -> nouvelle (voir `tableRemplacements`) : les deux sont comptées ensemble. */
+  remplacements?: ReadonlyMap<string, string>,
 ): Recurrence[] {
   const min = Math.max(2, Math.round(regle.min) || ALERTE_DEFAUT.min);
   const jours = Math.max(1, Math.round(regle.jours) || ALERTE_DEFAUT.jours);
@@ -381,7 +396,14 @@ export function pannesRecurrentes(
   const parRef = new Map<string, { date: string; technicien: string }[]>();
   for (const i of interventions) {
     if (i.date < debut || i.date > jour) continue;
-    const refs = new Set(i.pieces.map((p) => normaliserReference(p.reference)).filter(Boolean));
+    const refs = new Set(
+      i.pieces
+        .map((p) => {
+          const ref = normaliserReference(p.reference);
+          return remplacements?.get(ref) ?? ref;
+        })
+        .filter(Boolean),
+    );
     for (const ref of refs) {
       const liste = parRef.get(ref) ?? [];
       liste.push({ date: i.date, technicien: i.technicien });
@@ -568,7 +590,7 @@ export type LigneCatalogue = Omit<PieceCatalogue, "id">;
 export function filtrerCatalogue<T extends LigneCatalogue>(catalogue: T[], recherche: string): T[] {
   const q = sansAccents(recherche.trim());
   if (!q) return catalogue;
-  return catalogue.filter((p) => sansAccents(`${p.codeBarres} ${p.reference} ${p.designation}`).includes(q));
+  return catalogue.filter((p) => sansAccents(`${p.codeBarres} ${p.reference} ${p.designation} ${p.anciennesRefs ?? ""}`).includes(q));
 }
 
 export function trouverParCodeBarres<T extends LigneCatalogue>(catalogue: T[], code: string): T | undefined {
@@ -680,6 +702,7 @@ const COLONNES_CSV = {
   codeBarres: ["barcode", "codebarres", "codebarre", "ean", "code"],
   reference: ["partref", "reference", "ref", "referencepiece"],
   designation: ["partname", "designation", "nom", "libelle", "description"],
+  anciennesRefs: ["oldrefs", "oldref", "anciennesreferences", "anciennereference", "anciennesrefs", "ancienneref"],
 } as const;
 
 export type ImportCsv = { lignes: LigneCatalogue[]; ignorees: number; erreur: string };
@@ -688,6 +711,7 @@ export type ImportCsv = { lignes: LigneCatalogue[]; ignorees: number; erreur: st
  * Lit un catalogue au format CSV : séparateur `;` ou `,` détecté tout seul, colonnes
  * barcode / part_ref / part_name ou code_barres / reference / designation.
  * Un même code-barres présent plusieurs fois ne garde que sa dernière ligne.
+ * Colonne facultative old_refs (ou anciennes_references) : anciennes références de la pièce.
  */
 export function analyserCsvCatalogue(texte: string): ImportCsv {
   const propre = texte.replace(/^\uFEFF/, "");
@@ -700,6 +724,7 @@ export function analyserCsvCatalogue(texte: string): ImportCsv {
   const iCode = colonne(COLONNES_CSV.codeBarres);
   const iRef = colonne(COLONNES_CSV.reference);
   const iNom = colonne(COLONNES_CSV.designation);
+  const iAnciennes = colonne(COLONNES_CSV.anciennesRefs);
   if (iCode < 0 || iRef < 0) {
     return { lignes: [], ignorees: 0, erreur: "Colonnes introuvables : il faut au moins « barcode » (ou « code_barres ») et « part_ref » (ou « reference »)." };
   }
@@ -712,7 +737,13 @@ export function analyserCsvCatalogue(texte: string): ImportCsv {
       ignorees++;
       continue;
     }
-    parCode.set(codeBarres, { codeBarres, reference, designation: (iNom >= 0 ? (l[iNom] ?? "") : "").trim().slice(0, 300) });
+    const anciennesRefs = iAnciennes >= 0 ? formaterAnciennesRefs(l[iAnciennes] ?? "").slice(0, 1000) : "";
+    parCode.set(codeBarres, {
+      codeBarres,
+      reference,
+      designation: (iNom >= 0 ? (l[iNom] ?? "") : "").trim().slice(0, 300),
+      ...(anciennesRefs ? { anciennesRefs } : {}),
+    });
   }
   return { lignes: [...parCode.values()], ignorees, erreur: "" };
 }
@@ -720,7 +751,7 @@ export function analyserCsvCatalogue(texte: string): ImportCsv {
 /** Catalogue au format CSV (séparateur `;`, relisible par l'import). */
 export function exporterCsvCatalogue(catalogue: LigneCatalogue[]): string {
   const champ = (v: string) => (/[";\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  return [["barcode", "part_ref", "part_name"], ...catalogue.map((p) => [p.codeBarres, p.reference, p.designation])]
+  return [["barcode", "part_ref", "part_name", "old_refs"], ...catalogue.map((p) => [p.codeBarres, p.reference, p.designation, p.anciennesRefs ?? ""])]
     .map((l) => l.map(champ).join(";"))
     .join("\r\n");
 }
@@ -757,3 +788,366 @@ export function lienMailSecretariat(email: string, d: DonneesRapport): string {
   const destinataire = /^[^\s@?&]+@[^\s@?&]+$/.test(email.trim()) ? email.trim() : "";
   return `mailto:${destinataire}?subject=${encodeURIComponent(objet)}&body=${encodeURIComponent(corps)}`;
 }
+
+// ---------------------------------------------------------------------------
+// Anciennes références ↔ nouvelle référence
+// ---------------------------------------------------------------------------
+
+/** "90128130, 1790128130" -> ["90128130", "1790128130"] (références normalisées, sans doublon). */
+export function listeAnciennesRefs(texte: string | undefined): string[] {
+  return [...new Set((texte ?? "").split(/[,;\n]/).map(normaliserReference).filter(Boolean))];
+}
+
+/** Saisie remise au propre avant enregistrement : "a ;b,, c" -> "a, b, c". */
+export function formaterAnciennesRefs(texte: string): string {
+  return texte
+    .split(/[,;\n]/)
+    .map((r) => r.trim())
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** Pièce du catalogue qui remplace cette référence (présente dans ses anciennes références), s'il y en a une. */
+export function remplacementDe<T extends LigneCatalogue>(catalogue: T[], reference: string): T | undefined {
+  const ref = normaliserReference(reference);
+  if (!ref) return undefined;
+  return catalogue.find((p) => normaliserReference(p.reference) !== ref && listeAnciennesRefs(p.anciennesRefs).includes(ref));
+}
+
+/** Table "ancienne référence -> nouvelle référence" du catalogue, pour le détecteur de pannes récurrentes. */
+export function tableRemplacements(catalogue: LigneCatalogue[]): Map<string, string> {
+  const table = new Map<string, string>();
+  for (const p of catalogue) {
+    const nouvelle = normaliserReference(p.reference);
+    if (!nouvelle) continue;
+    for (const ancienne of listeAnciennesRefs(p.anciennesRefs)) if (ancienne !== nouvelle && !table.has(ancienne)) table.set(ancienne, nouvelle);
+  }
+  return table;
+}
+
+// ---------------------------------------------------------------------------
+// Échéancier des préventifs (une visite tous les 4 mois)
+// ---------------------------------------------------------------------------
+
+export const INTERVALLE_PREVENTIF_MOIS = 4;
+
+/** "2026-10-31" + 4 mois -> "2027-02-28" : même jour du mois, ramené à la fin du mois s'il n'existe pas. */
+export function ajouterMois(iso: string, mois: number): string {
+  const [a, m, j] = iso.split("-").map(Number);
+  if (!a || !m || !j) return iso;
+  const total = a * 12 + (m - 1) + mois;
+  const annee = Math.floor(total / 12);
+  const indice = total % 12;
+  const dernierJour = new Date(Date.UTC(annee, indice + 1, 0)).getUTCDate();
+  return `${annee}-${String(indice + 1).padStart(2, "0")}-${String(Math.min(j, dernierJour)).padStart(2, "0")}`;
+}
+
+export type StatutEcheance = "retard" | "ce-mois" | "mois-prochain" | "a-venir";
+
+export const LIBELLE_STATUT: Record<StatutEcheance, string> = {
+  retard: "En retard",
+  "ce-mois": "Ce mois-ci",
+  "mois-prochain": "Mois prochain",
+  "a-venir": "À venir",
+};
+
+/** Date dépassée : en retard. Sinon selon le mois de l'échéance : ce mois-ci, le mois prochain, ou plus tard. */
+export function statutEcheance(dateEstimee: string, jour: string): StatutEcheance {
+  if (dateEstimee < jour) return "retard";
+  const mois = jour.slice(0, 7);
+  if (dateEstimee.slice(0, 7) === mois) return "ce-mois";
+  if (dateEstimee.slice(0, 7) === ajouterMois(`${mois}-01`, 1).slice(0, 7)) return "mois-prochain";
+  return "a-venir";
+}
+
+export type Echeance = {
+  /** Numéro de la dernière visite ; null pour un ancien préventif sans numéro. */
+  derniereVisite: number | null;
+  derniereDate: string;
+  prochaineVisite: number;
+  dateEstimee: string;
+  statut: StatutEcheance;
+};
+
+/** Prochaine échéance préventive d'un équipement (ses interventions uniquement), ou null sans aucun préventif. */
+export function echeancePreventif(interventions: Visite[], jour: string): Echeance | null {
+  const dernier = dernierPreventif(interventions);
+  if (!dernier) return null;
+  const dateEstimee = ajouterMois(dernier.date, INTERVALLE_PREVENTIF_MOIS);
+  return {
+    derniereVisite: dernier.numeroVisite,
+    derniereDate: dernier.date,
+    prochaineVisite: prochaineVisite(interventions),
+    dateEstimee,
+    statut: statutEcheance(dateEstimee, jour),
+  };
+}
+
+export type LignePreventif = { equipement: Equipement; echeance: Echeance };
+
+/** Stations de traite ayant déjà eu un préventif, de l'échéance la plus proche à la plus lointaine. */
+export function echeancierPreventifs(equipements: Equipement[], interventions: (Visite & Pick<Intervention, "equipementId">)[], jour: string): LignePreventif[] {
+  const parEquipement = new Map<string, Visite[]>();
+  for (const i of interventions) {
+    const liste = parEquipement.get(i.equipementId) ?? [];
+    liste.push(i);
+    parEquipement.set(i.equipementId, liste);
+  }
+  const lignes: LignePreventif[] = [];
+  for (const equipement of equipements) {
+    if (equipement.categorie !== "Station de traite") continue;
+    const echeance = echeancePreventif(parEquipement.get(equipement.id) ?? [], jour);
+    if (echeance) lignes.push({ equipement, echeance });
+  }
+  return lignes.sort((a, b) => a.echeance.dateEstimee.localeCompare(b.echeance.dateEstimee) || a.equipement.nom.localeCompare(b.equipement.nom, "fr", { numeric: true }));
+}
+
+// ---------------------------------------------------------------------------
+// Kits de visite préventive VMS V300 : l'essentiel à changer, pas la liste complète des joints
+// ---------------------------------------------------------------------------
+
+export type KitVisite = {
+  reference: string;
+  elements: readonly string[];
+  /** À prévoir en plus du kit, ou null. */
+  horsKit: string | null;
+  controle: string;
+  /** Contrôle à ne pas oublier (compteurs annuels, test machine complet). */
+  controleImportant: boolean;
+};
+
+const TEST_COURT = "Test VMS court";
+const TEST_COMPLET = "TEST MACHINE COMPLET";
+const CONTROLE_MM27 = "Contrôle annuel compteurs MM27 (sondes 94452701) + Test VMS court";
+
+export const KITS_V300: Readonly<Record<number, KitVisite>> = {
+  1: {
+    reference: "2150025306",
+    elements: [
+      "Vidange centrale hydraulique + filtre à huile (91693002) & raccord tube plastique (2150020570) selon modèle",
+      "Kits pulsateurs EP100 (99925380 x2)",
+      "Filtre désinfection (86317230)",
+      "Filtre air 40 µm (92675305)",
+      "Tuyau péristaltique SSO (2150025327)",
+    ],
+    horsKit: "Huile bio hydraulique VMS 95662030 — 12 L centrale intégrée / ~20 L ancienne",
+    controle: TEST_COURT,
+    controleImportant: false,
+  },
+  2: {
+    reference: "2150025307",
+    elements: [
+      "Révision pompe à lait FMP55 (joints, bague graphite, rondelles)",
+      "Membranes valves coupure (x4), bas réception, vannes tank & séparation",
+      "Tête & soufflet gobelet préparateur (88205601 / 87665401)",
+      "Filtres vérins magasin (x5 86914501)",
+    ],
+    horsKit: null,
+    controle: CONTROLE_MM27,
+    controleImportant: true,
+  },
+  3: {
+    reference: "2150025308",
+    elements: [
+      "Tuyaux à lait triple silicone magasin (88471380)",
+      "Coupelles laveuses/chandelles (x4 90609202) & bande protection magasin (88996901)",
+      "Kits pulsateurs EP100 + rondelles/joints (87883730 x2)",
+      "Membrane vanne détergent DDD (2150027736) + calibrage détergents",
+      "Piston purge d'air & joints filtre à lait",
+    ],
+    horsKit: null,
+    controle: TEST_COMPLET,
+    controleImportant: true,
+  },
+  4: {
+    reference: "2150025309",
+    elements: [
+      "Tuyau gobelet préparateur (88110402) + tête/joint/soufflet + tuyau PA souple (90809607)",
+      "Révision électrovannes magasin & module traite (joints, rondelles, filtres)",
+      "Joints compteurs MM27 (x4 91470502) & tuyaux compteurs (2150002409)",
+      "Membranes valves coupure (x5)",
+      "Filtres hydraulique (91693002), air 40 µm, désinfection & tuyau SSO",
+    ],
+    horsKit: null,
+    controle: TEST_COURT,
+    controleImportant: false,
+  },
+  5: {
+    reference: "2150025310",
+    elements: [
+      "Révision pompe à lait FMP55 + RESSORT (selon l'orientation du robot)",
+      "Grosse révision vannes de lavage (x9 membranes 85411403 + x16 joints Ø25 91346301)",
+      "Révision réception complète (membranes + grand joint 87213101) & vannes tank/séparation",
+      "Kits pulsateurs EP100 (x2)",
+    ],
+    horsKit: null,
+    controle: CONTROLE_MM27,
+    controleImportant: true,
+  },
+  6: {
+    reference: "2150025311",
+    elements: [
+      "Joints & garnitures chandelles (90609202, 91775101, 91775201)",
+      "Tête & soufflet gobelet préparateur",
+      "Membranes valves coupure (x4) & joints entrées d'air (x4)",
+      "Membrane vanne détergent DDD + calibrage détergents",
+      "Tuyau collecteur (90840105) + joints capteur T°/flotteur",
+      "Piston purge d'air & joints filtre à lait",
+    ],
+    horsKit: null,
+    controle: TEST_COMPLET,
+    controleImportant: true,
+  },
+  7: {
+    reference: "2150025312",
+    elements: [
+      "Révision piège sanitaire (bille 92724880, manchons/joints) & réservoir eaux usées/1ers jets",
+      "Bagues bras robotisé (64122101 x2, 89127101 x2)",
+      "Tuyaux d'air & pulsation silicone (86265380)",
+      "Kits pulsateurs EP100 (x2)",
+      "Joints clapets anti-retour & tuyau pré-coudé (87350201)",
+      "Filtres hydraulique, air 40 µm, désinfection & tuyau SSO",
+    ],
+    horsKit: "Raccord à griffes hydraulique 2150020570 + 12 L huile bio 95662030 si centrale intégrée",
+    controle: TEST_COURT,
+    controleImportant: false,
+  },
+  8: {
+    reference: "2150025313",
+    elements: [
+      "Kits amplificateur/soupapes couvercle vérins magasin (x5 89576601)",
+      "Révision pompe à lait FMP55",
+      "Tuyau gobelet préparateur (88110402) + tête/joint/soufflet + tuyau PA",
+      "Membranes vannes vidange (86060501), valves coupure (x5), bas réception, vannes tank & séparation",
+    ],
+    horsKit: null,
+    controle: CONTROLE_MM27,
+    controleImportant: true,
+  },
+  9: {
+    reference: "2150025314",
+    elements: [
+      "Tuyaux à lait triple silicone magasin (88471380)",
+      "Coupelles laveuses/chandelles (x4 90609202) & bande protection magasin (88996901)",
+      "Kits pulsateurs EP100 + rondelles/joints (87883730 x2)",
+      "Membrane vanne détergent DDD + calibrage détergents",
+      "Piston purge d'air & joints filtre à lait",
+    ],
+    horsKit: null,
+    controle: TEST_COMPLET,
+    controleImportant: true,
+  },
+  10: {
+    reference: "2150025315",
+    elements: [
+      "Boîtier E/S vide VRS (joint régulateur 96432101 + filtre bleu 90665501)",
+      "Révision électrovannes magasin & module traite",
+      "Joints compteurs MM27 (x4 91470502) & tuyaux compteurs (2150002409)",
+      "Tête & soufflet gobelet préparateur",
+      "Membranes valves coupure (x4)",
+      "Filtres hydraulique, air 40 µm, désinfection & tuyau SSO",
+    ],
+    horsKit: null,
+    controle: TEST_COURT,
+    controleImportant: false,
+  },
+  11: {
+    reference: "2150025316",
+    elements: [
+      "Remplacement tuyaux eau/lavage & nettoyage trayons Ø22 (2150002410) et Ø16 (90842318)",
+      "Révision pompe à lait FMP55 complète + RESSORT + bille clapet anti-retour (89895101)",
+      "Révision réception complète & vannes tank/séparation",
+      "Kits pulsateurs EP100 (x2)",
+    ],
+    horsKit: null,
+    controle: CONTROLE_MM27,
+    controleImportant: true,
+  },
+  12: {
+    reference: "2150025317",
+    elements: [
+      "Tuyau gobelet préparateur (88110402) + tête/joint/soufflet + tuyau PA souple (90809607)",
+      "Coupelles laveuses/chandelles (x4)",
+      "Membrane vanne détergent DDD + calibrage détergents",
+      "Tuyau collecteur (90840105)",
+      "Membranes valves coupure (x5) & joints entrées d'air (x4)",
+      "Piston purge d'air & joints filtre à lait",
+    ],
+    horsKit: null,
+    controle: TEST_COMPLET,
+    controleImportant: true,
+  },
+};
+
+/** Kit de la visite pour ce modèle : seuls les VMS V300 ont un kit détaillé. */
+export function kitDeVisite(modele: Modele | null, visite: number): KitVisite | null {
+  return modele === "VMS V300" ? (KITS_V300[visite] ?? null) : null;
+}
+
+/** Texte du badge : "Kit 4 — 2150025309" pour un V300, "Visite 4" sinon. */
+export function libelleKit(modele: Modele | null, visite: number): string {
+  const kit = kitDeVisite(modele, visite);
+  return kit ? `Kit ${visite} — ${kit.reference}` : `Visite ${visite}`;
+}
+
+const RESSORT_FMP55: Record<Orientation, string> = { "Gauche (L)": "99543701", "Droite (R)": "99543702" };
+
+/**
+ * Rappels propres à ce robot pour une visite V300 : ressort de pompe selon l'orientation (visites 5 et 11),
+ * et pièces liées aux options cochées sur le robot ou sur la ferme.
+ */
+export function pointsSpecifiques(visite: number, eq: Pick<Equipement, "orientation" | "options">, ferme?: Pick<Ferme, "options">): string[] {
+  const a = (option: OptionEquipement) => eq.options.includes(option) || (ferme?.options.includes(option) ?? false);
+  const points: string[] = [];
+  if (visite === 5 || visite === 11) {
+    points.push(
+      eq.orientation
+        ? `Ressort pompe à lait FMP55 — ${eq.orientation} : ${RESSORT_FMP55[eq.orientation]}`
+        : `Ressort pompe à lait FMP55 — Gauche (L) : ${RESSORT_FMP55["Gauche (L)"]} ou Droite (R) : ${RESSORT_FMP55["Droite (R)"]} (orientation du robot non renseignée)`,
+    );
+  }
+  if (a("OCC")) points.push(`OCC : kit tuyaux (2150030426) + tuyau SSO (2150018856)${[2, 5, 8, 11].includes(visite) ? " + seringue (2150030427)" : ""}`);
+  if (a("HN")) points.push("HN : flow module HN100 (2150021481), diluant (2150010268) et tuyau SSO (2150018856)");
+  if (a("MCA")) points.push("MCA : kit joints pompe (64300901)");
+  return points;
+}
+
+// ---------------------------------------------------------------------------
+// Duplication d'une intervention vers un autre robot
+// ---------------------------------------------------------------------------
+
+export type CopieIntervention = {
+  type: TypeIntervention;
+  probleme: string;
+  travaux: string;
+  remarques: string;
+  pieces: Piece[];
+  /** Numéro de visite repris pour un préventif, null pour un dépannage. */
+  visite: number | null;
+};
+
+/** Ce qui est repris sur l'autre robot : type, visite, textes et pièces. Ni la date, ni le temps passé, ni les photos. */
+export function copieIntervention(i: Pick<Intervention, "type" | "probleme" | "travaux" | "remarques" | "pieces" | "numeroVisite">): CopieIntervention {
+  const depannage = i.type === "depannage";
+  return {
+    type: i.type,
+    probleme: depannage ? i.probleme : "",
+    travaux: i.travaux,
+    remarques: depannage ? "" : i.remarques,
+    pieces: i.pieces.map((p) => ({ reference: p.reference, designation: p.designation, quantite: p.quantite, aRecommander: p.aRecommander })),
+    visite: depannage ? null : i.numeroVisite,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Aller à la ferme
+// ---------------------------------------------------------------------------
+
+type LieuFerme = Pick<Ferme, "nom" | "commune" | "adresse">;
+
+/** Ce que le GPS doit chercher : l'adresse complète, sinon le nom et la commune de la ferme. */
+export function destinationFerme(f: LieuFerme): string {
+  return f.adresse.trim() || [f.nom, f.commune].map((x) => x.trim()).filter(Boolean).join(" ");
+}
+export const lienGoogleMaps = (f: LieuFerme): string => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(destinationFerme(f))}`;
+export const lienWaze = (f: LieuFerme): string => `https://waze.com/ul?q=${encodeURIComponent(destinationFerme(f))}`;

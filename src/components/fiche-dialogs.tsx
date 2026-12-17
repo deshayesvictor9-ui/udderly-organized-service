@@ -18,6 +18,9 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
   const [commune, setCommune] = useState("");
   const [telephone, setTelephone] = useState("");
   const [noteAcces, setNoteAcces] = useState("");
+  const [adresse, setAdresse] = useState("");
+  const [telephone2, setTelephone2] = useState("");
+  const [codePortail, setCodePortail] = useState("");
   const [portes, setPortes] = useState(0);
   const [options, setOptions] = useState<OptionEquipement[]>([]);
   const [robots, setRobots] = useState<RobotSaisi[]>([]);
@@ -31,6 +34,9 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
     setCommune(ferme?.commune ?? "");
     setTelephone(ferme?.telephone ?? "");
     setNoteAcces(ferme?.noteAcces ?? "");
+    setAdresse(ferme?.adresse ?? "");
+    setTelephone2(ferme?.telephone2 ?? "");
+    setCodePortail(ferme?.codePortail ?? "");
     setPortes(ferme?.portesIntelligentes ?? 0);
     setOptions(ferme?.options ?? []);
     setRobots([]);
@@ -48,6 +54,9 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
         commune: commune.trim(),
         telephone: telephone.trim(),
         noteAcces: noteAcces.trim(),
+        adresse: adresse.trim(),
+        telephone2: telephone2.trim(),
+        codePortail: codePortail.trim(),
         portesIntelligentes: portes,
         options,
         ...(ferme ? {} : { robots, creerPortes }),
@@ -80,8 +89,24 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
             <input className="field font-normal" value={commune} onChange={(e) => setCommune(e.target.value)} maxLength={200} />
           </label>
           <label className={ETIQUETTE}>
+            <span>
+              Adresse complète <span className="font-normal text-muted-foreground">(pour le GPS)</span>
+            </span>
+            <input className="field font-normal" value={adresse} onChange={(e) => setAdresse(e.target.value)} maxLength={300} autoComplete="off" placeholder="Ex: 12 route des Prés, 35000 Rennes" />
+          </label>
+          <label className={ETIQUETTE}>
             Téléphone
             <input type="tel" className="field font-normal" value={telephone} onChange={(e) => setTelephone(e.target.value)} maxLength={30} autoComplete="off" />
+          </label>
+          <label className={ETIQUETTE}>
+            <span>
+              2e téléphone <span className="font-normal text-muted-foreground">(associé / salarié)</span>
+            </span>
+            <input type="tel" className="field font-normal" value={telephone2} onChange={(e) => setTelephone2(e.target.value)} maxLength={30} autoComplete="off" />
+          </label>
+          <label className={ETIQUETTE}>
+            Code portail / accès
+            <input className="field font-normal" value={codePortail} onChange={(e) => setCodePortail(e.target.value)} maxLength={100} autoComplete="off" />
           </label>
           <label className={ETIQUETTE}>
             Note d'accès

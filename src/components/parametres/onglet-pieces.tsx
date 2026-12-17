@@ -71,7 +71,7 @@ export function OngletPieces({ recherche, onRecherche }: { recherche: string; on
         <input
           type="search"
           className="field pl-13"
-          placeholder="Code-barres, référence ou désignation"
+          placeholder="Code-barres, référence (même ancienne) ou désignation"
           value={recherche}
           onChange={(e) => {
             setVisibles(PAS);
@@ -108,7 +108,7 @@ export function OngletPieces({ recherche, onRecherche }: { recherche: string; on
       />
       <p className="mt-2 text-sm text-muted-foreground">
         CSV avec les colonnes <span className="font-mono">barcode</span>, <span className="font-mono">part_ref</span>, <span className="font-mono">part_name</span> (ou{" "}
-        <span className="font-mono">code_barres</span>, <span className="font-mono">reference</span>, <span className="font-mono">designation</span>), séparées par « ; » ou « , ».
+        <span className="font-mono">code_barres</span>, <span className="font-mono">reference</span>, <span className="font-mono">designation</span>), séparées par « ; » ou « , ». Colonne facultative <span className="font-mono">old_refs</span> : anciennes références.
       </p>
       {bilan && (
         <p
@@ -139,6 +139,7 @@ export function OngletPieces({ recherche, onRecherche }: { recherche: string; on
               <p className="truncate font-mono text-lg font-bold">{p.reference}</p>
               <p className="truncate">{p.designation || <span className="text-muted-foreground">Sans désignation</span>}</p>
               <p className="truncate font-mono text-sm text-muted-foreground">Code-barres : {p.codeBarres}</p>
+              {p.anciennesRefs && <p className="truncate font-mono text-sm text-muted-foreground">Ancienne(s) réf. : {p.anciennesRefs}</p>}
             </div>
             <div className="flex shrink-0 gap-1">
               <button

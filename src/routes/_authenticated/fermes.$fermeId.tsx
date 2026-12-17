@@ -1,13 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight, FileText, KeyRound, MapPin, Pencil, Phone, Plus, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { ChevronRight, FileText, KeyRound, LockKeyhole, MapPin, Navigation, Pencil, Phone, Plus, TriangleAlert } from "lucide-react";
+import { useMemo, useState } from "react";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
 import { BadgesFerme } from "@/components/identite-technique";
 import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStore } from "@/lib/store";
-import { aujourdhui, docsPourFerme, libelleModele, pannesRecurrentes, lienTelephone, resumeFerme } from "@/lib/traite";
+import { aujourdhui, destinationFerme, docsPourFerme, libelleModele, lienGoogleMaps, lienWaze, pannesRecurrentes, lienTelephone, resumeFerme, tableRemplacements } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
   head: () => ({
@@ -26,7 +26,9 @@ export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
 
 function FicheFerme() {
   const { fermeId } = Route.useParams();
-  const { fermes, equipements, interventions, concession, docs, docsCharges } = useStore();
+  const { fermes, equipements, interventions, concession, docs, docsCharges, catalogue } = useStore();
+  const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
+  const [trajet, setTrajet] = useState(false);
   const regle = { min: concession.alerteMin, jours: concession.alerteJours };
   const [ajout, setAjout] = useState(false);
   const [modif, setModif] = useState(false);
@@ -58,15 +60,34 @@ function FicheFerme() {
             <MapPin className="size-5 shrink-0" aria-hidden />
             {ferme.commune || "Commune non renseignée"}
           </p>
+          {ferme.adresse && <p className="mt-0.5 text-primary-foreground/85">{ferme.adresse}</p>}
+          {ferme.codePortail && (
+            <p className="mt-3 inline-flex max-w-full items-center gap-2 rounded-full bg-primary-foreground px-3 py-1.5 font-bold text-primary">
+              <LockKeyhole className="size-5 shrink-0" aria-hidden />
+              <span className="min-w-0 break-words">Code portail : {ferme.codePortail}</span>
+            </p>
+          )}
           <div className="mt-3 empty:hidden">
             <BadgesFerme badges={resumeFerme(ferme, eqs)} />
           </div>
         </div>
         <div className="flex flex-col gap-4 p-5">
+          <button type="button" className="tap tap-primary min-h-16 w-full text-2xl" onClick={() => setTrajet(true)}>
+            <Navigation className="size-7" aria-hidden />
+            Y aller
+          </button>
           {ferme.telephone && (
             <a href={lienTelephone(ferme.telephone)} className="tap tap-action w-full text-2xl">
               <Phone className="size-7" aria-hidden />
               {ferme.telephone}
+            </a>
+          )}
+          {ferme.telephone2 && (
+            <a href={lienTelephone(ferme.telephone2)} className="tap tap-outline w-full text-xl" aria-label={`Appeler le 2e numéro : ${ferme.telephone2}`}>
+              <Phone className="size-6 shrink-0" aria-hidden />
+              <span className="min-w-0">
+                {ferme.telephone2} <span className="text-base font-normal text-muted-foreground">· 2e numéro</span>
+              </span>
             </a>
           )}
           <div className="rounded-xl bg-secondary p-4">
@@ -97,7 +118,7 @@ function FicheFerme() {
               <div className="min-w-0">
                 <p className="flex items-center gap-2 font-display text-2xl font-bold">
                   <span className="truncate">{e.nom}</span>
-                  {pannesRecurrentes(interventions.filter((i) => i.equipementId === e.id), jour, regle).length > 0 && (
+                  {pannesRecurrentes(interventions.filter((i) => i.equipementId === e.id), jour, regle, remplacements).length > 0 && (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive px-2.5 py-0.5 font-sans text-sm font-bold text-destructive-foreground">
                       <TriangleAlert className="size-4" aria-hidden />
                       Alerte
@@ -127,6 +148,23 @@ function FicheFerme() {
             <DialogDescription className="text-base">Documents généraux et ceux liés aux options de {ferme.nom}.</DialogDescription>
           </DialogHeader>
           <ListeDocs docs={docsFerme} charge={docsCharges} vide="Aucun document général pour cette ferme." />
+        </DialogContent>
+      </Dialog>
+      <Dialog open={trajet} onOpenChange={setTrajet}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">Y aller</DialogTitle>
+            <DialogDescription className="text-base">{destinationFerme(ferme)}</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <a href={lienGoogleMaps(ferme)} target="_blank" rel="noopener noreferrer" className="tap tap-primary min-h-16 w-full text-xl" onClick={() => setTrajet(false)}>
+              Google Maps
+            </a>
+            <a href={lienWaze(ferme)} target="_blank" rel="noopener noreferrer" className="tap tap-action min-h-16 w-full text-xl" onClick={() => setTrajet(false)}>
+              Waze
+            </a>
+            {!ferme.adresse && <p className="text-sm text-muted-foreground">Sans adresse complète, la recherche se fait sur le nom et la commune de la ferme.</p>}
+          </div>
         </DialogContent>
       </Dialog>
       <FermeDialog open={modif} onOpenChange={setModif} ferme={ferme} />
