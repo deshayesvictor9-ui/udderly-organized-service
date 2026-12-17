@@ -1,7 +1,9 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
-import { ClipboardCopy, Search, X } from "lucide-react";
+import { Check, ClipboardCopy, RotateCcw, Search, X } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { BadgeAstreinte } from "@/components/astreinte";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { Page } from "@/components/page";
@@ -16,6 +18,7 @@ import {
   libelleIntervention,
   nombrePieces,
   textePieces,
+  trierSaisisEnBas,
   trierParDateDesc,
   type Intervention,
   type LigneSecretariat,
@@ -82,6 +85,31 @@ function BoutonCopier({ intervention, compact }: { intervention: Intervention; c
   );
 }
 
+/** Étape 1 de la validation Codial : le bouton ouvre toujours une confirmation, jamais de bascule en un clic. */
+function ActionCodial({ saisi, onDemander, compact }: { saisi: boolean; onDemander: () => void; compact?: boolean }) {
+  if (!saisi) {
+    return (
+      <button type="button" onClick={onDemander} className={compact ? "tap tap-primary min-h-11 whitespace-nowrap px-3 text-base" : "tap tap-primary w-full"}>
+        <Check className={compact ? "size-5" : "size-6"} aria-hidden />
+        Valider Codial
+      </button>
+    );
+  }
+  return (
+    <span className={"flex items-center gap-2 " + (compact ? "justify-center" : "justify-between")}>
+      <span className="whitespace-nowrap text-sm font-semibold">Saisi ✓</span>
+      <button
+        type="button"
+        onClick={onDemander}
+        className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm underline underline-offset-4 hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring"
+      >
+        <RotateCcw className="size-4" aria-hidden />
+        Rouvrir
+      </button>
+    </span>
+  );
+}
+
 function Secretariat() {
   const { interventions, equipements, fermes, basculerCodial } = useStore();
   const f = Route.useSearch();
@@ -93,7 +121,9 @@ function Secretariat() {
     const ferme = fermes.find((x) => x.id === eq?.fermeId);
     return { i, equipement: eq?.nom ?? "—", ferme: ferme?.nom ?? "—", fermeId: ferme?.id ?? "" };
   });
-  const lignes = filtrerLignes(toutes, f);
+  // Les rapports encore à saisir restent toujours en haut, les saisis descendent tout en bas.
+  const lignes = trierSaisisEnBas(filtrerLignes(toutes, f));
+  const [demande, setDemande] = useState<LigneSecretariat | null>(null);
   const techniciens = [...new Set(interventions.map((i) => i.technicien))].sort((a, b) => a.localeCompare(b));
   const restantes = interventions.filter((i) => !i.saisiCodial).length;
   const filtre = f.q !== "" || f.ferme !== "" || f.tech !== "" || f.nonSaisis || f.aCommander;
@@ -108,9 +138,23 @@ function Secretariat() {
           <h1 className="text-4xl font-bold">Secrétariat</h1>
           <p className="text-lg text-muted-foreground">Interventions récentes</p>
         </div>
-        <p className="rounded-full bg-primary px-4 py-2 font-semibold text-primary-foreground">
-          {restantes} à saisir dans Codial
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={f.nonSaisis}
+            onClick={() => maj({ nonSaisis: !f.nonSaisis })}
+            className="flex min-h-12 items-center gap-3 rounded-full border-2 border-input bg-card px-4 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <span aria-hidden className={"relative h-7 w-12 shrink-0 rounded-full transition-colors " + (f.nonSaisis ? "bg-primary" : "bg-muted-foreground/40")}>
+              <span className={"absolute top-1 size-5 rounded-full bg-white transition-all " + (f.nonSaisis ? "left-6" : "left-1")} />
+            </span>
+            Masquer les saisis
+          </button>
+          <p className="rounded-full bg-primary px-4 py-2 font-semibold text-primary-foreground">
+            {restantes} à saisir dans Codial
+          </p>
+        </div>
       </div>
 
       <section className="panel mt-5 p-4" aria-label="Filtres">
@@ -151,10 +195,6 @@ function Secretariat() {
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-1">
           <label className={coche}>
-            <input type="checkbox" className="bigcheck" checked={f.nonSaisis} onChange={(e) => maj({ nonSaisis: e.target.checked })} />
-            Uniquement non saisis dans Codial
-          </label>
-          <label className={coche}>
             <input type="checkbox" className="bigcheck" checked={f.aCommander} onChange={(e) => maj({ aCommander: e.target.checked })} />
             Uniquement avec pièces à recommander
           </label>
@@ -183,7 +223,7 @@ function Secretariat() {
           <table className="w-full border-collapse text-left text-base">
             <thead className="bg-primary text-primary-foreground">
               <tr>
-                {["Date", "Ferme", "Équipement", "Type", "Temps", "Technicien", "Pièces", "Commande", "Actions", "Saisi dans Codial"].map((t) => (
+                {["Date", "Ferme", "Équipement", "Type", "Temps", "Technicien", "Pièces", "Commande", "Actions", "Codial"].map((t) => (
                   <th key={t} scope="col" className="whitespace-nowrap px-3 py-3 font-display text-lg font-bold">
                     {t}
                   </th>
@@ -192,25 +232,29 @@ function Secretariat() {
             </thead>
             <tbody>
               {lignes.map(({ i, equipement, ferme }) => (
-                <tr key={i.id} className={"border-t border-border " + (i.saisiCodial ? "bg-muted/60 text-muted-foreground" : "hover:bg-secondary/60")}>
+                <tr key={i.id} className={"border-t border-border " + (i.saisiCodial ? "bg-muted text-muted-foreground opacity-40 focus-within:opacity-100" : "hover:bg-secondary/60")}>
                   <td className="whitespace-nowrap px-3 py-3 font-semibold">{formatDate(i.date)}</td>
                   <td className="px-3 py-3">{ferme}</td>
                   <td className="px-3 py-3">
                     {equipement}
-                    <span className="mt-1 block empty:hidden">
-                      <BadgeRappels equipementId={i.equipementId} equipement={equipement} />
-                    </span>
+                    {!i.saisiCodial && (
+                      <span className="mt-1 block empty:hidden">
+                        <BadgeRappels equipementId={i.equipementId} equipement={equipement} />
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-3">
                     {libelleIntervention(i)}
-                    <span className="mt-1 block empty:hidden">
-                      <BadgeAstreinte intervention={i} />
-                    </span>
+                    {!i.saisiCodial && (
+                      <span className="mt-1 block empty:hidden">
+                        <BadgeAstreinte intervention={i} />
+                      </span>
+                    )}
                   </td>
                   <td className="whitespace-nowrap px-3 py-3">{formatTemps(i)}</td>
                   <td className="px-3 py-3">{i.technicien}</td>
                   <td className="px-3 py-3 text-center tabular-nums">{nombrePieces(i)}</td>
-                  <td className="px-3 py-3">{aRecommander(i) && <BadgeRecommander />}</td>
+                  <td className="px-3 py-3">{aRecommander(i) && (i.saisiCodial ? <span className="text-sm">À recommander</span> : <BadgeRecommander />)}</td>
                   <td className="px-3 py-3">
                     <div className="flex gap-2">
                       <BoutonPdf intervention={i} compact />
@@ -220,13 +264,7 @@ function Secretariat() {
                     </div>
                   </td>
                   <td className="px-3 py-3 text-center">
-                    <input
-                      type="checkbox"
-                      className="bigcheck align-middle"
-                      checked={i.saisiCodial}
-                      onChange={() => basculerCodial(i.id)}
-                      aria-label={`Saisi dans Codial : ${formatDate(i.date)}, ${ferme}, ${equipement}`}
-                    />
+                    <ActionCodial saisi={i.saisiCodial} onDemander={() => setDemande({ i, equipement, ferme, fermeId: "" })} compact />
                   </td>
                 </tr>
               ))}
@@ -238,12 +276,16 @@ function Secretariat() {
       {/* Cartes pour téléphone et tablette */}
       <ul className="mt-3 flex flex-col gap-3 lg:hidden">
         {lignes.map(({ i, equipement, ferme }) => (
-          <li key={i.id} className={"panel p-4 " + (i.saisiCodial ? "bg-muted/60" : "")}>
+          <li key={i.id} className={"panel p-4 " + (i.saisiCodial ? "bg-muted text-muted-foreground opacity-40 focus-within:opacity-100" : "")}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
-              <BadgeAstreinte intervention={i} />
-              {aRecommander(i) && <BadgeRecommander />}
-              <BadgeRappels equipementId={i.equipementId} equipement={equipement} />
+              {!i.saisiCodial && (
+                <>
+                  <BadgeAstreinte intervention={i} />
+                  {aRecommander(i) && <BadgeRecommander />}
+                  <BadgeRappels equipementId={i.equipementId} equipement={equipement} />
+                </>
+              )}
             </div>
             <p className="mt-1 text-lg font-semibold">
               {ferme} · {equipement}
@@ -257,13 +299,46 @@ function Secretariat() {
               <BoutonCopier intervention={i} />
               <BoutonPhotos chemins={i.photos} />
             </div>
-            <label className="mt-3 flex min-h-12 cursor-pointer items-center gap-3 border-t border-border pt-3 font-semibold">
-              <input type="checkbox" className="bigcheck" checked={i.saisiCodial} onChange={() => basculerCodial(i.id)} />
-              Saisi dans Codial
-            </label>
+            <div className="mt-3 border-t border-border pt-3">
+              <ActionCodial saisi={i.saisiCodial} onDemander={() => setDemande({ i, equipement, ferme, fermeId: "" })} />
+            </div>
           </li>
         ))}
       </ul>
+
+      <AlertDialog open={demande !== null} onOpenChange={(o) => !o && setDemande(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-display text-2xl">
+              {demande?.i.saisiCodial ? "Annuler la saisie Codial et remettre ce rapport en attente ?" : "Confirmer la saisie dans Codial ?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-left text-base text-foreground">
+                <dt className="text-muted-foreground">Ferme</dt>
+                <dd className="font-semibold">{demande?.ferme}</dd>
+                <dt className="text-muted-foreground">Équipement</dt>
+                <dd className="font-semibold">{demande?.equipement}</dd>
+                <dt className="text-muted-foreground">Date</dt>
+                <dd className="font-semibold">{demande ? formatDate(demande.i.date) : ""}</dd>
+                <dt className="text-muted-foreground">Pièces</dt>
+                <dd className="font-semibold">{demande ? nombrePieces(demande.i) : 0}</dd>
+              </dl>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="tap tap-outline">Annuler</AlertDialogCancel>
+            <AlertDialogAction
+              className={"tap " + (demande?.i.saisiCodial ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : "tap-primary")}
+              onClick={() => {
+                if (demande) basculerCodial(demande.i.id);
+                setDemande(null);
+              }}
+            >
+              {demande?.i.saisiCodial ? "Remettre en attente" : "Confirmer la saisie"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Page>
   );
 }

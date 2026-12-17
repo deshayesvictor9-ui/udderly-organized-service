@@ -405,7 +405,7 @@ describe("catégories et carte d'identité technique", () => {
     expect([...generationsDuModele("VMS Classic")]).toEqual(["2006-2011", "2012-2013", "2014-2015", "2016-2017"]);
     expect([...generationsDuModele("VMS V300")]).toEqual(["2018-2020 (Avant 2021)", "2021-2022", "2023-juin 2025", "Après juin 2025"]);
     expect(generationsDuDoc("Tous")).toHaveLength(8);
-    expect([...OPTIONS_EQUIPEMENT]).toEqual(["HN", "RePro", "OCC", "MCA", "SBF Vapeur", "FRM", "Antenne ID Multi"]);
+    expect([...OPTIONS_EQUIPEMENT]).toEqual(["HN", "OCC", "MCA", "SBF Vapeur", "FRM"]);
     expect(OPTIONS_DOC[0]).toBe("Porte intelligente");
     expect(libelleModele({ modele: "VMS Classic", generation: "2012-2013" })).toBe("VMS Classic • 2012-2013");
   });
@@ -811,5 +811,14 @@ describe("messages d'erreur à l'ajout d'un membre", async () => {
   });
   it("montre tel quel un refus inconnu, jamais un texte vague", () => {
     expect(messageErreurCompte("Database error creating new user")).toBe("Création refusée par le serveur : Database error creating new user");
+  });
+});
+
+describe("secrétariat : rapports saisis dans Codial", async () => {
+  const { trierSaisisEnBas } = await import("@/lib/traite");
+  it("garde les rapports à saisir en haut et descend les saisis, sans changer l'ordre de chaque groupe", () => {
+    const l = (id: string, saisiCodial: boolean) => ({ id, i: { saisiCodial } });
+    const tri = trierSaisisEnBas([l("a", true), l("b", false), l("c", true), l("d", false)]);
+    expect(tri.map((x) => x.id)).toEqual(["b", "d", "a", "c"]);
   });
 });

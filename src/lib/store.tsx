@@ -290,7 +290,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       appliquer(!actuelle.saisiCodial);
       donnees.marquerCodial(interventionId, !actuelle.saisiCodial).catch(() => {
         appliquer(actuelle.saisiCodial);
-        toast.error("La case n'a pas pu être enregistrée. Vérifiez le réseau et réessayez.");
+        toast.error("La saisie Codial n'a pas pu être enregistrée. Vérifiez le réseau et réessayez.");
       });
     },
     [qc, CLES],

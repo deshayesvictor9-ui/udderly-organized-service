@@ -18,7 +18,7 @@ export const ORIENTATIONS = ["Gauche (L)", "Droite (R)"] as const;
 export type Orientation = (typeof ORIENTATIONS)[number];
 
 /** Options cochables, sur un robot comme sur une ferme. */
-export const OPTIONS_EQUIPEMENT = ["HN", "RePro", "OCC", "MCA", "SBF Vapeur", "FRM", "Antenne ID Multi"] as const;
+export const OPTIONS_EQUIPEMENT = ["HN", "OCC", "MCA", "SBF Vapeur", "FRM"] as const;
 export type OptionEquipement = (typeof OPTIONS_EQUIPEMENT)[number];
 
 /** Option qu'un document peut exiger : une option cochée, ou la présence de portes intelligentes sur la ferme. */
@@ -515,6 +515,11 @@ export type FiltresSecretariat = {
 };
 
 export type LigneSecretariat = { i: Intervention; equipement: string; ferme: string; fermeId: string };
+
+/** Secrétariat : les rapports encore à saisir dans Codial restent en haut, les rapports déjà saisis tout en bas (ordre conservé dans chaque groupe). */
+export function trierSaisisEnBas<T extends { i: Pick<Intervention, "saisiCodial"> }>(lignes: T[]): T[] {
+  return [...lignes.filter((l) => !l.i.saisiCodial), ...lignes.filter((l) => l.i.saisiCodial)];
+}
 
 export function filtrerLignes(lignes: LigneSecretariat[], f: FiltresSecretariat): LigneSecretariat[] {
   const q = sansAccents(f.q.trim());
