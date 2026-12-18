@@ -57,13 +57,16 @@ export type Database = {
       equipements: {
         Row: {
           category: string
+          commissioning_date: string | null
           concession_id: string
           created_at: string
           ferme_id: string
           generation: string | null
           id: string
+          last_optitraite_date: string | null
           name: string
           options: string[]
+          optitraite_notes: string | null
           orientation: string | null
           robot_model: string | null
           serial_number: string
@@ -72,13 +75,16 @@ export type Database = {
         ComputedFields: never
         Insert: {
           category?: string
+          commissioning_date?: string | null
           concession_id?: string
           created_at?: string
           ferme_id: string
           generation?: string | null
           id?: string
+          last_optitraite_date?: string | null
           name: string
           options?: string[]
+          optitraite_notes?: string | null
           orientation?: string | null
           robot_model?: string | null
           serial_number?: string
@@ -86,13 +92,16 @@ export type Database = {
         }
         Update: {
           category?: string
+          commissioning_date?: string | null
           concession_id?: string
           created_at?: string
           ferme_id?: string
           generation?: string | null
           id?: string
+          last_optitraite_date?: string | null
           name?: string
           options?: string[]
+          optitraite_notes?: string | null
           orientation?: string | null
           robot_model?: string | null
           serial_number?: string
@@ -459,6 +468,62 @@ export type Database = {
             columns: ["tech_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      optitraite_checks: {
+        Row: {
+          check_date: string
+          concession_id: string
+          created_at: string
+          equipement_id: string
+          ferme_id: string
+          id: string
+          notes: string | null
+          tech_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          check_date: string
+          concession_id: string
+          created_at?: string
+          equipement_id: string
+          ferme_id: string
+          id?: string
+          notes?: string | null
+          tech_name?: string | null
+        }
+        Update: {
+          check_date?: string
+          concession_id?: string
+          created_at?: string
+          equipement_id?: string
+          ferme_id?: string
+          id?: string
+          notes?: string | null
+          tech_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "optitraite_checks_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "optitraite_checks_equipement_id_fkey"
+            columns: ["equipement_id"]
+            isOneToOne: false
+            referencedRelation: "equipements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "optitraite_checks_ferme_id_fkey"
+            columns: ["ferme_id"]
+            isOneToOne: false
+            referencedRelation: "fermes"
             referencedColumns: ["id"]
           },
         ]
