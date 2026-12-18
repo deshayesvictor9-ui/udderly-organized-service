@@ -58,7 +58,7 @@ function Preventifs() {
 
       {lignes.length === 0 ? (
         <p className="panel mt-4 p-6 text-center text-lg">
-          Aucune station de traite n'a encore de maintenance préventive enregistrée. L'échéancier se remplit dès la première visite.
+          Aucune station de traite n'a encore de maintenance préventive ni de date d'entretien. L'échéancier se remplit dès la première visite ou dès qu'une date est saisie sur la fiche d'un robot.
         </p>
       ) : visibles.length === 0 ? (
         <p className="panel mt-4 p-6 text-center text-lg">Aucun robot dans cette catégorie.</p>
@@ -90,20 +90,28 @@ function Preventifs() {
                   <div>
                     <dt className="text-sm text-muted-foreground">Dernière visite</dt>
                     <dd className="font-semibold">
-                      {echeance.derniereVisite ? `Visite ${echeance.derniereVisite} · ` : ""}
-                      {formatDateCourte(echeance.derniereDate)}
+                      {echeance.derniereDate ? (
+                        <>
+                          {echeance.derniereVisite ? `Visite ${echeance.derniereVisite} · ` : ""}
+                          {formatDateCourte(echeance.derniereDate)}
+                        </>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full border border-border bg-secondary px-2.5 py-0.5 text-sm font-semibold text-secondary-foreground">1er entretien</span>
+                      )}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-sm text-muted-foreground">Prochaine visite</dt>
                     <dd className="font-semibold">
-                      Visite {echeance.prochaineVisite} · vers le {formatDateCourte(echeance.dateEstimee)}
+                      {echeance.prochaineVisite ? `Visite ${echeance.prochaineVisite} · ` : ""}
+                      {echeance.source === "fiche" ? "le" : "vers le"} {formatDateCourte(echeance.dateEstimee)}
                     </dd>
                   </div>
                 </dl>
                 <div className="mt-3">
                   <BoutonKit visite={echeance.prochaineVisite} equipement={e} ferme={ferme} />
                 </div>
+                {e.notesEntretien && <p className="mt-2 text-sm leading-snug text-muted-foreground">Notes entretien : {e.notesEntretien}</p>}
               </li>
             );
           })}

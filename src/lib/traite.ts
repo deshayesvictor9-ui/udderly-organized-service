@@ -219,6 +219,11 @@ export type Equipement = {
   generation: Generation | null;
   orientation: Orientation | null;
   options: OptionEquipement[];
+  /** Dernier entretien connu (tableau des entretiens), "AAAA-MM-JJ" ou null. */
+  dernierEntretien: string | null;
+  /** Prochain entretien prévu, "AAAA-MM-JJ" ou null. */
+  prochainEntretien: string | null;
+  notesEntretien: string;
 };
 
 export type Role = "admin" | "tech" | "secretaire";
@@ -970,20 +975,55 @@ export function echeancePreventif(interventions: Visite[], jour: string): Echean
   };
 }
 
-export type LignePreventif = { equipement: Equipement; echeance: Echeance };
+/** Dates d'entretien portées par la fiche de l'équipement (tableau des entretiens). */
+export type DatesEntretien = Partial<Pick<Equipement, "dernierEntretien" | "prochainEntretien">>;
 
-/** Stations de traite ayant déjà eu un préventif, de l'échéance la plus proche à la plus lointaine. */
-export function echeancierPreventifs(equipements: Equipement[], interventions: (Visite & Pick<Intervention, "equipementId">)[], jour: string): LignePreventif[] {
+export type EcheanceEntretien = {
+  /** "intervention" : calculée sur le dernier préventif saisi ; "fiche" : dates de la fiche équipement. */
+  source: "intervention" | "fiche";
+  derniereVisite: number | null;
+  /** null : aucun entretien connu, c'est le premier. */
+  derniereDate: string | null;
+  /** null : numéro de visite inconnu (donnée importée), le kit est à définir. */
+  prochaineVisite: number | null;
+  dateEstimee: string;
+  statut: StatutEcheance;
+};
+
+/**
+ * Prochain entretien d'un robot. Le dernier préventif saisi fait foi s'il est postérieur au dernier entretien de la fiche
+ * (ou si la fiche n'en porte pas) : + 4 mois et visite suivante. Sinon la fiche fait foi : prochain entretien prévu,
+ * à défaut dernier entretien + 4 mois, sans numéro de visite connu.
+ */
+export function echeanceEntretien(equipement: DatesEntretien, interventions: Visite[], jour: string): EcheanceEntretien | null {
+  const dernier = equipement.dernierEntretien || null;
+  const prochain = equipement.prochainEntretien || null;
+  const saisie = echeancePreventif(interventions, jour);
+  if (saisie && (!dernier || saisie.derniereDate > dernier)) return { source: "intervention", ...saisie };
+  const dateEstimee = prochain ?? (dernier ? ajouterMois(dernier, INTERVALLE_PREVENTIF_MOIS) : null);
+  if (!dateEstimee) return null;
+  return { source: "fiche", derniereVisite: null, derniereDate: dernier, prochaineVisite: null, dateEstimee, statut: statutEcheance(dateEstimee, jour) };
+}
+
+/** Libellé du kit quand le numéro de visite n'est pas connu. */
+export const KIT_A_DEFINIR = "Kit à définir (voir dernier carnet)";
+
+/** Stations de traite ayant un préventif saisi ou une date d'entretien sur leur fiche, de l'échéance la plus proche à la plus lointaine. */
+export function echeancierPreventifs<E extends Pick<Equipement, "id" | "nom" | "categorie"> & DatesEntretien>(
+  equipements: E[],
+  interventions: (Visite & Pick<Intervention, "equipementId">)[],
+  jour: string,
+): { equipement: E; echeance: EcheanceEntretien }[] {
   const parEquipement = new Map<string, Visite[]>();
   for (const i of interventions) {
     const liste = parEquipement.get(i.equipementId) ?? [];
     liste.push(i);
     parEquipement.set(i.equipementId, liste);
   }
-  const lignes: LignePreventif[] = [];
+  const lignes: { equipement: E; echeance: EcheanceEntretien }[] = [];
   for (const equipement of equipements) {
     if (equipement.categorie !== "Station de traite") continue;
-    const echeance = echeancePreventif(parEquipement.get(equipement.id) ?? [], jour);
+    const echeance = echeanceEntretien(equipement, parEquipement.get(equipement.id) ?? [], jour);
     if (echeance) lignes.push({ equipement, echeance });
   }
   return lignes.sort((a, b) => a.echeance.dateEstimee.localeCompare(b.echeance.dateEstimee) || a.equipement.nom.localeCompare(b.equipement.nom, "fr", { numeric: true }));

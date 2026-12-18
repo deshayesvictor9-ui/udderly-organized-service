@@ -590,6 +590,35 @@ describe("échéancier des préventifs (tous les 4 mois)", async () => {
     expect(statutEcheance("2027-02-01", "2026-12-17")).toBe("a-venir");
   });
 
+  it("date de référence : le préventif saisi s'il est postérieur à la fiche, sinon les dates de la fiche", async () => {
+    const { echeanceEntretien } = await import("@/lib/traite");
+    const jour = "2026-12-17";
+    // Préventif plus récent que le dernier entretien de la fiche : + 4 mois et visite suivante.
+    expect(echeanceEntretien({ dernierEntretien: "2026-08-01", prochainEntretien: "2026-12-01" }, [prev("2026-11-20", 2)], jour)).toMatchObject({ source: "intervention", dateEstimee: "2027-03-20", prochaineVisite: 3 });
+    // Fiche vide : le préventif saisi fait foi.
+    expect(echeanceEntretien({ dernierEntretien: null, prochainEntretien: null }, [prev("2026-08-12", 4)], jour)).toMatchObject({ source: "intervention", dateEstimee: "2026-12-12", prochaineVisite: 5 });
+    // Préventif plus ancien que la fiche : prochain entretien de la fiche, numéro de visite inconnu.
+    expect(echeanceEntretien({ dernierEntretien: "2026-09-21", prochainEntretien: "2027-01-21" }, [prev("2026-05-02", 3)], jour)).toEqual({ source: "fiche", derniereVisite: null, derniereDate: "2026-09-21", prochaineVisite: null, dateEstimee: "2027-01-21", statut: "mois-prochain" });
+    // Seul le dernier entretien est rempli : + 4 mois.
+    expect(echeanceEntretien({ dernierEntretien: "2026-07-01", prochainEntretien: null }, [], jour)).toMatchObject({ dateEstimee: "2026-11-01", statut: "retard" });
+    // Premier entretien : pas de dernière date.
+    expect(echeanceEntretien({ dernierEntretien: null, prochainEntretien: "2027-02-20" }, [], jour)).toMatchObject({ derniereDate: null, dateEstimee: "2027-02-20", prochaineVisite: null });
+    expect(echeanceEntretien({ dernierEntretien: null, prochainEntretien: null }, [], jour)).toBeNull();
+  });
+
+  it("liste aussi les stations qui n'ont qu'une date d'entretien sur leur fiche", () => {
+    const lignes = echeancierPreventifs(
+      [
+        { id: "R1", nom: "R1", categorie: "Station de traite" as const, prochainEntretien: "2027-01-05", dernierEntretien: null },
+        { id: "R2", nom: "R2", categorie: "Station de traite" as const },
+        { id: "Tank", nom: "Tank", categorie: "Autre" as const, prochainEntretien: "2027-01-05" },
+      ],
+      [],
+      "2026-12-17",
+    );
+    expect(lignes.map((l) => l.equipement.id)).toEqual(["R1"]);
+  });
+
   it("ne liste que les stations de traite ayant déjà un préventif, la plus proche en premier", () => {
     const eq = (id: string, categorie: "Station de traite" | "Autre") => ({ id, fermeId: "f", nom: id, categorie, numeroSerie: "", notes: "", modele: null, generation: null, orientation: null, options: [] });
     const lignes = echeancierPreventifs(

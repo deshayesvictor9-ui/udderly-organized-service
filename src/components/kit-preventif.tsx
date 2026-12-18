@@ -1,7 +1,7 @@
 import { ClipboardCheck, PackageOpen, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { kitDeVisite, libelleKit, libelleModele, LIBELLE_STATUT, pointsSpecifiques, type Equipement, type Ferme, type StatutEcheance } from "@/lib/traite";
+import { KIT_A_DEFINIR, kitDeVisite, libelleKit, libelleModele, LIBELLE_STATUT, pointsSpecifiques, type Equipement, type Ferme, type StatutEcheance } from "@/lib/traite";
 
 const STATUT: Record<StatutEcheance, string> = {
   retard: "bg-destructive text-destructive-foreground",
@@ -15,8 +15,11 @@ export function BadgeStatut({ statut }: { statut: StatutEcheance }) {
 }
 
 /** Badge cliquable du prochain kit ("Kit 4 — 2150025309") : ouvre l'aperçu de la visite. */
-export function BoutonKit({ visite, equipement, ferme }: { visite: number; equipement: Equipement; ferme: Pick<Ferme, "options"> | undefined }) {
+/** Sans numéro de visite connu (`visite` null), le badge indique "Kit à définir" et l'aperçu laisse choisir la visite 1 à 12. */
+export function BoutonKit({ visite: visiteConnue, equipement, ferme }: { visite: number | null; equipement: Equipement; ferme: Pick<Ferme, "options"> | undefined }) {
   const [ouvert, setOuvert] = useState(false);
+  const [choix, setChoix] = useState(1);
+  const visite = visiteConnue ?? choix;
   const kit = kitDeVisite(equipement.modele, visite);
   const points = kit ? pointsSpecifiques(visite, equipement, ferme) : [];
   return (
@@ -24,21 +27,43 @@ export function BoutonKit({ visite, equipement, ferme }: { visite: number; equip
       <button
         type="button"
         onClick={() => setOuvert(true)}
-        aria-label={`Aperçu de la visite ${visite} — ${equipement.nom}`}
+        aria-label={visiteConnue ? `Aperçu de la visite ${visite} — ${equipement.nom}` : `${KIT_A_DEFINIR} — aperçu des kits de ${equipement.nom}`}
         className="inline-flex min-h-12 items-center gap-2 rounded-full border-2 border-primary bg-card px-4 py-1.5 font-mono font-bold leading-tight text-primary-text hover:bg-secondary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <PackageOpen className="size-5 shrink-0" aria-hidden />
-        {libelleKit(equipement.modele, visite)}
+        {visiteConnue ? libelleKit(equipement.modele, visite) : KIT_A_DEFINIR}
       </button>
       <Dialog open={ouvert} onOpenChange={setOuvert}>
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle className="font-display text-2xl">Aperçu Visite {visite}</DialogTitle>
+            <DialogTitle className="font-display text-2xl">{visiteConnue || kit ? `Aperçu Visite ${visite}` : "Aperçu du kit"}</DialogTitle>
             <DialogDescription className="text-base">
               {equipement.nom}
               {libelleModele(equipement) && ` · ${libelleModele(equipement)}`}
             </DialogDescription>
           </DialogHeader>
+          {!visiteConnue && kit && (
+            <div className="flex flex-col gap-2">
+              <p className="leading-snug text-muted-foreground">Le numéro de la prochaine visite n'est pas encore connu : vérifiez le dernier carnet, puis consultez le kit correspondant.</p>
+              <div role="group" aria-label="Choisir la visite" className="grid grid-cols-6 gap-1.5">
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={choix === n}
+                    aria-label={`Visite ${n}`}
+                    onClick={() => setChoix(n)}
+                    className={
+                      "min-h-12 rounded-lg border-2 font-display text-lg font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring " +
+                      (choix === n ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card text-foreground hover:bg-secondary")
+                    }
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {kit ? (
             <div className="flex flex-col gap-4">
               <p className="rounded-lg bg-primary px-3 py-2.5 font-semibold text-primary-foreground">

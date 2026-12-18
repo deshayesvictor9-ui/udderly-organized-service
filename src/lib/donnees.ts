@@ -88,6 +88,9 @@ export async function chargerEquipements(): Promise<Equipement[]> {
     generation: generationDepuisBase(e.generation),
     orientation: orientationDepuisBase(e.orientation),
     options: optionsDepuisBase(e.options),
+    dernierEntretien: e.last_maintenance_date,
+    prochainEntretien: e.next_maintenance_date,
+    notesEntretien: e.maintenance_notes ?? "",
   }));
 }
 
@@ -179,11 +182,15 @@ export async function enregistrerFerme(f: SaisieFerme): Promise<string> {
   );
 }
 
-export type SaisieEquipement = { id?: string; fermeId: string; nom: string; categorie: Categorie; numeroSerie: string } & IdentiteTechnique;
+/** `entretien` absent : les dates et notes d'entretien de la fiche ne sont pas touchées. */
+export type SaisieEquipement = { id?: string; fermeId: string; nom: string; categorie: Categorie; numeroSerie: string; entretien?: { dernier: string; prochain: string; notes: string } } & IdentiteTechnique;
 
 export async function enregistrerEquipement(e: SaisieEquipement): Promise<string> {
   const { modele, ...identite } = identiteAEnregistrer(e.categorie, e);
-  const valeurs = { name: e.nom, category: e.categorie, serial_number: e.numeroSerie, robot_model: modele, ...identite };
+  const entretien = e.entretien
+    ? { last_maintenance_date: e.entretien.dernier || null, next_maintenance_date: e.entretien.prochain || null, maintenance_notes: e.entretien.notes.trim() || null }
+    : {};
+  const valeurs = { name: e.nom, category: e.categorie, serial_number: e.numeroSerie, robot_model: modele, ...identite, ...entretien };
   if (e.id) {
     verifier(await supabase.from("equipements").update(valeurs).eq("id", e.id).select("id").single());
     return e.id;

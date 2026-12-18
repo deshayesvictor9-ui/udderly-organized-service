@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useStore } from "@/lib/store";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { ChampsIdentite, ChoixGeneration, ChoixModele, ChoixOptions, ChoixOrientation, Pastille } from "@/components/identite-technique";
-import { CATEGORIES, NOMS_RAPIDES, generationPourModele, robotSuivant, type Categorie, type Equipement, type Ferme, type IdentiteTechnique, type OptionEquipement, type RobotSaisi } from "@/lib/traite";
+import { ajouterMois, CATEGORIES, INTERVALLE_PREVENTIF_MOIS, NOMS_RAPIDES, generationPourModele, robotSuivant, type Categorie, type Equipement, type Ferme, type IdentiteTechnique, type OptionEquipement, type RobotSaisi } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 const ECHEC = "Enregistrement impossible. Vérifiez le réseau et réessayez.";
@@ -203,12 +203,18 @@ export function EquipementDialog({
   const [identite, setIdentite] = useState<IdentiteTechnique>({ modele: "VMS V300", generation: null, orientation: null, options: [] });
   const station = categorie === "Station de traite";
   const [enCours, setEnCours] = useState(false);
+  const [dernierEntretien, setDernierEntretien] = useState("");
+  const [prochainEntretien, setProchainEntretien] = useState("");
+  const [notesEntretien, setNotesEntretien] = useState("");
 
   useEffect(() => {
     if (!open) return;
     setNom(equipement?.nom ?? "");
     setCategorie(equipement?.categorie ?? "Station de traite");
     setSerie(equipement?.numeroSerie ?? "");
+    setDernierEntretien(equipement?.dernierEntretien ?? "");
+    setProchainEntretien(equipement?.prochainEntretien ?? "");
+    setNotesEntretien(equipement?.notesEntretien ?? "");
     setIdentite({ modele: equipement?.modele ?? "VMS V300", generation: equipement?.generation ?? null, orientation: equipement?.orientation ?? null, options: equipement?.options ?? [] });
   }, [open, equipement]);
 
@@ -224,6 +230,7 @@ export function EquipementDialog({
         categorie,
         numeroSerie: serie.trim(),
         ...identite,
+        ...(station ? { entretien: { dernier: dernierEntretien, prochain: prochainEntretien, notes: notesEntretien } } : {}),
       });
       toast.success(equipement ? "Équipement modifié" : `${nom.trim()} ajouté`);
       onOpenChange(false);
@@ -277,6 +284,39 @@ export function EquipementDialog({
             Numéro de série
             <input className="field font-normal" value={serie} onChange={(e) => setSerie(e.target.value)} placeholder="Facultatif" maxLength={200} />
           </label>
+          {station && (
+            <fieldset className="flex flex-col gap-4 rounded-xl border-2 border-border p-3">
+              <legend className="px-1 font-display text-xl font-bold">Entretien</legend>
+              <label className={ETIQUETTE}>
+                <span>
+                  Dernier entretien <span className="font-normal text-muted-foreground">(facultatif)</span>
+                </span>
+                <input
+                  type="date"
+                  className="field font-normal"
+                  value={dernierEntretien}
+                  onChange={(e) => {
+                    // Le prochain entretien suit à + 4 mois ; il reste modifiable à la main juste en dessous.
+                    setDernierEntretien(e.target.value);
+                    if (e.target.value) setProchainEntretien(ajouterMois(e.target.value, INTERVALLE_PREVENTIF_MOIS));
+                  }}
+                />
+              </label>
+              <label className={ETIQUETTE}>
+                <span>
+                  Prochain entretien prévu <span className="font-normal text-muted-foreground">(facultatif)</span>
+                </span>
+                <input type="date" className="field font-normal" value={prochainEntretien} onChange={(e) => setProchainEntretien(e.target.value)} />
+                <span className="text-sm font-normal text-muted-foreground">Calculé à 4 mois après le dernier entretien, modifiable.</span>
+              </label>
+              <label className={ETIQUETTE}>
+                <span>
+                  Notes entretien <span className="font-normal text-muted-foreground">(facultatif)</span>
+                </span>
+                <textarea className="field min-h-24 py-3 font-normal" value={notesEntretien} onChange={(e) => setNotesEntretien(e.target.value)} maxLength={2000} />
+              </label>
+            </fieldset>
+          )}
           <button type="submit" className="tap tap-action w-full" disabled={enCours}>
             {enCours ? "Enregistrement…" : equipement ? "Enregistrer" : "Ajouter"}
           </button>

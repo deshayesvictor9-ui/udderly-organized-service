@@ -15,7 +15,7 @@ import { QrCodeDialog } from "@/components/qr-dialogs";
 import { EncartRappels } from "@/components/rappels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStore } from "@/lib/store";
-import { aujourdhui, docsPourEquipement, echeancePreventif, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
+import { aujourdhui, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
   // `dupliquer` : intervention dont la copie vers un autre robot est proposée.
@@ -112,7 +112,7 @@ function FicheEquipement() {
   const docsEquipement = docsPourEquipement(docs, eq, ferme);
   const jour = aujourdhui();
   const recurrences = pannesRecurrentes(historique, jour, { min: concession.alerteMin, jours: concession.alerteJours }, remplacements);
-  const echeance = eq.categorie === "Station de traite" ? echeancePreventif(historique, jour) : null;
+  const echeance = eq.categorie === "Station de traite" ? echeanceEntretien(eq, historique, jour) : null;
   const autresRobots = equipements.some((e) => e.fermeId === eq.fermeId && e.id !== eq.id);
   const aDupliquer = historique.find((i) => i.id === dupliquer) ?? null;
 
@@ -200,7 +200,8 @@ function FicheEquipement() {
             <p className="flex min-w-0 items-center gap-2 font-semibold leading-snug">
               <CalendarClock className="size-6 shrink-0 text-primary" aria-hidden />
               <span>
-                Prochaine échéance : Visite {echeance.prochaineVisite} · vers le {formatDateCourte(echeance.dateEstimee)}
+                Prochaine échéance : {echeance.prochaineVisite ? `Visite ${echeance.prochaineVisite} · ` : ""}
+                {echeance.source === "fiche" ? "le" : "vers le"} {formatDateCourte(echeance.dateEstimee)}
               </span>
             </p>
             <BadgeStatut statut={echeance.statut} />
@@ -208,7 +209,19 @@ function FicheEquipement() {
           <div>
             <BoutonKit visite={echeance.prochaineVisite} equipement={eq} ferme={ferme} />
           </div>
+          {echeance.source === "fiche" && (
+            <p className="text-sm text-muted-foreground">
+              {echeance.derniereDate ? (
+                `Dernier entretien : ${formatDateCourte(echeance.derniereDate)}`
+              ) : (
+                <span className="inline-flex items-center rounded-full border border-border bg-secondary px-2.5 py-0.5 font-semibold text-secondary-foreground">1er entretien</span>
+              )}
+            </p>
+          )}
         </div>
+      )}
+      {eq.categorie === "Station de traite" && eq.notesEntretien && (
+        <p className="mt-2 px-1 text-sm leading-snug text-muted-foreground">Notes entretien : {eq.notesEntretien}</p>
       )}
 
       <Tabs defaultValue="historique" className="mt-6">
