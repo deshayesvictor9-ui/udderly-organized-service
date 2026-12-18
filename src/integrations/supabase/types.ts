@@ -267,6 +267,7 @@ export type Database = {
           part_ref: string
           quantity: number
           to_reorder: boolean
+          under_warranty: boolean
         }
         ComputedFields: never
         Insert: {
@@ -277,6 +278,7 @@ export type Database = {
           part_ref: string
           quantity?: number
           to_reorder?: boolean
+          under_warranty?: boolean
         }
         Update: {
           concession_id?: string
@@ -286,6 +288,7 @@ export type Database = {
           part_ref?: string
           quantity?: number
           to_reorder?: boolean
+          under_warranty?: boolean
         }
         Relationships: [
           {
