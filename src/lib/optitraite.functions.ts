@@ -110,9 +110,9 @@ export const supprimerControleOptitraite = createServerFn({ method: "POST" })
     const refus = await refusEcriture(context.supabase, context.userId);
     if (refus) return { ok: false, erreur: refus };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const controle = await supabaseAdmin.from("optitraite_checks").select("id, equipement_id").eq("id", data.id).maybeSingle();
+    const controle = await supabaseAdmin.from("optitraite_checks").select("id, equipement_id, check_date").eq("id", data.id).maybeSingle();
     // Le robot est relu avec les droits de l'appelant : un contrôle d'une autre concession est refusé.
-    const robot = controle.data ? await context.supabase.from("equipements").select("id").eq("id", controle.data.equipement_id).maybeSingle() : null;
+    const robot = controle.data ? await context.supabase.from("equipements").select("id, last_optitraite_date").eq("id", controle.data.equipement_id).maybeSingle() : null;
     if (!controle.data || !robot?.data) return { ok: false, erreur: "Contrôle introuvable dans votre concession." };
 
     const retrait = await supabaseAdmin.from("optitraite_checks").delete().eq("id", data.id);
@@ -120,10 +120,16 @@ export const supprimerControleOptitraite = createServerFn({ method: "POST" })
       console.error("supprimerControleOptitraite:", retrait.error.message);
       return { ok: false, erreur: "La suppression a échoué. Réessayez." };
     }
-    const restants = await supabaseAdmin.from("optitraite_checks").select("check_date").eq("equipement_id", robot.data.id);
+    const restants = await supabaseAdmin.from("optitraite_checks").select("check_date, notes").eq("equipement_id", robot.data.id);
+    const dernier = restants.error ? null : dernierControleRestant(restants.data.map((c) => c.check_date));
+    // La note de la fiche appartenait au contrôle supprimé s'il en donnait la date : elle suit alors le contrôle restant.
+    const etaitReference = controle.data.check_date === robot.data.last_optitraite_date;
     const maj = restants.error
       ? restants
-      : await supabaseAdmin.from("equipements").update({ last_optitraite_date: dernierControleRestant(restants.data.map((c) => c.check_date)) }).eq("id", robot.data.id);
+      : await supabaseAdmin
+          .from("equipements")
+          .update({ last_optitraite_date: dernier, ...(etaitReference ? { optitraite_notes: restants.data.find((c) => c.check_date === dernier)?.notes ?? null } : {}) })
+          .eq("id", robot.data.id);
     if (maj.error) {
       console.error("supprimerControleOptitraite:", maj.error.message);
       return { ok: false, erreur: "Le contrôle est supprimé, mais la date du dernier Optitraite n'a pas pu être recalculée. Corrigez-la à la main." };

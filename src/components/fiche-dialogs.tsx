@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useEcritureOptitraite } from "@/components/optitraite";
 import { useStore } from "@/lib/store";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { ChampsIdentite, ChoixGeneration, ChoixModele, ChoixOptions, ChoixOrientation, Pastille } from "@/components/identite-technique";
@@ -202,7 +203,7 @@ export function EquipementDialog({
   fermeNom,
   equipement,
 }: Ouverture & { fermeId: string; fermeNom: string; equipement?: Equipement }) {
-  const { enregistrerEquipement, profil } = useStore();
+  const { enregistrerEquipement } = useStore();
   const [nom, setNom] = useState("");
   const [categorie, setCategorie] = useState<Categorie>("Station de traite");
   const [serie, setSerie] = useState("");
@@ -214,8 +215,8 @@ export function EquipementDialog({
   const [notesEntretien, setNotesEntretien] = useState("");
   const [miseEnRoute, setMiseEnRoute] = useState("");
   const [dernierOptitraite, setDernierOptitraite] = useState("");
-  // Le Super-Admin qui consulte une concession cliente ne touche pas aux contrôles Optitraite.
-  const optitraiteModifiable = !profil.inspection;
+  // Ni le secrétariat ni le Super-Admin qui consulte une concession cliente ne touchent aux contrôles Optitraite.
+  const optitraiteModifiable = useEcritureOptitraite();
 
   useEffect(() => {
     if (!open) return;
@@ -345,7 +346,7 @@ export function EquipementDialog({
               </span>
               <input type="date" className="field font-normal" value={dernierOptitraite} onChange={(e) => setDernierOptitraite(e.target.value)} disabled={!optitraiteModifiable} />
               <span className="text-sm font-normal text-muted-foreground">
-                {optitraiteModifiable ? "Contrôle annuel : le prochain est attendu 1 an après cette date." : "Mode Super-Admin : consultation seule."}
+                {optitraiteModifiable ? "Contrôle annuel : le prochain est attendu 1 an après cette date." : "Consultation seule : modifiable par un technicien ou un admin de la concession."}
               </span>
             </label>
           )}
