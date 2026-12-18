@@ -182,6 +182,8 @@ export const supprimerConcession = createServerFn({ method: "POST" })
     // On ferme d'abord l'accès, pour que plus personne n'écrive pendant la suppression.
     const fermeture = await admin.from("concessions").update({ is_active: false }).eq("id", data.id);
     if (fermeture.error) return echec("La concession n'a pas pu être fermée avant suppression", fermeture.error.message);
+    // Si elle était ouverte en visite, on en sort avant de la supprimer.
+    await admin.from("super_admins").update({ inspected_concession_id: null }).eq("inspected_concession_id", data.id);
     const membres = await admin.from("profiles").select("id").eq("concession_id", data.id);
     if (membres.error) return echec("Les comptes de la concession sont illisibles", membres.error.message);
     for (const m of membres.data) {

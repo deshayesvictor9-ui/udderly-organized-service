@@ -332,7 +332,8 @@ export function SupprimerDialog({ concession, onFerme }: { concession: Concessio
   const suppression = useMutation({
     mutationFn: () => supprimer({ data: { id: concession.id, nomConfirme: saisie } }),
     onSuccess: (resultat) => {
-      void qc.invalidateQueries({ queryKey: CLE_CONCESSIONS });
+      // Tout se recharge : si la concession supprimée était ouverte, le bandeau et les données disparaissent.
+      void qc.invalidateQueries();
       if (!resultat.ok) return setErreur(resultat.erreur);
       toast.success(`Concession « ${concession.nom} » supprimée`);
       onFerme();
