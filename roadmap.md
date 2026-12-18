@@ -24,3 +24,5 @@
 - [ ] (connexion de test indisponible) Vérification de la page Préventifs par ferme en étant connecté
 - [x] Messagerie : page Messages (canal « Chat Techniciens » pour techniciens, admins et Super-Admin ; messages directs entre membres), signal temps réel, pastille des non lus, invitation aux notifications posée une seule fois, réglage dans Paramètres
 - [ ] (attend l'autorisation en base : l'outil de modification de la base est désactivé dans les préférences) Donner au serveur l'accès aux tables `chat_rooms`, `chat_members`, `chat_messages`, puis vérifier la messagerie en étant connecté
+- [x] Bloc astreinte : page `/bloc-astreinte` (session ouverte, ajout rapide ferme + tâche, cases à cocher avec auteur et heure, filtres À faire / Fait / Tout, clôture et sessions clôturées), signal temps réel, pastille dans le menu, lecture seule en visite Super-Admin
+- [ ] (attend l'autorisation en base, outil de modification désactivé) Donner au serveur l'accès à `on_call_notes` et `on_call_note_items`, puis vérifier le bloc astreinte en étant connecté

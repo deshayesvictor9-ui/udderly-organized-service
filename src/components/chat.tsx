@@ -11,7 +11,7 @@ export function PastilleNonLus({ nombre, className }: { nombre: number; classNam
   if (nombre <= 0) return null;
   return (
     <span
-      aria-label={`${nombre} message${nombre > 1 ? "s" : ""} non lu${nombre > 1 ? "s" : ""}`}
+      aria-label={`${nombre} en attente`}
       className={cn("inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-destructive px-1.5 text-sm font-bold leading-none text-white", className)}
     >
       {libelleNonLus(nombre)}

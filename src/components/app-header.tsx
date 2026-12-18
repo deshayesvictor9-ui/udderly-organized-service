@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { BarChart3, CalendarClock, ClipboardList, Gauge, History, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
+import { BarChart3, CalendarClock, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
 import { useState } from "react";
 import { PastilleNonLus } from "@/components/chat";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
+import { useBlocAstreinte } from "@/lib/bloc-astreinte";
 import { useChat } from "@/lib/chat";
 import { useStore } from "@/lib/store";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -13,6 +14,7 @@ const LIENS = [
   { to: "/optitraite", label: "Optitraite", icon: Gauge },
   { to: "/chronologie", label: "Chronologie", icon: History },
   { to: "/astreinte", label: "Astreinte", icon: MoonStar },
+  { to: "/bloc-astreinte", label: "Bloc astreinte", icon: ListChecks, depannage: true },
   { to: "/messages", label: "Messages", icon: MessagesSquare },
   { to: "/secretariat", label: "Secrétariat", icon: ClipboardList },
   { to: "/stats", label: "Stats", icon: BarChart3, admin: true },
@@ -24,9 +26,13 @@ export function AppHeader() {
   const [ouvert, setOuvert] = useState(false);
   const { profil } = useStore();
   const { totalNonLus } = useChat();
+  const bloc = useBlocAstreinte();
+  // Pastilles : messages non lus, et lignes restant à faire dans le bloc astreinte.
+  const pastille = (to: string) => (to === "/messages" ? totalNonLus : to === "/bloc-astreinte" ? bloc.aFaire : 0);
   const deconnexion = useDeconnexion();
   // "Stats" n'apparaît que pour l'admin, "Super-Admin" que pour le propriétaire de l'application.
-  const liens = LIENS.filter((l) => (!("admin" in l) || profil.role === "admin") && (!("superAdmin" in l) || profil.superAdmin));
+  // "Bloc astreinte" n'apparaît que pour l'équipe dépannage (techniciens, admins, Super-Admin).
+  const liens = LIENS.filter((l) => (!("admin" in l) || profil.role === "admin") && (!("superAdmin" in l) || profil.superAdmin) && (!("depannage" in l) || bloc.autorise));
   return (
     <header className="bg-primary-strong text-primary-foreground shadow-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4">
@@ -43,12 +49,12 @@ export function AppHeader() {
               key={to}
               to={to}
               activeOptions={{ exact: to === "/" }}
-              className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 font-display text-base font-semibold text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground data-[status=active]:bg-primary-foreground/15 data-[status=active]:text-primary-foreground"
+              className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 font-display text-base font-semibold xl:max-2xl:px-1.5 xl:max-2xl:text-[0.9rem] text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground data-[status=active]:bg-primary-foreground/15 data-[status=active]:text-primary-foreground"
             >
               {/* Sur un écran de PC étroit, les icônes laissent la place aux libellés. */}
               <Icon className="size-5 xl:max-2xl:hidden" aria-hidden />
               {label}
-              {to === "/messages" && <PastilleNonLus nombre={totalNonLus} />}
+              <PastilleNonLus nombre={pastille(to)} />
             </Link>
           ))}
           <button
@@ -106,7 +112,7 @@ export function AppHeader() {
                 >
                   <Icon className="size-6" aria-hidden />
                   {label}
-                  {to === "/messages" && <PastilleNonLus nombre={totalNonLus} className="ml-auto" />}
+                  <PastilleNonLus nombre={pastille(to)} className="ml-auto" />
                 </Link>
               ))}
               <button type="button" className="tap justify-start text-destructive" onClick={() => void deconnexion()}>

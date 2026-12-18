@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
-import { accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
+import { accesBlocAstreinte, compterBloc, filtrerLignesBloc, titreSessionBloc, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
   it("affiche la durée pour un dépannage", () => {
@@ -1089,5 +1089,31 @@ describe("messagerie", () => {
     expect(lireLusChat('{"a":"2026-12-18T10:00:00Z","b":3}')).toEqual({ a: "2026-12-18T10:00:00Z" });
     expect(lireLusChat("pas du json")).toEqual({});
     expect(lireLusChat(null)).toEqual({});
+  });
+});
+
+describe("bloc astreinte", () => {
+  const lignes = [
+    { id: "1", fait: false, faitLe: null, creeLe: "2026-12-15T08:00:00+00:00" },
+    { id: "2", fait: true, faitLe: "2026-12-16T10:00:00+00:00", creeLe: "2026-12-14T08:00:00+00:00" },
+    { id: "3", fait: false, faitLe: null, creeLe: "2026-12-14T09:00:00+00:00" },
+    { id: "4", fait: true, faitLe: "2026-12-17T10:00:00+00:00", creeLe: "2026-12-14T07:00:00+00:00" },
+  ];
+  it("réserve le bloc à l'équipe dépannage, jamais au secrétariat", () => {
+    expect(accesBlocAstreinte({ role: "tech", superAdmin: false })).toBe(true);
+    expect(accesBlocAstreinte({ role: "admin", superAdmin: false })).toBe(true);
+    expect(accesBlocAstreinte({ role: "secretaire", superAdmin: false })).toBe(false);
+  });
+  it("filtre À faire, Fait et Tout", () => {
+    expect(filtrerLignesBloc(lignes, "a-faire").map((l) => l.id)).toEqual(["3", "1"]);
+    expect(filtrerLignesBloc(lignes, "fait").map((l) => l.id)).toEqual(["4", "2"]);
+    expect(filtrerLignesBloc(lignes, "tout").map((l) => l.id)).toEqual(["3", "1", "4", "2"]);
+  });
+  it("compte les lignes de chaque filtre", () => {
+    expect(compterBloc(lignes)).toEqual({ "a-faire": 2, fait: 2, tout: 4 });
+    expect(compterBloc([])).toEqual({ "a-faire": 0, fait: 0, tout: 0 });
+  });
+  it("propose un titre à la semaine", () => {
+    expect(titreSessionBloc("2026-12-18")).toBe("Astreinte du 14/12 au 20/12");
   });
 });
