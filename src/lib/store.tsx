@@ -2,12 +2,13 @@ import { useServerFn } from "@tanstack/react-start";
 import { corrigerHoraires, marquerFeuilleEnvoyee } from "./astreinte.functions";
 import { supprimerEquipement as supprimerEquipementServeur } from "./equipements.functions";
 import { marquerPiecesGarantie } from "./garantie.functions";
+import { listerOptitraite, supprimerControleOptitraite as supprimerControleServeur, validerOptitraite as validerOptitraiteServeur } from "./optitraite.functions";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
-import type { Concession, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
+import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 type Store = {
   profil: Profil;
@@ -58,10 +59,19 @@ type Store = {
   /** Membres de la concession ; vide tant qu'ils ne sont pas chargés. */
   equipe: Membre[];
   modifierHorairesIntervention: (i: Intervention, astreinte: boolean, debut: string, fin: string, motif: string) => Promise<void>;
+  /** Historique des contrôles Optitraite de la concession ; vide tant qu'il n'est pas chargé. */
+  optitraite: ControleOptitraite[];
+  optitraiteCharge: boolean;
+  /** Enregistre le même contrôle pour un ou plusieurs robots ; l'erreur porte le motif du refus. */
+  validerOptitraite: (v: { equipementIds: string[]; date: string; technicien: string; notes: string }) => Promise<void>;
+  /** Corrige à la main la date ("" : aucune) et la note du dernier Optitraite d'un robot. */
+  corrigerOptitraite: (equipementId: string, date: string, notes: string) => Promise<void>;
+  supprimerControleOptitraite: (id: string) => Promise<void>;
 };
 
 const StoreContext = createContext<Store | null>(null);
 
+const OPTITRAITE_EN_VISITE = "Mode Super-Admin : les contrôles Optitraite se modifient depuis un compte de la concession.";
 const SAISIE_EN_VISITE = "Mode Super-Admin : la saisie d'intervention et d'astreinte se fait depuis un compte de la concession.";
 
 // Les clés portent l'utilisateur : le cache d'un compte n'est jamais relu par un autre.
@@ -77,6 +87,7 @@ const cles = (userId: string) => ({
   liensDocs: ["liens-docs", userId] as const,
   astreintes: ["astreintes", userId] as const,
   equipe: ["equipe", userId] as const,
+  optitraite: ["optitraite", userId] as const,
 });
 
 function Etat({ children }: { children: ReactNode }) {
@@ -94,6 +105,9 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const corriger = useServerFn(corrigerHoraires);
   const supprimerEq = useServerFn(supprimerEquipementServeur);
   const marquerGarantie = useServerFn(marquerPiecesGarantie);
+  const lireOptitraite = useServerFn(listerOptitraite);
+  const validerOpti = useServerFn(validerOptitraiteServeur);
+  const supprimerOpti = useServerFn(supprimerControleServeur);
   const CLES = useMemo(() => cles(userId), [userId]);
   const profil = useQuery({ queryKey: CLES.profil, queryFn: () => donnees.chargerProfil(userId) });
   const pret = profil.data?.id === userId && !profil.data.suspendue;
@@ -155,6 +169,44 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   // La feuille d'astreinte et la liste de l'équipe ne bloquent rien non plus.
   const astreintes = useQuery({ queryKey: CLES.astreintes, queryFn: donnees.chargerAstreintes, enabled: pret });
   const equipe = useQuery({ queryKey: CLES.equipe, queryFn: () => donnees.chargerEquipe(concessionVue), enabled: pret });
+  // L'historique Optitraite ne bloque rien : sans lui, les dates des fiches restent affichées.
+  const optitraite = useQuery({ queryKey: CLES.optitraite, queryFn: () => lireOptitraite(), enabled: pret });
+  const rechargerOptitraite = useCallback(
+    () => Promise.all([qc.invalidateQueries({ queryKey: CLES.equipements }), qc.invalidateQueries({ queryKey: CLES.optitraite })]),
+    [qc, CLES],
+  );
+  const refuserEnVisite = useCallback(() => {
+    if (!enInspection) return;
+    toast.error(OPTITRAITE_EN_VISITE);
+    throw new Error(OPTITRAITE_EN_VISITE);
+  }, [enInspection]);
+  const validerOptitraite = useCallback(
+    async (v: { equipementIds: string[]; date: string; technicien: string; notes: string }) => {
+      refuserEnVisite();
+      const resultat = await validerOpti({ data: v });
+      if (!resultat.ok) throw new Error(resultat.erreur);
+      await rechargerOptitraite();
+    },
+    [refuserEnVisite, validerOpti, rechargerOptitraite],
+  );
+  const corrigerOptitraite = useCallback(
+    async (equipementId: string, date: string, notes: string) => {
+      refuserEnVisite();
+      await donnees.corrigerOptitraite(equipementId, date, notes);
+      qc.setQueryData<Equipement[]>(CLES.equipements, (prev) => prev?.map((e) => (e.id === equipementId ? { ...e, dernierOptitraite: date || null, notesOptitraite: notes.trim() } : e)));
+    },
+    [qc, CLES, refuserEnVisite],
+  );
+  const supprimerControleOptitraite = useCallback(
+    async (id: string) => {
+      refuserEnVisite();
+      const resultat = await supprimerOpti({ data: { id } });
+      // Même en cas d'échec partiel, l'écran relit la base.
+      await rechargerOptitraite();
+      if (!resultat.ok) throw new Error(resultat.erreur);
+    },
+    [refuserEnVisite, supprimerOpti, rechargerOptitraite],
+  );
   const enregistrerAstreinte = useCallback(
     async (l: SaisieAstreinte) => {
       if (enInspection) {
@@ -376,9 +428,14 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             marquerAstreintesEnvoyees,
             equipe: equipe.data ?? [],
             modifierHorairesIntervention,
+            optitraite: optitraite.data ?? [],
+            optitraiteCharge: optitraite.isSuccess,
+            validerOptitraite,
+            corrigerOptitraite,
+            supprimerControleOptitraite,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, supprimerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, supprimerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {

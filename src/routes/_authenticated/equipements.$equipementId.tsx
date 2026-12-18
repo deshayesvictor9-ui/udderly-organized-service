@@ -10,6 +10,7 @@ import { BadgeGarantie, BandeauGarantie, texteGarantie } from "@/components/gara
 import { BadgesIdentite } from "@/components/identite-technique";
 import { BadgeStatut, BoutonKit } from "@/components/kit-preventif";
 import { ListeDocs } from "@/components/lien-doc";
+import { LigneOptitraite } from "@/components/optitraite";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { PhotosIntervention } from "@/components/photos";
 import { QrCodeDialog } from "@/components/qr-dialogs";
@@ -226,6 +227,8 @@ function FicheEquipement() {
       {eq.categorie === "Station de traite" && eq.notesEntretien && (
         <p className="mt-2 px-1 text-sm leading-snug text-muted-foreground">Notes entretien : {eq.notesEntretien}</p>
       )}
+
+      {eq.categorie === "Station de traite" && <LigneOptitraite equipement={eq} fermeNom={ferme?.nom ?? ""} />}
 
       <Tabs defaultValue="historique" className="mt-6">
         <TabsList className="h-auto w-full gap-1 rounded-xl border-2 border-primary bg-card p-1">

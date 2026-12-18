@@ -92,6 +92,8 @@ export async function chargerEquipements(): Promise<Equipement[]> {
     prochainEntretien: e.next_maintenance_date,
     notesEntretien: e.maintenance_notes ?? "",
     miseEnRoute: e.commissioning_date,
+    dernierOptitraite: e.last_optitraite_date,
+    notesOptitraite: e.optitraite_notes ?? "",
   }));
 }
 
@@ -194,19 +196,24 @@ export async function enregistrerMisesEnRoute(fermeId: string, robots: readonly 
   }
 }
 
-export type SaisieEquipement = { id?: string; fermeId: string; nom: string; categorie: Categorie; numeroSerie: string; /** Absente : la date de mise en route n'est pas touchée ; "" : effacée. */ miseEnRoute?: string; entretien?: { dernier: string; prochain: string; notes: string } } & IdentiteTechnique;
+export type SaisieEquipement = { id?: string; fermeId: string; nom: string; categorie: Categorie; numeroSerie: string; /** Absente : la date de mise en route n'est pas touchée ; "" : effacée. */ miseEnRoute?: string; /** Absent : le dernier Optitraite n'est pas touché ; "" : effacé. */ dernierOptitraite?: string; entretien?: { dernier: string; prochain: string; notes: string } } & IdentiteTechnique;
 
 export async function enregistrerEquipement(e: SaisieEquipement): Promise<string> {
   const { modele, ...identite } = identiteAEnregistrer(e.categorie, e);
   const entretien = e.entretien
     ? { last_maintenance_date: e.entretien.dernier || null, next_maintenance_date: e.entretien.prochain || null, maintenance_notes: e.entretien.notes.trim() || null }
     : {};
-  const valeurs = { name: e.nom, category: e.categorie, serial_number: e.numeroSerie, robot_model: modele, ...identite, ...entretien, ...(e.miseEnRoute === undefined ? {} : { commissioning_date: e.miseEnRoute || null }) };
+  const valeurs = { name: e.nom, category: e.categorie, serial_number: e.numeroSerie, robot_model: modele, ...identite, ...entretien, ...(e.miseEnRoute === undefined ? {} : { commissioning_date: e.miseEnRoute || null }), ...(e.dernierOptitraite === undefined ? {} : { last_optitraite_date: e.dernierOptitraite || null }) };
   if (e.id) {
     verifier(await supabase.from("equipements").update(valeurs).eq("id", e.id).select("id").single());
     return e.id;
   }
   return verifier(await supabase.from("equipements").insert({ ...valeurs, ferme_id: e.fermeId }).select("id").single()).id;
+}
+
+/** Correction manuelle du dernier Optitraite et de sa note sur la fiche du robot (l'historique des contrôles n'est pas touché). */
+export async function corrigerOptitraite(equipementId: string, date: string, notes: string): Promise<void> {
+  verifier(await supabase.from("equipements").update({ last_optitraite_date: date || null, optitraite_notes: notes.trim() || null }).eq("id", equipementId).select("id").single());
 }
 
 export async function enregistrerNote(equipementId: string, texte: string): Promise<void> {

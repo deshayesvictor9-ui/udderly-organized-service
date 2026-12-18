@@ -202,7 +202,7 @@ export function EquipementDialog({
   fermeNom,
   equipement,
 }: Ouverture & { fermeId: string; fermeNom: string; equipement?: Equipement }) {
-  const { enregistrerEquipement } = useStore();
+  const { enregistrerEquipement, profil } = useStore();
   const [nom, setNom] = useState("");
   const [categorie, setCategorie] = useState<Categorie>("Station de traite");
   const [serie, setSerie] = useState("");
@@ -213,9 +213,13 @@ export function EquipementDialog({
   const [prochainEntretien, setProchainEntretien] = useState("");
   const [notesEntretien, setNotesEntretien] = useState("");
   const [miseEnRoute, setMiseEnRoute] = useState("");
+  const [dernierOptitraite, setDernierOptitraite] = useState("");
+  // Le Super-Admin qui consulte une concession cliente ne touche pas aux contrôles Optitraite.
+  const optitraiteModifiable = !profil.inspection;
 
   useEffect(() => {
     if (!open) return;
+    setDernierOptitraite(equipement?.dernierOptitraite ?? "");
     setNom(equipement?.nom ?? "");
     setCategorie(equipement?.categorie ?? "Station de traite");
     setSerie(equipement?.numeroSerie ?? "");
@@ -239,6 +243,7 @@ export function EquipementDialog({
         numeroSerie: serie.trim(),
         miseEnRoute,
         ...identite,
+        ...(station && optitraiteModifiable ? { dernierOptitraite } : {}),
         ...(station ? { entretien: { dernier: dernierEntretien, prochain: prochainEntretien, notes: notesEntretien } } : {}),
       });
       toast.success(equipement ? "Équipement modifié" : `${nom.trim()} ajouté`);
@@ -332,6 +337,17 @@ export function EquipementDialog({
                 <textarea className="field min-h-24 py-3 font-normal" value={notesEntretien} onChange={(e) => setNotesEntretien(e.target.value)} maxLength={2000} />
               </label>
             </fieldset>
+          )}
+          {station && (
+            <label className={ETIQUETTE}>
+              <span>
+                Dernier Optitraite <span className="font-normal text-muted-foreground">(facultatif)</span>
+              </span>
+              <input type="date" className="field font-normal" value={dernierOptitraite} onChange={(e) => setDernierOptitraite(e.target.value)} disabled={!optitraiteModifiable} />
+              <span className="text-sm font-normal text-muted-foreground">
+                {optitraiteModifiable ? "Contrôle annuel : le prochain est attendu 1 an après cette date." : "Mode Super-Admin : consultation seule."}
+              </span>
+            </label>
           )}
           <button type="submit" className="tap tap-action w-full" disabled={enCours}>
             {enCours ? "Enregistrement…" : equipement ? "Enregistrer" : "Ajouter"}

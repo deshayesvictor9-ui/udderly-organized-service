@@ -14,6 +14,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAstreinteRouteImport } from './routes/_authenticated/astreinte'
 import { Route as AuthenticatedChronologieRouteImport } from './routes/_authenticated/chronologie'
+import { Route as AuthenticatedOptitraiteRouteImport } from './routes/_authenticated/optitraite'
 import { Route as AuthenticatedParametresRouteImport } from './routes/_authenticated/parametres'
 import { Route as AuthenticatedPreventifsRouteImport } from './routes/_authenticated/preventifs'
 import { Route as AuthenticatedSecretariatRouteImport } from './routes/_authenticated/secretariat'
@@ -48,6 +49,11 @@ const AuthenticatedChronologieRoute =
     path: '/chronologie',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedOptitraiteRoute = AuthenticatedOptitraiteRouteImport.update({
+  id: '/optitraite',
+  path: '/optitraite',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedParametresRoute = AuthenticatedParametresRouteImport.update({
   id: '/parametres',
   path: '/parametres',
@@ -98,6 +104,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/astreinte': typeof AuthenticatedAstreinteRoute
   '/chronologie': typeof AuthenticatedChronologieRoute
+  '/optitraite': typeof AuthenticatedOptitraiteRoute
   '/parametres': typeof AuthenticatedParametresRoute
   '/preventifs': typeof AuthenticatedPreventifsRoute
   '/secretariat': typeof AuthenticatedSecretariatRoute
@@ -111,6 +118,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/astreinte': typeof AuthenticatedAstreinteRoute
   '/chronologie': typeof AuthenticatedChronologieRoute
+  '/optitraite': typeof AuthenticatedOptitraiteRoute
   '/parametres': typeof AuthenticatedParametresRoute
   '/preventifs': typeof AuthenticatedPreventifsRoute
   '/secretariat': typeof AuthenticatedSecretariatRoute
@@ -127,6 +135,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/_authenticated/astreinte': typeof AuthenticatedAstreinteRoute
   '/_authenticated/chronologie': typeof AuthenticatedChronologieRoute
+  '/_authenticated/optitraite': typeof AuthenticatedOptitraiteRoute
   '/_authenticated/parametres': typeof AuthenticatedParametresRoute
   '/_authenticated/preventifs': typeof AuthenticatedPreventifsRoute
   '/_authenticated/secretariat': typeof AuthenticatedSecretariatRoute
@@ -144,6 +153,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/astreinte'
     | '/chronologie'
+    | '/optitraite'
     | '/parametres'
     | '/preventifs'
     | '/secretariat'
@@ -157,6 +167,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/astreinte'
     | '/chronologie'
+    | '/optitraite'
     | '/parametres'
     | '/preventifs'
     | '/secretariat'
@@ -172,6 +183,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/_authenticated/astreinte'
     | '/_authenticated/chronologie'
+    | '/_authenticated/optitraite'
     | '/_authenticated/parametres'
     | '/_authenticated/preventifs'
     | '/_authenticated/secretariat'
@@ -223,6 +235,13 @@ declare module '@tanstack/react-router' {
       path: '/chronologie'
       fullPath: '/chronologie'
       preLoaderRoute: typeof AuthenticatedChronologieRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/optitraite': {
+      id: '/_authenticated/optitraite'
+      path: '/optitraite'
+      fullPath: '/optitraite'
+      preLoaderRoute: typeof AuthenticatedOptitraiteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/parametres': {
@@ -287,6 +306,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAstreinteRoute: typeof AuthenticatedAstreinteRoute
   AuthenticatedChronologieRoute: typeof AuthenticatedChronologieRoute
+  AuthenticatedOptitraiteRoute: typeof AuthenticatedOptitraiteRoute
   AuthenticatedParametresRoute: typeof AuthenticatedParametresRoute
   AuthenticatedPreventifsRoute: typeof AuthenticatedPreventifsRoute
   AuthenticatedSecretariatRoute: typeof AuthenticatedSecretariatRoute
@@ -301,6 +321,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAstreinteRoute: AuthenticatedAstreinteRoute,
   AuthenticatedChronologieRoute: AuthenticatedChronologieRoute,
+  AuthenticatedOptitraiteRoute: AuthenticatedOptitraiteRoute,
   AuthenticatedParametresRoute: AuthenticatedParametresRoute,
   AuthenticatedPreventifsRoute: AuthenticatedPreventifsRoute,
   AuthenticatedSecretariatRoute: AuthenticatedSecretariatRoute,

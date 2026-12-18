@@ -14,7 +14,9 @@
 - [x] Chronologie globale, feuille d’astreinte avec PDF, bilan annuel ferme et Stats admin
 - [ ] (accès de test indisponible pour Supabase externe) Vérification des écrans connectés et des téléchargements sur téléphone
 - [x] Équipe : ajout de membre réparé (rattachement explicite à la concession), rôle Admin, changement de rôle, retrait d'un membre
-- [ ] (attend l'autorisation de modifier la base) Date de mise en route et garantie constructeur 1 an : colonnes `equipements.commissioning_date` et `intervention_parts.under_warranty`, saisie, bandeau vert, case « Garantie (à conserver) », PDF, badge et filtre au secrétariat
+- [x] Date de mise en route et garantie constructeur 1 an : colonnes `equipements.commissioning_date` et `intervention_parts.under_warranty`, saisie, bandeau vert, case « Garantie (à conserver) », PDF, badge et filtre au secrétariat
 - [ ] (attend l'autorisation de modifier la base) Date/heure de validation Codial (`interventions.processed_erp_at`, remplie par un déclencheur) affichée à côté de « Saisi ✓ »
 - [x] Espace Super-Admin `/super-admin` (base préparée par le script exécuté par l'utilisateur) : liste et compteurs, création avec premier admin, modification, suspension, suppression en retapant le nom, équipe, bandeau « Mode Super-Admin », écran « accès suspendu »
 - [ ] (connexion de test indisponible) Vérification de l'espace Super-Admin en étant connecté
+- [x] Section Optitraite (contrôle annuel) : liste par priorité, compteurs, filtres, recherche, regroupement par ferme, validation simple ou par ferme, historique, correction et suppression, ligne sur la fiche équipement
+- [ ] (connexion de test indisponible) Vérification de la section Optitraite en étant connecté

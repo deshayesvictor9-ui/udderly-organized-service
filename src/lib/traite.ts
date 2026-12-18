@@ -226,6 +226,9 @@ export type Equipement = {
   notesEntretien: string;
   /** Date de mise en route "AAAA-MM-JJ" ou null : point de départ de la garantie constructeur (1 an). */
   miseEnRoute: string | null;
+  /** Dernier contrôle Optitraite "AAAA-MM-JJ" ou null (jamais fait ou date inconnue). */
+  dernierOptitraite: string | null;
+  notesOptitraite: string;
 };
 
 export type Role = "admin" | "tech" | "secretaire";
@@ -1660,4 +1663,92 @@ export function messageErreurCompte(brut: string | undefined): string {
   if (/invalid.*e-?mail|e-?mail.*invalid|unable to validate email/i.test(m)) return "Adresse e-mail invalide.";
   if (/not allowed|not authorized|invalid api key|bad_jwt|invalid jwt/i.test(m)) return `Le serveur n'a pas les droits pour gérer les comptes (clé d'administration refusée) : ${m}`;
   return `Création refusée par le serveur : ${m || "erreur inconnue"}`;
+}
+
+// ---------------------------------------------------------------------------
+// Optitraite : contrôle annuel des stations de traite (tous les 12 mois)
+// ---------------------------------------------------------------------------
+
+export const INTERVALLE_OPTITRAITE_MOIS = 12;
+
+export type StatutOptitraite = "retard" | "ce-mois" | "mois-prochain" | "a-planifier" | "a-venir";
+
+/** Du plus urgent au moins urgent : c'est aussi l'ordre de tri de la liste. */
+export const STATUTS_OPTITRAITE = ["retard", "ce-mois", "mois-prochain", "a-planifier", "a-venir"] as const satisfies readonly StatutOptitraite[];
+
+export const LIBELLE_OPTITRAITE: Record<StatutOptitraite, string> = {
+  retard: "En retard",
+  "ce-mois": "Ce mois-ci",
+  "mois-prochain": "Mois prochain",
+  "a-planifier": "À planifier",
+  "a-venir": "OK / À venir",
+};
+
+export type EcheanceOptitraite = {
+  dernier: string | null;
+  /** Dernier contrôle + 1 an ; null tant qu'aucun contrôle n'est connu. */
+  prochain: string | null;
+  statut: StatutOptitraite;
+};
+
+/** Prochain Optitraite = dernier + 1 an. Sans date connue : à planifier. Échéance dépassée : en retard. */
+export function echeanceOptitraite(dernier: string | null | undefined, jour: string): EcheanceOptitraite {
+  if (!dernier) return { dernier: null, prochain: null, statut: "a-planifier" };
+  const prochain = ajouterMois(dernier, INTERVALLE_OPTITRAITE_MOIS);
+  return { dernier, prochain, statut: statutEcheance(prochain, jour) };
+}
+
+/** Un contrôle Optitraite enregistré dans l'historique d'un robot. */
+export type ControleOptitraite = { id: string; equipementId: string; date: string; technicien: string; notes: string };
+
+export type LigneOptitraite<E, F> = { equipement: E; ferme: F | undefined; echeance: EcheanceOptitraite };
+
+/** Toutes les stations de traite, par priorité (en retard, ce mois-ci, mois prochain, à planifier, à venir), puis par échéance. */
+export function echeancierOptitraite<E extends Pick<Equipement, "id" | "nom" | "categorie" | "fermeId" | "dernierOptitraite">, F extends Pick<Ferme, "id" | "nom">>(
+  equipements: E[],
+  fermes: F[],
+  jour: string,
+): LigneOptitraite<E, F>[] {
+  const parId = new Map(fermes.map((f) => [f.id, f]));
+  const rang = (s: StatutOptitraite) => STATUTS_OPTITRAITE.indexOf(s);
+  return equipements
+    .filter((e) => e.categorie === "Station de traite")
+    .map((equipement) => ({ equipement, ferme: parId.get(equipement.fermeId), echeance: echeanceOptitraite(equipement.dernierOptitraite, jour) }))
+    .sort(
+      (a, b) =>
+        rang(a.echeance.statut) - rang(b.echeance.statut) ||
+        (a.echeance.prochain ?? "").localeCompare(b.echeance.prochain ?? "") ||
+        (a.ferme?.nom ?? "").localeCompare(b.ferme?.nom ?? "", "fr") ||
+        a.equipement.nom.localeCompare(b.equipement.nom, "fr", { numeric: true }),
+    );
+}
+
+/** Les 3 compteurs du haut de page. "À jour" : contrôle fait et échéance au-delà de ce mois-ci. */
+export function compteursOptitraite(lignes: { echeance: Pick<EcheanceOptitraite, "statut"> }[]): { retard: number; ceMois: number; aJour: number } {
+  const n = (...statuts: StatutOptitraite[]) => lignes.filter((l) => statuts.includes(l.echeance.statut)).length;
+  return { retard: n("retard"), ceMois: n("ce-mois"), aJour: n("mois-prochain", "a-venir") };
+}
+
+/** Filtre par statut ("tous" = aucun) et par recherche sur la ferme (nom, commune) ou le numéro de série. */
+export function filtrerOptitraite<L extends { equipement: Pick<Equipement, "numeroSerie">; ferme: Pick<Ferme, "nom" | "commune"> | undefined; echeance: Pick<EcheanceOptitraite, "statut"> }>(
+  lignes: L[],
+  filtre: StatutOptitraite | "tous",
+  recherche: string,
+): L[] {
+  const q = sansAccents(recherche.trim());
+  return lignes.filter(
+    (l) =>
+      (filtre === "tous" || l.echeance.statut === filtre) &&
+      (!q || sansAccents(`${l.ferme?.nom ?? ""} ${l.ferme?.commune ?? ""} ${l.equipement.numeroSerie}`).includes(q)),
+  );
+}
+
+/** Un contrôle validé ne remplace la date de la fiche que s'il est plus récent, ou si la fiche n'en a pas. */
+export function remplaceDernierOptitraite(actuel: string | null | undefined, nouveau: string): boolean {
+  return !actuel || nouveau >= actuel;
+}
+
+/** Après suppression d'un contrôle : la date la plus récente parmi ceux qui restent, null s'il n'en reste aucun. */
+export function dernierControleRestant(dates: readonly string[]): string | null {
+  return dates.reduce<string | null>((max, d) => (!max || d > max ? d : max), null);
 }

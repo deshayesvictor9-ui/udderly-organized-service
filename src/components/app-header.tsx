@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { BarChart3, CalendarClock, ClipboardList, History, LogOut, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
+import { BarChart3, CalendarClock, ClipboardList, Gauge, History, LogOut, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
 import { useState } from "react";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { useStore } from "@/lib/store";
@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 const LIENS = [
   { to: "/", label: "Fermes", icon: Tractor },
   { to: "/preventifs", label: "Préventifs", icon: CalendarClock },
+  { to: "/optitraite", label: "Optitraite", icon: Gauge },
   { to: "/chronologie", label: "Chronologie", icon: History },
   { to: "/astreinte", label: "Astreinte", icon: MoonStar },
   { to: "/secretariat", label: "Secrétariat", icon: ClipboardList },
@@ -40,7 +41,8 @@ export function AppHeader() {
               activeOptions={{ exact: to === "/" }}
               className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 font-display text-base font-semibold text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground data-[status=active]:bg-primary-foreground/15 data-[status=active]:text-primary-foreground"
             >
-              <Icon className="size-5" aria-hidden />
+              {/* Sur un écran de PC étroit, les icônes laissent la place aux libellés. */}
+              <Icon className="size-5 xl:max-2xl:hidden" aria-hidden />
               {label}
             </Link>
           ))}

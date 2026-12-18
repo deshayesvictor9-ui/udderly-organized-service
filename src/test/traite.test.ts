@@ -946,3 +946,43 @@ describe("accès du compte : Super-Admin, visite d'une concession, suspension", 
     expect(lireEtatAcces({ user_id: "u", error: "Profil introuvable." })).toBeNull();
   });
 });
+
+describe("Optitraite : contrôle annuel", async () => {
+  const { compteursOptitraite, dernierControleRestant, echeanceOptitraite, echeancierOptitraite, filtrerOptitraite, remplaceDernierOptitraite } = await import("@/lib/traite");
+  const jour = "2026-12-18";
+  it("le prochain Optitraite est attendu 1 an après le dernier", () => {
+    expect(echeanceOptitraite("2026-03-12", jour).prochain).toBe("2027-03-12");
+  });
+  it("donne le statut selon l'échéance : en retard, ce mois-ci, mois prochain, à venir, à planifier sans date", () => {
+    expect(echeanceOptitraite("2025-12-17", jour).statut).toBe("retard");
+    expect(echeanceOptitraite("2025-12-18", jour).statut).toBe("ce-mois");
+    expect(echeanceOptitraite("2025-12-30", jour).statut).toBe("ce-mois");
+    expect(echeanceOptitraite("2026-01-10", jour).statut).toBe("mois-prochain");
+    expect(echeanceOptitraite("2026-09-01", jour).statut).toBe("a-venir");
+    expect(echeanceOptitraite(null, jour)).toEqual({ dernier: null, prochain: null, statut: "a-planifier" });
+  });
+  const fermes = [{ id: "f1", nom: "GAEC du Pré", commune: "Vire" }, { id: "f2", nom: "EARL Été", commune: "Caen" }];
+  const robot = (id: string, fermeId: string, dernierOptitraite: string | null, categorie: "Station de traite" | "Autre" = "Station de traite") => ({ id, nom: id, categorie, fermeId, numeroSerie: `SN-${id}`, dernierOptitraite });
+  const parc = [robot("ok", "f1", "2026-09-01"), robot("jamais", "f1", null), robot("retard", "f2", "2025-03-25"), robot("prochain", "f2", "2026-01-10"), robot("mois", "f1", "2025-12-30"), robot("tank", "f1", null, "Autre")];
+  const lignes = echeancierOptitraite(parc, fermes, jour);
+  it("ne liste que les stations de traite, triées par priorité", () => {
+    expect(lignes.map((l) => l.equipement.id)).toEqual(["retard", "mois", "prochain", "jamais", "ok"]);
+  });
+  it("compte les robots en retard, à faire ce mois-ci et à jour", () => {
+    expect(compteursOptitraite(lignes)).toEqual({ retard: 1, ceMois: 1, aJour: 2 });
+  });
+  it("filtre par statut et recherche la ferme ou le numéro de série, sans tenir compte des accents", () => {
+    expect(filtrerOptitraite(lignes, "retard", "").map((l) => l.equipement.id)).toEqual(["retard"]);
+    expect(filtrerOptitraite(lignes, "tous", "ete").map((l) => l.equipement.id)).toEqual(["retard", "prochain"]);
+    expect(filtrerOptitraite(lignes, "tous", "sn-jam").map((l) => l.equipement.id)).toEqual(["jamais"]);
+  });
+  it("une validation ne remplace la date de la fiche que si elle est plus récente ou si la fiche est vide", () => {
+    expect(remplaceDernierOptitraite(null, "2026-12-18")).toBe(true);
+    expect(remplaceDernierOptitraite("2026-03-12", "2026-12-18")).toBe(true);
+    expect(remplaceDernierOptitraite("2026-12-18", "2025-06-01")).toBe(false);
+  });
+  it("après une suppression, la date revient au contrôle restant le plus récent", () => {
+    expect(dernierControleRestant(["2024-05-02", "2025-06-01", "2023-01-09"])).toBe("2025-06-01");
+    expect(dernierControleRestant([])).toBeNull();
+  });
+});
