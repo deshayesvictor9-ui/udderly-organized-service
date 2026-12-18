@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
-import { ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
+import { ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
   it("affiche la durée pour un dépannage", () => {
@@ -1034,5 +1034,16 @@ describe("préventifs par ferme : kits, échéances et vues par mois", async () 
   it("nomme les mois en clair", () => {
     expect(libelleMois("2026-12")).toBe("Décembre 2026");
     expect(libelleMois("2027-01-20", true)).toBe("Janv. 2027");
+  });
+});
+
+describe("taille des documents techniques", () => {
+  it("accepte un PDF jusqu'à la limite comprise", () => {
+    expect(erreurTailleDoc(0)).toBeNull();
+    expect(erreurTailleDoc(TAILLE_MAX_DOC)).toBeNull();
+  });
+
+  it("refuse un PDF plus gros que la limite en nommant cette limite", () => {
+    expect(erreurTailleDoc(TAILLE_MAX_DOC + 1)).toBe(`Fichier trop volumineux (${LIMITE_DOC_MO} Mo au plus).`);
   });
 });

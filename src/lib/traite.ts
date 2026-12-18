@@ -1854,3 +1854,18 @@ export function robotTypeDeFerme(nom: string, stations: readonly Pick<Equipement
     options: [...new Set(stations.flatMap((s) => s.options))],
   };
 }
+
+// ---------------------------------------------------------------------------
+// Documents techniques (PDF) : taille acceptée à l'ajout
+// ---------------------------------------------------------------------------
+
+/** Taille maximale d'un PDF technique, en mégaoctets. Doit rester sous la limite du dossier de fichiers. */
+export const LIMITE_DOC_MO = 50;
+
+/** Taille maximale d'un PDF technique, en octets. */
+export const TAILLE_MAX_DOC = LIMITE_DOC_MO * 1024 * 1024;
+
+/** Message d'erreur si le PDF dépasse la taille acceptée, sinon null. */
+export function erreurTailleDoc(taille: number): string | null {
+  return taille > TAILLE_MAX_DOC ? `Fichier trop volumineux (${LIMITE_DOC_MO} Mo au plus).` : null;
+}

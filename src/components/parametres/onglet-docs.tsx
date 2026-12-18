@@ -16,10 +16,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStore } from "@/lib/store";
-import { CIBLES_DOC, generationsDuDoc, MODELES_DOC, OPTIONS_DOC, type CibleDoc, type DocTechnique, type Generation, type ModeleDoc, type OptionDoc } from "@/lib/traite";
+import { CIBLES_DOC, erreurTailleDoc, generationsDuDoc, MODELES_DOC, OPTIONS_DOC, type CibleDoc, type DocTechnique, type Generation, type ModeleDoc, type OptionDoc } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
-const TAILLE_MAX = 25 * 1024 * 1024;
 
 function DocDialog({ open, onOpenChange, doc }: { open: boolean; onOpenChange: (o: boolean) => void; doc?: DocTechnique }) {
   const { ajouterDoc, modifierDoc } = useStore();
@@ -47,7 +46,8 @@ function DocDialog({ open, onOpenChange, doc }: { open: boolean; onOpenChange: (
 
   function choisir(choisi: File) {
     if (choisi.type !== "application/pdf" && !/\.pdf$/i.test(choisi.name)) return setErreur("Choisissez un fichier PDF.");
-    if (choisi.size > TAILLE_MAX) return setErreur("Fichier trop volumineux (25 Mo au plus).");
+    const tropGros = erreurTailleDoc(choisi.size);
+    if (tropGros) return setErreur(tropGros);
     setErreur("");
     setPdf(choisi);
     if (!titre.trim()) setTitre(choisi.name.replace(/\.pdf$/i, "").slice(0, 200));
