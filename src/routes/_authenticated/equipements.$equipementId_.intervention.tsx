@@ -182,7 +182,9 @@ function NouvelleIntervention() {
   const ferme = fermes.find((f) => f.id === eq.fermeId);
   const depannage = b.type === "depannage";
   // Cycle préventif : le prochain kit de la ferme s'il est connu, sinon dernière visite + 1 ; le technicien peut choisir un autre numéro.
-  const visiteProposee = ferme?.prochainKit ?? prochaineVisite(interventions.filter((i) => i.equipementId === equipementId));
+  // Entretien de la ferme déjà enregistré ce jour-là (autre robot de la même ferme) : même kit, le cycle n'avance pas deux fois.
+  const memeEntretien = ferme?.dernierKit && ferme.dernierEntretien === (b.date || aujourdhui()) ? ferme.dernierKit : null;
+  const visiteProposee = memeEntretien ?? ferme?.prochainKit ?? prochaineVisite(interventions.filter((i) => i.equipementId === equipementId));
   const visite = b.visite && b.visite >= 1 && b.visite <= VISITES_CYCLE ? b.visite : visiteProposee;
 
   // Astreinte : détectée d'après le jour et les heures, mais le technicien garde la main sur l'interrupteur.

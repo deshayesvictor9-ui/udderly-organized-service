@@ -429,7 +429,9 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       if (i.type === "preventif") {
         const robot = qc.getQueryData<Equipement[]>(CLES.equipements)?.find((e) => e.id === i.equipementId);
         const ferme = qc.getQueryData<Ferme[]>(CLES.fermes)?.find((f) => f.id === robot?.fermeId);
-        if (robot?.categorie === "Station de traite" && ferme && entretienPlusRecent(ferme.dernierEntretien, i.date)) {
+        // Entretien de la ferme déjà enregistré ce jour-là avec son kit (autre robot de la ferme) : le cycle n'avance pas une 2e fois.
+        const dejaCompte = ferme?.dernierEntretien === i.date && ferme.dernierKit !== null;
+        if (robot?.categorie === "Station de traite" && ferme && !dejaCompte && entretienPlusRecent(ferme.dernierEntretien, i.date)) {
           // L'intervention est enregistrée : un échec ici ne doit pas la faire croire perdue.
           await ecrireSuivi(ferme.id, suiviApresEntretien(i.date, i.numeroVisite)).catch(() =>
             toast.warning("Intervention enregistrée, mais l'échéance préventive de la ferme n'a pas pu être mise à jour. Corrigez-la dans « Préventifs »."),
