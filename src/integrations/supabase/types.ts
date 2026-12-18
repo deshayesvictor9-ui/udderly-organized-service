@@ -63,10 +63,12 @@ export type Database = {
           ferme_id: string
           generation: string | null
           id: string
+          last_kit_number: number | null
           last_maintenance_date: string | null
           last_optitraite_date: string | null
           maintenance_notes: string | null
           name: string
+          next_kit_number: number | null
           next_maintenance_date: string | null
           options: string[]
           optitraite_notes: string | null
@@ -84,10 +86,12 @@ export type Database = {
           ferme_id: string
           generation?: string | null
           id?: string
+          last_kit_number?: number | null
           last_maintenance_date?: string | null
           last_optitraite_date?: string | null
           maintenance_notes?: string | null
           name: string
+          next_kit_number?: number | null
           next_maintenance_date?: string | null
           options?: string[]
           optitraite_notes?: string | null
@@ -104,10 +108,12 @@ export type Database = {
           ferme_id?: string
           generation?: string | null
           id?: string
+          last_kit_number?: number | null
           last_maintenance_date?: string | null
           last_optitraite_date?: string | null
           maintenance_notes?: string | null
           name?: string
+          next_kit_number?: number | null
           next_maintenance_date?: string | null
           options?: string[]
           optitraite_notes?: string | null
@@ -206,7 +212,12 @@ export type Database = {
           gate_code: string
           id: string
           ip_plan: string
+          last_kit_number: number | null
+          last_maintenance_date: string | null
+          maintenance_notes: string | null
           name: string
+          next_kit_number: number | null
+          next_maintenance_date: string | null
           phone: string
           phone_secondary: string
           server_ip: string
@@ -224,7 +235,12 @@ export type Database = {
           gate_code?: string
           id?: string
           ip_plan?: string
+          last_kit_number?: number | null
+          last_maintenance_date?: string | null
+          maintenance_notes?: string | null
           name: string
+          next_kit_number?: number | null
+          next_maintenance_date?: string | null
           phone?: string
           phone_secondary?: string
           server_ip?: string
@@ -241,7 +257,12 @@ export type Database = {
           gate_code?: string
           id?: string
           ip_plan?: string
+          last_kit_number?: number | null
+          last_maintenance_date?: string | null
+          maintenance_notes?: string | null
           name?: string
+          next_kit_number?: number | null
+          next_maintenance_date?: string | null
           phone?: string
           phone_secondary?: string
           server_ip?: string
