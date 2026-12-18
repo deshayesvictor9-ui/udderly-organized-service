@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { BandeauGarantie } from "@/components/garantie";
+import { SelecteurPieces } from "@/components/pieces-intervention";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStore } from "@/lib/store";
-import { ajouterMois, aujourdhui, formatDateCourte, INTERVALLE_PREVENTIF_MOIS, kitPrecedent, kitSuivant, libelleMois, VISITES_CYCLE, type Ferme } from "@/lib/traite";
+import { ajouterMois, aujourdhui, formatDateCourte, INTERVALLE_PREVENTIF_MOIS, kitPrecedent, kitSuivant, libelleMois, sousGarantie, VISITES_CYCLE, type Ferme, type Piece } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 const KITS = Array.from({ length: VISITES_CYCLE }, (_, n) => n + 1);
@@ -27,10 +29,15 @@ function ChoixKit({ label, valeur, onChange, vide }: { label: string; valeur: nu
 
 /** "Marquer fait" : date de l'entretien réalisé, kit effectué, aperçu du prochain, rapport d'intervention en option. */
 export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null; onOpenChange: (o: boolean) => void }) {
-  const { validerPreventifFerme } = useStore();
+  const { validerPreventifFerme, equipements } = useStore();
   const [date, setDate] = useState("");
   const [kit, setKit] = useState<number | null>(null);
   const [rapport, setRapport] = useState(false);
+  // Détails du rapport, demandés seulement quand la case est cochée.
+  const [travaux, setTravaux] = useState("");
+  const [pieces, setPieces] = useState<Piece[]>([]);
+  const [duree, setDuree] = useState("");
+  const [robotId, setRobotId] = useState("");
   const [enCours, setEnCours] = useState(false);
   const id = ferme?.id;
 
@@ -39,6 +46,10 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
     setDate(aujourdhui());
     setKit(ferme.prochainKit);
     setRapport(false);
+    setTravaux("");
+    setPieces([]);
+    setDuree("");
+    setRobotId("");
     // Relu à l'ouverture seulement : une saisie en cours n'est jamais écrasée.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -48,7 +59,14 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
     if (!ferme || !date) return;
     setEnCours(true);
     try {
-      await validerPreventifFerme({ fermeId: ferme.id, date, kit, creerRapport: rapport });
+      const minutes = Math.round(Number(duree));
+      await validerPreventifFerme({
+        fermeId: ferme.id,
+        date,
+        kit,
+        creerRapport: rapport,
+        ...(rapport && robot ? { details: { equipementId: robot.id, travaux, pieces, dureeMinutes: minutes > 0 ? minutes : null } } : {}),
+      });
       toast.success(`${ferme.nom} : préventif validé`, { description: `Prochain entretien le ${formatDateCourte(ajouterMois(date, INTERVALLE_PREVENTIF_MOIS))}` });
       onOpenChange(false);
     } catch (err) {
@@ -60,11 +78,15 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
     }
   }
 
+  // Le rapport remonte par robot : les détails saisis vont sur le robot choisi, le premier par défaut.
+  const stations = equipements.filter((e) => e.fermeId === id && e.categorie === "Station de traite");
+  const robot = stations.find((e) => e.id === robotId) ?? stations[0];
+  const garantie = sousGarantie(robot?.miseEnRoute, date || aujourdhui());
   const prochain = date ? ajouterMois(date, INTERVALLE_PREVENTIF_MOIS) : null;
   const kitAVenir = kit ? kitSuivant(kit) : (ferme?.prochainKit ?? null);
   return (
     <Dialog open={ferme !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className={"max-h-[92dvh] overflow-y-auto overscroll-contain " + (rapport ? "sm:max-w-2xl" : "sm:max-w-md")}>
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">Marquer fait</DialogTitle>
           <DialogDescription className="text-base">{ferme?.nom}</DialogDescription>
@@ -82,6 +104,46 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
             <input type="checkbox" className="bigcheck" checked={rapport} onChange={(e) => setRapport(e.target.checked)} />
             Créer aussi un rapport d'intervention préventive (à saisir dans Codial)
           </label>
+          {rapport && stations.length === 0 && (
+            <p role="status" className="rounded-xl border-2 border-border bg-secondary px-4 py-3 font-semibold leading-snug text-secondary-foreground">
+              Cette ferme n'a pas de station de traite : aucun rapport ne sera créé.
+            </p>
+          )}
+          {rapport && robot && (
+            <section aria-label="Détails du rapport" className="flex flex-col gap-4 rounded-xl border-2 border-border bg-card p-3">
+              <label className={ETIQUETTE}>
+                <span>
+                  Travaux effectués (en plus du kit) <span className="font-normal text-muted-foreground">(optionnel)</span>
+                </span>
+                <textarea className="field min-h-24 py-3 font-normal" value={travaux} onChange={(e) => setTravaux(e.target.value)} maxLength={2000} placeholder="Travaux supplémentaires effectués en plus du kit..." />
+                <span className="text-sm font-normal text-muted-foreground">Le rapport indiquera « {kit ? `Entretien préventif Kit ${kit}` : "Entretien préventif"} », suivi de ce texte.</span>
+              </label>
+              <div>
+                <h3 className="font-display text-xl font-bold">Pièces posées en plus (hors kit)</h3>
+                {garantie && <BandeauGarantie className="mt-2">{"Équipement sous garantie (< 1 an) — garder les pièces démontées pour retour constructeur éventuel."}</BandeauGarantie>}
+                <SelecteurPieces pieces={pieces} onChange={setPieces} garantie={garantie} prefixe="preventif-piece" />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1 text-sm font-semibold text-muted-foreground">
+                  Durée en minutes (optionnel)
+                  <input type="number" inputMode="numeric" min={0} max={1440} step={5} className="field font-normal text-foreground" value={duree} onChange={(e) => setDuree(e.target.value)} placeholder="Ex. 90" />
+                </label>
+                {stations.length > 1 && (
+                  <label className="flex flex-col gap-1 text-sm font-semibold text-muted-foreground">
+                    Robot concerné par ces détails
+                    <select className="field font-normal text-foreground" value={robot.id} onChange={(e) => setRobotId(e.target.value)}>
+                      {stations.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.nom}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+              {stations.length > 1 && <p className="text-sm leading-snug text-muted-foreground">Un rapport est créé pour chacun des {stations.length} robots ; les travaux, pièces et durée ci-dessus vont sur le robot choisi.</p>}
+            </section>
+          )}
           <button type="submit" className="tap tap-action w-full" disabled={enCours}>
             {enCours ? "Enregistrement…" : "Valider"}
           </button>

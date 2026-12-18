@@ -1801,6 +1801,17 @@ export function suiviApresEntretien(date: string, kit: number | null): SaisieSui
   };
 }
 
+/** Détails saisis dans « Marquer fait » pour le rapport du robot choisi : travaux en plus du kit, pièces hors kit, durée. */
+export type DetailsRapportPreventif = { equipementId: string; travaux: string; pieces: Piece[]; dureeMinutes: number | null };
+
+/** Travaux d'un rapport préventif créé depuis l'échéancier : la mention du kit réalisé, puis les travaux saisis en plus. */
+export function travauxPreventif(kit: number | null, travaux: string): string {
+  const fait = kitValide(kit);
+  const mention = fait ? `Entretien préventif Kit ${fait}` : "Entretien préventif";
+  const plus = travaux.trim();
+  return plus ? `${mention}\n${plus}` : mention;
+}
+
 /** Une intervention préventive ne déplace l'échéance de la ferme que si elle n'est pas plus ancienne que son dernier entretien. */
 export function entretienPlusRecent(dernier: string | null | undefined, date: string): boolean {
   return !dernier || date >= dernier;
@@ -1954,52 +1965,6 @@ export function jourMessage(date: string, maintenant: Date = new Date()): string
   if (jour(d) === jour(maintenant)) return "Aujourd'hui";
   if (jour(d) === jour(new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate() - 1))) return "Hier";
   return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-}
-
-// ---------------------------------------------------------------------------------------------
-// Bloc astreinte : bloc-notes partagé de l'équipe dépannage (sessions et lignes à cocher).
-// ---------------------------------------------------------------------------------------------
-
-export type SessionBloc = { id: string; titre: string; active: boolean; creeLe: string; creePar: string };
-export type LigneBloc = {
-  id: string;
-  ferme: string;
-  contenu: string;
-  fait: boolean;
-  /** Nom de celui qui a coché, vide tant que ce n'est pas fait. */
-  faitPar: string;
-  faitLe: string | null;
-  creePar: string;
-  creeLe: string;
-};
-export type ArchiveBloc = { id: string; titre: string; creeLe: string; total: number; faits: number };
-export type FiltreBloc = "a-faire" | "fait" | "tout";
-export const FILTRES_BLOC: readonly { id: FiltreBloc; label: string }[] = [
-  { id: "a-faire", label: "À faire" },
-  { id: "fait", label: "Fait" },
-  { id: "tout", label: "Tout" },
-];
-export const LONGUEUR_MAX_LIGNE_BLOC = 500;
-
-/** Le bloc astreinte est réservé à l'équipe dépannage : techniciens, admins et Super-Admin, jamais le secrétariat. */
-export const accesBlocAstreinte = accesCanalTechniciens;
-
-export function compterBloc(lignes: readonly Pick<LigneBloc, "fait">[]): Record<FiltreBloc, number> {
-  const faits = lignes.filter((l) => l.fait).length;
-  return { "a-faire": lignes.length - faits, fait: faits, tout: lignes.length };
-}
-
-/** « À faire » : les plus anciennes d'abord ; « Fait » : les dernières cochées d'abord ; « Tout » : à faire puis fait. */
-export function filtrerLignesBloc<L extends Pick<LigneBloc, "fait" | "faitLe" | "creeLe">>(lignes: readonly L[], filtre: FiltreBloc): L[] {
-  const aFaire = lignes.filter((l) => !l.fait).sort((a, b) => a.creeLe.localeCompare(b.creeLe));
-  const faits = lignes.filter((l) => l.fait).sort((a, b) => (b.faitLe ?? "").localeCompare(a.faitLe ?? ""));
-  return filtre === "a-faire" ? aFaire : filtre === "fait" ? faits : [...aFaire, ...faits];
-}
-
-/** Titre proposé pour une nouvelle session : la semaine (lundi au dimanche) du jour donné. */
-export function titreSessionBloc(jour: string): string {
-  const { debut, fin } = semaineDe(jour);
-  return `Astreinte du ${formatDateCourte(debut).slice(0, 5)} au ${formatDateCourte(fin).slice(0, 5)}`;
 }
 
 // ---------------------------------------------------------------------------------------------

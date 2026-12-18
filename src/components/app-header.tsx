@@ -1,10 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { BarChart3, CalendarClock, Fan, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
+import { BarChart3, CalendarClock, Fan, ClipboardList, Gauge, History, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
 import { useState } from "react";
 import { PastilleNonLus } from "@/components/chat";
 import { BadgeReseau, BandeReseau } from "@/components/compresseurs";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
-import { useBlocAstreinte } from "@/lib/bloc-astreinte";
 import { useChat } from "@/lib/chat";
 import { useStore } from "@/lib/store";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -16,7 +15,6 @@ const LIENS = [
   { to: "/optitraite", label: "Optitraite", icon: Gauge },
   { to: "/chronologie", label: "Chronologie", icon: History },
   { to: "/astreinte", label: "Astreinte", icon: MoonStar },
-  { to: "/bloc-astreinte", label: "Bloc astreinte", icon: ListChecks, depannage: true },
   { to: "/messages", label: "Messages", icon: MessagesSquare },
   { to: "/secretariat", label: "Secrétariat", icon: ClipboardList },
   { to: "/stats", label: "Stats", icon: BarChart3, admin: true },
@@ -28,13 +26,11 @@ export function AppHeader() {
   const [ouvert, setOuvert] = useState(false);
   const { profil } = useStore();
   const { totalNonLus } = useChat();
-  const bloc = useBlocAstreinte();
-  // Pastilles : messages non lus, et lignes restant à faire dans le bloc astreinte.
-  const pastille = (to: string) => (to === "/messages" ? totalNonLus : to === "/bloc-astreinte" ? bloc.aFaire : 0);
+  // Pastille : messages non lus.
+  const pastille = (to: string) => (to === "/messages" ? totalNonLus : 0);
   const deconnexion = useDeconnexion();
   // "Stats" n'apparaît que pour l'admin, "Super-Admin" que pour le propriétaire de l'application.
-  // "Bloc astreinte" n'apparaît que pour l'équipe dépannage (techniciens, admins, Super-Admin).
-  const liens = LIENS.filter((l) => (!("admin" in l) || profil.role === "admin") && (!("superAdmin" in l) || profil.superAdmin) && (!("depannage" in l) || bloc.autorise));
+  const liens = LIENS.filter((l) => (!("admin" in l) || profil.role === "admin") && (!("superAdmin" in l) || profil.superAdmin));
   return (
     <header className="bg-primary-strong text-primary-foreground shadow-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4">

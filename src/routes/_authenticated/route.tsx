@@ -4,7 +4,6 @@ import { InviteNotifications } from "@/components/chat";
 import { BandeauSuperAdmin } from "@/components/super-admin/bandeau";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { supabase } from "@/integrations/supabase/client";
-import { BlocAstreinteProvider } from "@/lib/bloc-astreinte";
 import { ChatProvider } from "@/lib/chat";
 import { FileAttenteProvider } from "@/lib/file-attente";
 import { PreferencesProvider } from "@/lib/preferences";
@@ -31,7 +30,6 @@ function Espace() {
         {/* La messagerie entoure l'en-tête (pastille des non lus) et toutes les pages. */}
         <FileAttenteProvider userId={userId}>
         <ChatProvider userId={userId}>
-          <BlocAstreinteProvider userId={userId}>
           {/* Le bandeau Super-Admin et l'en-tête restent ensemble en haut de l'écran. */}
           <div className="sticky top-0 z-40">
             <BandeauSuperAdmin />
@@ -39,7 +37,6 @@ function Espace() {
           </div>
           <Outlet />
           <InviteNotifications />
-          </BlocAstreinteProvider>
         </ChatProvider>
         </FileAttenteProvider>
       </StoreProvider>

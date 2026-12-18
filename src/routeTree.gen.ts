@@ -13,7 +13,6 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAstreinteRouteImport } from './routes/_authenticated/astreinte'
-import { Route as AuthenticatedBlocAstreinteRouteImport } from './routes/_authenticated/bloc-astreinte'
 import { Route as AuthenticatedChronologieRouteImport } from './routes/_authenticated/chronologie'
 import { Route as AuthenticatedCompresseursRouteImport } from './routes/_authenticated/compresseurs'
 import { Route as AuthenticatedMessagesRouteImport } from './routes/_authenticated/messages'
@@ -46,12 +45,6 @@ const AuthenticatedAstreinteRoute = AuthenticatedAstreinteRouteImport.update({
   path: '/astreinte',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedBlocAstreinteRoute =
-  AuthenticatedBlocAstreinteRouteImport.update({
-    id: '/bloc-astreinte',
-    path: '/bloc-astreinte',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedChronologieRoute =
   AuthenticatedChronologieRouteImport.update({
     id: '/chronologie',
@@ -123,7 +116,6 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
   '/astreinte': typeof AuthenticatedAstreinteRoute
-  '/bloc-astreinte': typeof AuthenticatedBlocAstreinteRoute
   '/chronologie': typeof AuthenticatedChronologieRoute
   '/compresseurs': typeof AuthenticatedCompresseursRoute
   '/messages': typeof AuthenticatedMessagesRoute
@@ -140,7 +132,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/astreinte': typeof AuthenticatedAstreinteRoute
-  '/bloc-astreinte': typeof AuthenticatedBlocAstreinteRoute
   '/chronologie': typeof AuthenticatedChronologieRoute
   '/compresseurs': typeof AuthenticatedCompresseursRoute
   '/messages': typeof AuthenticatedMessagesRoute
@@ -160,7 +151,6 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/_authenticated/astreinte': typeof AuthenticatedAstreinteRoute
-  '/_authenticated/bloc-astreinte': typeof AuthenticatedBlocAstreinteRoute
   '/_authenticated/chronologie': typeof AuthenticatedChronologieRoute
   '/_authenticated/compresseurs': typeof AuthenticatedCompresseursRoute
   '/_authenticated/messages': typeof AuthenticatedMessagesRoute
@@ -181,7 +171,6 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/astreinte'
-    | '/bloc-astreinte'
     | '/chronologie'
     | '/compresseurs'
     | '/messages'
@@ -198,7 +187,6 @@ export interface FileRouteTypes {
   to:
     | '/auth'
     | '/astreinte'
-    | '/bloc-astreinte'
     | '/chronologie'
     | '/compresseurs'
     | '/messages'
@@ -217,7 +205,6 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/_authenticated/astreinte'
-    | '/_authenticated/bloc-astreinte'
     | '/_authenticated/chronologie'
     | '/_authenticated/compresseurs'
     | '/_authenticated/messages'
@@ -266,13 +253,6 @@ declare module '@tanstack/react-router' {
       path: '/astreinte'
       fullPath: '/astreinte'
       preLoaderRoute: typeof AuthenticatedAstreinteRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/bloc-astreinte': {
-      id: '/_authenticated/bloc-astreinte'
-      path: '/bloc-astreinte'
-      fullPath: '/bloc-astreinte'
-      preLoaderRoute: typeof AuthenticatedBlocAstreinteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/chronologie': {
@@ -364,7 +344,6 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAstreinteRoute: typeof AuthenticatedAstreinteRoute
-  AuthenticatedBlocAstreinteRoute: typeof AuthenticatedBlocAstreinteRoute
   AuthenticatedChronologieRoute: typeof AuthenticatedChronologieRoute
   AuthenticatedCompresseursRoute: typeof AuthenticatedCompresseursRoute
   AuthenticatedMessagesRoute: typeof AuthenticatedMessagesRoute
@@ -382,7 +361,6 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAstreinteRoute: AuthenticatedAstreinteRoute,
-  AuthenticatedBlocAstreinteRoute: AuthenticatedBlocAstreinteRoute,
   AuthenticatedChronologieRoute: AuthenticatedChronologieRoute,
   AuthenticatedCompresseursRoute: AuthenticatedCompresseursRoute,
   AuthenticatedMessagesRoute: AuthenticatedMessagesRoute,

@@ -9,7 +9,7 @@ import { enregistrerSuiviFerme as enregistrerSuiviServeur } from "./preventifs.f
 import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
-import { entretienPlusRecent, prochaineVisite, suiviApresEntretien, type SaisieSuivi } from "./traite";
+import { entretienPlusRecent, prochaineVisite, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 type Store = {
@@ -72,7 +72,7 @@ type Store = {
   /** Enregistre le suivi préventif d'une ferme (dates, kits, notes) sur la ferme et ses stations ; l'erreur porte le motif du refus. */
   enregistrerSuiviFerme: (fermeId: string, suivi: SaisieSuivi) => Promise<void>;
   /** "Marquer fait" : entretien réalisé à `date` avec le kit `kit` (null : non précisé), avec ou sans rapport d'intervention par robot. */
-  validerPreventifFerme: (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean }) => Promise<void>;
+  validerPreventifFerme: (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean; details?: DetailsRapportPreventif }) => Promise<void>;
 };
 
 const StoreContext = createContext<Store | null>(null);
@@ -371,7 +371,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [enInspection, ecrireSuivi],
   );
   const validerPreventifFerme = useCallback(
-    async (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean }) => {
+    async (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean; details?: DetailsRapportPreventif }) => {
       if (enInspection) {
         toast.error(PREVENTIF_EN_VISITE);
         throw new Error(PREVENTIF_EN_VISITE);
@@ -381,18 +381,25 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       // Un rapport par station de traite : c'est par robot que le secrétariat saisit dans Codial.
       const stations = (qc.getQueryData<Equipement[]>(CLES.equipements) ?? []).filter((e) => e.fermeId === v.fermeId && e.categorie === "Station de traite");
       const toutes = qc.getQueryData<Intervention[]>(CLES.interventions) ?? [];
+      // Travaux, pièces hors kit et durée saisis dans « Marquer fait » : portés par le rapport du robot choisi (le premier à défaut).
+      const cible = stations.find((e) => e.id === v.details?.equipementId) ?? stations[0];
+      let garantieManquee = false;
       try {
         for (const e of stations) {
-          await donnees.creerIntervention({
+          const plus = e.id === cible?.id ? v.details : undefined;
+          const pieces = (plus?.pieces ?? [])
+            .filter((p) => p.reference.trim())
+            .map((p) => ({ ...p, reference: p.reference.trim(), designation: p.designation.trim(), quantite: Math.max(1, p.quantite || 1), sousGarantie: p.sousGarantie ?? sousGarantie(e.miseEnRoute, v.date) }));
+          const id = await donnees.creerIntervention({
             equipementId: e.id,
             date: v.date,
             type: "preventif",
             technicien: profil.data?.nomComplet ?? "",
-            dureeMinutes: null,
+            dureeMinutes: plus?.dureeMinutes ?? null,
             probleme: "",
-            travaux: "Entretien préventif validé depuis l'échéancier.",
+            travaux: travauxPreventif(v.kit, plus?.travaux ?? ""),
             remarques: "",
-            pieces: [],
+            pieces,
             numeroVisite: v.kit ?? prochaineVisite(toutes.filter((i) => i.equipementId === e.id)),
             photos: [],
             aPrevoir: "",
@@ -402,14 +409,21 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             motifAstreinte: "",
             demande: crypto.randomUUID(),
           });
+          // Pièces "Garantie (à conserver)" : posées juste après, comme depuis le formulaire d'intervention.
+          const garanties = pieces.filter((p) => p.sousGarantie).map((p) => ({ reference: p.reference, quantite: p.quantite }));
+          if (garanties.length > 0) {
+            const resultat = await marquerGarantie({ data: { interventionId: id, pieces: garanties } }).catch(() => ({ ok: false as const }));
+            if (!resultat.ok) garantieManquee = true;
+          }
         }
+        if (garantieManquee) toast.warning("Rapport créé, mais la mention « Garantie » des pièces n'a pas pu être enregistrée.");
       } catch {
         throw new Error("Le préventif est validé, mais le rapport d'intervention n'a pas pu être créé pour tous les robots. Saisissez-le depuis la fiche du robot.");
       } finally {
         await qc.invalidateQueries({ queryKey: CLES.interventions });
       }
     },
-    [qc, CLES, enInspection, ecrireSuivi, profil.data?.nomComplet],
+    [qc, CLES, enInspection, ecrireSuivi, profil.data?.nomComplet, marquerGarantie],
   );
   const ajouterIntervention = useCallback(
     async (i: SaisieIntervention) => {

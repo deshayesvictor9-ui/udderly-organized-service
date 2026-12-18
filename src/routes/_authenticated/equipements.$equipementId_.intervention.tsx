@@ -1,20 +1,16 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Barcode, CloudOff, Plus, ScanBarcode, Trash2 } from "lucide-react";
+import { CloudOff } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { ChampSuggere } from "@/components/champ-suggere";
 import { DicteeVocale } from "@/components/dictee-vocale";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
-import { PieceCatalogueDialog } from "@/components/piece-catalogue-dialog";
-import { ScanPieceDialog } from "@/components/qr-dialogs";
+import { SelecteurPieces } from "@/components/pieces-intervention";
 import { cleBrouillon as cle } from "@/lib/brouillon";
 import { garderPhotosBrouillon, lirePhotosBrouillon } from "@/lib/photos-brouillon";
-import { usePreferences } from "@/lib/preferences";
 import { useStore } from "@/lib/store";
 import { BandeauGarantie } from "@/components/garantie";
 import {
-  ajouterPieceScannee,
   sousGarantie,
   astreinteDetectee,
   aujourdhui,
@@ -25,9 +21,7 @@ import {
   completerDesignations,
   LIBELLE_TYPE,
   prochaineVisite,
-  remplacementDe,
   VISITES_CYCLE,
-  trouverParCodeBarres,
   type Piece,
   type TypeIntervention,
 } from "@/lib/traite";
@@ -70,8 +64,6 @@ type Brouillon = {
   demande: string;
 };
 
-const PIECE_VIDE: Piece = { reference: "", designation: "", quantite: 1, aRecommander: false };
-
 const VIDE: Brouillon = {
   type: "depannage",
   date: "",
@@ -91,29 +83,9 @@ const VIDE: Brouillon = {
   demande: "",
 };
 
-/** Pastille "Ancienne réf → remplacée par ..." quand la référence tapée figure dans les anciennes références d'une pièce. */
-function AncienneReference({ reference, onAppliquer }: { reference: string; onAppliquer: (piece: { reference: string; designation: string }) => void }) {
-  const { catalogue } = useStore();
-  const nouvelle = remplacementDe(catalogue, reference);
-  if (!nouvelle) return null;
-  return (
-    <div role="status" className="flex flex-col gap-2 rounded-xl border-2 border-accent bg-accent/15 p-2.5 font-normal">
-      <p className="leading-snug">
-        Ancienne réf → remplacée par <span className="break-all font-mono font-bold">{nouvelle.reference}</span>
-        {nouvelle.designation && ` (${nouvelle.designation})`}
-      </p>
-      <button type="button" className="tap tap-primary min-h-12 w-full text-base" onClick={() => onAppliquer(nouvelle)}>
-        <ArrowRight className="size-5 shrink-0" aria-hidden />
-        Utiliser la nouvelle référence
-      </button>
-    </div>
-  );
-}
-
 function NouvelleIntervention() {
   const { equipementId } = Route.useParams();
   const { equipements, fermes, interventions, ajouterIntervention, envoyerPhoto, profil, catalogue } = useStore();
-  const { preferences } = usePreferences();
   const navigate = useNavigate();
   const [b, setB] = useState<Brouillon>(VIDE);
   const [charge, setCharge] = useState(false);
@@ -141,10 +113,6 @@ function NouvelleIntervention() {
     if (!photosChargees || !charge) return;
     void garderPhotosBrouillon(cle(equipementId), photos);
   }, [photos, photosChargees, charge, equipementId]);
-  // Scan d'un sachet : `ligne` vaut le numéro de la ligne à remplir, ou null pour une nouvelle pièce.
-  const [scan, setScan] = useState<{ ligne: number | null } | null>(null);
-  const [inconnu, setInconnu] = useState<{ code: string; ligne: number | null } | null>(null);
-
   // Reprise du brouillon enregistré sur l'appareil.
   useEffect(() => {
     let depart: Brouillon = { ...VIDE, date: aujourdhui(), technicien: profil.nomComplet };
@@ -200,25 +168,6 @@ function NouvelleIntervention() {
   const garantie = sousGarantie(eq.miseEnRoute, b.date || aujourdhui());
 
   const maj = <K extends keyof Brouillon>(champ: K, valeur: Brouillon[K]) => setB((p) => ({ ...p, [champ]: valeur }));
-  const majPiece = (index: number, patch: Partial<Piece>) =>
-    setB((p) => ({ ...p, pieces: p.pieces.map((x, n) => (n === index ? { ...x, ...patch } : x)) }));
-
-  /** Pièce reconnue : nouvelle ligne, ou +1 sur la ligne qui porte déjà cette référence. */
-  function ajouterPiece(piece: { reference: string; designation: string }, ligne: number | null) {
-    const resultat = ajouterPieceScannee(b.pieces, piece, preferences.recommanderParDefaut, ligne ?? undefined);
-    setB((p) => ({ ...p, pieces: resultat.pieces }));
-    if (resultat.quantite !== null) toast.success(`${piece.reference} : quantité passée à ${resultat.quantite}`);
-    else toast.success(`${piece.reference} ajoutée`);
-  }
-
-  function traiterCode(code: string, ligne: number | null) {
-    const connue = trouverParCodeBarres(catalogue, code);
-    if (connue) return ajouterPiece(connue, ligne);
-    // Code inconnu, ou catalogue pas encore chargé (pas de réseau) : le technicien identifie la pièce,
-    // qui rejoint l'intervention même si le catalogue n'a pas pu être mis à jour.
-    setInconnu({ code, ligne });
-  }
-
   function effacer() {
     try {
       window.localStorage.removeItem(cle(equipementId));
@@ -467,102 +416,7 @@ function NouvelleIntervention() {
         <section className="panel p-4">
           <h2 className="text-2xl font-bold">Pièces changées</h2>
           {garantie && <BandeauGarantie className="mt-3">{"Équipement sous garantie (< 1 an) — garder les pièces démontées pour retour constructeur éventuel."}</BandeauGarantie>}
-          <button type="button" className="tap tap-primary mt-3 min-h-16 w-full text-xl" onClick={() => setScan({ ligne: null })}>
-            <ScanBarcode className="size-8" aria-hidden />
-            Scanner un sachet
-          </button>
-          {b.pieces.length === 0 && <p className="mt-1 text-muted-foreground">Aucune pièce pour l'instant.</p>}
-          <ul className="mt-3 flex flex-col gap-4">
-            {b.pieces.map((p, n) => (
-              <li key={n} className="rounded-xl border-2 border-border bg-background p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-display text-lg font-bold">Pièce {n + 1}</span>
-                  <button
-                    type="button"
-                    className="flex size-12 items-center justify-center rounded-lg text-destructive hover:bg-destructive/10 focus-visible:outline-3 focus-visible:outline-ring"
-                    aria-label={`Supprimer la pièce ${n + 1}`}
-                    onClick={() => setB((prev) => ({ ...prev, pieces: prev.pieces.filter((_, k) => k !== n) }))}
-                  >
-                    <Trash2 className="size-6" aria-hidden />
-                  </button>
-                </div>
-                <div className="mt-1 grid gap-3 sm:grid-cols-[1fr_1.4fr_6.5rem]">
-                  <div className={etiquette}>
-                    <label htmlFor={`piece-ref-${n}`}>Référence pièce</label>
-                    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                      <ChampSuggere
-                        id={`piece-ref-${n}`}
-                        className="field font-mono font-normal"
-                        value={p.reference}
-                        onChange={(reference) => majPiece(n, { reference })}
-                        catalogue={catalogue}
-                        onChoisir={(c) => majPiece(n, { reference: c.reference, designation: c.designation || p.designation })}
-                      />
-                      <button
-                        type="button"
-                        className="tap tap-outline shrink-0 px-0 aspect-square"
-                        aria-label={`Scanner le code-barres de la pièce ${n + 1}`}
-                        onClick={() => setScan({ ligne: n })}
-                      >
-                        <Barcode className="size-7" aria-hidden />
-                      </button>
-                    </div>
-                    <AncienneReference reference={p.reference} onAppliquer={(c) => majPiece(n, { reference: c.reference, designation: c.designation || p.designation })} />
-                  </div>
-                  <div className={etiquette}>
-                    <label htmlFor={`piece-designation-${n}`}>
-                      Désignation <span className="font-normal text-muted-foreground">(optionnelle)</span>
-                    </label>
-                    <ChampSuggere
-                      id={`piece-designation-${n}`}
-                      className="field font-normal"
-                      value={p.designation}
-                      onChange={(designation) => majPiece(n, { designation })}
-                      catalogue={catalogue}
-                      onChoisir={(c) => majPiece(n, { reference: c.reference, designation: c.designation || p.designation })}
-                    />
-                  </div>
-                  <label className={etiquette}>
-                    Quantité
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      className="field font-normal"
-                      value={p.quantite}
-                      onChange={(e) => majPiece(n, { quantite: Number(e.target.value) })}
-                    />
-                  </label>
-                </div>
-                <label className="mt-3 flex min-h-12 cursor-pointer items-center gap-3 font-semibold">
-                  <input
-                    type="checkbox"
-                    className="bigcheck"
-                    checked={p.aRecommander}
-                    onChange={(e) => majPiece(n, { aRecommander: e.target.checked })}
-                  />
-                  À recommander
-                </label>
-                <label className="flex min-h-12 cursor-pointer items-center gap-3 font-semibold">
-                  <input
-                    type="checkbox"
-                    className="bigcheck"
-                    checked={p.sousGarantie ?? garantie}
-                    onChange={(e) => majPiece(n, { sousGarantie: e.target.checked })}
-                  />
-                  Garantie (à conserver)
-                </label>
-              </li>
-            ))}
-          </ul>
-          <button
-            type="button"
-            className="tap tap-outline mt-4 w-full border-dashed"
-            onClick={() => setB((prev) => ({ ...prev, pieces: [...prev.pieces, { ...PIECE_VIDE, aRecommander: preferences.recommanderParDefaut }] }))}
-          >
-            <Plus className="size-7" aria-hidden />
-            Ajouter une pièce
-          </button>
+          <SelecteurPieces pieces={b.pieces} onChange={(pieces) => setB((p) => ({ ...p, pieces }))} garantie={garantie} />
         </section>
 
         <SelecteurPhotos photos={photos} onChange={setPhotos} onPreparation={setPreparation} disabled={envoi || !photosChargees} />
@@ -599,22 +453,6 @@ function NouvelleIntervention() {
           Vider le brouillon
         </button>
       </form>
-      <ScanPieceDialog
-        open={scan !== null}
-        onOpenChange={(o) => !o && setScan(null)}
-        onReference={(code) => {
-          const ligne = scan?.ligne ?? null;
-          setScan(null);
-          traiterCode(code, ligne);
-        }}
-      />
-      <PieceCatalogueDialog
-        open={inconnu !== null}
-        onOpenChange={(o) => !o && setInconnu(null)}
-        {...(inconnu ? { codeInconnu: inconnu.code } : {})}
-        onEnregistree={(piece) => ajouterPiece(piece, inconnu?.ligne ?? null)}
-        onHorsLigne={(piece) => ajouterPiece(piece, inconnu?.ligne ?? null)}
-      />
     </Page>
   );
 }
