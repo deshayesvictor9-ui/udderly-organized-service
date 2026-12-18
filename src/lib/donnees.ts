@@ -91,6 +91,7 @@ export async function chargerEquipements(): Promise<Equipement[]> {
     dernierEntretien: e.last_maintenance_date,
     prochainEntretien: e.next_maintenance_date,
     notesEntretien: e.maintenance_notes ?? "",
+    miseEnRoute: e.commissioning_date,
   }));
 }
 
@@ -101,7 +102,7 @@ export async function chargerInterventions(): Promise<Intervention[]> {
     const lignes = verifier(
       await supabase
         .from("interventions")
-        .select("*, intervention_parts(part_ref, part_name, quantity, to_reorder)")
+        .select("*, intervention_parts(part_ref, part_name, quantity, to_reorder, under_warranty)")
         .order("date", { ascending: false })
         .order("created_at", { ascending: false })
         .order("id")
@@ -124,6 +125,7 @@ export async function chargerInterventions(): Promise<Intervention[]> {
           designation: p.part_name,
           quantite: p.quantity,
           aRecommander: p.to_reorder,
+          sousGarantie: p.under_warranty,
         })),
         saisiCodial: i.processed_erp,
         numeroVisite: i.preventive_visit_number,
@@ -183,14 +185,23 @@ export async function enregistrerFerme(f: SaisieFerme): Promise<string> {
 }
 
 /** `entretien` absent : les dates et notes d'entretien de la fiche ne sont pas touchées. */
-export type SaisieEquipement = { id?: string; fermeId: string; nom: string; categorie: Categorie; numeroSerie: string; entretien?: { dernier: string; prochain: string; notes: string } } & IdentiteTechnique;
+/** Dates de mise en route des robots créés avec une ferme (la création de la ferme ne les transmet pas). */
+export async function enregistrerMisesEnRoute(fermeId: string, robots: readonly RobotSaisi[]): Promise<void> {
+  for (const r of robots) {
+    if (!r.nom.trim() || !r.miseEnRoute) continue;
+    const maj = await supabase.from("equipements").update({ commissioning_date: r.miseEnRoute }).eq("ferme_id", fermeId).eq("name", r.nom.trim()).select("id");
+    if (maj.error) throw new Error(maj.error.message);
+  }
+}
+
+export type SaisieEquipement = { id?: string; fermeId: string; nom: string; categorie: Categorie; numeroSerie: string; /** Absente : la date de mise en route n'est pas touchée ; "" : effacée. */ miseEnRoute?: string; entretien?: { dernier: string; prochain: string; notes: string } } & IdentiteTechnique;
 
 export async function enregistrerEquipement(e: SaisieEquipement): Promise<string> {
   const { modele, ...identite } = identiteAEnregistrer(e.categorie, e);
   const entretien = e.entretien
     ? { last_maintenance_date: e.entretien.dernier || null, next_maintenance_date: e.entretien.prochain || null, maintenance_notes: e.entretien.notes.trim() || null }
     : {};
-  const valeurs = { name: e.nom, category: e.categorie, serial_number: e.numeroSerie, robot_model: modele, ...identite, ...entretien };
+  const valeurs = { name: e.nom, category: e.categorie, serial_number: e.numeroSerie, robot_model: modele, ...identite, ...entretien, ...(e.miseEnRoute === undefined ? {} : { commissioning_date: e.miseEnRoute || null }) };
   if (e.id) {
     verifier(await supabase.from("equipements").update(valeurs).eq("id", e.id).select("id").single());
     return e.id;

@@ -1,6 +1,7 @@
 import { useServerFn } from "@tanstack/react-start";
 import { corrigerHoraires, marquerFeuilleEnvoyee } from "./astreinte.functions";
 import { supprimerEquipement as supprimerEquipementServeur } from "./equipements.functions";
+import { marquerPiecesGarantie } from "./garantie.functions";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -92,6 +93,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const marquerSecretaire = useServerFn(marquerFeuilleEnvoyee);
   const corriger = useServerFn(corrigerHoraires);
   const supprimerEq = useServerFn(supprimerEquipementServeur);
+  const marquerGarantie = useServerFn(marquerPiecesGarantie);
   const CLES = useMemo(() => cles(userId), [userId]);
   const profil = useQuery({ queryKey: CLES.profil, queryFn: () => donnees.chargerProfil(userId) });
   const pret = profil.data?.id === userId && !profil.data.suspendue;
@@ -258,6 +260,10 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const enregistrerFerme = useCallback(
     async (f: SaisieFerme) => {
       const id = await donnees.enregistrerFerme(f);
+      if (!f.id && f.robots?.some((r) => r.miseEnRoute)) {
+        // La ferme et ses robots sont créés : une date qui n'a pas pu être posée se ressaisit sur la fiche du robot.
+        await donnees.enregistrerMisesEnRoute(id, f.robots).catch(() => toast.error("Les dates de mise en route n'ont pas pu être enregistrées. Saisissez-les sur la fiche de chaque robot."));
+      }
       // Une ferme créée arrive avec son parc de robots.
       await Promise.all([qc.invalidateQueries({ queryKey: CLES.fermes }), ...(f.id ? [] : [qc.invalidateQueries({ queryKey: CLES.equipements })])]);
       return id;
@@ -290,12 +296,18 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         throw new Error(SAISIE_EN_VISITE);
       }
       const id = await donnees.creerIntervention(i);
+      // Pièces "Garantie (à conserver)" : posées juste après ; rejouer l'envoi retrouve la même intervention et les repose.
+      const garanties = i.pieces.filter((p) => p.sousGarantie).map((p) => ({ reference: p.reference, quantite: p.quantite }));
+      if (garanties.length > 0) {
+        const resultat = await marquerGarantie({ data: { interventionId: id, pieces: garanties } });
+        if (!resultat.ok) throw new Error(resultat.erreur);
+      }
       if (i.aPrevoir.trim()) void qc.invalidateQueries({ queryKey: CLES.rappels });
       if (i.astreinte) void qc.invalidateQueries({ queryKey: CLES.astreintes });
       await qc.invalidateQueries({ queryKey: CLES.interventions });
       return id;
     },
-    [qc, CLES, enInspection],
+    [qc, CLES, enInspection, marquerGarantie],
   );
   const enregistrerNote = useCallback(
     async (equipementId: string, texte: string) => {

@@ -12,8 +12,10 @@ import { cleBrouillon as cle } from "@/lib/brouillon";
 import { garderPhotosBrouillon, lirePhotosBrouillon } from "@/lib/photos-brouillon";
 import { usePreferences } from "@/lib/preferences";
 import { useStore } from "@/lib/store";
+import { BandeauGarantie } from "@/components/garantie";
 import {
   ajouterPieceScannee,
+  sousGarantie,
   astreinteDetectee,
   aujourdhui,
   dureeHoraire,
@@ -192,6 +194,9 @@ function NouvelleIntervention() {
   const astreinte = b.astreinte ?? astreinteAuto;
   const portions = astreinte ? segmentsAstreinte(b.date || aujourdhui(), heureDebut, heureFin, dureeRetenue) : [];
 
+  // Garantie constructeur : jugée à la date de l'intervention ; chaque pièce la suit tant que sa case n'a pas été touchée.
+  const garantie = sousGarantie(eq.miseEnRoute, b.date || aujourdhui());
+
   const maj = <K extends keyof Brouillon>(champ: K, valeur: Brouillon[K]) => setB((p) => ({ ...p, [champ]: valeur }));
   const majPiece = (index: number, patch: Partial<Piece>) =>
     setB((p) => ({ ...p, pieces: p.pieces.map((x, n) => (n === index ? { ...x, ...patch } : x)) }));
@@ -246,7 +251,7 @@ function NouvelleIntervention() {
         remarques: depannage ? "" : b.remarques.trim(),
         pieces: b.pieces
           .filter((p) => p.reference.trim())
-          .map((p) => ({ ...p, reference: p.reference.trim(), designation: p.designation.trim(), quantite: Math.max(1, p.quantite || 1) })),
+          .map((p) => ({ ...p, reference: p.reference.trim(), designation: p.designation.trim(), quantite: Math.max(1, p.quantite || 1), sousGarantie: p.sousGarantie ?? garantie })),
         numeroVisite: depannage ? null : visite,
         photos: chemins,
         aPrevoir: b.aPrevoir.trim(),
@@ -459,6 +464,7 @@ function NouvelleIntervention() {
 
         <section className="panel p-4">
           <h2 className="text-2xl font-bold">Pièces changées</h2>
+          {garantie && <BandeauGarantie className="mt-3">{"Équipement sous garantie (< 1 an) — garder les pièces démontées pour retour constructeur éventuel."}</BandeauGarantie>}
           <button type="button" className="tap tap-primary mt-3 min-h-16 w-full text-xl" onClick={() => setScan({ ligne: null })}>
             <ScanBarcode className="size-8" aria-hidden />
             Scanner un sachet
@@ -534,6 +540,15 @@ function NouvelleIntervention() {
                     onChange={(e) => majPiece(n, { aRecommander: e.target.checked })}
                   />
                   À recommander
+                </label>
+                <label className="flex min-h-12 cursor-pointer items-center gap-3 font-semibold">
+                  <input
+                    type="checkbox"
+                    className="bigcheck"
+                    checked={p.sousGarantie ?? garantie}
+                    onChange={(e) => majPiece(n, { sousGarantie: e.target.checked })}
+                  />
+                  Garantie (à conserver)
                 </label>
               </li>
             ))}

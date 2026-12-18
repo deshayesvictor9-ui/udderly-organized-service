@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { BadgeAstreinte } from "@/components/astreinte";
+import { BadgeGarantie } from "@/components/garantie";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { Page } from "@/components/page";
 import { BoutonPhotos } from "@/components/photos";
@@ -13,6 +14,7 @@ import { useStore } from "@/lib/store";
 import {
   aRecommander,
   filtrerLignes,
+  interventionSousGarantie,
   formatDate,
   formatTemps,
   libelleIntervention,
@@ -26,7 +28,7 @@ import {
 
 const DESCRIPTION = "Toutes les interventions récentes à saisir dans Codial, avec les pièces à recommander.";
 
-const SANS_FILTRE = { q: "", ferme: "", tech: "", nonSaisis: false, aCommander: false };
+const SANS_FILTRE = { q: "", ferme: "", tech: "", nonSaisis: false, aCommander: false, garantie: false };
 
 const filtres = z.object({
   q: z.string().default("").catch(""),
@@ -34,6 +36,7 @@ const filtres = z.object({
   tech: z.string().default("").catch(""),
   nonSaisis: z.boolean().default(false).catch(false),
   aCommander: z.boolean().default(false).catch(false),
+  garantie: z.boolean().default(false).catch(false),
 });
 
 export const Route = createFileRoute("/_authenticated/secretariat")({
@@ -119,14 +122,14 @@ function Secretariat() {
   const toutes: LigneSecretariat[] = trierParDateDesc(interventions).map((i) => {
     const eq = equipements.find((e) => e.id === i.equipementId);
     const ferme = fermes.find((x) => x.id === eq?.fermeId);
-    return { i, equipement: eq?.nom ?? "—", ferme: ferme?.nom ?? "—", fermeId: ferme?.id ?? "" };
+    return { i, equipement: eq?.nom ?? "—", ferme: ferme?.nom ?? "—", fermeId: ferme?.id ?? "", garantie: interventionSousGarantie(i, eq) };
   });
   // Les rapports encore à saisir restent toujours en haut, les saisis descendent tout en bas.
   const lignes = trierSaisisEnBas(filtrerLignes(toutes, f));
   const [demande, setDemande] = useState<LigneSecretariat | null>(null);
   const techniciens = [...new Set(interventions.map((i) => i.technicien))].sort((a, b) => a.localeCompare(b));
   const restantes = interventions.filter((i) => !i.saisiCodial).length;
-  const filtre = f.q !== "" || f.ferme !== "" || f.tech !== "" || f.nonSaisis || f.aCommander;
+  const filtre = f.q !== "" || f.ferme !== "" || f.tech !== "" || f.nonSaisis || f.aCommander || f.garantie;
 
   const etiquette = "flex flex-col gap-1.5 font-semibold";
   const coche = "flex min-h-12 cursor-pointer items-center gap-3 font-semibold";
@@ -198,6 +201,10 @@ function Secretariat() {
             <input type="checkbox" className="bigcheck" checked={f.aCommander} onChange={(e) => maj({ aCommander: e.target.checked })} />
             Uniquement avec pièces à recommander
           </label>
+          <label className={coche}>
+            <input type="checkbox" className="bigcheck" checked={f.garantie} onChange={(e) => maj({ garantie: e.target.checked })} />
+            Sous garantie uniquement
+          </label>
           {filtre && (
             <button type="button" className="tap min-h-12 px-3 text-primary underline underline-offset-4" onClick={() => maj(SANS_FILTRE)}>
               <X className="size-5" aria-hidden />
@@ -231,12 +238,13 @@ function Secretariat() {
               </tr>
             </thead>
             <tbody>
-              {lignes.map(({ i, equipement, ferme }) => (
+              {lignes.map(({ i, equipement, ferme, garantie }) => (
                 <tr key={i.id} className={"border-t border-border " + (i.saisiCodial ? "bg-muted text-muted-foreground opacity-40 focus-within:opacity-100" : "hover:bg-secondary/60")}>
                   <td className="whitespace-nowrap px-3 py-3 font-semibold">{formatDate(i.date)}</td>
                   <td className="px-3 py-3">{ferme}</td>
                   <td className="px-3 py-3">
                     {equipement}
+                    {garantie && <span className="mt-1 block">{i.saisiCodial ? <span className="text-sm">Garantie</span> : <BadgeGarantie />}</span>}
                     {!i.saisiCodial && (
                       <span className="mt-1 block empty:hidden">
                         <BadgeRappels equipementId={i.equipementId} equipement={equipement} />
@@ -275,7 +283,7 @@ function Secretariat() {
 
       {/* Cartes pour téléphone et tablette */}
       <ul className="mt-3 flex flex-col gap-3 lg:hidden">
-        {lignes.map(({ i, equipement, ferme }) => (
+        {lignes.map(({ i, equipement, ferme, garantie }) => (
           <li key={i.id} className={"panel p-4 " + (i.saisiCodial ? "bg-muted text-muted-foreground opacity-40 focus-within:opacity-100" : "")}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
@@ -283,6 +291,7 @@ function Secretariat() {
                 <>
                   <BadgeAstreinte intervention={i} />
                   {aRecommander(i) && <BadgeRecommander />}
+                  {garantie && <BadgeGarantie />}
                   <BadgeRappels equipementId={i.equipementId} equipement={equipement} />
                 </>
               )}

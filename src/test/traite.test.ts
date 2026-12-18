@@ -558,6 +558,38 @@ describe("photos d'intervention", () => {
   });
 });
 
+describe("garantie constructeur (1 an après la mise en route)", async () => {
+  const { sousGarantie, finGarantie, interventionSousGarantie, donneesRapport, filtrerLignes } = await import("@/lib/traite");
+
+  it("sous garantie strictement avant mise en route + 1 an, jamais sans date", () => {
+    expect(finGarantie("2026-03-15")).toBe("2027-03-15");
+    expect(sousGarantie("2026-03-15", "2026-12-18")).toBe(true);
+    expect(sousGarantie("2026-03-15", "2027-03-14")).toBe(true);
+    expect(sousGarantie("2026-03-15", "2027-03-15")).toBe(false);
+    expect(sousGarantie("2025-03-15", "2026-12-18")).toBe(false);
+    expect(sousGarantie(null, "2026-12-18")).toBe(false);
+  });
+
+  const piece = (sousG: boolean) => ({ reference: "A", designation: "", quantite: 1, aRecommander: false, sousGarantie: sousG });
+
+  it("intervention concernée : robot de moins d'un an à sa date, ou une pièce marquée sous garantie", () => {
+    expect(interventionSousGarantie({ date: "2026-12-01", pieces: [] }, { miseEnRoute: "2026-03-15" })).toBe(true);
+    expect(interventionSousGarantie({ date: "2027-04-01", pieces: [] }, { miseEnRoute: "2026-03-15" })).toBe(false);
+    expect(interventionSousGarantie({ date: "2027-04-01", pieces: [piece(true)] }, { miseEnRoute: "2026-03-15" })).toBe(true);
+    expect(interventionSousGarantie({ date: "2026-12-01", pieces: [piece(false)] }, { miseEnRoute: null })).toBe(false);
+  });
+
+  it("rapport : mise en route portée seulement si le robot est sous garantie à la date de l'intervention", () => {
+    const i = { id: "i", equipementId: "e", date: "2026-12-01", type: "depannage" as const, technicien: "T", dureeMinutes: 30, probleme: "", travaux: "", remarques: "", pieces: [piece(true)], saisiCodial: false, numeroVisite: null, photos: [], astreinte: false, heureDebut: null, heureFin: null };
+    const d = donneesRapport("ALDS", i, { nom: "Robot 1", numeroSerie: "", miseEnRoute: "2026-03-15" }, undefined);
+    expect(d.garantieMiseEnRoute).toBe("2026-03-15");
+    expect(d.pieces[0]?.sousGarantie).toBe(true);
+    expect(donneesRapport("ALDS", { ...i, date: "2027-06-01" }, { nom: "Robot 1", numeroSerie: "", miseEnRoute: "2026-03-15" }, undefined).garantieMiseEnRoute).toBeUndefined();
+    const lignes = [{ i, equipement: "R", ferme: "F", fermeId: "f", garantie: true }, { i, equipement: "R2", ferme: "F", fermeId: "f", garantie: false }];
+    expect(filtrerLignes(lignes, { q: "", ferme: "", tech: "", nonSaisis: false, aCommander: false, garantie: true }).map((l) => l.equipement)).toEqual(["R"]);
+  });
+});
+
 describe("échéancier des préventifs (tous les 4 mois)", async () => {
   const { ajouterMois, echeancePreventif, echeancierPreventifs, statutEcheance } = await import("@/lib/traite");
   const prev = (date: string, numeroVisite: number | null) => ({ type: "preventif" as const, date, numeroVisite });

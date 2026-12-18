@@ -9,6 +9,7 @@ const ORANGE: RVB = [0, 136, 206]; // accent bleu clair du thème
 const ROUGE: RVB = [220, 38, 38];
 const ARDOISE: RVB = [220, 229, 240];
 const GRIS: RVB = [95, 105, 120];
+const VERT: RVB = [4, 120, 87];
 
 const LARGEUR = 210;
 const MARGE = 15;
@@ -94,6 +95,9 @@ function dessiner(d: DonneesRapport, echelle: number): jsPDF {
     body: [
       ["Ferme", d.ferme || "-", "Ville", d.ville || "-"],
       ["Équipement", d.equipement || "-", "N° de série", d.numeroSerie || "-"],
+      ...(d.garantieMiseEnRoute
+        ? [[{ content: `SOUS GARANTIE CONSTRUCTEUR (Mise en route : ${formatDate(d.garantieMiseEnRoute)})`, colSpan: 4, styles: { textColor: VERT, fontStyle: "bold" as const } }]]
+        : []),
     ],
     columnStyles: {
       0: { fontStyle: "bold", cellWidth: 26, textColor: GRIS },
@@ -134,12 +138,17 @@ function dessiner(d: DonneesRapport, echelle: number): jsPDF {
     head: [[{ content: "PIÈCES CHANGÉES", colSpan: 4, styles: titre }], ["Référence", "Désignation", "Quantité", "Statut"]],
     body:
       d.pieces.length > 0
-        ? d.pieces.map((p) => [p.reference, p.designation || "-", String(p.quantite), p.aRecommander ? "À RECOMMANDER" : "OK"])
+        ? d.pieces.map((p) => [p.reference, p.designation || "-", String(p.quantite), [p.sousGarantie ? "GARANTIE — À conserver" : "", p.aRecommander ? "À RECOMMANDER" : ""].filter(Boolean).join("\n") || "OK"])
         : [[{ content: "Aucune pièce changée.", colSpan: 4, styles: { textColor: GRIS } }]],
     columnStyles: { 0: { cellWidth: 40 }, 2: { cellWidth: 22, halign: "center" }, 3: { cellWidth: 40 } },
     didParseCell: (cellule) => {
-      if (cellule.section === "body" && cellule.column.index === 3 && cellule.cell.raw === "À RECOMMANDER") {
+      if (cellule.section !== "body" || cellule.column.index !== 3 || typeof cellule.cell.raw !== "string") return;
+      // "À RECOMMANDER" reste en rouge gras ; une pièce seulement sous garantie est en vert gras.
+      if (cellule.cell.raw.includes("À RECOMMANDER")) {
         cellule.cell.styles.textColor = ROUGE;
+        cellule.cell.styles.fontStyle = "bold";
+      } else if (cellule.cell.raw.includes("GARANTIE")) {
+        cellule.cell.styles.textColor = VERT;
         cellule.cell.styles.fontStyle = "bold";
       }
     },

@@ -59,6 +59,10 @@
   --color-action: var(--action);
   --color-action-foreground: var(--action-foreground);
   --color-success: var(--success);
+  --color-warranty: var(--warranty);
+  --color-warranty-foreground: var(--warranty-foreground);
+  --color-warranty-soft: var(--warranty-soft);
+  --color-warranty-soft-foreground: var(--warranty-soft-foreground);
   --font-sans: "Barlow", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Barlow Condensed", "Barlow", ui-sans-serif, sans-serif;
   --shadow-card: var(--shadow-card-value);
@@ -112,6 +116,11 @@
   --destructive: oklch(0.5771 0.2152 27.33);
   --destructive-foreground: oklch(1 0 0);
   --success: oklch(0.5 0.13 155);
+  /* Garantie constructeur : vert émeraude (aplat fixe, fond léger adapté au mode sombre). */
+  --warranty: oklch(0.52 0.13 162);
+  --warranty-foreground: oklch(1 0 0);
+  --warranty-soft: oklch(0.95 0.05 162);
+  --warranty-soft-foreground: oklch(0.3 0.08 162);
   /* Rappels "À prévoir" : ambre #F59E0B, fond ambre léger. */
   --warning: oklch(0.769 0.188 70.08);
   --warning-foreground: oklch(0.24 0.06 60);
@@ -155,6 +164,8 @@
   --primary-text: oklch(0.82 0.09 245);
   --destructive-text: oklch(0.76 0.16 25);
   --success: oklch(0.75 0.14 155);
+  --warranty-soft: oklch(0.3 0.06 162);
+  --warranty-soft-foreground: oklch(0.94 0.07 162);
   --warning-soft: oklch(0.3 0.06 75);
   --warning-soft-foreground: oklch(0.95 0.06 90);
   --shadow-card-value: 0 1px 2px oklch(0 0 0 / 0.5);

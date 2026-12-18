@@ -6,6 +6,7 @@ import { BadgeAstreinte } from "@/components/astreinte";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { DupliquerDialog } from "@/components/dupliquer-dialog";
 import { EquipementDialog } from "@/components/fiche-dialogs";
+import { BadgeGarantie, BandeauGarantie, texteGarantie } from "@/components/garantie";
 import { BadgesIdentite } from "@/components/identite-technique";
 import { BadgeStatut, BoutonKit } from "@/components/kit-preventif";
 import { ListeDocs } from "@/components/lien-doc";
@@ -15,7 +16,7 @@ import { QrCodeDialog } from "@/components/qr-dialogs";
 import { EncartRappels } from "@/components/rappels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStore } from "@/lib/store";
-import { aujourdhui, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
+import { aujourdhui, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
   // `dupliquer` : intervention dont la copie vers un autre robot est proposée.
@@ -178,6 +179,8 @@ function FicheEquipement() {
             <BadgesIdentite equipement={eq} />
           </div>
         )}
+        {eq.miseEnRoute && <p className="mt-2 text-muted-foreground">Mise en route : {formatDate(eq.miseEnRoute)}</p>}
+        {eq.miseEnRoute && sousGarantie(eq.miseEnRoute, jour) && <BandeauGarantie className="mt-3">{texteGarantie(eq.miseEnRoute)}</BandeauGarantie>}
         <Link
           to="/equipements/$equipementId/intervention"
           params={{ equipementId: eq.id }}
@@ -276,6 +279,7 @@ function FicheEquipement() {
                               À recommander
                             </span>
                           )}
+                          {p.sousGarantie && <BadgeGarantie>Garantie — à conserver</BadgeGarantie>}
                         </li>
                       ))}
                     </ul>

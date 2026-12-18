@@ -181,7 +181,7 @@ export function nomRobotLibre(noms: readonly string[]): string {
 }
 
 /** Un robot du parc saisi à la création d'une ferme. */
-export type RobotSaisi = { nom: string; modele: Modele; generation: Generation | null; orientation: Orientation | null };
+export type RobotSaisi = { nom: string; modele: Modele; generation: Generation | null; orientation: Orientation | null; /** Date de mise en route "AAAA-MM-JJ", facultative. */ miseEnRoute?: string };
 
 /** Nouvelle ligne du parc : "Robot 1", "Robot 2"... en VMS V300 par défaut. */
 export function robotSuivant(robots: readonly RobotSaisi[]): RobotSaisi {
@@ -224,6 +224,8 @@ export type Equipement = {
   /** Prochain entretien prévu, "AAAA-MM-JJ" ou null. */
   prochainEntretien: string | null;
   notesEntretien: string;
+  /** Date de mise en route "AAAA-MM-JJ" ou null : point de départ de la garantie constructeur (1 an). */
+  miseEnRoute: string | null;
 };
 
 export type Role = "admin" | "tech" | "secretaire";
@@ -312,6 +314,8 @@ export type Piece = {
   designation: string;
   quantite: number;
   aRecommander: boolean;
+  /** Pièce sous garantie constructeur, à conserver. Absent dans un brouillon : suit la garantie du robot à la date de l'intervention. */
+  sousGarantie?: boolean;
 };
 
 export type Intervention = {
@@ -432,6 +436,23 @@ export function aRecommander(i: Pick<Intervention, "pieces">): boolean {
   return i.pieces.some((p) => p.aRecommander);
 }
 
+// ---------------------------------------------------------------------------
+// Garantie constructeur (1 an à partir de la mise en route)
+// ---------------------------------------------------------------------------
+
+/** Premier jour hors garantie : mise en route + 1 an. */
+export function finGarantie(miseEnRoute: string): string {
+  return ajouterMois(miseEnRoute, 12);
+}
+/** Sous garantie à la date `jour` : mise en route renseignée ET jour strictement avant mise en route + 1 an. */
+export function sousGarantie(miseEnRoute: string | null | undefined, jour: string): boolean {
+  return Boolean(miseEnRoute) && jour < finGarantie(miseEnRoute as string);
+}
+/** Intervention "GARANTIE" : robot sous garantie à la date de l'intervention, ou au moins une pièce marquée sous garantie. */
+export function interventionSousGarantie(i: Pick<Intervention, "date" | "pieces">, equipement: Partial<Pick<Equipement, "miseEnRoute">> | undefined): boolean {
+  return sousGarantie(equipement?.miseEnRoute, i.date) || i.pieces.some((p) => p.sousGarantie === true);
+}
+
 export function nombrePieces(i: Pick<Intervention, "pieces">): number {
   return i.pieces.reduce((n, p) => n + p.quantite, 0);
 }
@@ -549,14 +570,17 @@ export type DonneesRapport = {
   travaux: string;
   remarques: string;
   pieces: Piece[];
+  /** Date de mise en route, présente seulement si le robot est sous garantie à la date de l'intervention. */
+  garantieMiseEnRoute?: string;
 };
 
 export function donneesRapport(
   concession: string | Pick<Concession, "nom" | "adresse" | "telephone">,
   i: Intervention,
-  equipement: Pick<Equipement, "nom" | "numeroSerie"> | undefined,
+  equipement: (Pick<Equipement, "nom" | "numeroSerie"> & Partial<Pick<Equipement, "miseEnRoute">>) | undefined,
   ferme: Pick<Ferme, "nom" | "commune"> | undefined,
 ): DonneesRapport {
+  const miseEnRoute = equipement?.miseEnRoute;
   const depannage = i.type === "depannage";
   const c = typeof concession === "string" ? { nom: concession, adresse: "", telephone: "" } : concession;
   return {
@@ -575,14 +599,15 @@ export function donneesRapport(
     probleme: depannage ? i.probleme : "",
     travaux: i.travaux,
     remarques: depannage ? "" : i.remarques,
-    pieces: i.pieces.map((p) => ({ reference: p.reference, designation: p.designation, quantite: p.quantite, aRecommander: p.aRecommander })),
+    pieces: i.pieces.map((p) => ({ reference: p.reference, designation: p.designation, quantite: p.quantite, aRecommander: p.aRecommander, ...(p.sousGarantie ? { sousGarantie: true } : {}) })),
+    ...(miseEnRoute && sousGarantie(miseEnRoute, i.date) ? { garantieMiseEnRoute: miseEnRoute } : {}),
   };
 }
 
 /** Liste des pièces à coller dans un mail ou un bon de commande : une pièce par ligne. */
 export function textePieces(i: Pick<Intervention, "pieces">): string {
   return i.pieces
-    .map((p) => `${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}${p.aRecommander ? " [À RECOMMANDER]" : ""}`)
+    .map((p) => `${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}${p.aRecommander ? " [À RECOMMANDER]" : ""}${p.sousGarantie ? " [GARANTIE - À CONSERVER]" : ""}`)
     .join("\n");
 }
 
@@ -592,9 +617,11 @@ export type FiltresSecretariat = {
   tech: string; // nom du technicien, "" = tous
   nonSaisis: boolean;
   aCommander: boolean;
+  /** "Sous garantie uniquement". */
+  garantie?: boolean;
 };
 
-export type LigneSecretariat = { i: Intervention; equipement: string; ferme: string; fermeId: string };
+export type LigneSecretariat = { i: Intervention; equipement: string; ferme: string; fermeId: string; /** Robot sous garantie à la date de l'intervention, ou pièce sous garantie. */ garantie?: boolean };
 
 /** Secrétariat : les rapports encore à saisir dans Codial restent en haut, les rapports déjà saisis tout en bas (ordre conservé dans chaque groupe). */
 export function trierSaisisEnBas<T extends { i: Pick<Intervention, "saisiCodial"> }>(lignes: T[]): T[] {
@@ -603,7 +630,8 @@ export function trierSaisisEnBas<T extends { i: Pick<Intervention, "saisiCodial"
 
 export function filtrerLignes(lignes: LigneSecretariat[], f: FiltresSecretariat): LigneSecretariat[] {
   const q = sansAccents(f.q.trim());
-  return lignes.filter(({ i, equipement, ferme, fermeId }) => {
+  return lignes.filter(({ i, equipement, ferme, fermeId, garantie }) => {
+    if (f.garantie && !garantie) return false;
     if (f.ferme && fermeId !== f.ferme) return false;
     if (f.tech && i.technicien !== f.tech) return false;
     if (f.nonSaisis && i.saisiCodial) return false;
@@ -852,7 +880,7 @@ export function exporterCsvCatalogue(catalogue: LigneCatalogue[]): string {
 // Mail au secrétariat
 // ---------------------------------------------------------------------------
 
-const lignePiece = (p: Piece) => `- ${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}`;
+const lignePiece = (p: Piece) => `- ${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}${p.sousGarantie ? " [GARANTIE - à conserver]" : ""}`;
 
 /** Lien mailto: pré-rempli avec le récapitulatif de l'intervention (jamais les notes entre techs). */
 export function lienMailSecretariat(email: string, d: DonneesRapport): string {

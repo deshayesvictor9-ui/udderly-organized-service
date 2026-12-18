@@ -170,6 +170,12 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
                     <ChoixModele valeur={r.modele} onChange={(modele) => majRobot(n, { modele, generation: generationPourModele(modele, r.generation) })} />
                     <ChoixGeneration modele={r.modele} valeur={r.generation} onChange={(generation) => majRobot(n, { generation })} label={`Année du robot ${n + 1}`} />
                     <ChoixOrientation valeur={r.orientation} onChange={(orientation) => majRobot(n, { orientation })} />
+                    <label className={ETIQUETTE}>
+                      <span>
+                        Date de mise en route <span className="font-normal text-muted-foreground">(facultatif)</span>
+                      </span>
+                      <input type="date" className="field font-normal" value={r.miseEnRoute ?? ""} onChange={(e) => majRobot(n, { miseEnRoute: e.target.value })} />
+                    </label>
                   </li>
                 ))}
               </ul>
@@ -206,6 +212,7 @@ export function EquipementDialog({
   const [dernierEntretien, setDernierEntretien] = useState("");
   const [prochainEntretien, setProchainEntretien] = useState("");
   const [notesEntretien, setNotesEntretien] = useState("");
+  const [miseEnRoute, setMiseEnRoute] = useState("");
 
   useEffect(() => {
     if (!open) return;
@@ -215,6 +222,7 @@ export function EquipementDialog({
     setDernierEntretien(equipement?.dernierEntretien ?? "");
     setProchainEntretien(equipement?.prochainEntretien ?? "");
     setNotesEntretien(equipement?.notesEntretien ?? "");
+    setMiseEnRoute(equipement?.miseEnRoute ?? "");
     setIdentite({ modele: equipement?.modele ?? "VMS V300", generation: equipement?.generation ?? null, orientation: equipement?.orientation ?? null, options: equipement?.options ?? [] });
   }, [open, equipement]);
 
@@ -229,6 +237,7 @@ export function EquipementDialog({
         nom: nom.trim(),
         categorie,
         numeroSerie: serie.trim(),
+        miseEnRoute,
         ...identite,
         ...(station ? { entretien: { dernier: dernierEntretien, prochain: prochainEntretien, notes: notesEntretien } } : {}),
       });
@@ -283,6 +292,13 @@ export function EquipementDialog({
           <label className={ETIQUETTE}>
             Numéro de série
             <input className="field font-normal" value={serie} onChange={(e) => setSerie(e.target.value)} placeholder="Facultatif" maxLength={200} />
+          </label>
+          <label className={ETIQUETTE}>
+            <span>
+              Date de mise en route <span className="font-normal text-muted-foreground">(facultatif)</span>
+            </span>
+            <input type="date" className="field font-normal" value={miseEnRoute} onChange={(e) => setMiseEnRoute(e.target.value)} />
+            <span className="text-sm font-normal text-muted-foreground">Garantie constructeur : 1 an à partir de cette date.</span>
           </label>
           {station && (
             <fieldset className="flex flex-col gap-4 rounded-xl border-2 border-border p-3">

@@ -5,6 +5,7 @@ import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
 import { BilanAnnuel } from "@/components/bilan-annuel";
 import { BadgesFerme } from "@/components/identite-technique";
 import { AjoutRapideRobot, MenuEquipement, ResumeRobots } from "@/components/parc-robots";
+import { MiseEnRoute } from "@/components/garantie";
 import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -138,6 +139,7 @@ function FicheFerme() {
                   {libelleModele(e) || e.categorie}
                   {e.numeroSerie && ` · N° ${e.numeroSerie}`}
                 </p>
+                <MiseEnRoute date={e.miseEnRoute} jour={jour} />
               </div>
               <ChevronRight className="size-8 shrink-0 text-primary" aria-hidden />
             </Link>
