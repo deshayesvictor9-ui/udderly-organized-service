@@ -141,6 +141,55 @@ export type Database = {
           },
         ]
       }
+      compressor_service_checks: {
+        Row: {
+          concession_id: string
+          created_at: string
+          ferme_id: string
+          id: string
+          interval_years: number
+          notes: string | null
+          service_date: string
+          tech_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          created_at?: string
+          ferme_id: string
+          id?: string
+          interval_years?: number
+          notes?: string | null
+          service_date?: string
+          tech_name?: string | null
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          ferme_id?: string
+          id?: string
+          interval_years?: number
+          notes?: string | null
+          service_date?: string
+          tech_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "compressor_service_checks_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "compressor_service_checks_ferme_id_fkey"
+            columns: ["ferme_id"]
+            isOneToOne: false
+            referencedRelation: "fermes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       concessions: {
         Row: {
           address: string | null
@@ -333,12 +382,15 @@ export type Database = {
           access_notes: string
           address: string
           city: string
+          compressor_interval_years: number
+          compressor_service_notes: string | null
           concession_id: string
           created_at: string
           farm_options: string[]
           gate_code: string
           id: string
           ip_plan: string
+          last_compressor_service_date: string | null
           last_kit_number: number | null
           last_maintenance_date: string | null
           maintenance_notes: string | null
@@ -347,6 +399,7 @@ export type Database = {
           next_maintenance_date: string | null
           phone: string
           phone_secondary: string
+          sector: string | null
           server_ip: string
           smart_gates_count: number
           software_version: string
@@ -356,12 +409,15 @@ export type Database = {
           access_notes?: string
           address?: string
           city?: string
+          compressor_interval_years?: number
+          compressor_service_notes?: string | null
           concession_id?: string
           created_at?: string
           farm_options?: string[]
           gate_code?: string
           id?: string
           ip_plan?: string
+          last_compressor_service_date?: string | null
           last_kit_number?: number | null
           last_maintenance_date?: string | null
           maintenance_notes?: string | null
@@ -370,6 +426,7 @@ export type Database = {
           next_maintenance_date?: string | null
           phone?: string
           phone_secondary?: string
+          sector?: string | null
           server_ip?: string
           smart_gates_count?: number
           software_version?: string
@@ -378,12 +435,15 @@ export type Database = {
           access_notes?: string
           address?: string
           city?: string
+          compressor_interval_years?: number
+          compressor_service_notes?: string | null
           concession_id?: string
           created_at?: string
           farm_options?: string[]
           gate_code?: string
           id?: string
           ip_plan?: string
+          last_compressor_service_date?: string | null
           last_kit_number?: number | null
           last_maintenance_date?: string | null
           maintenance_notes?: string | null
@@ -392,6 +452,7 @@ export type Database = {
           next_maintenance_date?: string | null
           phone?: string
           phone_secondary?: string
+          sector?: string | null
           server_ip?: string
           smart_gates_count?: number
           software_version?: string
