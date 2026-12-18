@@ -83,9 +83,12 @@ function Chronologie() {
     });
   };
 
+  // La ferme se retrouve par l'équipement : intervention -> équipement -> ferme.
+  const eqParId = new Map(equipements.map((e) => [e.id, e]));
+  const fermeParId = new Map(fermes.map((x) => [x.id, x]));
   const toutes: LigneSecretariat[] = trierParDateDesc(interventions).map((i) => {
-    const eq = equipements.find((e) => e.id === i.equipementId);
-    const ferme = fermes.find((x) => x.id === eq?.fermeId);
+    const eq = eqParId.get(i.equipementId);
+    const ferme = eq ? fermeParId.get(eq.fermeId) : undefined;
     return { i, equipement: eq?.nom ?? "—", ferme: ferme?.nom ?? "—", fermeId: ferme?.id ?? "" };
   });
   const lignes = filtrerChronologie(toutes, f);

@@ -1,6 +1,6 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { Check, ClipboardCopy, RotateCcw, Search, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -28,13 +28,16 @@ import {
 
 const DESCRIPTION = "Toutes les interventions récentes à saisir dans Codial, avec les pièces à recommander.";
 
-const SANS_FILTRE = { q: "", ferme: "", tech: "", nonSaisis: false, aCommander: false, garantie: false };
+const PAS = 50;
+
+/** `historique` : afficher aussi les rapports déjà traités dans Codial (masqués par défaut). */
+const SANS_FILTRE = { q: "", ferme: "", tech: "", historique: false, aCommander: false, garantie: false };
 
 const filtres = z.object({
   q: z.string().default("").catch(""),
   ferme: z.string().default("").catch(""),
   tech: z.string().default("").catch(""),
-  nonSaisis: z.boolean().default(false).catch(false),
+  historique: z.boolean().default(false).catch(false),
   aCommander: z.boolean().default(false).catch(false),
   garantie: z.boolean().default(false).catch(false),
 });
@@ -113,23 +116,37 @@ function ActionCodial({ saisi, onDemander, compact }: { saisi: boolean; onDemand
   );
 }
 
+function BadgeHistorique() {
+  return <span className="inline-block whitespace-nowrap rounded-full border border-current px-2 py-0.5 text-xs font-semibold">Historique Codial</span>;
+}
+
 function Secretariat() {
   const { interventions, equipements, fermes, basculerCodial } = useStore();
   const f = Route.useSearch();
   const navigate = Route.useNavigate();
   const maj = (patch: Partial<typeof SANS_FILTRE>) => void navigate({ to: ".", search: (prev) => ({ ...prev, ...patch }), replace: true });
 
+  // La ferme se retrouve par l'équipement : intervention -> équipement -> ferme.
+  const eqParId = new Map(equipements.map((e) => [e.id, e]));
+  const fermeParId = new Map(fermes.map((x) => [x.id, x]));
   const toutes: LigneSecretariat[] = trierParDateDesc(interventions).map((i) => {
-    const eq = equipements.find((e) => e.id === i.equipementId);
-    const ferme = fermes.find((x) => x.id === eq?.fermeId);
+    const eq = eqParId.get(i.equipementId);
+    const ferme = eq ? fermeParId.get(eq.fermeId) : undefined;
     return { i, equipement: eq?.nom ?? "—", ferme: ferme?.nom ?? "—", fermeId: ferme?.id ?? "", garantie: interventionSousGarantie(i, eq) };
   });
   // Les rapports encore à saisir restent toujours en haut, les saisis descendent tout en bas.
-  const lignes = trierSaisisEnBas(filtrerLignes(toutes, f));
+  // Les rapports déjà traités (dont l'historique importé) restent masqués tant que l'interrupteur n'est pas activé.
+  const lignes = trierSaisisEnBas(filtrerLignes(toutes, { ...f, nonSaisis: !f.historique }));
+  const [visibles, setVisibles] = useState(PAS);
+  const cle = JSON.stringify(f);
+  useEffect(() => setVisibles(PAS), [cle]);
+  const affichees = lignes.slice(0, visibles);
   const [demande, setDemande] = useState<LigneSecretariat | null>(null);
   const techniciens = [...new Set(interventions.map((i) => i.technicien))].sort((a, b) => a.localeCompare(b));
   const restantes = interventions.filter((i) => !i.saisiCodial).length;
-  const filtre = f.q !== "" || f.ferme !== "" || f.tech !== "" || f.nonSaisis || f.aCommander || f.garantie;
+  const traitees = interventions.length - restantes;
+  const base = f.historique ? toutes.length : restantes;
+  const filtre = f.q !== "" || f.ferme !== "" || f.tech !== "" || f.aCommander || f.garantie;
 
   const etiquette = "flex flex-col gap-1.5 font-semibold";
   const coche = "flex min-h-12 cursor-pointer items-center gap-3 font-semibold";
@@ -139,20 +156,20 @@ function Secretariat() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-4xl font-bold">Secrétariat</h1>
-          <p className="text-lg text-muted-foreground">Interventions récentes</p>
+          <p className="text-lg text-muted-foreground">{f.historique ? "Tous les rapports, historique Codial compris" : "Rapports à saisir dans Codial"}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             role="switch"
-            aria-checked={f.nonSaisis}
-            onClick={() => maj({ nonSaisis: !f.nonSaisis })}
+            aria-checked={f.historique}
+            onClick={() => maj({ historique: !f.historique })}
             className="flex min-h-12 items-center gap-3 rounded-full border-2 border-input bg-card px-4 font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
-            <span aria-hidden className={"relative h-7 w-12 shrink-0 rounded-full transition-colors " + (f.nonSaisis ? "bg-primary" : "bg-muted-foreground/40")}>
-              <span className={"absolute top-1 size-5 rounded-full bg-white transition-all " + (f.nonSaisis ? "left-6" : "left-1")} />
+            <span aria-hidden className={"relative h-7 w-12 shrink-0 rounded-full transition-colors " + (f.historique ? "bg-primary" : "bg-muted-foreground/40")}>
+              <span className={"absolute top-1 size-5 rounded-full bg-white transition-all " + (f.historique ? "left-6" : "left-1")} />
             </span>
-            Masquer les saisis
+            Déjà traitées / Historique Codial
           </button>
           <p className="rounded-full bg-primary px-4 py-2 font-semibold text-primary-foreground">
             {restantes} à saisir dans Codial
@@ -216,11 +233,15 @@ function Secretariat() {
 
       <p className="mt-4 font-semibold" role="status">
         {lignes.length} intervention{lignes.length > 1 ? "s" : ""} affichée{lignes.length > 1 ? "s" : ""}
-        {filtre && ` sur ${toutes.length}`}
+        {filtre && ` sur ${base}`}
       </p>
       {lignes.length === 0 && (
         <p className="panel mt-3 p-6 text-center text-lg">
-          {toutes.length === 0 ? "Aucune intervention enregistrée pour l'instant." : "Aucune intervention ne correspond à ces filtres."}
+          {toutes.length === 0
+            ? "Aucune intervention enregistrée pour l'instant."
+            : base === 0
+              ? `Aucun rapport à saisir dans Codial. Activez « Déjà traitées / Historique Codial » pour revoir les ${traitees} rapports déjà traités.`
+              : "Aucune intervention ne correspond à ces filtres."}
         </p>
       )}
 
@@ -238,9 +259,16 @@ function Secretariat() {
               </tr>
             </thead>
             <tbody>
-              {lignes.map(({ i, equipement, ferme, garantie }) => (
+              {affichees.map(({ i, equipement, ferme, garantie }) => (
                 <tr key={i.id} className={"border-t border-border " + (i.saisiCodial ? "bg-muted text-muted-foreground opacity-40 focus-within:opacity-100" : "hover:bg-secondary/60")}>
-                  <td className="whitespace-nowrap px-3 py-3 font-semibold">{formatDate(i.date)}</td>
+                  <td className="whitespace-nowrap px-3 py-3 font-semibold">
+                    {formatDate(i.date)}
+                    {i.saisiCodial && (
+                      <span className="mt-1 block font-normal">
+                        <BadgeHistorique />
+                      </span>
+                    )}
+                  </td>
                   <td className="px-3 py-3">{ferme}</td>
                   <td className="px-3 py-3">
                     {equipement}
@@ -283,10 +311,11 @@ function Secretariat() {
 
       {/* Cartes pour téléphone et tablette */}
       <ul className="mt-3 flex flex-col gap-3 lg:hidden">
-        {lignes.map(({ i, equipement, ferme, garantie }) => (
+        {affichees.map(({ i, equipement, ferme, garantie }) => (
           <li key={i.id} className={"panel p-4 " + (i.saisiCodial ? "bg-muted text-muted-foreground opacity-40 focus-within:opacity-100" : "")}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
+              {i.saisiCodial && <BadgeHistorique />}
               {!i.saisiCodial && (
                 <>
                   <BadgeAstreinte intervention={i} />
@@ -314,6 +343,12 @@ function Secretariat() {
           </li>
         ))}
       </ul>
+
+      {lignes.length > visibles && (
+        <button type="button" className="tap tap-outline mt-3 w-full" onClick={() => setVisibles((v) => v + PAS)}>
+          Afficher plus ({lignes.length - visibles} restantes)
+        </button>
+      )}
 
       <AlertDialog open={demande !== null} onOpenChange={(o) => !o && setDemande(null)}>
         <AlertDialogContent>

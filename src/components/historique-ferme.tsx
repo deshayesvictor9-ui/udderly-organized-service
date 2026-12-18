@@ -1,0 +1,85 @@
+import { Link } from "@tanstack/react-router";
+import { ChevronRight, Wrench } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BadgeAstreinte } from "@/components/astreinte";
+import { useStore } from "@/lib/store";
+import { formatDate, formatTemps, libelleIntervention, trierParDateDesc, type Equipement } from "@/lib/traite";
+
+const PAS = 20;
+
+/** Historique complet d'une ferme : les interventions de tous ses équipements (lien par l'équipement), récentes en premier. */
+export function HistoriqueFerme({ fermeId, equipements }: { fermeId: string; equipements: Equipement[] }) {
+  const { interventions } = useStore();
+  const [visibles, setVisibles] = useState(PAS);
+  useEffect(() => setVisibles(PAS), [fermeId]);
+  const noms = new Map(equipements.map((e) => [e.id, e.nom]));
+  const historique = trierParDateDesc(interventions.filter((i) => noms.has(i.equipementId)));
+
+  return (
+    <section className="mt-7" aria-labelledby="historique-ferme">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 id="historique-ferme" className="text-3xl font-bold">
+          Historique ({historique.length})
+        </h2>
+        {historique.length > 0 && (
+          <Link to="/chronologie" search={{ ferme: fermeId }} className="flex min-h-12 items-center gap-1 font-semibold text-primary-text underline underline-offset-4">
+            Filtrer dans la Chronologie
+            <ChevronRight className="size-5" aria-hidden />
+          </Link>
+        )}
+      </div>
+      {historique.length === 0 ? (
+        <p className="panel mt-3 p-6 text-center text-lg">Aucune intervention enregistrée sur cette ferme.</p>
+      ) : (
+        <ol className="mt-3 flex flex-col gap-3">
+          {historique.slice(0, visibles).map((i) => {
+            const depannage = i.type === "depannage";
+            return (
+              <li key={i.id}>
+                <Link
+                  to="/equipements/$equipementId"
+                  params={{ equipementId: i.equipementId }}
+                  className="panel block p-4 hover:border-primary focus-visible:outline-3 focus-visible:outline-ring"
+                >
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
+                    <span className={"rounded-full px-3 py-0.5 text-sm font-bold " + (depannage ? "bg-action text-action-foreground" : "bg-primary text-primary-foreground")}>
+                      {libelleIntervention(i)}
+                    </span>
+                    <BadgeAstreinte intervention={i} />
+                    {depannage && <span className="font-semibold">{formatTemps(i)}</span>}
+                  </span>
+                  <span className="mt-1 flex flex-wrap items-center gap-x-3 text-muted-foreground">
+                    <span className="font-semibold text-foreground">{noms.get(i.equipementId)}</span>
+                    <span className="flex items-center gap-1.5">
+                      <Wrench className="size-4 shrink-0" aria-hidden />
+                      {i.technicien}
+                    </span>
+                  </span>
+                  {depannage && i.probleme && (
+                    <span className="mt-2 block leading-snug">
+                      <span className="font-bold">Problème constaté : </span>
+                      {i.probleme}
+                    </span>
+                  )}
+                  {i.travaux && (
+                    <span className="mt-1 block leading-snug">
+                      <span className="font-bold">Travaux effectués : </span>
+                      {i.travaux}
+                    </span>
+                  )}
+                  {i.remarques && <span className="mt-1 block italic text-muted-foreground">Remarque : {i.remarques}</span>}
+                </Link>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {historique.length > visibles && (
+        <button type="button" className="tap tap-outline mt-3 w-full" onClick={() => setVisibles((v) => v + PAS)}>
+          Afficher plus ({historique.length - visibles} restantes)
+        </button>
+      )}
+    </section>
+  );
+}

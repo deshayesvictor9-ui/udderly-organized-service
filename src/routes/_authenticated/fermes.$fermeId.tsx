@@ -3,6 +3,7 @@ import { ChevronRight, FileText, KeyRound, LockKeyhole, MapPin, Navigation, Penc
 import { useMemo, useState } from "react";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
 import { BilanAnnuel } from "@/components/bilan-annuel";
+import { HistoriqueFerme } from "@/components/historique-ferme";
 import { BadgesFerme } from "@/components/identite-technique";
 import { AjoutRapideRobot, MenuEquipement, ResumeRobots } from "@/components/parc-robots";
 import { MiseEnRoute } from "@/components/garantie";
@@ -156,6 +157,8 @@ function FicheFerme() {
         <Plus className="size-7" aria-hidden />
         Ajouter un autre équipement
       </button>
+
+      <HistoriqueFerme fermeId={ferme.id} equipements={eqs} />
 
       <EquipementDialog open={ajout} onOpenChange={setAjout} fermeId={ferme.id} fermeNom={ferme.nom} />
       <Dialog open={docsOuverts} onOpenChange={setDocsOuverts}>

@@ -97,6 +97,8 @@ function NotesTechs({ equipementId, initial }: { equipementId: string; initial: 
   );
 }
 
+const PAS_HISTORIQUE = 30;
+
 function FicheEquipement() {
   const { equipementId } = Route.useParams();
   const { equipements, fermes, interventions, concession, docs, docsCharges, catalogue } = useStore();
@@ -105,6 +107,9 @@ function FicheEquipement() {
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
   const [qr, setQr] = useState(false);
   const [modif, setModif] = useState(false);
+  // L'historique peut compter plusieurs centaines de lignes : affichage par 30.
+  const [visibles, setVisibles] = useState(PAS_HISTORIQUE);
+  useEffect(() => setVisibles(PAS_HISTORIQUE), [equipementId]);
 
   const eq = equipements.find((e) => e.id === equipementId);
   if (!eq) return <Introuvable quoi="Équipement" />;
@@ -248,7 +253,7 @@ function FicheEquipement() {
             <p className="panel p-6 text-center text-lg">Aucune intervention enregistrée pour cet équipement.</p>
           ) : (
             <ol className="flex flex-col gap-3">
-              {historique.map((i) => (
+              {historique.slice(0, visibles).map((i) => (
                 <li key={i.id} className="panel p-4">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
@@ -268,7 +273,20 @@ function FicheEquipement() {
                     <Wrench className="size-4" aria-hidden />
                     {i.technicien}
                   </p>
-                  <p className="mt-2 text-lg leading-snug">{i.type === "depannage" ? i.probleme || i.travaux : i.travaux}</p>
+                  {i.type === "depannage" && i.probleme && i.travaux ? (
+                    <>
+                      <p className="mt-2 text-lg leading-snug">
+                        <span className="font-bold">Problème constaté : </span>
+                        {i.probleme}
+                      </p>
+                      <p className="mt-1 text-lg leading-snug">
+                        <span className="font-bold">Travaux effectués : </span>
+                        {i.travaux}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="mt-2 text-lg leading-snug">{i.type === "depannage" ? i.probleme || i.travaux : i.travaux}</p>
+                  )}
                   {i.remarques && <p className="mt-1 italic text-muted-foreground">Remarque : {i.remarques}</p>}
                   {i.pieces.length > 0 && (
                     <ul className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
@@ -306,6 +324,11 @@ function FicheEquipement() {
                 </li>
               ))}
             </ol>
+          )}
+          {historique.length > visibles && (
+            <button type="button" className="tap tap-outline mt-3 w-full" onClick={() => setVisibles((v) => v + PAS_HISTORIQUE)}>
+              Afficher plus ({historique.length - visibles} restantes)
+            </button>
           )}
         </TabsContent>
 
