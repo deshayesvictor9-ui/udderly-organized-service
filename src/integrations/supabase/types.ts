@@ -14,6 +14,133 @@ export type Database = {
   }
   public: {
     Tables: {
+      chat_members: {
+        Row: {
+          joined_at: string
+          room_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          joined_at?: string
+          room_id: string
+          user_id: string
+        }
+        Update: {
+          joined_at?: string
+          room_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_members_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "chat_rooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_members_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_messages: {
+        Row: {
+          body: string
+          concession_id: string
+          created_at: string
+          id: string
+          room_id: string
+          sender_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          concession_id: string
+          created_at?: string
+          id?: string
+          room_id: string
+          sender_id: string
+        }
+        Update: {
+          body?: string
+          concession_id?: string
+          created_at?: string
+          id?: string
+          room_id?: string
+          sender_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_messages_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "chat_rooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_rooms: {
+        Row: {
+          concession_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          title: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind: string
+          title?: string | null
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          title?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_rooms_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_rooms_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       concessions: {
         Row: {
           address: string | null
@@ -505,6 +632,121 @@ export type Database = {
           },
         ]
       }
+      on_call_note_items: {
+        Row: {
+          concession_id: string
+          content: string
+          created_at: string
+          created_by: string | null
+          done_at: string | null
+          done_by: string | null
+          ferme_name: string | null
+          id: string
+          is_done: boolean
+          note_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          content: string
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          done_by?: string | null
+          ferme_name?: string | null
+          id?: string
+          is_done?: boolean
+          note_id: string
+        }
+        Update: {
+          concession_id?: string
+          content?: string
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          done_by?: string | null
+          ferme_name?: string | null
+          id?: string
+          is_done?: boolean
+          note_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "on_call_note_items_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "on_call_note_items_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "on_call_note_items_done_by_fkey"
+            columns: ["done_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "on_call_note_items_note_id_fkey"
+            columns: ["note_id"]
+            isOneToOne: false
+            referencedRelation: "on_call_notes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      on_call_notes: {
+        Row: {
+          concession_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "on_call_notes_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "on_call_notes_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       optitraite_checks: {
         Row: {
           check_date: string
@@ -606,6 +848,8 @@ export type Database = {
           created_at: string
           full_name: string
           id: string
+          notification_prompt_shown: boolean
+          role: string | null
         }
         ComputedFields: never
         Insert: {
@@ -613,12 +857,16 @@ export type Database = {
           created_at?: string
           full_name?: string
           id: string
+          notification_prompt_shown?: boolean
+          role?: string | null
         }
         Update: {
           concession_id?: string
           created_at?: string
           full_name?: string
           id?: string
+          notification_prompt_shown?: boolean
+          role?: string | null
         }
         Relationships: [
           {
