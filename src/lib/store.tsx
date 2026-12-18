@@ -5,9 +5,11 @@ import { marquerPiecesGarantie } from "./garantie.functions";
 import { listerOptitraite, supprimerControleOptitraite as supprimerControleServeur, validerOptitraite as validerOptitraiteServeur } from "./optitraite.functions";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { enregistrerSuiviFerme as enregistrerSuiviServeur } from "./preventifs.functions";
 import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
+import { entretienPlusRecent, prochaineVisite, suiviApresEntretien, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 type Store = {
@@ -67,11 +69,16 @@ type Store = {
   /** Corrige à la main la date ("" : aucune) et la note du dernier Optitraite d'un robot. */
   corrigerOptitraite: (equipementId: string, date: string, notes: string) => Promise<void>;
   supprimerControleOptitraite: (id: string) => Promise<void>;
+  /** Enregistre le suivi préventif d'une ferme (dates, kits, notes) sur la ferme et ses stations ; l'erreur porte le motif du refus. */
+  enregistrerSuiviFerme: (fermeId: string, suivi: SaisieSuivi) => Promise<void>;
+  /** "Marquer fait" : entretien réalisé à `date` avec le kit `kit` (null : non précisé), avec ou sans rapport d'intervention par robot. */
+  validerPreventifFerme: (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean }) => Promise<void>;
 };
 
 const StoreContext = createContext<Store | null>(null);
 
 const OPTITRAITE_EN_VISITE = "Mode Super-Admin : les contrôles Optitraite se modifient depuis un compte de la concession.";
+const PREVENTIF_EN_VISITE = "Mode Super-Admin : les préventifs se valident depuis un compte de la concession.";
 const SAISIE_EN_VISITE = "Mode Super-Admin : la saisie d'intervention et d'astreinte se fait depuis un compte de la concession.";
 
 // Les clés portent l'utilisateur : le cache d'un compte n'est jamais relu par un autre.
@@ -108,6 +115,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const lireOptitraite = useServerFn(listerOptitraite);
   const validerOpti = useServerFn(validerOptitraiteServeur);
   const supprimerOpti = useServerFn(supprimerControleServeur);
+  const suiviServeur = useServerFn(enregistrerSuiviServeur);
   const CLES = useMemo(() => cles(userId), [userId]);
   const profil = useQuery({ queryKey: CLES.profil, queryFn: () => donnees.chargerProfil(userId) });
   const pret = profil.data?.id === userId && !profil.data.suspendue;
@@ -340,6 +348,69 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     },
     [qc, CLES, supprimerEq],
   );
+  /** Écrit le suivi (ferme + stations), l'applique tout de suite à l'écran, puis relit la base. */
+  const ecrireSuivi = useCallback(
+    async (fermeId: string, suivi: SaisieSuivi) => {
+      const resultat = await suiviServeur({ data: { fermeId, ...suivi } });
+      if (resultat.ok) {
+        qc.setQueryData<Ferme[]>(CLES.fermes, (prev) => prev?.map((f) => (f.id === fermeId ? { ...f, ...suivi } : f)));
+      }
+      await Promise.all([qc.invalidateQueries({ queryKey: CLES.fermes }), qc.invalidateQueries({ queryKey: CLES.equipements })]);
+      if (!resultat.ok) throw new Error(resultat.erreur);
+    },
+    [qc, CLES, suiviServeur],
+  );
+  const enregistrerSuiviFerme = useCallback(
+    async (fermeId: string, suivi: SaisieSuivi) => {
+      if (enInspection) {
+        toast.error(PREVENTIF_EN_VISITE);
+        throw new Error(PREVENTIF_EN_VISITE);
+      }
+      await ecrireSuivi(fermeId, suivi);
+    },
+    [enInspection, ecrireSuivi],
+  );
+  const validerPreventifFerme = useCallback(
+    async (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean }) => {
+      if (enInspection) {
+        toast.error(PREVENTIF_EN_VISITE);
+        throw new Error(PREVENTIF_EN_VISITE);
+      }
+      await ecrireSuivi(v.fermeId, suiviApresEntretien(v.date, v.kit));
+      if (!v.creerRapport) return;
+      // Un rapport par station de traite : c'est par robot que le secrétariat saisit dans Codial.
+      const stations = (qc.getQueryData<Equipement[]>(CLES.equipements) ?? []).filter((e) => e.fermeId === v.fermeId && e.categorie === "Station de traite");
+      const toutes = qc.getQueryData<Intervention[]>(CLES.interventions) ?? [];
+      try {
+        for (const e of stations) {
+          await donnees.creerIntervention({
+            equipementId: e.id,
+            date: v.date,
+            type: "preventif",
+            technicien: profil.data?.nomComplet ?? "",
+            dureeMinutes: null,
+            probleme: "",
+            travaux: "Entretien préventif validé depuis l'échéancier.",
+            remarques: "",
+            pieces: [],
+            numeroVisite: v.kit ?? prochaineVisite(toutes.filter((i) => i.equipementId === e.id)),
+            photos: [],
+            aPrevoir: "",
+            astreinte: false,
+            heureDebut: null,
+            heureFin: null,
+            motifAstreinte: "",
+            demande: crypto.randomUUID(),
+          });
+        }
+      } catch {
+        throw new Error("Le préventif est validé, mais le rapport d'intervention n'a pas pu être créé pour tous les robots. Saisissez-le depuis la fiche du robot.");
+      } finally {
+        await qc.invalidateQueries({ queryKey: CLES.interventions });
+      }
+    },
+    [qc, CLES, enInspection, ecrireSuivi, profil.data?.nomComplet],
+  );
   const ajouterIntervention = useCallback(
     async (i: SaisieIntervention) => {
       // Une intervention porte le nom d'un technicien de la concession : le Super-Admin en visite n'en saisit pas.
@@ -354,12 +425,23 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         const resultat = await marquerGarantie({ data: { interventionId: id, pieces: garanties } });
         if (!resultat.ok) throw new Error(resultat.erreur);
       }
+      // Préventif sur une station de traite : l'échéance et le kit de la ferme suivent, sauf si l'intervention est plus ancienne que son dernier entretien.
+      if (i.type === "preventif") {
+        const robot = qc.getQueryData<Equipement[]>(CLES.equipements)?.find((e) => e.id === i.equipementId);
+        const ferme = qc.getQueryData<Ferme[]>(CLES.fermes)?.find((f) => f.id === robot?.fermeId);
+        if (robot?.categorie === "Station de traite" && ferme && entretienPlusRecent(ferme.dernierEntretien, i.date)) {
+          // L'intervention est enregistrée : un échec ici ne doit pas la faire croire perdue.
+          await ecrireSuivi(ferme.id, suiviApresEntretien(i.date, i.numeroVisite)).catch(() =>
+            toast.warning("Intervention enregistrée, mais l'échéance préventive de la ferme n'a pas pu être mise à jour. Corrigez-la dans « Préventifs »."),
+          );
+        }
+      }
       if (i.aPrevoir.trim()) void qc.invalidateQueries({ queryKey: CLES.rappels });
       if (i.astreinte) void qc.invalidateQueries({ queryKey: CLES.astreintes });
       await qc.invalidateQueries({ queryKey: CLES.interventions });
       return id;
     },
-    [qc, CLES, enInspection, marquerGarantie],
+    [qc, CLES, enInspection, marquerGarantie, ecrireSuivi],
   );
   const enregistrerNote = useCallback(
     async (equipementId: string, texte: string) => {
@@ -433,9 +515,11 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             validerOptitraite,
             corrigerOptitraite,
             supprimerControleOptitraite,
+            enregistrerSuiviFerme,
+            validerPreventifFerme,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, supprimerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, supprimerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {

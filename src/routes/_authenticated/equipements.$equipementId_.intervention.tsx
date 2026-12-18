@@ -181,8 +181,8 @@ function NouvelleIntervention() {
   if (!eq) return <Introuvable quoi="Équipement" />;
   const ferme = fermes.find((f) => f.id === eq.fermeId);
   const depannage = b.type === "depannage";
-  // Cycle préventif : dernière visite + 1, sauf si le technicien a choisi un autre numéro.
-  const visiteProposee = prochaineVisite(interventions.filter((i) => i.equipementId === equipementId));
+  // Cycle préventif : le prochain kit de la ferme s'il est connu, sinon dernière visite + 1 ; le technicien peut choisir un autre numéro.
+  const visiteProposee = ferme?.prochainKit ?? prochaineVisite(interventions.filter((i) => i.equipementId === equipementId));
   const visite = b.visite && b.visite >= 1 && b.visite <= VISITES_CYCLE ? b.visite : visiteProposee;
 
   // Astreinte : détectée d'après le jour et les heures, mais le technicien garde la main sur l'interrupteur.

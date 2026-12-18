@@ -205,6 +205,17 @@ export type Ferme = {
   /** Nombre de portes intelligentes sur la ferme (0 = aucune). */
   portesIntelligentes: number;
   options: OptionEquipement[];
+} & SuiviPreventif;
+
+/** Suivi préventif d'une ferme : l'entretien est fait pour toute la ferme en même temps. */
+export type SuiviPreventif = {
+  /** Dernier entretien "AAAA-MM-JJ" ou null (premier entretien à venir). */
+  dernierEntretien: string | null;
+  prochainEntretien: string | null;
+  /** Numéro du dernier kit fait (1 à 12) ou null s'il n'est pas connu. */
+  dernierKit: number | null;
+  prochainKit: number | null;
+  notesEntretien: string;
 };
 
 export type Equipement = {
@@ -224,6 +235,8 @@ export type Equipement = {
   /** Prochain entretien prévu, "AAAA-MM-JJ" ou null. */
   prochainEntretien: string | null;
   notesEntretien: string;
+  /** Prochain kit à faire (1 à 12) quand il est connu ; suit celui de la ferme. */
+  prochainKit?: number | null;
   /** Date de mise en route "AAAA-MM-JJ" ou null : point de départ de la garantie constructeur (1 an). */
   miseEnRoute: string | null;
   /** Dernier contrôle Optitraite "AAAA-MM-JJ" ou null (jamais fait ou date inconnue). */
@@ -1007,7 +1020,7 @@ export function echeancePreventif(interventions: Visite[], jour: string): Echean
 }
 
 /** Dates d'entretien portées par la fiche de l'équipement (tableau des entretiens). */
-export type DatesEntretien = Partial<Pick<Equipement, "dernierEntretien" | "prochainEntretien">>;
+export type DatesEntretien = Partial<Pick<Equipement, "dernierEntretien" | "prochainEntretien" | "prochainKit">>;
 
 export type EcheanceEntretien = {
   /** "intervention" : calculée sur le dernier préventif saisi ; "fiche" : dates de la fiche équipement. */
@@ -1033,7 +1046,7 @@ export function echeanceEntretien(equipement: DatesEntretien, interventions: Vis
   if (saisie && (!dernier || saisie.derniereDate > dernier)) return { source: "intervention", ...saisie };
   const dateEstimee = prochain ?? (dernier ? ajouterMois(dernier, INTERVALLE_PREVENTIF_MOIS) : null);
   if (!dateEstimee) return null;
-  return { source: "fiche", derniereVisite: null, derniereDate: dernier, prochaineVisite: null, dateEstimee, statut: statutEcheance(dateEstimee, jour) };
+  return { source: "fiche", derniereVisite: null, derniereDate: dernier, prochaineVisite: kitValide(equipement.prochainKit), dateEstimee, statut: statutEcheance(dateEstimee, jour) };
 }
 
 /** Libellé du kit quand le numéro de visite n'est pas connu. */
@@ -1751,4 +1764,93 @@ export function remplaceDernierOptitraite(actuel: string | null | undefined, nou
 /** Après suppression d'un contrôle : la date la plus récente parmi ceux qui restent, null s'il n'en reste aucun. */
 export function dernierControleRestant(dates: readonly string[]): string | null {
   return dates.reduce<string | null>((max, d) => (!max || d > max ? d : max), null);
+}
+
+// ---------------------------------------------------------------------------
+// Préventifs par ferme : une échéance et un numéro de kit (1 à 12) pour toute la ferme
+// ---------------------------------------------------------------------------
+
+/** Un numéro de kit entre 1 et 12, sinon null. */
+export function kitValide(valeur: unknown): number | null {
+  return typeof valeur === "number" && Number.isInteger(valeur) && valeur >= 1 && valeur <= VISITES_CYCLE ? valeur : null;
+}
+/** Kit qui suit : + 1, et le 12 revient à 1. */
+export const kitSuivant = (kit: number): number => (kit % VISITES_CYCLE) + 1;
+/** Kit qui précède : - 1, et le 1 revient à 12. */
+export const kitPrecedent = (kit: number): number => (kit <= 1 ? VISITES_CYCLE : kit - 1);
+
+/** Champs du suivi à enregistrer ; une clé absente n'est pas touchée. */
+export type SaisieSuivi = Partial<SuiviPreventif>;
+
+/** Entretien fait à `date` : prochain à + 4 mois ; les kits ne changent que si le kit fait est précisé. */
+export function suiviApresEntretien(date: string, kit: number | null): SaisieSuivi {
+  const fait = kitValide(kit);
+  return {
+    dernierEntretien: date,
+    prochainEntretien: ajouterMois(date, INTERVALLE_PREVENTIF_MOIS),
+    ...(fait ? { dernierKit: fait, prochainKit: kitSuivant(fait) } : {}),
+  };
+}
+
+/** Une intervention préventive ne déplace l'échéance de la ferme que si elle n'est pas plus ancienne que son dernier entretien. */
+export function entretienPlusRecent(dernier: string | null | undefined, date: string): boolean {
+  return !dernier || date >= dernier;
+}
+
+const MOIS_LONGS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+const MOIS_COURTS = ["Janv.", "Févr.", "Mars", "Avr.", "Mai", "Juin", "Juil.", "Août", "Sept.", "Oct.", "Nov.", "Déc."];
+/** "2026-12" ou "2026-12-18" -> "Décembre 2026" ("Déc. 2026" en version courte). */
+export function libelleMois(mois: string, court = false): string {
+  const [a, m] = mois.split("-");
+  const nom = (court ? MOIS_COURTS : MOIS_LONGS)[Number(m) - 1];
+  return a && nom ? `${nom} ${a}` : mois;
+}
+const moisDe = (iso: string) => iso.slice(0, 7);
+/** "2026-12" + 2 -> "2027-02". */
+export const decalerMois = (mois: string, n: number): string => moisDe(ajouterMois(`${mois}-01`, n));
+
+/** En retard : prochain entretien strictement avant le 1er jour du mois en cours. */
+export function preventifEnRetard(prochain: string | null, jour: string): boolean {
+  return prochain !== null && prochain < `${moisDe(jour)}-01`;
+}
+
+export type FermeSuivie = Pick<Ferme, "id" | "nom"> & Pick<SuiviPreventif, "dernierEntretien" | "prochainEntretien">;
+
+/** Vues de la page Préventifs : "retard", "toutes", "sans" (sans échéance) ou un mois "AAAA-MM". */
+export function vuePreventifs<F extends FermeSuivie>(fermes: F[], vue: string, jour: string): { aFaire: F[]; validees: F[] } {
+  const parDate = (a: F, b: F) => (a.prochainEntretien ?? "").localeCompare(b.prochainEntretien ?? "") || a.nom.localeCompare(b.nom, "fr");
+  if (vue === "sans") return { aFaire: fermes.filter((f) => !f.prochainEntretien).sort((a, b) => a.nom.localeCompare(b.nom, "fr")), validees: [] };
+  if (vue === "retard") return { aFaire: fermes.filter((f) => preventifEnRetard(f.prochainEntretien, jour)).sort(parDate), validees: [] };
+  if (vue === "toutes") return { aFaire: fermes.filter((f) => f.prochainEntretien).sort(parDate), validees: [] };
+  // Un mois : strictement les fermes dues ce mois-là, puis celles dont le dernier entretien a été fait ce mois-là.
+  const aFaire = fermes.filter((f) => f.prochainEntretien && moisDe(f.prochainEntretien) === vue).sort(parDate);
+  const validees = fermes
+    .filter((f) => f.dernierEntretien && moisDe(f.dernierEntretien) === vue && !aFaire.includes(f))
+    .sort((a, b) => (b.dernierEntretien ?? "").localeCompare(a.dernierEntretien ?? "") || a.nom.localeCompare(b.nom, "fr"));
+  return { aFaire, validees };
+}
+
+/** À l'ouverture : les retards s'il y en a, sinon le mois en cours. */
+export function vuePreventifsParDefaut(fermes: FermeSuivie[], jour: string): string {
+  return fermes.some((f) => preventifEnRetard(f.prochainEntretien, jour)) ? "retard" : moisDe(jour);
+}
+
+/** Vue demandée par l'adresse si elle est reconnue, sinon la vue par défaut. */
+export function vuePreventifsDepuisUrl(valeur: string | undefined, fermes: FermeSuivie[], jour: string): string {
+  return valeur && (["retard", "toutes", "sans"].includes(valeur) || /^\d{4}-(0[1-9]|1[0-2])$/.test(valeur)) ? valeur : vuePreventifsParDefaut(fermes, jour);
+}
+
+/** Robot représentatif de la ferme pour l'aperçu du kit : V300 s'il y en a un, orientation commune, options de tous les robots. */
+export function robotTypeDeFerme(nom: string, stations: readonly Pick<Equipement, "modele" | "generation" | "orientation" | "options">[]): Pick<Equipement, "nom" | "modele" | "generation" | "orientation" | "options"> {
+  const v300 = stations.filter((s) => s.modele === "VMS V300");
+  const retenus = v300.length > 0 ? v300 : stations;
+  const premier = retenus[0];
+  const commun = <T,>(valeurs: T[]): T | null => (valeurs.length > 0 && valeurs.every((v) => v === valeurs[0]) ? (valeurs[0] ?? null) : null);
+  return {
+    nom,
+    modele: premier?.modele ?? null,
+    generation: commun(retenus.map((s) => s.generation)),
+    orientation: commun(retenus.map((s) => s.orientation)),
+    options: [...new Set(stations.flatMap((s) => s.options))],
+  };
 }

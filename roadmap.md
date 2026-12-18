@@ -20,3 +20,5 @@
 - [ ] (connexion de test indisponible) Vérification de l'espace Super-Admin en étant connecté
 - [x] Section Optitraite (contrôle annuel) : liste par priorité, compteurs, filtres, recherche, regroupement par ferme, validation simple ou par ferme, historique, correction et suppression, ligne sur la fiche équipement
 - [ ] (connexion de test indisponible) Vérification de la section Optitraite en étant connecté
+- [x] Préventifs par ferme : une carte par ferme, vues En retard / mois / Toutes / Sans échéance, « Marquer fait », « Modifier kit & date », synchronisation depuis une intervention préventive
+- [ ] (connexion de test indisponible) Vérification de la page Préventifs par ferme en étant connecté

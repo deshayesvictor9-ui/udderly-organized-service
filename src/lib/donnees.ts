@@ -3,7 +3,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { enDataUrl } from "./images";
 import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
-import { ALERTE_DEFAUT, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase, segmentsAstreinte } from "./traite";
+import { ALERTE_DEFAUT, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase, segmentsAstreinte } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (res.error) throw new Error(res.error.message);
@@ -70,7 +70,7 @@ async function toutLire<T>(page: (debut: number, fin: number) => PromiseLike<{ d
 
 export async function chargerFermes(): Promise<Ferme[]> {
   const lignes = await toutLire((d, f) => supabase.from("fermes").select("*").order("name").order("id").range(d, f));
-  return lignes.map((f) => ({ id: f.id, nom: f.name, commune: f.city, telephone: f.phone, noteAcces: f.access_notes, adresse: f.address, telephone2: f.phone_secondary, codePortail: f.gate_code, portesIntelligentes: f.smart_gates_count, options: optionsDepuisBase(f.farm_options) }));
+  return lignes.map((f) => ({ id: f.id, nom: f.name, commune: f.city, telephone: f.phone, noteAcces: f.access_notes, adresse: f.address, telephone2: f.phone_secondary, codePortail: f.gate_code, portesIntelligentes: f.smart_gates_count, options: optionsDepuisBase(f.farm_options), dernierEntretien: f.last_maintenance_date, prochainEntretien: f.next_maintenance_date, dernierKit: kitValide(f.last_kit_number), prochainKit: kitValide(f.next_kit_number), notesEntretien: f.maintenance_notes ?? "" }));
 }
 
 export async function chargerEquipements(): Promise<Equipement[]> {
@@ -91,6 +91,7 @@ export async function chargerEquipements(): Promise<Equipement[]> {
     dernierEntretien: e.last_maintenance_date,
     prochainEntretien: e.next_maintenance_date,
     notesEntretien: e.maintenance_notes ?? "",
+    prochainKit: kitValide(e.next_kit_number),
     miseEnRoute: e.commissioning_date,
     dernierOptitraite: e.last_optitraite_date,
     notesOptitraite: e.optitraite_notes ?? "",

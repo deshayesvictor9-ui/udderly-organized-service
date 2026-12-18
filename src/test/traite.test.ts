@@ -986,3 +986,53 @@ describe("Optitraite : contrôle annuel", async () => {
     expect(dernierControleRestant([])).toBeNull();
   });
 });
+
+describe("préventifs par ferme : kits, échéances et vues par mois", async () => {
+  const { entretienPlusRecent, kitPrecedent, kitSuivant, libelleMois, preventifEnRetard, suiviApresEntretien, vuePreventifs, vuePreventifsParDefaut } = await import("@/lib/traite");
+  const jour = "2026-12-18";
+  it("le kit suivant est + 1 et le 12 revient à 1 ; le précédent est - 1 et le 1 revient à 12", () => {
+    expect(kitSuivant(4)).toBe(5);
+    expect(kitSuivant(12)).toBe(1);
+    expect(kitPrecedent(5)).toBe(4);
+    expect(kitPrecedent(1)).toBe(12);
+  });
+  it("un entretien validé fixe le prochain à + 4 mois et, si le kit est précisé, le kit suivant", () => {
+    expect(suiviApresEntretien("2026-12-18", 12)).toEqual({ dernierEntretien: "2026-12-18", prochainEntretien: "2027-04-18", dernierKit: 12, prochainKit: 1 });
+    expect(suiviApresEntretien("2026-11-20", null)).toEqual({ dernierEntretien: "2026-11-20", prochainEntretien: "2027-03-20" });
+  });
+  it("une intervention préventive ne met la ferme à jour que si elle n'est pas plus ancienne que le dernier entretien", () => {
+    expect(entretienPlusRecent(null, "2026-12-01")).toBe(true);
+    expect(entretienPlusRecent("2026-12-01", "2026-12-01")).toBe(true);
+    expect(entretienPlusRecent("2026-12-01", "2026-11-30")).toBe(false);
+  });
+  it("en retard : uniquement avant le 1er jour du mois en cours", () => {
+    expect(preventifEnRetard("2026-11-30", jour)).toBe(true);
+    expect(preventifEnRetard("2026-12-01", jour)).toBe(false);
+    expect(preventifEnRetard("2026-12-05", jour)).toBe(false);
+    expect(preventifEnRetard(null, jour)).toBe(false);
+  });
+  const f = (id: string, dernierEntretien: string | null, prochainEntretien: string | null) => ({ id, nom: id, dernierEntretien, prochainEntretien });
+  const fermes = [f("retard", "2026-07-10", "2026-11-10"), f("decembre", "2026-08-05", "2026-12-05"), f("janvier", "2026-09-20", "2027-01-20"), f("faite", "2026-12-02", "2027-04-02"), f("sans", null, null)];
+  it("filtre strictement par mois, avec les fermes déjà validées ce mois-là à part", () => {
+    expect(vuePreventifs(fermes, "retard", jour).aFaire.map((x) => x.id)).toEqual(["retard"]);
+    const decembre = vuePreventifs(fermes, "2026-12", jour);
+    expect(decembre.aFaire.map((x) => x.id)).toEqual(["decembre"]);
+    expect(decembre.validees.map((x) => x.id)).toEqual(["faite"]);
+    expect(vuePreventifs(fermes, "2027-01", jour).aFaire.map((x) => x.id)).toEqual(["janvier"]);
+    expect(vuePreventifs(fermes, "sans", jour).aFaire.map((x) => x.id)).toEqual(["sans"]);
+    expect(vuePreventifs(fermes, "toutes", jour).aFaire.map((x) => x.id)).toEqual(["retard", "decembre", "janvier", "faite"]);
+  });
+  it("une ferme en retard validée sort aussitôt des retards", () => {
+    const apres = fermes.map((x) => (x.id === "retard" ? { ...x, ...suiviApresEntretien("2026-12-18", 3) } : x));
+    expect(vuePreventifs(apres, "retard", jour).aFaire).toEqual([]);
+    expect(vuePreventifs(apres, "2026-12", jour).validees.map((x) => x.id)).toEqual(["retard", "faite"]);
+  });
+  it("ouvre sur les retards s'il y en a, sinon sur le mois en cours", () => {
+    expect(vuePreventifsParDefaut(fermes, jour)).toBe("retard");
+    expect(vuePreventifsParDefaut(fermes.slice(1), jour)).toBe("2026-12");
+  });
+  it("nomme les mois en clair", () => {
+    expect(libelleMois("2026-12")).toBe("Décembre 2026");
+    expect(libelleMois("2027-01-20", true)).toBe("Janv. 2027");
+  });
+});

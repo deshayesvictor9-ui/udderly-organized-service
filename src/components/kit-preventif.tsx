@@ -16,7 +16,8 @@ export function BadgeStatut({ statut }: { statut: StatutEcheance }) {
 
 /** Badge cliquable du prochain kit ("Kit 4 — 2150025309") : ouvre l'aperçu de la visite. */
 /** Sans numéro de visite connu (`visite` null), le badge indique "Kit à définir" et l'aperçu laisse choisir la visite 1 à 12. */
-export function BoutonKit({ visite: visiteConnue, equipement, ferme }: { visite: number | null; equipement: Equipement; ferme: Pick<Ferme, "options"> | undefined }) {
+/** `prefixe` : texte placé devant le libellé ("Prochain : "). */
+export function BoutonKit({ visite: visiteConnue, equipement, ferme, prefixe = "" }: { visite: number | null; equipement: Pick<Equipement, "nom" | "modele" | "generation" | "orientation" | "options">; ferme: Pick<Ferme, "options"> | undefined; prefixe?: string }) {
   const [ouvert, setOuvert] = useState(false);
   const [choix, setChoix] = useState(1);
   const visite = visiteConnue ?? choix;
@@ -31,6 +32,7 @@ export function BoutonKit({ visite: visiteConnue, equipement, ferme }: { visite:
         className="inline-flex min-h-12 items-center gap-2 rounded-full border-2 border-primary bg-card px-4 py-1.5 font-mono font-bold leading-tight text-primary-text hover:bg-secondary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <PackageOpen className="size-5 shrink-0" aria-hidden />
+        {prefixe}
         {visiteConnue ? libelleKit(equipement.modele, visite) : KIT_A_DEFINIR}
       </button>
       <Dialog open={ouvert} onOpenChange={setOuvert}>
