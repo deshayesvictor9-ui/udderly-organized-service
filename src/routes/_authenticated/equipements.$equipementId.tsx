@@ -179,7 +179,7 @@ function FicheEquipement() {
             <BadgesIdentite equipement={eq} />
           </div>
         )}
-        {eq.miseEnRoute && <p className="mt-2 text-muted-foreground">Mise en route : {formatDate(eq.miseEnRoute)}</p>}
+        {eq.miseEnRoute && <p className="mt-2 text-muted-foreground">Mise en route : {formatDateCourte(eq.miseEnRoute)}</p>}
         {eq.miseEnRoute && sousGarantie(eq.miseEnRoute, jour) && <BandeauGarantie className="mt-3">{texteGarantie(eq.miseEnRoute)}</BandeauGarantie>}
         <Link
           to="/equipements/$equipementId/intervention"

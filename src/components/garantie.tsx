@@ -1,5 +1,5 @@
 import { ShieldCheck } from "lucide-react";
-import { finGarantie, formatDate, sousGarantie } from "@/lib/traite";
+import { finGarantie, formatDateCourte, sousGarantie } from "@/lib/traite";
 
 /** Petit badge vert émeraude : "GARANTIE", "Sous garantie (< 1 an)"... */
 export function BadgeGarantie({ children = "GARANTIE" }: { children?: string }) {
@@ -26,7 +26,7 @@ export function MiseEnRoute({ date, jour }: { date: string | null; jour: string 
   if (!date) return null;
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-      Mise en route : {formatDate(date)}
+      Mise en route : {formatDateCourte(date)}
       {sousGarantie(date, jour) && <BadgeGarantie>{"Sous garantie (< 1 an)"}</BadgeGarantie>}
     </span>
   );
@@ -37,5 +37,5 @@ export function texteGarantie(miseEnRoute: string): string {
   // Dernier jour couvert : la veille de la date anniversaire.
   const fin = new Date(`${finGarantie(miseEnRoute)}T00:00:00Z`);
   fin.setUTCDate(fin.getUTCDate() - 1);
-  return `SOUS GARANTIE CONSTRUCTEUR (jusqu'au ${formatDate(fin.toISOString().slice(0, 10))}) — Conserver les pièces démontées (retour constructeur possible) & vérifier prise en charge hors tout-compris.`;
+  return `SOUS GARANTIE CONSTRUCTEUR (jusqu'au ${formatDateCourte(fin.toISOString().slice(0, 10))}) — Conserver les pièces démontées (retour constructeur possible) & vérifier prise en charge hors tout-compris.`;
 }

@@ -1,7 +1,7 @@
 // Rapport d'intervention au format PDF, une page A4. Chargé à la demande (import dynamique).
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { formatDate, formatTemps, VISITES_CYCLE, type DonneesRapport } from "./traite";
+import { formatDate, formatDateCourte, formatTemps, VISITES_CYCLE, type DonneesRapport } from "./traite";
 
 type RVB = [number, number, number];
 const MARINE: RVB = [0, 75, 147];
@@ -96,7 +96,7 @@ function dessiner(d: DonneesRapport, echelle: number): jsPDF {
       ["Ferme", d.ferme || "-", "Ville", d.ville || "-"],
       ["Équipement", d.equipement || "-", "N° de série", d.numeroSerie || "-"],
       ...(d.garantieMiseEnRoute
-        ? [[{ content: `SOUS GARANTIE CONSTRUCTEUR (Mise en route : ${formatDate(d.garantieMiseEnRoute)})`, colSpan: 4, styles: { textColor: VERT, fontStyle: "bold" as const } }]]
+        ? [[{ content: `SOUS GARANTIE CONSTRUCTEUR (Mise en route : ${formatDateCourte(d.garantieMiseEnRoute)})`, colSpan: 4, styles: { textColor: VERT, fontStyle: "bold" as const } }]]
         : []),
     ],
     columnStyles: {
