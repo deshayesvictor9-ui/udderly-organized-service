@@ -1,5 +1,6 @@
 import { useServerFn } from "@tanstack/react-start";
 import { corrigerHoraires, marquerFeuilleEnvoyee } from "./astreinte.functions";
+import { supprimerEquipement as supprimerEquipementServeur } from "./equipements.functions";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -14,6 +15,8 @@ type Store = {
   interventions: Intervention[];
   enregistrerFerme: (f: SaisieFerme) => Promise<string>;
   enregistrerEquipement: (e: SaisieEquipement) => Promise<string>;
+  /** Supprime un équipement sans historique ; l'erreur porte le motif du refus. */
+  supprimerEquipement: (id: string) => Promise<void>;
   /** Renvoie l'identifiant de l'intervention enregistrée. */
   ajouterIntervention: (i: SaisieIntervention) => Promise<string>;
   enregistrerNote: (equipementId: string, texte: string) => Promise<void>;
@@ -88,6 +91,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const qc = useQueryClient();
   const marquerSecretaire = useServerFn(marquerFeuilleEnvoyee);
   const corriger = useServerFn(corrigerHoraires);
+  const supprimerEq = useServerFn(supprimerEquipementServeur);
   const CLES = useMemo(() => cles(userId), [userId]);
   const profil = useQuery({ queryKey: CLES.profil, queryFn: () => donnees.chargerProfil(userId) });
   const pret = profil.data?.id === userId && !profil.data.suspendue;
@@ -268,6 +272,16 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     },
     [qc, CLES],
   );
+  const supprimerEquipement = useCallback(
+    async (id: string) => {
+      const resultat = await supprimerEq({ data: { id } });
+      if (!resultat.ok) throw new Error(resultat.erreur);
+      // Retrait immédiat de l'écran, puis relecture de la base.
+      qc.setQueryData<Equipement[]>(CLES.equipements, (prev) => prev?.filter((e) => e.id !== id));
+      await qc.invalidateQueries({ queryKey: CLES.equipements });
+    },
+    [qc, CLES, supprimerEq],
+  );
   const ajouterIntervention = useCallback(
     async (i: SaisieIntervention) => {
       // Une intervention porte le nom d'un technicien de la concession : le Super-Admin en visite n'en saisit pas.
@@ -319,6 +333,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             interventions: interventions.data,
             enregistrerFerme,
             enregistrerEquipement,
+            supprimerEquipement,
             ajouterIntervention,
             enregistrerNote,
             basculerCodial,
@@ -351,7 +366,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             modifierHorairesIntervention,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, supprimerEquipement, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {

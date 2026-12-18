@@ -4,11 +4,12 @@ import { useMemo, useState } from "react";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
 import { BilanAnnuel } from "@/components/bilan-annuel";
 import { BadgesFerme } from "@/components/identite-technique";
+import { AjoutRapideRobot, MenuEquipement, ResumeRobots } from "@/components/parc-robots";
 import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStore } from "@/lib/store";
-import { aujourdhui, destinationFerme, docsPourFerme, libelleModele, lienGoogleMaps, lienWaze, pannesRecurrentes, lienTelephone, resumeFerme, tableRemplacements } from "@/lib/traite";
+import { aujourdhui, destinationFerme, docsPourFerme, libelleModele, lienGoogleMaps, lienWaze, pannesRecurrentes, lienTelephone, parcRobots, resumeFerme, tableRemplacements } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
   head: () => ({
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
 
 function FicheFerme() {
   const { fermeId } = Route.useParams();
-  const { fermes, equipements, interventions, concession, docs, docsCharges, catalogue } = useStore();
+  const { fermes, equipements, interventions, concession, docs, docsCharges, catalogue, profil } = useStore();
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
   const [trajet, setTrajet] = useState(false);
   const regle = { min: concession.alerteMin, jours: concession.alerteJours };
@@ -39,6 +40,9 @@ function FicheFerme() {
   if (!ferme) return <Introuvable quoi="Ferme" />;
   const eqs = equipements.filter((e) => e.fermeId === ferme.id);
   const jour = aujourdhui();
+  // Compté en direct sur les robots enregistrés : suit chaque ajout, changement de modèle ou suppression.
+  const parc = parcRobots(eqs);
+  const gereRobots = profil.role !== "secretaire";
   const docsFerme = docsPourFerme(docs, ferme);
 
   return (
@@ -68,8 +72,11 @@ function FicheFerme() {
               <span className="min-w-0 break-words">Code portail : {ferme.codePortail}</span>
             </p>
           )}
-          <div className="mt-3 empty:hidden">
-            <BadgesFerme badges={resumeFerme(ferme, eqs)} />
+          <div className="mt-3">
+            <ResumeRobots parc={parc} surBleu />
+          </div>
+          <div className="mt-2 empty:hidden">
+            <BadgesFerme badges={resumeFerme(ferme, eqs).filter((b) => !/^\d+x /.test(b))} />
           </div>
         </div>
         <div className="flex flex-col gap-4 p-5">
@@ -111,7 +118,7 @@ function FicheFerme() {
       </div>
       <ul className="mt-3 flex flex-col gap-3">
         {eqs.map((e) => (
-          <li key={e.id}>
+          <li key={e.id} className={gereRobots ? "grid grid-cols-[minmax(0,1fr)_auto] gap-2" : undefined}>
             <Link
               to="/equipements/$equipementId"
               params={{ equipementId: e.id }}
@@ -134,12 +141,18 @@ function FicheFerme() {
               </div>
               <ChevronRight className="size-8 shrink-0 text-primary" aria-hidden />
             </Link>
+            {gereRobots && <MenuEquipement equipement={e} fermeNom={ferme.nom} />}
           </li>
         ))}
       </ul>
-      <button type="button" className="tap tap-outline mt-4 w-full border-dashed" onClick={() => setAjout(true)}>
+      {gereRobots && (
+        <div className="mt-4">
+          <AjoutRapideRobot fermeId={ferme.id} equipements={eqs} />
+        </div>
+      )}
+      <button type="button" className="tap tap-outline mt-3 w-full border-dashed" onClick={() => setAjout(true)}>
         <Plus className="size-7" aria-hidden />
-        Ajouter un équipement
+        Ajouter un autre équipement
       </button>
 
       <EquipementDialog open={ajout} onOpenChange={setAjout} fermeId={ferme.id} fermeNom={ferme.nom} />

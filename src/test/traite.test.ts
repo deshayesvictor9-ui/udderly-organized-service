@@ -469,6 +469,45 @@ describe("configurateur de ferme", () => {
     expect(resumeFerme({ portesIntelligentes: 0, options: [] }, [])).toEqual([]);
   });
 
+  it("compte les robots par modèle : total, badges V300 / Classic côte à côte pour une ferme mixte", async () => {
+    const { parcRobots, badgesRobots, libelleRobots } = await import("@/lib/traite");
+    const mixte = parcRobots([
+      { categorie: "Station de traite", modele: "VMS V300" },
+      { categorie: "Station de traite", modele: "VMS V300" },
+      { categorie: "Station de traite", modele: "VMS Classic" },
+      { categorie: "Autre", modele: null },
+    ]);
+    expect(mixte.total).toBe(3);
+    expect(libelleRobots(mixte.total)).toBe("3 robots");
+    expect(badgesRobots(mixte)).toEqual(["2× V300", "1× Classic"]);
+    expect(libelleRobots(1)).toBe("1 robot");
+    expect(badgesRobots(parcRobots([]))).toEqual([]);
+  });
+
+  it("filtre les fermes : Toutes, V300 seul, Classic seul, Mixte", async () => {
+    const { parcRobots, correspondAuFiltre, filtreParcDepuisUrl } = await import("@/lib/traite");
+    const st = (modele: "VMS V300" | "VMS Classic") => ({ categorie: "Station de traite" as const, modele });
+    const v300 = parcRobots([st("VMS V300"), st("VMS V300")]);
+    const classic = parcRobots([st("VMS Classic")]);
+    const mixte = parcRobots([st("VMS V300"), st("VMS Classic")]);
+    const vide = parcRobots([]);
+    const passe = (f: "Toutes" | "V300" | "Classic" | "Mixte") => [v300, classic, mixte, vide].map((p) => correspondAuFiltre(p, f));
+    expect(passe("Toutes")).toEqual([true, true, true, true]);
+    expect(passe("V300")).toEqual([true, false, false, false]);
+    expect(passe("Classic")).toEqual([false, true, false, false]);
+    expect(passe("Mixte")).toEqual([false, false, true, false]);
+    expect(filtreParcDepuisUrl("Mixte")).toBe("Mixte");
+    expect(filtreParcDepuisUrl("n'importe quoi")).toBe("Toutes");
+  });
+
+  it("bascule de modèle et nom du robot ajouté", async () => {
+    const { autreModele, nomRobotLibre } = await import("@/lib/traite");
+    expect(autreModele("VMS V300")).toBe("VMS Classic");
+    expect(autreModele("VMS Classic")).toBe("VMS V300");
+    expect(nomRobotLibre(["Robot 1", "Robot 3"])).toBe("Robot 2");
+    expect(nomRobotLibre([])).toBe("Robot 1");
+  });
+
   it("pré-remplit le nom des robots ajoutés : Robot 1, Robot 2...", async () => {
     const { robotSuivant } = await import("@/lib/traite");
     const premier = robotSuivant([]);

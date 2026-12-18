@@ -142,6 +142,44 @@ export function resumeFerme(ferme: OptionsFerme, equipements: Pick<Equipement, "
   return [...badges, ...OPTIONS_EQUIPEMENT.filter((o) => ferme.options.includes(o))];
 }
 
+/** Parc de robots d'une ferme, compté en direct sur ses stations de traite. */
+export type ParcRobots = { total: number; v300: number; classic: number; sansModele: number };
+export function parcRobots(equipements: readonly Pick<Equipement, "categorie" | "modele">[]): ParcRobots {
+  const stations = equipements.filter((e) => e.categorie === "Station de traite");
+  const v300 = stations.filter((e) => e.modele === "VMS V300").length;
+  const classic = stations.filter((e) => e.modele === "VMS Classic").length;
+  return { total: stations.length, v300, classic, sansModele: stations.length - v300 - classic };
+}
+/** "3 robots", "1 robot", "Aucun robot". */
+export function libelleRobots(total: number): string {
+  return total === 0 ? "Aucun robot" : `${total} robot${total > 1 ? "s" : ""}`;
+}
+/** Badges compacts par modèle : "2× V300", "1× Classic" (les deux côte à côte pour une ferme mixte). */
+export function badgesRobots(parc: ParcRobots): string[] {
+  return [
+    ...(parc.v300 > 0 ? [`${parc.v300}× V300`] : []),
+    ...(parc.classic > 0 ? [`${parc.classic}× Classic`] : []),
+    ...(parc.sansModele > 0 ? [`${parc.sansModele}× modèle à préciser`] : []),
+  ];
+}
+/** Filtres rapides de la liste des fermes. */
+export const FILTRES_PARC = ["Toutes", "V300", "Classic", "Mixte"] as const;
+export type FiltreParc = (typeof FILTRES_PARC)[number];
+export const filtreParcDepuisUrl = (valeur: unknown): FiltreParc => (dansListe(FILTRES_PARC, valeur) ? valeur : "Toutes");
+/** "V300" : uniquement des V300 ; "Classic" : uniquement des Classic ; "Mixte" : les deux modèles sur la même ferme. */
+export function correspondAuFiltre(parc: ParcRobots, filtre: FiltreParc): boolean {
+  if (filtre === "Toutes") return true;
+  if (filtre === "Mixte") return parc.v300 > 0 && parc.classic > 0;
+  return filtre === "V300" ? parc.v300 > 0 && parc.classic === 0 : parc.classic > 0 && parc.v300 === 0;
+}
+/** L'autre modèle, pour la bascule V300 ↔ Classic. */
+export const autreModele = (modele: Modele | null): Modele => (modele === "VMS Classic" ? "VMS V300" : "VMS Classic");
+/** Premier nom "Robot N" encore libre sur la ferme. */
+export function nomRobotLibre(noms: readonly string[]): string {
+  const pris = new Set(noms.map((n) => n.trim().toLowerCase()));
+  for (let n = 1; ; n++) if (!pris.has(`robot ${n}`)) return `Robot ${n}`;
+}
+
 /** Un robot du parc saisi à la création d'une ferme. */
 export type RobotSaisi = { nom: string; modele: Modele; generation: Generation | null; orientation: Orientation | null };
 
