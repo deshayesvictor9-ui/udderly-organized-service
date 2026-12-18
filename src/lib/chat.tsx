@@ -1,0 +1,251 @@
+// Messagerie dans le navigateur : fils, non lus (par appareil), signal temps réel et notifications.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { chargerChat, envoyerMessage, listerMessages, marquerInviteNotifications, ouvrirDirect as ouvrirDirectServeur, type EtatChat, type ResultatFil } from "./chat.functions";
+import { useStore } from "./store";
+import { doitNotifier, doitProposerNotifications, lireLusChat, TITRE_CANAL_TECHNICIENS, type MessageChat, type SalonChat } from "./traite";
+
+/** Nom imposé de la marque « invitation déjà vue » sur l'appareil. */
+const CLE_INVITE = "lf_notif_prompt_done";
+const cleLus = (userId: string) => `laitsfix:chat-lus:${userId}`;
+
+export type EtatNotifications = "indisponible" | "default" | "granted" | "denied";
+
+type Valeur = {
+  userId: string;
+  /** false tant que la base refuse l'accès aux tables de chat. */
+  disponible: boolean;
+  charge: boolean;
+  salons: SalonChat[];
+  totalNonLus: number;
+  /** Fil affiché à l'écran : ses messages ne déclenchent pas de notification. */
+  definirFilActif: (salonId: string | null) => void;
+  marquerLu: (salonId: string, date: string) => void;
+  envoyer: (salonId: string, corps: string) => Promise<void>;
+  /** Renvoie l'identifiant du fil privé avec ce membre. */
+  ouvrirDirect: (membreId: string) => Promise<string>;
+  notifications: EtatNotifications;
+  inviteVisible: boolean;
+  /** Demande l'autorisation au navigateur ; l'invitation est close quelle que soit la réponse. */
+  activerNotifications: () => Promise<EtatNotifications>;
+  refuserNotifications: () => void;
+};
+
+const Contexte = createContext<Valeur | null>(null);
+
+function lireLus(userId: string): Record<string, string> {
+  try {
+    return lireLusChat(window.localStorage.getItem(cleLus(userId)));
+  } catch {
+    return {};
+  }
+}
+
+const cleFil = (userId: string, salonId: string) => ["chat-messages", userId, salonId] as const;
+
+/** Monté sous le StoreProvider, sur les pages connectées (rendues dans le navigateur). */
+export function ChatProvider({ userId, children }: { userId: string; children: ReactNode }) {
+  const { profil } = useStore();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const charger = useServerFn(chargerChat);
+  const envoyerServeur = useServerFn(envoyerMessage);
+  const ouvrirServeur = useServerFn(ouvrirDirectServeur);
+  const marquerInvite = useServerFn(marquerInviteNotifications);
+  const cle = useMemo(() => ["chat", userId, profil.concessionId] as const, [userId, profil.concessionId]);
+  // Le signal temps réel rafraîchit la liste ; la relecture périodique rattrape un signal manqué (réseau coupé).
+  const chat = useQuery({ queryKey: cle, queryFn: () => charger({ data: { lus: lireLus(userId) } }), refetchInterval: 120_000 });
+  const filActif = useRef<string | null>(null);
+  const [notifications, setNotifications] = useState<EtatNotifications>("indisponible");
+  const [inviteVisible, setInviteVisible] = useState(false);
+
+  useEffect(() => {
+    if (typeof Notification === "undefined") return;
+    setNotifications(Notification.permission);
+    let fait = false;
+    try {
+      fait = window.localStorage.getItem(CLE_INVITE) === "true";
+    } catch {
+      // Stockage indisponible : la marque du compte fait foi.
+    }
+    setInviteVisible(doitProposerNotifications(Notification.permission, fait, profil.inviteNotificationsVue));
+  }, [profil.inviteNotificationsVue]);
+
+  const cloreInvite = useCallback(() => {
+    try {
+      window.localStorage.setItem(CLE_INVITE, "true");
+    } catch {
+      // La marque du compte suffira.
+    }
+    setInviteVisible(false);
+    void marquerInvite().catch(() => undefined);
+  }, [marquerInvite]);
+
+  const activerNotifications = useCallback(async (): Promise<EtatNotifications> => {
+    let reponse: EtatNotifications = "indisponible";
+    if (typeof Notification !== "undefined") {
+      reponse = Notification.permission;
+      try {
+        reponse = await Notification.requestPermission();
+      } catch {
+        // Le navigateur refuse la demande (aperçu intégré, réglage d'entreprise) : on garde l'état actuel.
+      }
+    }
+    setNotifications(reponse);
+    cloreInvite();
+    return reponse;
+  }, [cloreInvite]);
+
+  const definirFilActif = useCallback((salonId: string | null) => {
+    filActif.current = salonId;
+  }, []);
+
+  const marquerLu = useCallback(
+    (salonId: string, date: string) => {
+      const lus = lireLus(userId);
+      const deja = lus[salonId];
+      if (!deja || Date.parse(deja) < Date.parse(date)) {
+        try {
+          window.localStorage.setItem(cleLus(userId), JSON.stringify({ ...lus, [salonId]: date }));
+        } catch {
+          // Sans stockage, la pastille reviendra au prochain chargement.
+        }
+      }
+      qc.setQueryData<EtatChat>(cle, (avant) => (avant?.disponible ? { ...avant, salons: avant.salons.map((s) => (s.id === salonId ? { ...s, nonLus: 0 } : s)) } : avant));
+    },
+    [qc, cle, userId],
+  );
+
+  const ouvrirFil = useCallback((salonId: string) => void navigate({ to: "/messages", search: { fil: salonId } }), [navigate]);
+
+  // Un message vient d'arriver dans ce fil : on relit la liste, puis on notifie si ce fil n'est pas à l'écran.
+  const arrivee = useCallback(
+    async (salonId: string) => {
+      const dernierAvant = (etat: EtatChat | undefined) => (etat?.disponible ? etat.salons.find((s) => s.id === salonId) : undefined);
+      const avant = dernierAvant(qc.getQueryData<EtatChat>(cle))?.dernier?.date;
+      await Promise.all([qc.refetchQueries({ queryKey: cle }), qc.invalidateQueries({ queryKey: cleFil(userId, salonId) })]);
+      const salon = dernierAvant(qc.getQueryData<EtatChat>(cle));
+      const dernier = salon?.dernier;
+      if (!salon || !dernier || dernier.date === avant) return;
+      const permission = typeof Notification === "undefined" ? null : Notification.permission;
+      if (!doitNotifier({ permission, auteurId: dernier.auteurId, moi: userId, salonId, filOuvert: filActif.current, pageVisible: document.visibilityState === "visible" })) return;
+      const titre = salon.type === "technicians" ? `${TITRE_CANAL_TECHNICIENS} · ${dernier.auteurNom}` : dernier.auteurNom;
+      try {
+        const n = new Notification(titre, { body: dernier.corps, tag: salonId, icon: "/favicon.svg" });
+        n.onclick = () => {
+          window.focus();
+          ouvrirFil(salonId);
+          n.close();
+        };
+      } catch {
+        // Certains téléphones n'affichent pas de notification système depuis une page : message dans l'application.
+        toast(titre, { description: dernier.corps, action: { label: "Ouvrir", onClick: () => ouvrirFil(salonId) } });
+      }
+    },
+    [qc, cle, userId, ouvrirFil],
+  );
+  const arriveeRef = useRef(arrivee);
+  arriveeRef.current = arrivee;
+
+  const canal = chat.data?.disponible ? chat.data.canal : "";
+  useEffect(() => {
+    if (!canal) return;
+    const abonnement = supabase
+      .channel(canal)
+      .on("broadcast", { event: "message" }, (evenement: { payload?: unknown }) => {
+        const charge = evenement.payload;
+        const salonId = typeof charge === "object" && charge !== null ? (charge as Record<string, unknown>)["salonId"] : null;
+        if (typeof salonId === "string") void arriveeRef.current(salonId);
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(abonnement);
+    };
+  }, [canal]);
+
+  const envoyer = useCallback(
+    async (salonId: string, corps: string) => {
+      const r = await envoyerServeur({ data: { salonId, corps } });
+      if (!r.ok) throw new Error(r.erreur);
+      qc.setQueryData<ResultatFil>(cleFil(userId, salonId), (avant) => (avant?.ok && !avant.messages.some((m) => m.id === r.message.id) ? { ok: true, messages: [...avant.messages, r.message] } : avant));
+      marquerLu(salonId, r.message.date);
+      void qc.invalidateQueries({ queryKey: cle });
+    },
+    [envoyerServeur, qc, cle, userId, marquerLu],
+  );
+
+  const ouvrirDirect = useCallback(
+    async (membreId: string) => {
+      const r = await ouvrirServeur({ data: { membreId } });
+      if (!r.ok) throw new Error(r.erreur);
+      await qc.invalidateQueries({ queryKey: cle });
+      return r.salonId;
+    },
+    [ouvrirServeur, qc, cle],
+  );
+
+  const salons = chat.data?.disponible ? chat.data.salons : undefined;
+  const valeur = useMemo<Valeur>(
+    () => ({
+      userId,
+      disponible: chat.data?.disponible === true,
+      charge: chat.isSuccess || chat.isError,
+      salons: salons ?? [],
+      totalNonLus: (salons ?? []).reduce((total, s) => total + s.nonLus, 0),
+      definirFilActif,
+      marquerLu,
+      envoyer,
+      ouvrirDirect,
+      notifications,
+      inviteVisible,
+      activerNotifications,
+      refuserNotifications: cloreInvite,
+    }),
+    [userId, chat.data?.disponible, chat.isSuccess, chat.isError, salons, definirFilActif, marquerLu, envoyer, ouvrirDirect, notifications, inviteVisible, activerNotifications, cloreInvite],
+  );
+  return <Contexte.Provider value={valeur}>{children}</Contexte.Provider>;
+}
+
+export function useChat(): Valeur {
+  const valeur = useContext(Contexte);
+  if (!valeur) throw new Error("useChat doit être utilisé sous ChatProvider");
+  return valeur;
+}
+
+/** Messages d'un fil ouvert à l'écran : marqué comme lu à chaque nouveau message affiché. */
+export function useFil(salonId: string | null): { messages: MessageChat[]; charge: boolean; erreur: string | null } {
+  const { userId, definirFilActif, marquerLu } = useChat();
+  const lister = useServerFn(listerMessages);
+  const fil = useQuery({
+    queryKey: cleFil(userId, salonId ?? ""),
+    queryFn: () => lister({ data: { salonId: salonId ?? "" } }),
+    enabled: Boolean(salonId),
+  });
+
+  useEffect(() => {
+    definirFilActif(salonId);
+    return () => definirFilActif(null);
+  }, [salonId, definirFilActif]);
+
+  const messages = fil.data?.ok ? fil.data.messages : undefined;
+  const derniere = messages?.[messages.length - 1]?.date;
+  useEffect(() => {
+    if (!salonId || !derniere) return;
+    const lire = () => {
+      if (document.visibilityState === "visible") marquerLu(salonId, derniere);
+    };
+    lire();
+    document.addEventListener("visibilitychange", lire);
+    return () => document.removeEventListener("visibilitychange", lire);
+  }, [salonId, derniere, marquerLu]);
+
+  return {
+    messages: messages ?? [],
+    charge: !salonId || fil.isSuccess || fil.isError,
+    erreur: fil.isError ? "La conversation n'a pas pu être chargée. Vérifiez le réseau." : fil.data && !fil.data.ok ? fil.data.erreur : null,
+  };
+}

@@ -1,0 +1,192 @@
+// Messagerie côté serveur. Les comptes n'ont aucun accès direct aux tables de chat : chaque lecture et chaque
+// écriture passe par ici, après vérification du rôle, de la concession visible et de l'appartenance au fil.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import type { Database } from "@/integrations/supabase/types";
+import { compterNonLus, TITRE_CANAL_TECHNICIENS, type MessageChat, type SalonChat, type TypeSalon } from "./traite";
+
+type Client = SupabaseClient<Database>;
+export type AccesChat = { concessionId: string; peutTechniciens: boolean };
+
+type Reponse = { data: unknown; error: { message: string } | null };
+
+/** Donnée d'une réponse réussie ; une erreur de la base est journalisée et interrompt l'appel. */
+function verifier<R extends Reponse>(res: R, quoi: string): Extract<R, { error: null }>["data"] {
+  if (res.error) {
+    console.error(`chat (${quoi}):`, res.error.message);
+    throw new Error("chat_indisponible");
+  }
+  return res.data as Extract<R, { error: null }>["data"];
+}
+
+/** Concession visible et droit au canal Techniciens, lus avec les droits de l'appelant (jamais depuis le navigateur). */
+export async function accesChat(supabase: Client, userId: string): Promise<AccesChat | null> {
+  const [concession, tech, admin, superAdmin] = await Promise.all([
+    supabase.rpc("current_concession_id"),
+    supabase.rpc("has_role", { _user_id: userId, _role: "tech" }),
+    supabase.rpc("has_role", { _user_id: userId, _role: "admin" }),
+    supabase.rpc("is_super_admin"),
+  ]);
+  if (concession.error || !concession.data) return null;
+  return { concessionId: concession.data, peutTechniciens: tech.data === true || admin.data === true || superAdmin.data === true };
+}
+
+/** Le canal Techniciens de la concession, créé à la première ouverture. Le plus ancien fait foi si deux ont été créés en même temps. */
+async function salonTechniciens(concessionId: string, userId: string): Promise<string> {
+  const lire = () => supabaseAdmin.from("chat_rooms").select("id").eq("concession_id", concessionId).eq("kind", "technicians").order("created_at").order("id").limit(1).maybeSingle();
+  const existant = verifier(await lire(), "canal");
+  if (existant) return existant.id;
+  verifier(await supabaseAdmin.from("chat_rooms").insert({ concession_id: concessionId, kind: "technicians", title: TITRE_CANAL_TECHNICIENS, created_by: userId }).select("id").single(), "création du canal");
+  const cree = verifier(await lire(), "canal");
+  if (!cree) throw new Error("chat_indisponible");
+  return cree.id;
+}
+
+async function noms(ids: string[]): Promise<Map<string, string>> {
+  const uniques = [...new Set(ids)];
+  if (uniques.length === 0) return new Map();
+  const profils = verifier(await supabaseAdmin.from("profiles").select("id, full_name").in("id", uniques), "noms");
+  return new Map(profils.map((p) => [p.id, p.full_name]));
+}
+
+/** Fils directs de la concession auxquels ce compte appartient, avec l'interlocuteur. */
+async function filsDirects(concessionId: string, userId: string): Promise<{ id: string; autreId: string | null }[]> {
+  const miens = verifier(await supabaseAdmin.from("chat_members").select("room_id").eq("user_id", userId), "mes fils");
+  if (miens.length === 0) return [];
+  const salons = verifier(
+    await supabaseAdmin.from("chat_rooms").select("id").eq("kind", "direct").eq("concession_id", concessionId).in("id", miens.map((m) => m.room_id)).order("created_at").order("id"),
+    "fils directs",
+  );
+  if (salons.length === 0) return [];
+  const autres = verifier(await supabaseAdmin.from("chat_members").select("room_id, user_id").in("room_id", salons.map((s) => s.id)).neq("user_id", userId), "interlocuteurs");
+  return salons.map((s) => ({ id: s.id, autreId: autres.find((a) => a.room_id === s.id)?.user_id ?? null }));
+}
+
+/** Tous les fils visibles par ce compte, avec leur dernier message et le nombre de non lus (d'après les lectures de l'appareil). */
+export async function chargerSalons(acces: AccesChat, userId: string, lus: Record<string, string>): Promise<SalonChat[]> {
+  const canal = acces.peutTechniciens ? await salonTechniciens(acces.concessionId, userId) : null;
+  // Un seul fil par interlocuteur : le plus ancien si deux ont été ouverts en même temps.
+  const directs = (await filsDirects(acces.concessionId, userId)).filter((d, i, tous) => tous.findIndex((x) => x.autreId === d.autreId) === i);
+  const ids = [...(canal ? [canal] : []), ...directs.map((d) => d.id)];
+  const recents = ids.length
+    ? verifier(await supabaseAdmin.from("chat_messages").select("room_id, sender_id, body, created_at").in("room_id", ids).order("created_at", { ascending: false }).limit(300), "messages récents")
+    : [];
+  const nom = await noms([...directs.flatMap((d) => (d.autreId ? [d.autreId] : [])), ...recents.map((r) => r.sender_id)]);
+  const nonLus = compterNonLus(recents.map((r) => ({ salonId: r.room_id, auteurId: r.sender_id, date: r.created_at })), userId, lus);
+  const salon = (id: string, type: TypeSalon, autreId: string | null): SalonChat => {
+    const d = recents.find((r) => r.room_id === id);
+    return {
+      id,
+      type,
+      autreId,
+      titre: type === "technicians" ? TITRE_CANAL_TECHNICIENS : (nom.get(autreId ?? "") ?? "Ancien membre"),
+      dernier: d ? { corps: d.body.slice(0, 140), date: d.created_at, auteurId: d.sender_id, auteurNom: nom.get(d.sender_id) ?? "Ancien membre" } : null,
+      nonLus: nonLus[id] ?? 0,
+    };
+  };
+  return [...(canal ? [salon(canal, "technicians", null)] : []), ...directs.map((d) => salon(d.id, "direct", d.autreId))];
+}
+
+/** Le fil, si ce compte y a droit : canal de sa concession pour les techniciens, fil direct seulement pour ses deux membres. */
+export async function salonAutorise(acces: AccesChat, userId: string, salonId: string): Promise<{ id: string; type: TypeSalon } | null> {
+  const salon = verifier(await supabaseAdmin.from("chat_rooms").select("id, kind, concession_id").eq("id", salonId).maybeSingle(), "fil");
+  if (!salon || salon.concession_id !== acces.concessionId) return null;
+  if (salon.kind === "technicians") return acces.peutTechniciens ? { id: salon.id, type: "technicians" } : null;
+  if (salon.kind !== "direct") return null;
+  const membre = verifier(await supabaseAdmin.from("chat_members").select("user_id").eq("room_id", salonId).eq("user_id", userId).maybeSingle(), "appartenance");
+  return membre ? { id: salon.id, type: "direct" } : null;
+}
+
+const versMessage = (m: { id: string; room_id: string; sender_id: string; body: string; created_at: string }, nom: Map<string, string>): MessageChat => ({
+  id: m.id,
+  salonId: m.room_id,
+  auteurId: m.sender_id,
+  auteurNom: nom.get(m.sender_id) ?? "Ancien membre",
+  corps: m.body,
+  date: m.created_at,
+});
+
+/** Les 200 derniers messages du fil, du plus ancien au plus récent. */
+export async function messagesDuSalon(salonId: string): Promise<MessageChat[]> {
+  const lignes = verifier(
+    await supabaseAdmin.from("chat_messages").select("id, room_id, sender_id, body, created_at").eq("room_id", salonId).order("created_at", { ascending: false }).order("id").limit(200),
+    "messages",
+  );
+  const nom = await noms(lignes.map((l) => l.sender_id));
+  return lignes.reverse().map((l) => versMessage(l, nom));
+}
+
+export async function ajouterMessage(concessionId: string, salonId: string, userId: string, corps: string): Promise<MessageChat> {
+  const ligne = verifier(
+    await supabaseAdmin.from("chat_messages").insert({ room_id: salonId, concession_id: concessionId, sender_id: userId, body: corps }).select("id, room_id, sender_id, body, created_at").single(),
+    "envoi",
+  );
+  return versMessage(ligne, await noms([userId]));
+}
+
+/** Fil direct entre deux comptes de la concession : celui qui existe, sinon un nouveau avec ses deux membres. */
+export async function filDirect(concessionId: string, userId: string, autreId: string): Promise<string> {
+  const existant = (await filsDirects(concessionId, userId)).find((d) => d.autreId === autreId);
+  if (existant) return existant.id;
+  const salon = verifier(await supabaseAdmin.from("chat_rooms").insert({ concession_id: concessionId, kind: "direct", created_by: userId }).select("id").single(), "création du fil");
+  const membres = await supabaseAdmin.from("chat_members").insert([{ room_id: salon.id, user_id: userId }, { room_id: salon.id, user_id: autreId }]);
+  if (membres.error) {
+    // Un fil sans ses deux membres serait illisible : on le retire.
+    await supabaseAdmin.from("chat_rooms").delete().eq("id", salon.id);
+    verifier(membres, "membres du fil");
+  }
+  return salon.id;
+}
+
+/** Comptes à prévenir d'un nouveau message, sans l'auteur. */
+export async function destinataires(salon: { id: string; type: TypeSalon }, concessionId: string, auteurId: string): Promise<string[]> {
+  if (salon.type === "direct") {
+    const membres = verifier(await supabaseAdmin.from("chat_members").select("user_id").eq("room_id", salon.id), "destinataires");
+    return membres.map((m) => m.user_id).filter((id) => id !== auteurId);
+  }
+  const [profils, roles, supers] = await Promise.all([
+    supabaseAdmin.from("profiles").select("id").eq("concession_id", concessionId),
+    supabaseAdmin.from("user_roles").select("user_id, role").in("role", ["tech", "admin"]),
+    supabaseAdmin.from("super_admins").select("user_id, inspected_concession_id"),
+  ]);
+  const dansConcession = new Set(verifier(profils, "destinataires").map((p) => p.id));
+  const techniciens = verifier(roles, "destinataires").map((r) => r.user_id).filter((id) => dansConcession.has(id));
+  const visiteurs = verifier(supers, "destinataires").filter((s) => s.inspected_concession_id === concessionId || dansConcession.has(s.user_id)).map((s) => s.user_id);
+  return [...new Set([...techniciens, ...visiteurs])].filter((id) => id !== auteurId);
+}
+
+/**
+ * Nom du canal temps réel d'un compte. Il est dérivé de son identifiant avec la clé du serveur : impossible à deviner,
+ * même pour un collègue, et ne transporte jamais le contenu d'un message (seulement « un message est arrivé dans tel fil »).
+ */
+export async function canalDe(userId: string): Promise<string> {
+  const secret = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  if (!secret) throw new Error("chat_indisponible");
+  const texte = new TextEncoder();
+  const cle = await crypto.subtle.importKey("raw", texte.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", cle, texte.encode(`chat:${userId}`)));
+  return `lf-chat-${[...signature.slice(0, 20)].map((o) => o.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Signal temps réel (Supabase Realtime, diffusion) vers chaque destinataire. Un échec ne bloque jamais l'envoi du message. */
+export async function prevenir(userIds: string[], salonId: string): Promise<void> {
+  const url = process.env["SUPABASE_URL"];
+  const cle = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  if (!url || !cle || userIds.length === 0) return;
+  try {
+    const messages = await Promise.all(userIds.map(async (id) => ({ topic: await canalDe(id), event: "message", payload: { salonId } })));
+    const entetes = new Headers({ apikey: cle, "Content-Type": "application/json" });
+    if (!cle.startsWith("sb_")) entetes.set("Authorization", `Bearer ${cle}`);
+    const res = await fetch(`${url}/realtime/v1/api/broadcast`, { method: "POST", headers: entetes, body: JSON.stringify({ messages }) });
+    if (!res.ok) console.error("chat (signal):", res.status);
+  } catch (e) {
+    console.error("chat (signal):", e instanceof Error ? e.message : e);
+  }
+}
+
+/** L'invitation aux notifications a reçu une réponse : on ne la reposera plus sur aucun appareil. */
+export async function noterInviteNotifications(userId: string): Promise<boolean> {
+  const maj = await supabaseAdmin.from("profiles").update({ notification_prompt_shown: true }).eq("id", userId);
+  if (maj.error) console.error("chat (invitation):", maj.error.message);
+  return !maj.error;
+}

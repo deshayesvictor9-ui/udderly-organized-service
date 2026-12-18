@@ -1,8 +1,10 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { AppHeader } from "@/components/app-header";
+import { InviteNotifications } from "@/components/chat";
 import { BandeauSuperAdmin } from "@/components/super-admin/bandeau";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { supabase } from "@/integrations/supabase/client";
+import { ChatProvider } from "@/lib/chat";
 import { PreferencesProvider } from "@/lib/preferences";
 import { StoreProvider } from "@/lib/store";
 
@@ -24,12 +26,16 @@ function Espace() {
   return (
     <PreferencesProvider userId={userId}>
       <StoreProvider userId={userId} onDeconnexion={() => void deconnexion()}>
-        {/* Le bandeau Super-Admin et l'en-tête restent ensemble en haut de l'écran. */}
-        <div className="sticky top-0 z-40">
-          <BandeauSuperAdmin />
-          <AppHeader />
-        </div>
-        <Outlet />
+        {/* La messagerie entoure l'en-tête (pastille des non lus) et toutes les pages. */}
+        <ChatProvider userId={userId}>
+          {/* Le bandeau Super-Admin et l'en-tête restent ensemble en haut de l'écran. */}
+          <div className="sticky top-0 z-40">
+            <BandeauSuperAdmin />
+            <AppHeader />
+          </div>
+          <Outlet />
+          <InviteNotifications />
+        </ChatProvider>
       </StoreProvider>
     </PreferencesProvider>
   );

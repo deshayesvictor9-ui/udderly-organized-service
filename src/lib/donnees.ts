@@ -22,6 +22,8 @@ export async function chargerProfil(userId: string): Promise<Profil | null> {
     ? await supabase.from("concessions").select("id, name, logo_url, address, phone, secretary_email, alert_min_count, alert_days_window").eq("id", etat.concessionEffectiveId).maybeSingle()
     : null;
   if (c?.error) throw new Error(c.error.message);
+  // Sans réponse de la base, on considère l'invitation aux notifications déjà vue plutôt que de la reposer.
+  const moi = await supabase.from("profiles").select("notification_prompt_shown").eq("id", userId).maybeSingle();
   const concessionId = c?.data?.id ?? etat.concessionId;
   const nom = c?.data?.name ?? etat.concessionNom;
   return {
@@ -43,6 +45,7 @@ export async function chargerProfil(userId: string): Promise<Profil | null> {
     superAdmin: etat.superAdmin,
     suspendue: etat.suspendue,
     inspection: etat.inspection,
+    inviteNotificationsVue: moi.error ? true : moi.data?.notification_prompt_shown === true,
   };
 }
 

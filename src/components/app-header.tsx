@@ -1,7 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { BarChart3, CalendarClock, ClipboardList, Gauge, History, LogOut, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
+import { BarChart3, CalendarClock, ClipboardList, Gauge, History, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
 import { useState } from "react";
+import { PastilleNonLus } from "@/components/chat";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
+import { useChat } from "@/lib/chat";
 import { useStore } from "@/lib/store";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
@@ -11,6 +13,7 @@ const LIENS = [
   { to: "/optitraite", label: "Optitraite", icon: Gauge },
   { to: "/chronologie", label: "Chronologie", icon: History },
   { to: "/astreinte", label: "Astreinte", icon: MoonStar },
+  { to: "/messages", label: "Messages", icon: MessagesSquare },
   { to: "/secretariat", label: "Secrétariat", icon: ClipboardList },
   { to: "/stats", label: "Stats", icon: BarChart3, admin: true },
   { to: "/parametres", label: "Paramètres", icon: Settings },
@@ -20,6 +23,7 @@ const LIENS = [
 export function AppHeader() {
   const [ouvert, setOuvert] = useState(false);
   const { profil } = useStore();
+  const { totalNonLus } = useChat();
   const deconnexion = useDeconnexion();
   // "Stats" n'apparaît que pour l'admin, "Super-Admin" que pour le propriétaire de l'application.
   const liens = LIENS.filter((l) => (!("admin" in l) || profil.role === "admin") && (!("superAdmin" in l) || profil.superAdmin));
@@ -44,6 +48,7 @@ export function AppHeader() {
               {/* Sur un écran de PC étroit, les icônes laissent la place aux libellés. */}
               <Icon className="size-5 xl:max-2xl:hidden" aria-hidden />
               {label}
+              {to === "/messages" && <PastilleNonLus nombre={totalNonLus} />}
             </Link>
           ))}
           <button
@@ -58,6 +63,14 @@ export function AppHeader() {
         </nav>
 
         <div className="flex items-center gap-1 xl:hidden">
+          <Link
+            to="/messages"
+            aria-label="Messages"
+            className="relative flex size-12 items-center justify-center rounded-lg hover:bg-primary-foreground/10 focus-visible:outline-3 focus-visible:outline-ring data-[status=active]:bg-primary-foreground/15"
+          >
+            <MessagesSquare className="size-7" aria-hidden />
+            <PastilleNonLus nombre={totalNonLus} className="absolute -right-0.5 -top-0.5 h-5 min-w-5 px-1 text-xs ring-2 ring-primary-strong" />
+          </Link>
           <Link
             to="/parametres"
             aria-label="Paramètres"
@@ -93,6 +106,7 @@ export function AppHeader() {
                 >
                   <Icon className="size-6" aria-hidden />
                   {label}
+                  {to === "/messages" && <PastilleNonLus nombre={totalNonLus} className="ml-auto" />}
                 </Link>
               ))}
               <button type="button" className="tap justify-start text-destructive" onClick={() => void deconnexion()}>

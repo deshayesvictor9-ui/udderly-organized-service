@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { ReglageNotifications } from "@/components/chat";
 import { LectureSeule } from "@/components/parametres/onglet-concession";
 import { usePreferences } from "@/lib/preferences";
 import { useStore } from "@/lib/store";
@@ -112,6 +113,7 @@ export function OngletAlertes() {
           actif={preferences.recommanderParDefaut}
           onChange={(recommanderParDefaut) => regler({ recommanderParDefaut })}
         />
+        <ReglageNotifications />
       </div>
     </section>
   );

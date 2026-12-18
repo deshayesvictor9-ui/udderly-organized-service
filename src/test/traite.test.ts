@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
-import { ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
+import { accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
   it("affiche la durée pour un dépannage", () => {
@@ -1045,5 +1045,49 @@ describe("taille des documents techniques", () => {
 
   it("refuse un PDF plus gros que la limite en nommant cette limite", () => {
     expect(erreurTailleDoc(TAILLE_MAX_DOC + 1)).toBe(`Fichier trop volumineux (${LIMITE_DOC_MO} Mo au plus).`);
+  });
+});
+
+describe("messagerie", () => {
+  it("réserve le canal Techniciens aux techniciens, admins et Super-Admin", () => {
+    expect(accesCanalTechniciens({ role: "tech", superAdmin: false })).toBe(true);
+    expect(accesCanalTechniciens({ role: "admin", superAdmin: false })).toBe(true);
+    expect(accesCanalTechniciens({ role: "secretaire", superAdmin: false })).toBe(false);
+    expect(accesCanalTechniciens({ role: "secretaire", superAdmin: true })).toBe(true);
+  });
+  it("ne propose les notifications qu'une seule fois", () => {
+    expect(doitProposerNotifications("default", false, false)).toBe(true);
+    expect(doitProposerNotifications("default", true, false)).toBe(false);
+    expect(doitProposerNotifications("default", false, true)).toBe(false);
+    expect(doitProposerNotifications("granted", false, false)).toBe(false);
+    expect(doitProposerNotifications("denied", false, false)).toBe(false);
+    expect(doitProposerNotifications(null, false, false)).toBe(false);
+  });
+  it("compte les messages reçus après la dernière lecture, jamais les siens", () => {
+    const messages = [
+      { salonId: "a", auteurId: "paul", date: "2026-12-18T10:00:00.000000+00:00" },
+      { salonId: "a", auteurId: "paul", date: "2026-12-18T11:00:00.000000+00:00" },
+      { salonId: "a", auteurId: "moi", date: "2026-12-18T12:00:00.000000+00:00" },
+      { salonId: "b", auteurId: "lea", date: "2026-12-18T09:00:00.000000+00:00" },
+    ];
+    expect(compterNonLus(messages, "moi", { a: "2026-12-18T10:00:00.000000+00:00" })).toEqual({ a: 1, b: 1 });
+    expect(compterNonLus(messages, "moi", { a: "2026-12-18T11:00:00.000000+00:00", b: "2026-12-18T09:00:00.000000+00:00" })).toEqual({});
+    expect(libelleNonLus(3)).toBe("3");
+    expect(libelleNonLus(140)).toBe("99+");
+  });
+  it("notifie seulement si c'est autorisé et que le fil n'est pas déjà à l'écran", () => {
+    const base = { permission: "granted", auteurId: "paul", moi: "moi", salonId: "a", filOuvert: null, pageVisible: true };
+    expect(doitNotifier(base)).toBe(true);
+    expect(doitNotifier({ ...base, filOuvert: "a" })).toBe(false);
+    expect(doitNotifier({ ...base, filOuvert: "a", pageVisible: false })).toBe(true);
+    expect(doitNotifier({ ...base, filOuvert: "b" })).toBe(true);
+    expect(doitNotifier({ ...base, permission: "default" })).toBe(false);
+    expect(doitNotifier({ ...base, permission: "denied" })).toBe(false);
+    expect(doitNotifier({ ...base, auteurId: "moi" })).toBe(false);
+  });
+  it("relit les dates de lecture gardées sur l'appareil", () => {
+    expect(lireLusChat('{"a":"2026-12-18T10:00:00Z","b":3}')).toEqual({ a: "2026-12-18T10:00:00Z" });
+    expect(lireLusChat("pas du json")).toEqual({});
+    expect(lireLusChat(null)).toEqual({});
   });
 });
