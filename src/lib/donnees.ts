@@ -73,7 +73,7 @@ async function toutLire<T>(page: (debut: number, fin: number) => PromiseLike<{ d
 
 export async function chargerFermes(): Promise<Ferme[]> {
   const lignes = await toutLire((d, f) => supabase.from("fermes").select("*").order("name").order("id").range(d, f));
-  return lignes.map((f) => ({ id: f.id, nom: f.name, commune: f.city, telephone: f.phone, noteAcces: f.access_notes, adresse: f.address, telephone2: f.phone_secondary, codePortail: f.gate_code, portesIntelligentes: f.smart_gates_count, options: optionsDepuisBase(f.farm_options), dernierEntretien: f.last_maintenance_date, prochainEntretien: f.next_maintenance_date, dernierKit: kitValide(f.last_kit_number), prochainKit: kitValide(f.next_kit_number), notesEntretien: f.maintenance_notes ?? "" }));
+  return lignes.map((f) => ({ id: f.id, nom: f.name, commune: f.city, telephone: f.phone, noteAcces: f.access_notes, adresse: f.address, telephone2: f.phone_secondary, codePortail: f.gate_code, portesIntelligentes: f.smart_gates_count, options: optionsDepuisBase(f.farm_options), dernierEntretien: f.last_maintenance_date, prochainEntretien: f.next_maintenance_date, dernierKit: kitValide(f.last_kit_number), prochainKit: kitValide(f.next_kit_number), notesEntretien: f.maintenance_notes ?? "", secteur: f.sector ?? "", intervalleCompresseur: f.compressor_interval_years, dernierCompresseur: f.last_compressor_service_date, notesCompresseur: f.compressor_service_notes ?? "" }));
 }
 
 export async function chargerEquipements(): Promise<Equipement[]> {

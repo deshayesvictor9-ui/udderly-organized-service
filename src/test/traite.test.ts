@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
-import { accesBlocAstreinte, compterBloc, filtrerLignesBloc, titreSessionBloc, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
+import { ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, accesBlocAstreinte, compterBloc, filtrerLignesBloc, titreSessionBloc, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
   it("affiche la durée pour un dépannage", () => {
@@ -1115,5 +1115,105 @@ describe("bloc astreinte", () => {
   });
   it("propose un titre à la semaine", () => {
     expect(titreSessionBloc("2026-12-18")).toBe("Astreinte du 14/12 au 20/12");
+  });
+});
+
+describe("secteurs et compresseurs", () => {
+  const jour = "2026-12-18";
+  it("regroupe par secteur, Sans secteur en dernier, sans changer la priorité", () => {
+    const lignes = [
+      { id: "retard-sud", secteur: "Sud" },
+      { id: "retard-vide", secteur: "" },
+      { id: "mois-nord", secteur: "Nord" },
+      { id: "ok-sud", secteur: " Sud " },
+      { id: "ok-indefini", secteur: undefined },
+    ];
+    expect(grouperParSecteur(lignes, (l) => l.secteur).map((g) => [g.secteur, g.lignes.map((l) => l.id)])).toEqual([
+      ["Nord", ["mois-nord"]],
+      ["Sud", ["retard-sud", "ok-sud"]],
+      ["Sans secteur", ["retard-vide", "ok-indefini"]],
+    ]);
+  });
+  it("calcule l'échéance du compresseur : dernier entretien + périodicité, 4 ans par défaut", () => {
+    expect(echeanceCompresseur("2023-06-10", 4, jour)).toEqual({ dernier: "2023-06-10", echeance: "2027-06-10", statut: "a-jour" });
+    expect(echeanceCompresseur("2022-12-17", 4, jour)).toEqual({ dernier: "2022-12-17", echeance: "2026-12-17", statut: "retard" });
+    expect(echeanceCompresseur("2022-12-18", 4, jour).statut).toBe("a-jour");
+    expect(echeanceCompresseur("2025-01-01", 1, jour).statut).toBe("retard");
+    expect(echeanceCompresseur("2023-06-10", null, jour).echeance).toBe("2027-06-10");
+    expect(echeanceCompresseur(null, 4, jour)).toEqual({ dernier: null, echeance: null, statut: "a-faire" });
+    expect(ajouterAnnees("2024-02-29", 1)).toBe("2025-02-28");
+  });
+  it("liste toutes les fermes, même sans date : en retard, à faire, puis à jour", () => {
+    const fermes = [
+      { id: "ok", nom: "Ok", secteur: "", intervalleCompresseur: 4, dernierCompresseur: "2025-01-01" },
+      { id: "jamais", nom: "Jamais", secteur: "", intervalleCompresseur: 4, dernierCompresseur: null },
+      { id: "retard", nom: "Retard", secteur: "", intervalleCompresseur: 2, dernierCompresseur: "2024-01-01" },
+    ];
+    const lignes = listeCompresseurs(fermes, jour);
+    expect(lignes.map((l) => l.ferme.id)).toEqual(["retard", "jamais", "ok"]);
+    expect(compteursCompresseurs(lignes)).toEqual({ retard: 1, "a-faire": 1, "a-jour": 1 });
+  });
+  it("ne recule jamais la date du dernier entretien", () => {
+    expect(remplaceDernierCompresseur(null, "2026-01-01")).toBe(true);
+    expect(remplaceDernierCompresseur("2025-01-01", "2026-01-01")).toBe(true);
+    expect(remplaceDernierCompresseur("2026-06-01", "2026-01-01")).toBe(false);
+  });
+});
+
+describe("file d'attente locale", () => {
+  it("affiche hors ligne, en attente, synchronisé ou en ligne", () => {
+    expect(etatReseau(false, 0, false)).toBe("hors-ligne");
+    expect(etatReseau(false, 2, false)).toBe("hors-ligne");
+    expect(etatReseau(true, 2, true)).toBe("en-attente");
+    expect(etatReseau(true, 0, true)).toBe("synchronise");
+    expect(etatReseau(true, 0, false)).toBe("en-ligne");
+  });
+  it("relit la file gardée sur l'appareil en écartant ce qui est abîmé", () => {
+    const bonne = { id: "1", creeLe: "2026-12-18T10:00:00Z", essais: 0, action: { type: "secteur", fermeId: "f", secteur: "Nord" } };
+    expect(lireFileAttente(JSON.stringify([bonne, { id: "2" }, { ...bonne, action: { type: "inconnu", fermeId: "f" } }]))).toEqual([bonne]);
+    expect(lireFileAttente("pas du json")).toEqual([]);
+    expect(lireFileAttente(null)).toEqual([]);
+  });
+});
+
+describe("statistiques enrichies", () => {
+  const i = (date: string, probleme: string, plus: Partial<{ type: "depannage" | "preventif"; dureeMinutes: number | null; astreinte: boolean; saisiCodial: boolean }> = {}) => ({
+    date,
+    probleme,
+    type: "depannage" as const,
+    dureeMinutes: 60,
+    astreinte: false,
+    saisiCodial: false,
+    ...plus,
+  });
+  const liste = [
+    i("2026-12-01", "PB LAVAGE VMS1", { saisiCodial: true }),
+    i("2026-12-02", "Pb de lavage V300", { astreinte: true, dureeMinutes: 30 }),
+    i("2026-12-03", "PB LAVAGES"),
+    i("2026-12-04", "FUITE EAU VMS2", { dureeMinutes: null }),
+    i("2026-12-05", "", { type: "preventif" }),
+    i("2026-10-01", "PB LAVAGE"),
+  ];
+  it("regroupe les variantes d'une même panne", () => {
+    expect(normaliserPanne("PB LAVAGE VMS1")).toBe("Lavage");
+    expect(normaliserPanne("Pb de lavage V300")).toBe("Lavage");
+    expect(normaliserPanne("PB DE BRANCHEMENTS")).toBe("Branchement");
+    expect(normaliserPanne("CHANGEMENT MOTEUR DE ROTATION")).toBe("Changement moteur rotation");
+    expect(normaliserPanne("  ")).toBe("Non précisé");
+  });
+  it("garde la période et écarte l'archive Codial sur demande", () => {
+    expect(interventionsPeriode(liste, "2026-12-01", "2026-12-31", true)).toHaveLength(5);
+    expect(interventionsPeriode(liste, "2026-12-01", "2026-12-31", false)).toHaveLength(4);
+  });
+  it("compte les interventions, le temps et la part d'astreinte", () => {
+    expect(compteursPeriode(interventionsPeriode(liste, "2026-12-01", "2026-12-31", true))).toEqual({ interventions: 5, minutes: 210, astreinte: 1, journee: 4, partAstreinte: 20 });
+    expect(compteursPeriode([])).toEqual({ interventions: 0, minutes: 0, astreinte: 0, journee: 0, partAstreinte: 0 });
+  });
+  it("classe les pannes les plus fréquentes parmi les dépannages", () => {
+    expect(topPannes(interventionsPeriode(liste, "2026-12-01", "2026-12-31", true))).toEqual([
+      { panne: "Lavage", nombre: 3, minutes: 150, part: 75 },
+      { panne: "Fuite eau", nombre: 1, minutes: 0, part: 25 },
+    ]);
+    expect(topPannes([])).toEqual([]);
   });
 });

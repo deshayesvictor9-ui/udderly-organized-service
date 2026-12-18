@@ -3,6 +3,7 @@ import { ChevronRight, CircleCheck, Pencil, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Pastille } from "@/components/identite-technique";
 import { BoutonKit } from "@/components/kit-preventif";
+import { OngletsEntretien } from "@/components/compresseurs";
 import { Page } from "@/components/page";
 import { ResumeRobots } from "@/components/parc-robots";
 import { MarquerFaitDialog, ModifierSuiviDialog } from "@/components/preventifs-ferme";
@@ -93,6 +94,7 @@ function Preventifs() {
 
   return (
     <Page>
+      <OngletsEntretien />
       <h1 className="text-4xl font-bold leading-tight">Préventifs</h1>
       <p className="mt-1 text-lg text-muted-foreground">Un entretien par ferme tous les 4 mois.</p>
 

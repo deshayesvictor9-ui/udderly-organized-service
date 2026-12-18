@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight, FileText, KeyRound, LockKeyhole, MapPin, Navigation, Pencil, Phone, Plus, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
+import { BoutonSecteur } from "@/components/compresseurs";
 import { BilanAnnuel } from "@/components/bilan-annuel";
 import { HistoriqueFerme } from "@/components/historique-ferme";
 import { BadgesFerme } from "@/components/identite-technique";
@@ -68,6 +69,9 @@ function FicheFerme() {
             {ferme.commune || "Commune non renseignée"}
           </p>
           {ferme.adresse && <p className="mt-0.5 text-primary-foreground/85">{ferme.adresse}</p>}
+          <div className="mt-2">
+            <BoutonSecteur ferme={ferme} surBleu />
+          </div>
           {ferme.codePortail && (
             <p className="mt-3 inline-flex max-w-full items-center gap-2 rounded-full bg-primary-foreground px-3 py-1.5 font-bold text-primary">
               <LockKeyhole className="size-5 shrink-0" aria-hidden />

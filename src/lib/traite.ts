@@ -205,6 +205,13 @@ export type Ferme = {
   /** Nombre de portes intelligentes sur la ferme (0 = aucune). */
   portesIntelligentes: number;
   options: OptionEquipement[];
+  /** Secteur géographique (tournée), "" s'il n'est pas renseigné. */
+  secteur: string;
+  /** Périodicité de l'entretien du compresseur, en années (4 par défaut). */
+  intervalleCompresseur: number;
+  /** Dernier entretien du compresseur "AAAA-MM-JJ", null s'il n'a jamais été noté. */
+  dernierCompresseur: string | null;
+  notesCompresseur: string;
 } & SuiviPreventif;
 
 /** Suivi préventif d'une ferme : l'entretien est fait pour toute la ferme en même temps. */
@@ -1993,4 +2000,183 @@ export function filtrerLignesBloc<L extends Pick<LigneBloc, "fait" | "faitLe" | 
 export function titreSessionBloc(jour: string): string {
   const { debut, fin } = semaineDe(jour);
   return `Astreinte du ${formatDateCourte(debut).slice(0, 5)} au ${formatDateCourte(fin).slice(0, 5)}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Secteurs géographiques et entretien des compresseurs (par ferme).
+// ---------------------------------------------------------------------------------------------
+
+export const SANS_SECTEUR = "Sans secteur";
+export const INTERVALLE_COMPRESSEUR_DEFAUT = 4;
+export const INTERVALLE_COMPRESSEUR_MAX = 20;
+
+/** Secteurs déjà utilisés dans la concession, triés, pour les proposer à la saisie. */
+export function secteursConnus(fermes: readonly Pick<Ferme, "secteur">[]): string[] {
+  return [...new Set(fermes.map((f) => f.secteur.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
+}
+
+/**
+ * Regroupe des lignes par secteur : secteurs par ordre alphabétique, « Sans secteur » en dernier.
+ * L'ordre des lignes reçues (leur priorité) est conservé à l'intérieur de chaque secteur.
+ */
+export function grouperParSecteur<L>(lignes: readonly L[], secteurDe: (ligne: L) => string | undefined): { secteur: string; lignes: L[] }[] {
+  const groupes = new Map<string, L[]>();
+  for (const l of lignes) {
+    const secteur = secteurDe(l)?.trim() || SANS_SECTEUR;
+    const groupe = groupes.get(secteur);
+    if (groupe) groupe.push(l);
+    else groupes.set(secteur, [l]);
+  }
+  return [...groupes]
+    .map(([secteur, contenu]) => ({ secteur, lignes: contenu }))
+    .sort((a, b) => Number(a.secteur === SANS_SECTEUR) - Number(b.secteur === SANS_SECTEUR) || a.secteur.localeCompare(b.secteur, "fr"));
+}
+
+/** Même jour, n années plus tard (un 29 février retombe sur le 28). */
+export function ajouterAnnees(iso: string, annees: number): string {
+  const [a, m, j] = iso.split("-").map(Number);
+  if (!a || !m || !j) return iso;
+  const dernierJour = new Date(Date.UTC(a + annees, m, 0)).getUTCDate();
+  return `${String(a + annees).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(Math.min(j, dernierJour)).padStart(2, "0")}`;
+}
+
+export type StatutCompresseur = "retard" | "a-faire" | "a-jour";
+export const LIBELLE_COMPRESSEUR: Record<StatutCompresseur, string> = { retard: "En retard", "a-faire": "À faire", "a-jour": "À jour" };
+export type EcheanceCompresseur = { dernier: string | null; /** Dernier entretien + périodicité ; null sans date connue. */ echeance: string | null; statut: StatutCompresseur };
+
+/** Échéance = dernier entretien + périodicité (4 ans par défaut). Sans date : à faire. Échéance dépassée : en retard. */
+export function echeanceCompresseur(dernier: string | null | undefined, intervalleAns: number | null | undefined, jour: string): EcheanceCompresseur {
+  if (!dernier) return { dernier: null, echeance: null, statut: "a-faire" };
+  const ans = intervalleAns && intervalleAns >= 1 ? Math.round(intervalleAns) : INTERVALLE_COMPRESSEUR_DEFAUT;
+  const echeance = ajouterAnnees(dernier, ans);
+  return { dernier, echeance, statut: echeance < jour ? "retard" : "a-jour" };
+}
+
+type FermeCompresseur = Pick<Ferme, "id" | "nom" | "secteur" | "intervalleCompresseur" | "dernierCompresseur">;
+
+/** Toutes les fermes, même sans date : en retard, puis à faire, puis à jour (échéance la plus proche d'abord). */
+export function listeCompresseurs<F extends FermeCompresseur>(fermes: readonly F[], jour: string): { ferme: F; echeance: EcheanceCompresseur }[] {
+  const rang: Record<StatutCompresseur, number> = { retard: 0, "a-faire": 1, "a-jour": 2 };
+  return fermes
+    .map((ferme) => ({ ferme, echeance: echeanceCompresseur(ferme.dernierCompresseur, ferme.intervalleCompresseur, jour) }))
+    .sort((a, b) => rang[a.echeance.statut] - rang[b.echeance.statut] || (a.echeance.echeance ?? "").localeCompare(b.echeance.echeance ?? "") || a.ferme.nom.localeCompare(b.ferme.nom, "fr"));
+}
+
+export function compteursCompresseurs(lignes: readonly { echeance: EcheanceCompresseur }[]): Record<StatutCompresseur, number> {
+  const total: Record<StatutCompresseur, number> = { retard: 0, "a-faire": 0, "a-jour": 0 };
+  for (const l of lignes) total[l.echeance.statut]++;
+  return total;
+}
+
+/** Un entretien validé ne remplace la date de la fiche que s'il est plus récent (ou si la fiche est vide). */
+export function remplaceDernierCompresseur(actuel: string | null | undefined, nouveau: string): boolean {
+  return !actuel || nouveau > actuel;
+}
+
+// ---------------------------------------------------------------------------------------------
+// File d'attente locale : actions rapides gardées sur l'appareil quand le réseau manque.
+// ---------------------------------------------------------------------------------------------
+
+export type ActionFile =
+  | { type: "compresseur-fait"; fermeId: string; date: string; notes: string }
+  | { type: "compresseur-reglage"; fermeId: string; intervalle: number; notes: string; dernier: string | null }
+  | { type: "secteur"; fermeId: string; secteur: string };
+export type EntreeFile = { id: string; creeLe: string; essais: number; action: ActionFile };
+export const ESSAIS_MAX_FILE = 5;
+export type EtatReseau = "hors-ligne" | "en-attente" | "synchronise" | "en-ligne";
+export const LIBELLE_RESEAU: Record<EtatReseau, string> = { "hors-ligne": "Hors ligne", "en-attente": "En attente", synchronise: "Synchronisé", "en-ligne": "En ligne" };
+
+/** Badge d'état : hors ligne, sinon en attente tant que la file n'est pas vide, sinon synchronisé juste après un envoi. */
+export function etatReseau(enLigne: boolean, enAttente: number, vientDeSynchroniser: boolean): EtatReseau {
+  if (!enLigne) return "hors-ligne";
+  if (enAttente > 0) return "en-attente";
+  return vientDeSynchroniser ? "synchronise" : "en-ligne";
+}
+
+const TYPES_FILE: readonly ActionFile["type"][] = ["compresseur-fait", "compresseur-reglage", "secteur"];
+
+/** File relue depuis l'appareil : tout ce qui n'a pas la forme attendue est écarté (le serveur revalide chaque action). */
+export function lireFileAttente(brut: string | null): EntreeFile[] {
+  try {
+    const v: unknown = brut ? JSON.parse(brut) : null;
+    if (!Array.isArray(v)) return [];
+    return v.filter((e): e is EntreeFile => {
+      if (typeof e !== "object" || e === null) return false;
+      const r = e as Record<string, unknown>;
+      const action = r["action"];
+      if (typeof r["id"] !== "string" || typeof r["creeLe"] !== "string" || typeof r["essais"] !== "number" || typeof action !== "object" || action === null) return false;
+      const a = action as Record<string, unknown>;
+      return typeof a["fermeId"] === "string" && TYPES_FILE.some((t) => t === a["type"]);
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Phrase courte décrivant une action en attente. */
+export function libelleActionFile(action: ActionFile, nomFerme: string): string {
+  const ferme = nomFerme || "une ferme";
+  if (action.type === "compresseur-fait") return `Entretien compresseur fait le ${formatDateCourte(action.date)} — ${ferme}`;
+  if (action.type === "compresseur-reglage") return `Réglage compresseur — ${ferme}`;
+  return `Secteur « ${action.secteur || SANS_SECTEUR} » — ${ferme}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Statistiques enrichies : compteurs de période et top des pannes.
+// ---------------------------------------------------------------------------------------------
+
+export type CompteursPeriode = { interventions: number; minutes: number; astreinte: number; journee: number; /** Part des interventions en astreinte, en % arrondi. */ partAstreinte: number };
+
+type InterventionStat = Pick<Intervention, "date" | "type" | "dureeMinutes" | "astreinte" | "saisiCodial" | "probleme">;
+
+/** Interventions de la période ; `inclureArchive` à faux écarte celles déjà saisies dans Codial (dont l'historique importé). */
+export function interventionsPeriode<I extends Pick<Intervention, "date" | "saisiCodial">>(interventions: readonly I[], debut: string, fin: string, inclureArchive: boolean): I[] {
+  return interventions.filter((i) => i.date >= debut && i.date <= fin && (inclureArchive || !i.saisiCodial));
+}
+
+export function compteursPeriode(interventions: readonly InterventionStat[]): CompteursPeriode {
+  const astreinte = interventions.filter((i) => i.astreinte).length;
+  return {
+    interventions: interventions.length,
+    minutes: interventions.reduce((n, i) => n + Math.max(0, i.dureeMinutes ?? 0), 0),
+    astreinte,
+    journee: interventions.length - astreinte,
+    partAstreinte: interventions.length ? Math.round((astreinte / interventions.length) * 100) : 0,
+  };
+}
+
+const MOTS_VIDES_PANNE = new Set(["PB", "PBS", "PROBLEME", "PROBLEMES", "DE", "DU", "DES", "D", "LA", "LE", "LES", "L", "SUR", "AU", "AUX", "EN", "ET", "A", "UN", "UNE", "ROBOT", "ROBOTS", "CLASSIC", "V300", "VMS"]);
+
+/**
+ * Ramène une description de panne à ses mots-clés pour regrouper les variantes :
+ * « PB LAVAGE VMS1 », « Pb de lavage V300 » et « PB LAVAGES » deviennent « Lavage ».
+ */
+export function normaliserPanne(description: string): string {
+  const mots = sansAccents(description)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, " ")
+    .split(" ")
+    .filter((m) => m && !MOTS_VIDES_PANNE.has(m) && !/^\d+$/.test(m) && !/^(VMS|R|V|N)\d+$/.test(m))
+    .map((m) => (m.length > 4 && m.endsWith("S") ? m.slice(0, -1) : m));
+  const cle = mots.join(" ");
+  return cle ? cle.charAt(0) + cle.slice(1).toLowerCase() : "Non précisé";
+}
+
+export type PanneFrequente = { panne: string; nombre: number; minutes: number; /** Part des dépannages de la sélection, en % arrondi. */ part: number };
+
+/** Pannes les plus fréquentes parmi les dépannages reçus, regroupées par description normalisée. */
+export function topPannes(interventions: readonly InterventionStat[], limite = 10): PanneFrequente[] {
+  const depannages = interventions.filter((i) => i.type === "depannage");
+  const cumul = new Map<string, { nombre: number; minutes: number }>();
+  for (const i of depannages) {
+    const cle = normaliserPanne(i.probleme);
+    const c = cumul.get(cle) ?? { nombre: 0, minutes: 0 };
+    c.nombre++;
+    c.minutes += Math.max(0, i.dureeMinutes ?? 0);
+    cumul.set(cle, c);
+  }
+  return [...cumul]
+    .map(([panne, c]) => ({ panne, ...c, part: Math.round((c.nombre / depannages.length) * 100) }))
+    .sort((a, b) => b.nombre - a.nombre || b.minutes - a.minutes || a.panne.localeCompare(b.panne, "fr"))
+    .slice(0, limite);
 }

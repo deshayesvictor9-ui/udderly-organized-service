@@ -2,12 +2,16 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Pastille } from "@/components/identite-technique";
 import { Page } from "@/components/page";
 import { useStore } from "@/lib/store";
-import { aujourdhui, debutPeriode, formatDateCourte, formatDuree, PERIODES_STATS, statistiques, type PeriodeStats } from "@/lib/traite";
+import { aujourdhui, compteursCompresseurs, compteursPeriode, debutPeriode, formatDateCourte, formatDuree, interventionsPeriode, listeCompresseurs, PERIODES_STATS, statistiques, topPannes, type PeriodeStats } from "@/lib/traite";
 
 const DESCRIPTION = "Indicateurs de la concession : interventions, temps de dépannage, astreinte, équipements et pièces les plus sollicités.";
 
 export const Route = createFileRoute("/_authenticated/stats")({
-  validateSearch: (s: Record<string, unknown>): { periode?: string } => (typeof s["periode"] === "string" && s["periode"] !== "30j" ? { periode: s["periode"] } : {}),
+  // `archive=0` : les rapports déjà saisis dans Codial (dont l'historique importé) sont écartés des compteurs et du top des pannes.
+  validateSearch: (s: Record<string, unknown>): { periode?: string; archive?: 0 } => ({
+    ...(typeof s["periode"] === "string" && s["periode"] !== "30j" ? { periode: s["periode"] } : {}),
+    ...(s["archive"] === 0 || s["archive"] === "0" ? { archive: 0 as const } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Stats — Lait's Fix" },
@@ -54,6 +58,13 @@ function Stats() {
   const debut = debutPeriode(periode, jour);
   const s = statistiques(interventions, equipements, fermes, astreintes, debut, jour);
   const max = Math.max(1, ...s.parTechnicien.map((t) => t.nombre));
+  // Compteurs et top des pannes : même période, avec ou sans l'archive Codial.
+  const avecArchive = search.archive !== 0;
+  const selection = interventionsPeriode(interventions, debut, jour, avecArchive);
+  const c = compteursPeriode(selection);
+  const pannes = topPannes(selection);
+  const maxPannes = Math.max(1, ...pannes.map((p) => p.nombre));
+  const compresseurs = compteursCompresseurs(listeCompresseurs(fermes, jour));
 
   return (
     <Page className="max-w-5xl">
@@ -63,7 +74,7 @@ function Stats() {
       </p>
       <div role="group" aria-label="Période" className="mt-4 flex flex-wrap gap-2">
         {PERIODES_STATS.map((p) => (
-          <Pastille key={p.id} actif={periode === p.id} onClick={() => void navigate({ to: ".", search: p.id === "30j" ? {} : { periode: p.id }, replace: true })}>
+          <Pastille key={p.id} actif={periode === p.id} onClick={() => void navigate({ to: ".", search: (avant) => ({ ...(avant.archive === 0 ? { archive: 0 as const } : {}), ...(p.id === "30j" ? {} : { periode: p.id }) }), replace: true })}>
             {p.label}
           </Pastille>
         ))}
@@ -131,6 +142,49 @@ function Stats() {
             </tbody>
           </table>
         </div>
+      )}
+
+      <h2 className={TITRE}>Compteurs de la période</h2>
+      <label className="mt-2 flex min-h-12 cursor-pointer items-center gap-3 font-semibold">
+        <input
+          type="checkbox"
+          role="switch"
+          className="bigcheck"
+          checked={avecArchive}
+          onChange={(e) => void navigate({ to: ".", search: (avant) => ({ ...(avant.periode ? { periode: avant.periode } : {}), ...(e.target.checked ? {} : { archive: 0 as const }) }), replace: true })}
+        />
+        <span>
+          Inclure l'archive Codial
+          <span className="block text-sm font-normal text-muted-foreground">Rapports déjà saisis dans Codial, dont l'historique importé. Décochez pour ne voir que les tendances récentes.</span>
+        </span>
+      </label>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Indicateur titre="Interventions" valeur={String(c.interventions)} detail={avecArchive ? "Archive Codial incluse" : "Hors archive Codial"} />
+        <Indicateur titre="Temps total" valeur={formatDuree(c.minutes)} detail="Durées saisies sur les rapports" />
+        <Indicateur titre="Astreinte / journée" valeur={`${c.partAstreinte} %`} detail={`${c.astreinte} en astreinte · ${c.journee} en journée`} />
+        <Indicateur titre="Compresseurs à jour" valeur={`${compresseurs["a-jour"]} / ${fermes.length}`} detail={`${compresseurs.retard} en retard · ${compresseurs["a-faire"]} à faire`} />
+      </div>
+
+      <h2 className={TITRE}>Top des pannes</h2>
+      <p className="mt-1 text-muted-foreground">Dépannages regroupés par mots-clés de la description (« PB LAVAGE VMS1 » et « Pb lavage V300 » comptent ensemble).</p>
+      {pannes.length === 0 ? (
+        <p className={VIDE}>{avecArchive ? "Aucun dépannage sur cette période." : "Aucun dépannage hors archive Codial sur cette période."}</p>
+      ) : (
+        <ol className="panel mt-3 flex flex-col gap-3 p-4">
+          {pannes.map((p) => (
+            <li key={p.panne}>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 font-semibold">
+                <span className="truncate">{p.panne}</span>
+                <span className="whitespace-nowrap tabular-nums">
+                  {p.nombre} <span className="font-normal text-muted-foreground">· {p.part} %{p.minutes > 0 ? ` · ${formatDuree(p.minutes)}` : ""}</span>
+                </span>
+              </div>
+              <div className="mt-1 h-3 overflow-hidden rounded-full bg-secondary" aria-hidden>
+                <div className="h-full rounded-full bg-primary" style={{ width: `${(p.nombre / maxPannes) * 100}%` }} />
+              </div>
+            </li>
+          ))}
+        </ol>
       )}
 
       <h2 className={TITRE}>Interventions par technicien</h2>

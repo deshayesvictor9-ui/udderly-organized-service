@@ -3,9 +3,10 @@ import { CheckCheck, ChevronRight, CircleCheck, History, Search } from "lucide-r
 import { useMemo, useState } from "react";
 import { Pastille } from "@/components/identite-technique";
 import { BadgeOptitraite, HistoriqueOptitraiteDialog, useEcritureOptitraite, ValiderOptitraiteDialog, type CibleValidation } from "@/components/optitraite";
+import { BoutonSecteur } from "@/components/compresseurs";
 import { Page } from "@/components/page";
 import { useStore } from "@/lib/store";
-import { aujourdhui, compteursOptitraite, echeancierOptitraite, filtrerOptitraite, formatDateCourte, LIBELLE_OPTITRAITE, libelleModele, STATUTS_OPTITRAITE, type EcheanceOptitraite, type Equipement, type Ferme } from "@/lib/traite";
+import { aujourdhui, compteursOptitraite, echeancierOptitraite, grouperParSecteur, filtrerOptitraite, formatDateCourte, LIBELLE_OPTITRAITE, libelleModele, STATUTS_OPTITRAITE, type EcheanceOptitraite, type Equipement, type Ferme } from "@/lib/traite";
 
 const DESCRIPTION = "Contrôle annuel Optitraite des stations de traite : dernier contrôle, prochaine échéance et validation.";
 
@@ -13,13 +14,13 @@ const FILTRES = [{ id: "tous", label: "Tous" }, ...STATUTS_OPTITRAITE.map((id) =
 
 export const Route = createFileRoute("/_authenticated/optitraite")({
   // `q` : recherche de départ (lien depuis une fiche équipement) ; `vue=fermes` : robots regroupés par ferme.
-  validateSearch: (search: Record<string, unknown>): { filtre?: string; q?: string; vue?: "fermes" } => {
+  validateSearch: (search: Record<string, unknown>): { filtre?: string; q?: string; vue?: "fermes" | "secteurs" } => {
     const filtre = search["filtre"];
     const q = search["q"];
     return {
       ...(typeof filtre === "string" && filtre !== "tous" ? { filtre } : {}),
       ...(typeof q === "string" && q ? { q } : {}),
-      ...(search["vue"] === "fermes" ? { vue: "fermes" as const } : {}),
+      ...(search["vue"] === "fermes" ? { vue: "fermes" as const } : search["vue"] === "secteurs" ? { vue: "secteurs" as const } : {}),
     };
   },
   head: () => ({
@@ -58,8 +59,10 @@ function Optitraite() {
 
   const filtre = FILTRES.find((f) => f.id === search.filtre)?.id ?? "tous";
   const parFerme = search.vue === "fermes";
-  const aller = (f: string, regroupe: boolean) =>
-    void navigate({ to: ".", search: { ...(f === "tous" ? {} : { filtre: f }), ...(regroupe ? { vue: "fermes" as const } : {}) }, replace: true });
+  const parSecteur = search.vue === "secteurs";
+  // Un seul regroupement à la fois : par ferme ou par secteur.
+  const aller = (f: string, vue: "fermes" | "secteurs" | null) => void navigate({ to: ".", search: { ...(f === "tous" ? {} : { filtre: f }), ...(vue ? { vue } : {}) }, replace: true });
+  const vueActive = parFerme ? "fermes" : parSecteur ? "secteurs" : null;
   const lignes: Ligne[] = useMemo(() => echeancierOptitraite(equipements, fermes, aujourdhui()), [equipements, fermes]);
   const compteurs = compteursOptitraite(lignes);
   const cherchees = filtrerOptitraite(lignes, "tous", recherche);
@@ -121,6 +124,11 @@ function Optitraite() {
           </div>
         </dl>
         {e.notesOptitraite && <p className="mt-2 text-sm leading-snug text-muted-foreground">Note : {e.notesOptitraite}</p>}
+        {!dansFerme && ferme && (
+          <div className="mt-2">
+            <BoutonSecteur ferme={ferme} />
+          </div>
+        )}
         <div className={"mt-3 grid gap-2 " + (ecriture ? "grid-cols-[minmax(0,1fr)_auto]" : "")}>
           {ecriture && (
             <button type="button" className="tap tap-action" onClick={() => ouvrirValidation(l, false)}>
@@ -162,14 +170,18 @@ function Optitraite() {
 
       <div role="group" aria-label="Filtrer par statut" className="mt-3 flex flex-wrap gap-2">
         {FILTRES.map((f) => (
-          <Pastille key={f.id} actif={filtre === f.id} onClick={() => aller(f.id, parFerme)}>
+          <Pastille key={f.id} actif={filtre === f.id} onClick={() => aller(f.id, vueActive)}>
             {f.label} ({f.id === "tous" ? cherchees.length : cherchees.filter((l) => l.echeance.statut === f.id).length})
           </Pastille>
         ))}
       </div>
       <label className="mt-3 flex min-h-12 cursor-pointer items-center gap-3 font-semibold">
-        <input type="checkbox" role="switch" className="bigcheck" checked={parFerme} onChange={(e) => aller(filtre, e.target.checked)} />
+        <input type="checkbox" role="switch" className="bigcheck" checked={parFerme} onChange={(e) => aller(filtre, e.target.checked ? "fermes" : null)} />
         Regrouper par ferme
+      </label>
+      <label className="flex min-h-12 cursor-pointer items-center gap-3 font-semibold">
+        <input type="checkbox" role="switch" className="bigcheck" checked={parSecteur} onChange={(e) => aller(filtre, e.target.checked ? "secteurs" : null)} />
+        Grouper par secteur
       </label>
 
       {lignes.length === 0 ? (
@@ -191,6 +203,7 @@ function Optitraite() {
                       {[premier.ferme?.commune, `${total} robot${total > 1 ? "s" : ""}`].filter(Boolean).join(" · ")}
                     </span>
                   </Link>
+                  {premier.ferme && <BoutonSecteur ferme={premier.ferme} />}
                 </div>
                 {ecriture && total > 1 && (
                   <button type="button" className="tap tap-primary mt-3 w-full" onClick={() => ouvrirValidation(premier, true)}>
@@ -209,6 +222,22 @@ function Optitraite() {
             );
           })}
         </ul>
+      ) : parSecteur ? (
+        // Par secteur : à l'intérieur de chaque secteur, l'ordre de priorité est conservé (en retard d'abord).
+        grouperParSecteur(visibles, (l) => l.ferme?.secteur).map((g) => (
+          <section key={g.secteur} aria-label={g.secteur} className="mt-5">
+            <h2 className="text-2xl font-bold">
+              {g.secteur} <span className="text-lg font-semibold text-muted-foreground">({g.lignes.length})</span>
+            </h2>
+            <ul className="mt-2 flex flex-col gap-3">
+              {g.lignes.map((l) => (
+                <li key={l.equipement.id} className="panel p-4">
+                  {bloc(l, false)}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
       ) : (
         <ul className="mt-4 flex flex-col gap-3">
           {visibles.map((l) => (

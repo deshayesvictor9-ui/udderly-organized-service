@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { BarChart3, CalendarClock, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
+import { BarChart3, CalendarClock, Fan, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
 import { useState } from "react";
 import { PastilleNonLus } from "@/components/chat";
+import { BadgeReseau, BandeReseau } from "@/components/compresseurs";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { useBlocAstreinte } from "@/lib/bloc-astreinte";
 import { useChat } from "@/lib/chat";
@@ -11,6 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 const LIENS = [
   { to: "/", label: "Fermes", icon: Tractor },
   { to: "/preventifs", label: "Préventifs", icon: CalendarClock },
+  { to: "/compresseurs", label: "Compresseurs", icon: Fan, menu: true },
   { to: "/optitraite", label: "Optitraite", icon: Gauge },
   { to: "/chronologie", label: "Chronologie", icon: History },
   { to: "/astreinte", label: "Astreinte", icon: MoonStar },
@@ -44,7 +46,9 @@ export function AppHeader() {
         </Link>
 
         <nav className="hidden items-center gap-1 xl:flex" aria-label="Navigation principale">
-          {liens.map(({ to, label, icon: Icon }) => (
+          <BadgeReseau />
+          {/* "Compresseurs" s'ouvre depuis les onglets de la page Préventifs sur PC : la barre reste lisible. */}
+          {liens.filter((l) => !("menu" in l)).map(({ to, label, icon: Icon }) => (
             <Link
               key={to}
               to={to}
@@ -101,6 +105,9 @@ export function AppHeader() {
                 {profil.nomComplet} · {profil.concessionNom}
               </SheetDescription>
             </SheetHeader>
+            <div className="px-4">
+              <BadgeReseau complet />
+            </div>
             <nav className="mt-2 flex flex-col gap-3 px-4" aria-label="Menu">
               {liens.map(({ to, label, icon: Icon }) => (
                 <Link
@@ -123,6 +130,10 @@ export function AppHeader() {
           </SheetContent>
         </Sheet>
         </div>
+      </div>
+      {/* Sur téléphone et tablette, l'état du réseau s'affiche sous la barre dès qu'il y a quelque chose à savoir. */}
+      <div className="xl:hidden">
+        <BandeReseau />
       </div>
     </header>
   );

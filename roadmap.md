@@ -26,3 +26,8 @@
 - [ ] (attend l'autorisation en base : l'outil de modification de la base est désactivé dans les préférences) Donner au serveur l'accès aux tables `chat_rooms`, `chat_members`, `chat_messages`, puis vérifier la messagerie en étant connecté
 - [x] Bloc astreinte : page `/bloc-astreinte` (session ouverte, ajout rapide ferme + tâche, cases à cocher avec auteur et heure, filtres À faire / Fait / Tout, clôture et sessions clôturées), signal temps réel, pastille dans le menu, lecture seule en visite Super-Admin
 - [ ] (attend l'autorisation en base, outil de modification désactivé) Donner au serveur l'accès à `on_call_notes` et `on_call_note_items`, puis vérifier le bloc astreinte en étant connecté
+- [x] File d'attente locale (aucun mode hors ligne n'existait) : actions rapides compresseur et secteur gardées sur l'appareil sans réseau, badge En ligne / Hors ligne / En attente / Synchronisé
+- [x] Optitraite : « Grouper par secteur » (Sans secteur en repli, priorité conservée) et édition rapide du secteur depuis la carte et la fiche ferme
+- [x] Compresseurs : page `/compresseurs` (toutes les fermes, échéance = dernier + périodicité, bouton « Fait », périodicité et notes), onglets Préventifs / Compresseurs
+- [x] Stats : compteurs de période, part astreinte / journée, compresseurs à jour, top des pannes, option « Inclure l'archive Codial »
+- [ ] (attend l'autorisation en base, outil de modification désactivé) Accès du serveur à `compressor_service_checks` pour écrire l'historique des entretiens compresseur ; vérification des nouveaux écrans en étant connecté
