@@ -21,6 +21,7 @@ export type Database = {
           alert_min_count: number
           created_at: string
           id: string
+          is_active: boolean
           logo_url: string | null
           name: string
           phone: string | null
@@ -33,6 +34,7 @@ export type Database = {
           alert_min_count?: number
           created_at?: string
           id?: string
+          is_active?: boolean
           logo_url?: string | null
           name: string
           phone?: string | null
@@ -44,6 +46,7 @@ export type Database = {
           alert_min_count?: number
           created_at?: string
           id?: string
+          is_active?: boolean
           logo_url?: string | null
           name?: string
           phone?: string | null
@@ -529,6 +532,36 @@ export type Database = {
           },
         ]
       }
+      super_admins: {
+        Row: {
+          created_at: string
+          inspected_concession_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          inspected_concession_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          inspected_concession_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "super_admins_inspected_concession_id_fkey"
+            columns: ["inspected_concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       technical_docs: {
         Row: {
           concession_id: string
@@ -701,6 +734,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      etat_acces: { Args: Record<PropertyKey, never>; Returns: Json }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -708,6 +742,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       modifier_horaires_intervention: {
         Args: {
           p_end_time: string
