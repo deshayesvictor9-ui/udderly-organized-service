@@ -63,8 +63,11 @@ export type Database = {
           ferme_id: string
           generation: string | null
           id: string
+          last_maintenance_date: string | null
           last_optitraite_date: string | null
+          maintenance_notes: string | null
           name: string
+          next_maintenance_date: string | null
           options: string[]
           optitraite_notes: string | null
           orientation: string | null
@@ -81,8 +84,11 @@ export type Database = {
           ferme_id: string
           generation?: string | null
           id?: string
+          last_maintenance_date?: string | null
           last_optitraite_date?: string | null
+          maintenance_notes?: string | null
           name: string
+          next_maintenance_date?: string | null
           options?: string[]
           optitraite_notes?: string | null
           orientation?: string | null
@@ -98,8 +104,11 @@ export type Database = {
           ferme_id?: string
           generation?: string | null
           id?: string
+          last_maintenance_date?: string | null
           last_optitraite_date?: string | null
+          maintenance_notes?: string | null
           name?: string
+          next_maintenance_date?: string | null
           options?: string[]
           optitraite_notes?: string | null
           orientation?: string | null
