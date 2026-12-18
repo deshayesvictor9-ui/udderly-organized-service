@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
-import { ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
+import { ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
   it("affiche la durée pour un dépannage", () => {
@@ -1097,6 +1097,13 @@ describe("rapport préventif depuis l'échéancier", () => {
     expect(travauxPreventif(4, "  Remplacement du flexible de lavage  ")).toBe("Entretien préventif Kit 4\nRemplacement du flexible de lavage");
     expect(travauxPreventif(4, "")).toBe("Entretien préventif Kit 4");
     expect(travauxPreventif(null, "Graissage")).toBe("Entretien préventif\nGraissage");
+  });
+  it("ne crée un rapport que pour les robots cochés, dans l'ordre de la ferme", () => {
+    const robots = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    expect(robotsDuRapportPreventif(robots, ["b"]).map((e) => e.id)).toEqual(["b"]);
+    expect(robotsDuRapportPreventif(robots, ["c", "a"]).map((e) => e.id)).toEqual(["a", "c"]);
+    expect(robotsDuRapportPreventif(robots, [])).toEqual([]);
+    expect(robotsDuRapportPreventif(robots, ["hors de la ferme"])).toEqual([]);
   });
 });
 

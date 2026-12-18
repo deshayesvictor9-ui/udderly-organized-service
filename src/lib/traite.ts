@@ -1812,6 +1812,12 @@ export function travauxPreventif(kit: number | null, travaux: string): string {
   return plus ? `${mention}\n${plus}` : mention;
 }
 
+/** Robots concernés par le rapport préventif : ceux cochés dans « Marquer fait », dans l'ordre des robots de la ferme. */
+export function robotsDuRapportPreventif<T extends Pick<Equipement, "id">>(stations: T[], coches: string[]): T[] {
+  const choisis = new Set(coches);
+  return stations.filter((e) => choisis.has(e.id));
+}
+
 /** Une intervention préventive ne déplace l'échéance de la ferme que si elle n'est pas plus ancienne que son dernier entretien. */
 export function entretienPlusRecent(dernier: string | null | undefined, date: string): boolean {
   return !dernier || date >= dernier;

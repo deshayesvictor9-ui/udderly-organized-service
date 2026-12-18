@@ -9,7 +9,7 @@ import { enregistrerSuiviFerme as enregistrerSuiviServeur } from "./preventifs.f
 import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
-import { entretienPlusRecent, prochaineVisite, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
+import { entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 type Store = {
@@ -72,7 +72,7 @@ type Store = {
   /** Enregistre le suivi préventif d'une ferme (dates, kits, notes) sur la ferme et ses stations ; l'erreur porte le motif du refus. */
   enregistrerSuiviFerme: (fermeId: string, suivi: SaisieSuivi) => Promise<void>;
   /** "Marquer fait" : entretien réalisé à `date` avec le kit `kit` (null : non précisé), avec ou sans rapport d'intervention par robot. */
-  validerPreventifFerme: (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean; details?: DetailsRapportPreventif }) => Promise<void>;
+  validerPreventifFerme: (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean; equipementIds?: string[]; details?: DetailsRapportPreventif }) => Promise<void>;
 };
 
 const StoreContext = createContext<Store | null>(null);
@@ -371,15 +371,16 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [enInspection, ecrireSuivi],
   );
   const validerPreventifFerme = useCallback(
-    async (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean; details?: DetailsRapportPreventif }) => {
+    async (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean; equipementIds?: string[]; details?: DetailsRapportPreventif }) => {
       if (enInspection) {
         toast.error(PREVENTIF_EN_VISITE);
         throw new Error(PREVENTIF_EN_VISITE);
       }
       await ecrireSuivi(v.fermeId, suiviApresEntretien(v.date, v.kit));
       if (!v.creerRapport) return;
-      // Un rapport par station de traite : c'est par robot que le secrétariat saisit dans Codial.
-      const stations = (qc.getQueryData<Equipement[]>(CLES.equipements) ?? []).filter((e) => e.fermeId === v.fermeId && e.categorie === "Station de traite");
+      // Un rapport par robot coché dans « Marquer fait » : c'est par robot que le secrétariat saisit dans Codial.
+      const toutesLesStations = (qc.getQueryData<Equipement[]>(CLES.equipements) ?? []).filter((e) => e.fermeId === v.fermeId && e.categorie === "Station de traite");
+      const stations = v.equipementIds?.length ? robotsDuRapportPreventif(toutesLesStations, v.equipementIds) : toutesLesStations;
       const toutes = qc.getQueryData<Intervention[]>(CLES.interventions) ?? [];
       // Travaux, pièces hors kit et durée saisis dans « Marquer fait » : portés par le rapport du robot choisi (le premier à défaut).
       const cible = stations.find((e) => e.id === v.details?.equipementId) ?? stations[0];

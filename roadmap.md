@@ -28,4 +28,5 @@
 - [x] Optitraite : « Grouper par secteur » (Sans secteur en repli, priorité conservée) et édition rapide du secteur depuis la carte et la fiche ferme
 - [x] Compresseurs : page `/compresseurs` (toutes les fermes, échéance = dernier + périodicité, bouton « Fait », périodicité et notes), onglets Préventifs / Compresseurs
 - [x] Stats : compteurs de période, part astreinte / journée, compresseurs à jour, top des pannes, option « Inclure l'archive Codial »
+- [x] « Marquer fait » : choix des robots concernés par le rapport (tous cochés ou un seul), travaux, pièces hors kit et durée sur le robot choisi
 - [ ] (attend l'autorisation en base, outil de modification désactivé) Accès du serveur à `compressor_service_checks` pour écrire l'historique des entretiens compresseur ; vérification des nouveaux écrans en étant connecté
