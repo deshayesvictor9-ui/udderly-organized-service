@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { AppHeader } from "@/components/app-header";
+import { BandeauSuperAdmin } from "@/components/super-admin/bandeau";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { supabase } from "@/integrations/supabase/client";
 import { PreferencesProvider } from "@/lib/preferences";
@@ -23,7 +24,11 @@ function Espace() {
   return (
     <PreferencesProvider userId={userId}>
       <StoreProvider userId={userId} onDeconnexion={() => void deconnexion()}>
-        <AppHeader />
+        {/* Le bandeau Super-Admin et l'en-tête restent ensemble en haut de l'écran. */}
+        <div className="sticky top-0 z-40">
+          <BandeauSuperAdmin />
+          <AppHeader />
+        </div>
         <Outlet />
       </StoreProvider>
     </PreferencesProvider>

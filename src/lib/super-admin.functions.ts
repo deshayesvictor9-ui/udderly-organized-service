@@ -1,0 +1,277 @@
+import { createServerFn } from "@tanstack/react-start";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Database } from "@/integrations/supabase/types";
+import { creerCompteRattache, type Resultat } from "./equipe.server";
+import type { Role } from "./traite";
+
+// Espace Super-Admin : chaque fonction vérifie d'abord, avec les droits de l'appelant, qu'il figure dans la liste
+// protégée des Super-Admins. C'est le seul endroit où une concession est désignée par le navigateur.
+
+type Client = SupabaseClient<Database>;
+
+export type ConcessionGeree = {
+  id: string;
+  nom: string;
+  adresse: string;
+  telephone: string;
+  emailSecretariat: string;
+  active: boolean;
+  membres: number;
+  fermes: number;
+  equipements: number;
+  robots: number;
+  interventions: number;
+};
+export type ListeConcessions = { concessions: ConcessionGeree[]; maConcessionId: string; inspecteeId: string | null };
+export type UtilisateurGere = { id: string; nomComplet: string; email: string; role: Role };
+
+const ROLES = z.enum(["tech", "secretaire", "admin"]);
+const uuid = z.string().uuid();
+const coordonnees = z.object({
+  nom: z.string().trim().min(1).max(200),
+  adresse: z.string().trim().max(500),
+  telephone: z.string().trim().max(50),
+  emailSecretariat: z.union([z.literal(""), z.string().trim().email().max(320)]),
+});
+const compte = z.object({
+  nomComplet: z.string().trim().min(1).max(200),
+  email: z.string().trim().email().max(320),
+  motDePasse: z.string().min(6).max(72),
+});
+
+/** Refuse tout appelant absent de la liste des Super-Admins (équivalent d'un 403), puis donne le client admin. */
+async function exigerSuperAdmin(supabase: Client) {
+  const verif = await supabase.rpc("is_super_admin");
+  if (verif.error || verif.data !== true) throw new Error("Forbidden : action réservée au Super-Admin.");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin;
+}
+
+const echec = (quoi: string, detail: string | undefined): Resultat => {
+  console.error(`super-admin: ${quoi}:`, detail);
+  return { ok: false, erreur: `${quoi} : ${detail ?? "erreur inconnue"}` };
+};
+
+async function concessionDe(admin: Client, userId: string): Promise<string | null> {
+  const profil = await admin.from("profiles").select("concession_id").eq("id", userId).maybeSingle();
+  return profil.data?.concession_id ?? null;
+}
+
+export const listerConcessions = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<ListeConcessions> => {
+    const admin = await exigerSuperAdmin(context.supabase);
+    const [liste, moi, inspection] = await Promise.all([
+      admin.from("concessions").select("id, name, address, phone, secretary_email, is_active").order("name").order("created_at"),
+      admin.from("profiles").select("concession_id").eq("id", context.userId).maybeSingle(),
+      admin.from("super_admins").select("inspected_concession_id").eq("user_id", context.userId).maybeSingle(),
+    ]);
+    if (liste.error) throw new Error(`Liste des concessions illisible : ${liste.error.message}`);
+    const nombre = (r: { count: number | null; error: { message: string } | null }) => {
+      if (r.error) throw new Error(`Compteurs illisibles : ${r.error.message}`);
+      return r.count ?? 0;
+    };
+    const compter = { count: "exact", head: true } as const;
+    const concessions = await Promise.all(
+      liste.data.map(async (c): Promise<ConcessionGeree> => {
+        const [membres, fermes, equipements, robots, interventions] = await Promise.all([
+          admin.from("profiles").select("id", compter).eq("concession_id", c.id),
+          admin.from("fermes").select("id", compter).eq("concession_id", c.id),
+          admin.from("equipements").select("id", compter).eq("concession_id", c.id),
+          admin.from("equipements").select("id", compter).eq("concession_id", c.id).in("category", ["Station de traite", "Robot de traite"]),
+          admin.from("interventions").select("id", compter).eq("concession_id", c.id),
+        ]);
+        return {
+          id: c.id,
+          nom: c.name,
+          adresse: c.address ?? "",
+          telephone: c.phone ?? "",
+          emailSecretariat: c.secretary_email ?? "",
+          active: c.is_active,
+          membres: nombre(membres),
+          fermes: nombre(fermes),
+          equipements: nombre(equipements),
+          robots: nombre(robots),
+          interventions: nombre(interventions),
+        };
+      }),
+    );
+    const maConcessionId = moi.data?.concession_id ?? "";
+    const inspectee = inspection.data?.inspected_concession_id ?? null;
+    return { concessions, maConcessionId, inspecteeId: inspectee && inspectee !== maConcessionId ? inspectee : null };
+  });
+
+/** Crée une concession et, si demandé, son premier compte admin ; si le compte échoue, la concession n'est pas gardée. */
+export const creerConcession = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => coordonnees.extend({ admin: compte.nullable() }).parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const admin = await exigerSuperAdmin(context.supabase);
+    const creee = await admin
+      .from("concessions")
+      .insert({ name: data.nom, address: data.adresse, phone: data.telephone, secretary_email: data.emailSecretariat })
+      .select("id")
+      .single();
+    if (creee.error) return echec("La concession n'a pas pu être créée", creee.error.message);
+    if (!data.admin) return { ok: true };
+    const premier = await creerCompteRattache(admin, { ...data.admin, concessionId: creee.data.id, role: "admin" });
+    if (!premier.ok) {
+      const annulation = await admin.from("concessions").delete().eq("id", creee.data.id);
+      if (annulation.error) console.error("super-admin: concession non annulée:", annulation.error.message);
+      return { ok: false, erreur: `Rien n'a été créé. ${premier.erreur}` };
+    }
+    return { ok: true };
+  });
+
+export const modifierConcession = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => coordonnees.extend({ id: uuid, active: z.boolean() }).parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const admin = await exigerSuperAdmin(context.supabase);
+    if (!data.active && data.id === (await concessionDe(admin, context.userId))) {
+      return { ok: false, erreur: "Vous ne pouvez pas suspendre votre propre concession." };
+    }
+    const maj = await admin
+      .from("concessions")
+      .update({ name: data.nom, address: data.adresse, phone: data.telephone, secretary_email: data.emailSecretariat, is_active: data.active })
+      .eq("id", data.id)
+      .select("id")
+      .maybeSingle();
+    if (maj.error) return echec("La concession n'a pas pu être modifiée", maj.error.message);
+    if (!maj.data) return { ok: false, erreur: "Cette concession n'existe plus." };
+    // Une concession suspendue ne se consulte plus : on quitte la visite en cours.
+    if (!data.active) await admin.from("super_admins").update({ inspected_concession_id: null }).eq("inspected_concession_id", data.id);
+    return { ok: true };
+  });
+
+const DOSSIERS = ["concession-logos", "technical-docs", "intervention-photos"] as const;
+
+/** Vide les dossiers de fichiers d'une concession (logo, PDF, photos) ; un échec est journalisé sans bloquer. */
+async function viderFichiers(admin: Client, concessionId: string) {
+  for (const dossier of DOSSIERS) {
+    for (let tour = 0; tour < 50; tour++) {
+      const fichiers = await admin.storage.from(dossier).list(concessionId, { limit: 1000 });
+      if (fichiers.error) {
+        console.error(`super-admin: fichiers ${dossier} non listés:`, fichiers.error.message);
+        break;
+      }
+      if (fichiers.data.length === 0) break;
+      const retrait = await admin.storage.from(dossier).remove(fichiers.data.map((f) => `${concessionId}/${f.name}`));
+      if (retrait.error) {
+        console.error(`super-admin: fichiers ${dossier} non supprimés:`, retrait.error.message);
+        break;
+      }
+    }
+  }
+}
+
+/** Supprime définitivement une concession : ses comptes, toutes ses données et ses fichiers. Le nom exact est exigé. */
+export const supprimerConcession = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: uuid, nomConfirme: z.string().max(200) }).parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const admin = await exigerSuperAdmin(context.supabase);
+    if (data.id === (await concessionDe(admin, context.userId))) return { ok: false, erreur: "Vous ne pouvez pas supprimer votre propre concession." };
+    const concession = await admin.from("concessions").select("id, name").eq("id", data.id).maybeSingle();
+    if (concession.error) return echec("Concession illisible", concession.error.message);
+    if (!concession.data) return { ok: false, erreur: "Cette concession n'existe plus." };
+    if (data.nomConfirme !== concession.data.name) return { ok: false, erreur: "Le nom saisi ne correspond pas exactement au nom de la concession." };
+
+    // On ferme d'abord l'accès, pour que plus personne n'écrive pendant la suppression.
+    const fermeture = await admin.from("concessions").update({ is_active: false }).eq("id", data.id);
+    if (fermeture.error) return echec("La concession n'a pas pu être fermée avant suppression", fermeture.error.message);
+    const membres = await admin.from("profiles").select("id").eq("concession_id", data.id);
+    if (membres.error) return echec("Les comptes de la concession sont illisibles", membres.error.message);
+    for (const m of membres.data) {
+      if (m.id === context.userId) continue;
+      const retrait = await admin.auth.admin.deleteUser(m.id);
+      if (retrait.error) return echec("Un compte n'a pas pu être supprimé, la concession reste suspendue", retrait.error.message);
+    }
+    // La suppression de la concession emporte ses fermes, équipements, interventions, pièces, documents et astreintes.
+    const suppression = await admin.from("concessions").delete().eq("id", data.id);
+    if (suppression.error) return echec("La concession n'a pas pu être supprimée, elle reste suspendue", suppression.error.message);
+    await viderFichiers(admin, data.id);
+    return { ok: true };
+  });
+
+/** Bascule la concession consultée par le Super-Admin ; null revient à sa propre concession. */
+export const ouvrirConcession = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: uuid.nullable() }).parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const admin = await exigerSuperAdmin(context.supabase);
+    let cible = data.id;
+    if (cible) {
+      const concession = await admin.from("concessions").select("id, is_active").eq("id", cible).maybeSingle();
+      if (concession.error) return echec("Concession illisible", concession.error.message);
+      if (!concession.data) return { ok: false, erreur: "Cette concession n'existe plus." };
+      if (!concession.data.is_active) return { ok: false, erreur: "Cette concession est suspendue : réactivez-la avant de l'ouvrir." };
+      if (cible === (await concessionDe(admin, context.userId))) cible = null;
+    }
+    const maj = await admin.from("super_admins").update({ inspected_concession_id: cible }).eq("user_id", context.userId).select("user_id").maybeSingle();
+    if (maj.error) return echec("La bascule n'a pas pu être enregistrée", maj.error.message);
+    if (!maj.data) return { ok: false, erreur: "Votre compte n'est plus Super-Admin." };
+    return { ok: true };
+  });
+
+export const listerUtilisateurs = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ concessionId: uuid }).parse(d))
+  .handler(async ({ data, context }): Promise<UtilisateurGere[]> => {
+    const admin = await exigerSuperAdmin(context.supabase);
+    const profils = await admin.from("profiles").select("id, full_name").eq("concession_id", data.concessionId).order("created_at");
+    if (profils.error) throw new Error(`Équipe illisible : ${profils.error.message}`);
+    const ids = profils.data.map((p) => p.id);
+    const roles = ids.length ? await admin.from("user_roles").select("user_id, role").in("user_id", ids) : null;
+    if (roles?.error) throw new Error(`Rôles illisibles : ${roles.error.message}`);
+    const parId = new Map((roles?.data ?? []).map((r) => [r.user_id, r.role]));
+    return Promise.all(
+      profils.data.map(async (p): Promise<UtilisateurGere> => {
+        const auth = await admin.auth.admin.getUserById(p.id);
+        return { id: p.id, nomComplet: p.full_name, email: auth.data.user?.email ?? "", role: parId.get(p.id) ?? "tech" };
+      }),
+    );
+  });
+
+export const ajouterUtilisateur = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => compte.extend({ concessionId: uuid, role: ROLES }).parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const admin = await exigerSuperAdmin(context.supabase);
+    const concession = await admin.from("concessions").select("id").eq("id", data.concessionId).maybeSingle();
+    if (concession.error || !concession.data) return { ok: false, erreur: "Cette concession n'existe plus." };
+    return creerCompteRattache(admin, data);
+  });
+
+const utilisateur = z.object({ concessionId: uuid, id: uuid });
+
+/** La cible doit appartenir à la concession indiquée, et ne peut pas être le Super-Admin lui-même. */
+async function refusCible(admin: Client, moi: string, cible: z.infer<typeof utilisateur>): Promise<string | null> {
+  if (cible.id === moi) return "Vous ne pouvez pas modifier ni supprimer votre propre compte.";
+  if ((await concessionDe(admin, cible.id)) !== cible.concessionId) return "Cet utilisateur ne fait pas partie de cette concession.";
+  return null;
+}
+
+export const changerRoleUtilisateur = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => utilisateur.extend({ role: ROLES }).parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const admin = await exigerSuperAdmin(context.supabase);
+    const refus = await refusCible(admin, context.userId, data);
+    if (refus) return { ok: false, erreur: refus };
+    const maj = await admin.from("user_roles").upsert({ user_id: data.id, role: data.role }, { onConflict: "user_id" });
+    return maj.error ? echec("Le rôle n'a pas pu être modifié", maj.error.message) : { ok: true };
+  });
+
+export const supprimerUtilisateur = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => utilisateur.parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const admin = await exigerSuperAdmin(context.supabase);
+    const refus = await refusCible(admin, context.userId, data);
+    if (refus) return { ok: false, erreur: refus };
+    const suppression = await admin.auth.admin.deleteUser(data.id);
+    return suppression.error ? echec("L'utilisateur n'a pas pu être supprimé", suppression.error.message) : { ok: true };
+  });

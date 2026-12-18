@@ -822,3 +822,27 @@ describe("secrétariat : rapports saisis dans Codial", async () => {
     expect(tri.map((x) => x.id)).toEqual(["b", "d", "a", "c"]);
   });
 });
+
+describe("accès du compte : Super-Admin, visite d'une concession, suspension", async () => {
+  const { lireEtatAcces } = await import("@/lib/traite");
+  const base = { user_id: "u", nom_complet: "Jean", role: "admin", concession_id: "c1", concession_nom: "ALDS", concession_active: true, est_super_admin: false, concession_inspectee_id: null, concession_inspectee_nom: null, concession_effective_id: "c1" };
+  it("un compte normal d'une concession suspendue est bloqué", () => {
+    const etat = lireEtatAcces({ ...base, concession_active: false, concession_effective_id: null });
+    expect(etat?.suspendue).toBe(true);
+    expect(etat?.superAdmin).toBe(false);
+  });
+  it("le Super-Admin n'est jamais bloqué et voit la concession qu'il consulte", () => {
+    const etat = lireEtatAcces({ ...base, concession_active: false, est_super_admin: true, concession_inspectee_id: "c2", concession_inspectee_nom: "Client", concession_effective_id: "c2" });
+    expect(etat?.suspendue).toBe(false);
+    expect(etat?.inspection).toEqual({ id: "c2", nom: "Client" });
+    expect(etat?.concessionEffectiveId).toBe("c2");
+  });
+  it("un compte normal n'est jamais Super-Admin ni en visite, même si la base renvoie une concession consultée", () => {
+    const etat = lireEtatAcces({ ...base, concession_inspectee_id: "c2", concession_inspectee_nom: "Client" });
+    expect(etat?.superAdmin).toBe(false);
+    expect(etat?.inspection).toBeNull();
+  });
+  it("un compte sans concession n'a pas d'accès", () => {
+    expect(lireEtatAcces({ user_id: "u", error: "Profil introuvable." })).toBeNull();
+  });
+});

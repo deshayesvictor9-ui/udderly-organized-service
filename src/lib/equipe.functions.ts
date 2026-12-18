@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
-import { messageErreurCompte } from "./traite";
+import { creerCompteRattache, type Resultat } from "./equipe.server";
 
 const ROLES = z.enum(["tech", "secretaire", "admin"]);
 
@@ -14,22 +14,21 @@ const nouveauMembre = z.object({
   role: ROLES,
 });
 
-type Resultat = { ok: true } | { ok: false; erreur: string };
 type Client = SupabaseClient<Database>;
 
 /** Vérifie, avec les droits de l'appelant, qu'il est admin et renvoie sa concession. */
 async function concessionAdmin(supabase: Client, userId: string, action: string): Promise<{ concessionId: string } | { erreur: string }> {
   const admin = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
   if (admin.error || admin.data !== true) return { erreur: `Seul un admin peut ${action}.` };
-  const profil = await supabase.from("profiles").select("concession_id").eq("id", userId).maybeSingle();
-  if (profil.error || !profil.data) return { erreur: "Concession introuvable pour votre compte." };
-  return { concessionId: profil.data.concession_id };
+  // Concession affichée par la base : celle du compte, ou celle que le Super-Admin consulte ; aucune si elle est suspendue.
+  const concession = await supabase.rpc("current_concession_id");
+  if (concession.error || !concession.data) return { erreur: "Concession introuvable pour votre compte." };
+  return { concessionId: concession.data };
 }
 
 /**
  * Ajoute un membre à la concession de l'admin connecté. La concession vient du serveur, jamais du navigateur.
- * L'inscription automatique range d'abord tout nouveau compte dans une concession vide : le compte est donc
- * rattaché ici, explicitement, à la concession de l'admin, puis la concession vide est supprimée.
+ * Le rattachement explicite à la concession est fait par creerCompteRattache.
  */
 export const ajouterMembre = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -37,50 +36,8 @@ export const ajouterMembre = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<Resultat> => {
     const appelant = await concessionAdmin(context.supabase, context.userId, "ajouter des membres");
     if ("erreur" in appelant) return { ok: false, erreur: appelant.erreur };
-    const concessionId = appelant.concessionId;
-
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const cree = await supabaseAdmin.auth.admin.createUser({
-      email: data.email,
-      password: data.motDePasse,
-      email_confirm: true,
-      user_metadata: { full_name: data.nomComplet },
-      // Jamais dans user_metadata : l'utilisateur peut la modifier lui-même.
-      app_metadata: { concession_id: concessionId, role: data.role },
-    });
-    if (cree.error || !cree.data.user) {
-      console.error("ajouterMembre: création refusée:", cree.error?.message);
-      return { ok: false, erreur: messageErreurCompte(cree.error?.message) };
-    }
-    const id = cree.data.user.id;
-
-    /** Supprime une concession créée à tort par l'inscription, seulement si elle est vraiment vide. */
-    const supprimerConcessionVide = async (ancienne: string | undefined) => {
-      if (!ancienne || ancienne === concessionId) return;
-      const [membres, fermes] = await Promise.all([
-        supabaseAdmin.from("profiles").select("id", { count: "exact", head: true }).eq("concession_id", ancienne),
-        supabaseAdmin.from("fermes").select("id", { count: "exact", head: true }).eq("concession_id", ancienne),
-      ]);
-      if (membres.error || fermes.error || membres.count !== 0 || fermes.count !== 0) return;
-      const suppression = await supabaseAdmin.from("concessions").delete().eq("id", ancienne);
-      if (suppression.error) console.error("ajouterMembre: concession vide non supprimée:", suppression.error.message);
-    };
-
-    const avant = await supabaseAdmin.from("profiles").select("concession_id").eq("id", id).maybeSingle();
-    const ancienne = avant.data?.concession_id;
-    const profil = await supabaseAdmin.from("profiles").upsert({ id, concession_id: concessionId, full_name: data.nomComplet }, { onConflict: "id" });
-    const role = profil.error ? null : await supabaseAdmin.from("user_roles").upsert({ user_id: id, role: data.role }, { onConflict: "user_id" });
-    const verif = role && !role.error ? await supabaseAdmin.from("profiles").select("concession_id").eq("id", id).maybeSingle() : null;
-
-    if (verif?.data?.concession_id !== concessionId) {
-      const cause = avant.error?.message ?? profil.error?.message ?? role?.error?.message ?? verif?.error?.message ?? "profil introuvable après création";
-      console.error("ajouterMembre: rattachement impossible, compte annulé:", cause);
-      await supabaseAdmin.auth.admin.deleteUser(id);
-      await supprimerConcessionVide(ancienne);
-      return { ok: false, erreur: `Le compte n'a pas pu être rattaché à votre concession, il a été annulé. Détail : ${cause}` };
-    }
-    await supprimerConcessionVide(ancienne);
-    return { ok: true };
+    return creerCompteRattache(supabaseAdmin, { ...data, concessionId: appelant.concessionId });
   });
 
 const cible = z.object({ id: z.string().uuid() });

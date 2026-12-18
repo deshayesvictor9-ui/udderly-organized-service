@@ -213,7 +213,44 @@ export type Profil = {
   concessionId: string;
   concessionNom: string;
   concession: Concession;
+  /** Propriétaire de l'application : seul compte qui voit l'espace Super-Admin. */
+  superAdmin: boolean;
+  /** Concession suspendue par le Super-Admin : l'application est fermée pour ce compte. */
+  suspendue: boolean;
+  /** Concession cliente que le Super-Admin consulte à la place de la sienne, sinon null. */
+  inspection: { id: string; nom: string } | null;
 };
+
+export type EtatAcces = Pick<Profil, "nomComplet" | "role" | "concessionId" | "concessionNom" | "superAdmin" | "suspendue" | "inspection"> & {
+  /** Concession dont les données sont visibles ; null quand l'accès est fermé. */
+  concessionEffectiveId: string | null;
+};
+
+/** Lit la réponse de la base sur l'accès du compte connecté ; null si le compte n'a pas de concession. */
+export function lireEtatAcces(brut: unknown): EtatAcces | null {
+  if (typeof brut !== "object" || brut === null) return null;
+  const e = brut as Record<string, unknown>;
+  const texte = (cle: string) => {
+    const v = e[cle];
+    return typeof v === "string" ? v : "";
+  };
+  const concessionId = texte("concession_id");
+  if (!concessionId) return null;
+  const superAdmin = e["est_super_admin"] === true;
+  const inspecteeId = texte("concession_inspectee_id");
+  const role = texte("role");
+  return {
+    nomComplet: texte("nom_complet"),
+    role: role === "admin" || role === "secretaire" ? role : "tech",
+    concessionId,
+    concessionNom: texte("concession_nom"),
+    superAdmin,
+    // Le Super-Admin n'est jamais bloqué : il doit pouvoir réactiver une concession.
+    suspendue: !superAdmin && e["concession_active"] === false,
+    inspection: superAdmin && inspecteeId && inspecteeId !== concessionId ? { id: inspecteeId, nom: texte("concession_inspectee_nom") } : null,
+    concessionEffectiveId: texte("concession_effective_id") || null,
+  };
+}
 
 /** Une pièce connue du catalogue de la concession, retrouvée par son code-barres. */
 export type PieceCatalogue = {

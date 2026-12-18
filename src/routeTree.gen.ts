@@ -18,6 +18,7 @@ import { Route as AuthenticatedParametresRouteImport } from './routes/_authentic
 import { Route as AuthenticatedPreventifsRouteImport } from './routes/_authenticated/preventifs'
 import { Route as AuthenticatedSecretariatRouteImport } from './routes/_authenticated/secretariat'
 import { Route as AuthenticatedStatsRouteImport } from './routes/_authenticated/stats'
+import { Route as AuthenticatedSuperAdminRouteImport } from './routes/_authenticated/super-admin'
 import { Route as AuthenticatedEquipementsEquipementIdRouteImport } from './routes/_authenticated/equipements.$equipementId'
 import { Route as AuthenticatedFermesFermeIdRouteImport } from './routes/_authenticated/fermes.$fermeId'
 import { Route as AuthenticatedEquipementsEquipementIdInterventionRouteImport } from './routes/_authenticated/equipements.$equipementId_.intervention'
@@ -68,6 +69,11 @@ const AuthenticatedStatsRoute = AuthenticatedStatsRouteImport.update({
   path: '/stats',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSuperAdminRoute = AuthenticatedSuperAdminRouteImport.update({
+  id: '/super-admin',
+  path: '/super-admin',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedEquipementsEquipementIdRoute =
   AuthenticatedEquipementsEquipementIdRouteImport.update({
     id: '/equipements/$equipementId',
@@ -96,6 +102,7 @@ export interface FileRoutesByFullPath {
   '/preventifs': typeof AuthenticatedPreventifsRoute
   '/secretariat': typeof AuthenticatedSecretariatRoute
   '/stats': typeof AuthenticatedStatsRoute
+  '/super-admin': typeof AuthenticatedSuperAdminRoute
   '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
   '/equipements/$equipementId/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
@@ -108,6 +115,7 @@ export interface FileRoutesByTo {
   '/preventifs': typeof AuthenticatedPreventifsRoute
   '/secretariat': typeof AuthenticatedSecretariatRoute
   '/stats': typeof AuthenticatedStatsRoute
+  '/super-admin': typeof AuthenticatedSuperAdminRoute
   '/': typeof AuthenticatedIndexRoute
   '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
@@ -123,6 +131,7 @@ export interface FileRoutesById {
   '/_authenticated/preventifs': typeof AuthenticatedPreventifsRoute
   '/_authenticated/secretariat': typeof AuthenticatedSecretariatRoute
   '/_authenticated/stats': typeof AuthenticatedStatsRoute
+  '/_authenticated/super-admin': typeof AuthenticatedSuperAdminRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/_authenticated/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
@@ -139,6 +148,7 @@ export interface FileRouteTypes {
     | '/preventifs'
     | '/secretariat'
     | '/stats'
+    | '/super-admin'
     | '/equipements/$equipementId'
     | '/fermes/$fermeId'
     | '/equipements/$equipementId/intervention'
@@ -151,6 +161,7 @@ export interface FileRouteTypes {
     | '/preventifs'
     | '/secretariat'
     | '/stats'
+    | '/super-admin'
     | '/'
     | '/equipements/$equipementId'
     | '/fermes/$fermeId'
@@ -165,6 +176,7 @@ export interface FileRouteTypes {
     | '/_authenticated/preventifs'
     | '/_authenticated/secretariat'
     | '/_authenticated/stats'
+    | '/_authenticated/super-admin'
     | '/_authenticated/'
     | '/_authenticated/equipements/$equipementId'
     | '/_authenticated/fermes/$fermeId'
@@ -241,6 +253,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStatsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/super-admin': {
+      id: '/_authenticated/super-admin'
+      path: '/super-admin'
+      fullPath: '/super-admin'
+      preLoaderRoute: typeof AuthenticatedSuperAdminRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/equipements/$equipementId': {
       id: '/_authenticated/equipements/$equipementId'
       path: '/equipements/$equipementId'
@@ -272,6 +291,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPreventifsRoute: typeof AuthenticatedPreventifsRoute
   AuthenticatedSecretariatRoute: typeof AuthenticatedSecretariatRoute
   AuthenticatedStatsRoute: typeof AuthenticatedStatsRoute
+  AuthenticatedSuperAdminRoute: typeof AuthenticatedSuperAdminRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedEquipementsEquipementIdRoute: typeof AuthenticatedEquipementsEquipementIdRoute
   AuthenticatedFermesFermeIdRoute: typeof AuthenticatedFermesFermeIdRoute
@@ -285,6 +305,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPreventifsRoute: AuthenticatedPreventifsRoute,
   AuthenticatedSecretariatRoute: AuthenticatedSecretariatRoute,
   AuthenticatedStatsRoute: AuthenticatedStatsRoute,
+  AuthenticatedSuperAdminRoute: AuthenticatedSuperAdminRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedEquipementsEquipementIdRoute:
     AuthenticatedEquipementsEquipementIdRoute,

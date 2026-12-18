@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { BarChart3, CalendarClock, ClipboardList, History, LogOut, MoonStar, Menu, Settings, Tractor } from "lucide-react";
+import { BarChart3, CalendarClock, ClipboardList, History, LogOut, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
 import { useState } from "react";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { useStore } from "@/lib/store";
@@ -13,16 +13,17 @@ const LIENS = [
   { to: "/secretariat", label: "Secrétariat", icon: ClipboardList },
   { to: "/stats", label: "Stats", icon: BarChart3, admin: true },
   { to: "/parametres", label: "Paramètres", icon: Settings },
+  { to: "/super-admin", label: "Super-Admin", icon: ShieldCheck, superAdmin: true },
 ] as const;
 
 export function AppHeader() {
   const [ouvert, setOuvert] = useState(false);
   const { profil } = useStore();
   const deconnexion = useDeconnexion();
-  // "Stats" n'apparaît que pour l'admin.
-  const liens = LIENS.filter((l) => !("admin" in l) || profil.role === "admin");
+  // "Stats" n'apparaît que pour l'admin, "Super-Admin" que pour le propriétaire de l'application.
+  const liens = LIENS.filter((l) => (!("admin" in l) || profil.role === "admin") && (!("superAdmin" in l) || profil.superAdmin));
   return (
-    <header className="sticky top-0 z-40 bg-primary-strong text-primary-foreground shadow-md">
+    <header className="bg-primary-strong text-primary-foreground shadow-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4">
         <Link to="/" className="flex items-center gap-3 rounded-md focus-visible:outline-3 focus-visible:outline-ring">
           <img src="/favicon.svg" alt="" width={36} height={36} className="size-9 rounded-lg ring-1 ring-primary-foreground/30" />

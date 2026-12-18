@@ -3,7 +3,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { enDataUrl } from "./images";
 import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
-import { ALERTE_DEFAUT, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase, segmentsAstreinte } from "./traite";
+import { ALERTE_DEFAUT, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase, segmentsAstreinte } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (res.error) throw new Error(res.error.message);
@@ -12,35 +12,44 @@ function verifier<T>(res: { data: T; error: { message: string } | null }): NonNu
 }
 
 export async function chargerProfil(userId: string): Promise<Profil | null> {
-  const [profil, role] = await Promise.all([
-    supabase.from("profiles").select("id, full_name, concession_id, concessions(name, logo_url, address, phone, secretary_email, alert_min_count, alert_days_window)").eq("id", userId).maybeSingle(),
-    supabase.from("user_roles").select("role").eq("user_id", userId).maybeSingle(),
-  ]);
-  if (profil.error) throw new Error(profil.error.message);
-  if (role.error) throw new Error(role.error.message);
-  if (!profil.data) return null;
+  // La base dit elle-même qui est le compte, s'il est Super-Admin, et quelle concession il voit.
+  const brut = await supabase.rpc("etat_acces");
+  if (brut.error) throw new Error(brut.error.message);
+  const etat = lireEtatAcces(brut.data);
+  if (!etat) return null;
+  // La concession visible est celle du compte, ou celle que le Super-Admin consulte ; aucune si l'accès est suspendu.
+  const c = etat.concessionEffectiveId
+    ? await supabase.from("concessions").select("id, name, logo_url, address, phone, secretary_email, alert_min_count, alert_days_window").eq("id", etat.concessionEffectiveId).maybeSingle()
+    : null;
+  if (c?.error) throw new Error(c.error.message);
+  const concessionId = c?.data?.id ?? etat.concessionId;
+  const nom = c?.data?.name ?? etat.concessionNom;
   return {
-    id: profil.data.id,
-    nomComplet: profil.data.full_name,
-    role: role.data?.role ?? "tech",
-    concessionId: profil.data.concession_id,
-    concessionNom: profil.data.concessions?.name ?? "",
+    id: userId,
+    nomComplet: etat.nomComplet,
+    role: etat.role,
+    concessionId,
+    concessionNom: nom,
     concession: {
-      id: profil.data.concession_id,
-      nom: profil.data.concessions?.name ?? "",
-      logoChemin: profil.data.concessions?.logo_url ?? "",
-      adresse: profil.data.concessions?.address ?? "",
-      telephone: profil.data.concessions?.phone ?? "",
-      emailSecretariat: profil.data.concessions?.secretary_email ?? "",
-      alerteMin: profil.data.concessions?.alert_min_count ?? ALERTE_DEFAUT.min,
-      alerteJours: profil.data.concessions?.alert_days_window ?? ALERTE_DEFAUT.jours,
+      id: concessionId,
+      nom,
+      logoChemin: c?.data?.logo_url ?? "",
+      adresse: c?.data?.address ?? "",
+      telephone: c?.data?.phone ?? "",
+      emailSecretariat: c?.data?.secretary_email ?? "",
+      alerteMin: c?.data?.alert_min_count ?? ALERTE_DEFAUT.min,
+      alerteJours: c?.data?.alert_days_window ?? ALERTE_DEFAUT.jours,
     },
+    superAdmin: etat.superAdmin,
+    suspendue: etat.suspendue,
+    inspection: etat.inspection,
   };
 }
 
-export async function chargerEquipe(): Promise<Membre[]> {
+/** Membres de la concession affichée (le filtre écarte le compte du Super-Admin quand il consulte une concession cliente). */
+export async function chargerEquipe(concessionId: string): Promise<Membre[]> {
   const [profils, roles] = await Promise.all([
-    supabase.from("profiles").select("id, full_name").order("created_at"),
+    supabase.from("profiles").select("id, full_name").eq("concession_id", concessionId).order("created_at"),
     supabase.from("user_roles").select("user_id, role"),
   ]);
   const parId = new Map(verifier(roles).map((r) => [r.user_id, r.role]));

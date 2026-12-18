@@ -24,7 +24,7 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
   const { profil } = useStore();
   const deconnexion = useDeconnexion();
   const qc = useQueryClient();
-  const equipe = useQuery({ queryKey: ["equipe", profil.id], queryFn: chargerEquipe });
+  const equipe = useQuery({ queryKey: ["equipe", profil.id], queryFn: () => chargerEquipe(profil.concessionId) });
   const ajouter = useServerFn(ajouterMembre);
   const changerRole = useServerFn(changerRoleMembre);
   const retirer = useServerFn(retirerMembre);

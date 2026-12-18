@@ -58,6 +58,8 @@ type Store = {
 
 const StoreContext = createContext<Store | null>(null);
 
+const SAISIE_EN_VISITE = "Mode Super-Admin : la saisie d'intervention et d'astreinte se fait depuis un compte de la concession.";
+
 // Les clés portent l'utilisateur : le cache d'un compte n'est jamais relu par un autre.
 const cles = (userId: string) => ({
   profil: ["profil", userId] as const,
@@ -88,7 +90,9 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const corriger = useServerFn(corrigerHoraires);
   const CLES = useMemo(() => cles(userId), [userId]);
   const profil = useQuery({ queryKey: CLES.profil, queryFn: () => donnees.chargerProfil(userId) });
-  const pret = profil.data?.id === userId;
+  const pret = profil.data?.id === userId && !profil.data.suspendue;
+  const concessionVue = profil.data?.concessionId ?? "";
+  const enInspection = Boolean(profil.data?.inspection);
   const fermes = useQuery({ queryKey: CLES.fermes, queryFn: donnees.chargerFermes, enabled: pret });
   const equipements = useQuery({ queryKey: CLES.equipements, queryFn: donnees.chargerEquipements, enabled: pret });
   const interventions = useQuery({ queryKey: CLES.interventions, queryFn: donnees.chargerInterventions, enabled: pret });
@@ -144,14 +148,18 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   );
   // La feuille d'astreinte et la liste de l'équipe ne bloquent rien non plus.
   const astreintes = useQuery({ queryKey: CLES.astreintes, queryFn: donnees.chargerAstreintes, enabled: pret });
-  const equipe = useQuery({ queryKey: CLES.equipe, queryFn: donnees.chargerEquipe, enabled: pret });
+  const equipe = useQuery({ queryKey: CLES.equipe, queryFn: () => donnees.chargerEquipe(concessionVue), enabled: pret });
   const enregistrerAstreinte = useCallback(
     async (l: SaisieAstreinte) => {
+      if (enInspection) {
+        toast.error(SAISIE_EN_VISITE);
+        throw new Error(SAISIE_EN_VISITE);
+      }
       const ligne = await donnees.enregistrerAstreinte(l);
       qc.setQueryData<LigneAstreinte[]>(CLES.astreintes, (prev) => (prev ? [...prev.filter((x) => x.id !== ligne.id), ligne] : prev));
       void qc.invalidateQueries({ queryKey: CLES.astreintes });
     },
-    [qc, CLES],
+    [qc, CLES, enInspection],
   );
   const supprimerAstreinte = useCallback(
     async (id: string) => {
@@ -262,13 +270,18 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   );
   const ajouterIntervention = useCallback(
     async (i: SaisieIntervention) => {
+      // Une intervention porte le nom d'un technicien de la concession : le Super-Admin en visite n'en saisit pas.
+      if (enInspection) {
+        toast.error(SAISIE_EN_VISITE);
+        throw new Error(SAISIE_EN_VISITE);
+      }
       const id = await donnees.creerIntervention(i);
       if (i.aPrevoir.trim()) void qc.invalidateQueries({ queryKey: CLES.rappels });
       if (i.astreinte) void qc.invalidateQueries({ queryKey: CLES.astreintes });
       await qc.invalidateQueries({ queryKey: CLES.interventions });
       return id;
     },
-    [qc, CLES],
+    [qc, CLES, enInspection],
   );
   const enregistrerNote = useCallback(
     async (equipementId: string, texte: string) => {
@@ -361,6 +374,19 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         </p>
         <button type="button" className="tap tap-outline w-full" onClick={onDeconnexion}>
           Se déconnecter
+        </button>
+      </Etat>
+    );
+  }
+  if (profil.data?.suspendue) {
+    return (
+      <Etat>
+        <h1 className="text-3xl font-bold">Accès suspendu</h1>
+        <p role="alert" className="font-semibold">
+          L'accès de votre concession est temporairement suspendu. Contactez l'administrateur Lait's Fix.
+        </p>
+        <button type="button" className="tap tap-outline w-full" onClick={onDeconnexion}>
+          Déconnexion
         </button>
       </Etat>
     );
