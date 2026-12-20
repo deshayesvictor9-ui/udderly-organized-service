@@ -1,15 +1,14 @@
-import { ArrowLeftRight, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeftRight, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EquipementDialog } from "@/components/fiche-dialogs";
 import { SupprimerEquipementDialog, useDroitsSuppression } from "@/components/suppressions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useStore } from "@/lib/store";
-import { autreModele, badgesRobots, libelleRobots, MODELES, nomRobotLibre, type Equipement, type Modele, type ParcRobots } from "@/lib/traite";
+import { autreModele, badgesRobots, libelleRobots, type Equipement, type ParcRobots } from "@/lib/traite";
 
 const ECHEC = "Enregistrement impossible. Vérifiez le réseau et réessayez.";
 const BADGE = "inline-flex items-center rounded-full px-3 py-1 text-sm font-bold leading-tight";
-const court = (m: Modele) => m.replace("VMS ", "");
 
 /** "3 robots" suivi des badges par modèle ("2× V300", "1× Classic"), calculés sur les robots enregistrés. */
 export function ResumeRobots({ parc, surBleu = false }: { parc: ParcRobots; surBleu?: boolean }) {
@@ -100,35 +99,5 @@ export function MenuEquipement({ equipement, fermeNom }: { equipement: Equipemen
       <EquipementDialog open={modif} onOpenChange={setModif} fermeId={equipement.fermeId} fermeNom={fermeNom} equipement={equipement} />
       <SupprimerEquipementDialog open={suppression} onOpenChange={setSuppression} equipement={equipement} fermeNom={fermeNom} />
     </>
-  );
-}
-
-/** Ajout d'un robot en un appui : "Robot N" libre, dans le modèle choisi. */
-export function AjoutRapideRobot({ fermeId, equipements }: { fermeId: string; equipements: readonly Equipement[] }) {
-  const { enregistrerEquipement } = useStore();
-  const [enCours, setEnCours] = useState(false);
-
-  async function ajouter(modele: Modele) {
-    const nom = nomRobotLibre(equipements.map((e) => e.nom));
-    setEnCours(true);
-    try {
-      await enregistrerEquipement({ fermeId, nom, categorie: "Station de traite", numeroSerie: "", modele, generation: null, orientation: null, options: [] });
-      toast.success(`${nom} (${modele}) ajouté`);
-    } catch {
-      toast.error(ECHEC);
-    } finally {
-      setEnCours(false);
-    }
-  }
-
-  return (
-    <div role="group" aria-label="Ajouter un robot" className="grid grid-cols-2 gap-3">
-      {MODELES.map((m) => (
-        <button key={m} type="button" className="tap tap-outline px-3" disabled={enCours} onClick={() => void ajouter(m)}>
-          <Plus className="size-7 shrink-0" aria-hidden />
-          Robot {court(m)}
-        </button>
-      ))}
-    </div>
   );
 }

@@ -275,7 +275,15 @@ export function EquipementDialog({
             <span className="font-semibold">Catégorie</span>
             <div className="grid grid-cols-2 gap-2">
               {CATEGORIES.map((c) => (
-                <Pastille key={c} actif={categorie === c} onClick={() => setCategorie(c)}>
+                <Pastille
+                  key={c}
+                  actif={categorie === c}
+                  onClick={() => {
+                    setCategorie(c);
+                    // Le nom « Robot N » proposé ne vaut que pour une station de traite.
+                    if (!equipement && c !== "Station de traite" && /^Robot \d+$/.test(nom.trim())) setNom("");
+                  }}
+                >
                   {c}
                 </Pastille>
               ))}
