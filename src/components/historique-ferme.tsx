@@ -8,7 +8,7 @@ import { formatDate, formatTemps, libelleIntervention, trierParDateDesc, type Eq
 const PAS = 20;
 
 /** Historique complet d'une ferme : les interventions de tous ses équipements (lien par l'équipement), récentes en premier. */
-export function HistoriqueFerme({ fermeId, equipements }: { fermeId: string; equipements: Equipement[] }) {
+export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: string; equipements: Equipement[]; /** Ouvre le détail de l'intervention, sans quitter la fiche. */ onOuvrir: (interventionId: string) => void }) {
   const { interventions } = useStore();
   const [visibles, setVisibles] = useState(PAS);
   useEffect(() => setVisibles(PAS), [fermeId]);
@@ -36,10 +36,11 @@ export function HistoriqueFerme({ fermeId, equipements }: { fermeId: string; equ
             const depannage = i.type === "depannage";
             return (
               <li key={i.id}>
-                <Link
-                  to="/equipements/$equipementId"
-                  params={{ equipementId: i.equipementId }}
-                  className="panel block p-4 hover:border-primary focus-visible:outline-3 focus-visible:outline-ring"
+                <button
+                  type="button"
+                  onClick={() => onOuvrir(i.id)}
+                  aria-label={`Ouvrir le détail de l'intervention du ${formatDate(i.date)} sur ${noms.get(i.equipementId) ?? "l'équipement"}`}
+                  className="panel block w-full p-4 text-left hover:border-primary focus-visible:outline-3 focus-visible:outline-ring"
                 >
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
@@ -69,7 +70,7 @@ export function HistoriqueFerme({ fermeId, equipements }: { fermeId: string; equ
                     </span>
                   )}
                   {i.remarques && <span className="mt-1 block italic text-muted-foreground">Remarque : {i.remarques}</span>}
-                </Link>
+                </button>
               </li>
             );
           })}

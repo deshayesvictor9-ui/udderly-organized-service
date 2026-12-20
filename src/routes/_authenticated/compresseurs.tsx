@@ -19,9 +19,9 @@ export const Route = createFileRoute("/_authenticated/compresseurs")({
   },
   head: () => ({
     meta: [
-      { title: "Compresseurs — Lait's Fix" },
+      { title: "Compresseurs — Lait's Track" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Compresseurs — Lait's Fix" },
+      { property: "og:title", content: "Compresseurs — Lait's Track" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -159,7 +159,7 @@ function dessiner(d: DonneesRapport, echelle: number): jsPDF {
   doc.setTextColor(...GRIS);
   for (let page = 1; page <= doc.getNumberOfPages(); page++) {
     doc.setPage(page);
-    doc.text("Rapport généré avec Lait's Fix", MARGE, 290);
+    doc.text("Rapport généré avec Lait's Track", MARGE, 290);
   }
   return doc;
 }

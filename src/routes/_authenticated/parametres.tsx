@@ -31,9 +31,9 @@ export const Route = createFileRoute("/_authenticated/parametres")({
   search: { middlewares: [stripSearchParams(PAR_DEFAUT)] },
   head: () => ({
     meta: [
-      { title: "Paramètres — Lait's Fix" },
+      { title: "Paramètres — Lait's Track" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Paramètres — Lait's Fix" },
+      { property: "og:title", content: "Paramètres — Lait's Track" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

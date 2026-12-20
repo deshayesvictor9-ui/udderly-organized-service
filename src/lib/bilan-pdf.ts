@@ -64,7 +64,7 @@ export function octetsBilanPdf(d: DonneesBilan): ArrayBuffer {
     body: d.pieces.length > 0 ? d.pieces.map((p) => [p.reference, p.designation || "-", String(p.quantite)]) : [[{ content: "Aucune pièce remplacée.", colSpan: 3, styles: { textColor: GRIS } }]],
     columnStyles: { 0: { cellWidth: 45 }, 2: { cellWidth: 24, halign: "center" } },
   });
-  piedDePage(doc, "Bilan généré avec Lait's Fix");
+  piedDePage(doc, "Bilan généré avec Lait's Track");
   return doc.output("arraybuffer");
 }
 

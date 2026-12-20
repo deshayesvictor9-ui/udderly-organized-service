@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
-import { ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
+import { confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
   it("affiche la durée pour un dépannage", () => {
@@ -370,7 +370,7 @@ describe("coordonnées de la concession dans le PDF et mail au secrétariat", ()
     const lien = lienMailSecretariat("secretariat@concession.fr", donneesRapport(concession, i, equipement, ferme));
     expect(lien.startsWith("mailto:secretariat@concession.fr?subject=")).toBe(true);
     const parametres = new URLSearchParams(lien.slice(lien.indexOf("?") + 1));
-    expect(parametres.get("subject")).toBe(`Rapport Lait's Fix - GAEC des Trois Chenes - Robot 1 - ${formatDate(DEPANNAGE.date)}`);
+    expect(parametres.get("subject")).toBe(`Rapport Lait's Track - GAEC des Trois Chenes - Robot 1 - ${formatDate(DEPANNAGE.date)}`);
     const corps = parametres.get("body") ?? "";
     expect(corps.slice(corps.indexOf("PIÈCES À RECOMMANDER"))).toContain("- AB-1 x 2 - Joint");
     expect(corps.slice(corps.indexOf("PIÈCES À RECOMMANDER"))).not.toContain("CD-2");
@@ -818,7 +818,7 @@ describe("astreinte (heures normales : lundi au vendredi 8h–17h)", async () =>
     const lien = lienMailAstreinte("secretariat@exemple.fr", { technicien: "Julien Morel", debut: "2026-12-14", fin: "2026-12-20", lignes: lignesAstreinte(lignes, "t1", "2026-12-14", "2026-12-20") });
     const url = new URL(lien);
     expect(url.pathname).toBe("secretariat@exemple.fr");
-    expect(url.searchParams.get("subject")).toBe("Feuille d'astreinte Lait's Fix - Julien Morel - 14/12/2026 au 20/12/2026");
+    expect(url.searchParams.get("subject")).toBe("Feuille d'astreinte Lait's Track - Julien Morel - 14/12/2026 au 20/12/2026");
     expect(url.searchParams.get("body")).toContain("Total général d'astreinte : 6h45");
   });
 
@@ -1204,5 +1204,47 @@ describe("statistiques enrichies", () => {
       { panne: "Fuite eau", nombre: 1, minutes: 0, part: 25 },
     ]);
     expect(topPannes([])).toEqual([]);
+  });
+});
+
+describe("suppressions protégées et doublons", () => {
+  const compte = (role: "tech" | "secretaire" | "admin", superAdmin = false, visite = false) => ({ role, superAdmin, inspection: visite ? { id: "c2", nom: "Client" } : null });
+
+  it("réserve la suppression d'un équipement ou d'une intervention à l'Admin et au Super-Admin", () => {
+    expect(droitsSuppression(compte("tech"))).toEqual({ equipement: false, intervention: false, ferme: false });
+    expect(droitsSuppression(compte("secretaire"))).toEqual({ equipement: false, intervention: false, ferme: false });
+    expect(droitsSuppression(compte("admin"))).toEqual({ equipement: true, intervention: true, ferme: false });
+    expect(droitsSuppression(compte("tech", true))).toMatchObject({ equipement: true, intervention: true });
+  });
+
+  it("réserve la suppression d'une ferme au Super-Admin uniquement", () => {
+    expect(droitsSuppression(compte("admin")).ferme).toBe(false);
+    expect(droitsSuppression(compte("admin", true)).ferme).toBe(true);
+  });
+
+  it("bloque toute suppression quand le Super-Admin consulte une concession cliente", () => {
+    expect(droitsSuppression(compte("admin", true, true))).toEqual({ equipement: false, intervention: false, ferme: false });
+  });
+
+  it("débloque l'équipement avec son nom exact ou SUPPRIMER, la ferme avec son nom exact seulement", () => {
+    expect(confirmationSuppression("Robot 1", "Robot 1", true)).toBe(true);
+    expect(confirmationSuppression("SUPPRIMER", "Robot 1", true)).toBe(true);
+    expect(confirmationSuppression("robot 1", "Robot 1", true)).toBe(false);
+    expect(confirmationSuppression("supprimer", "Robot 1", true)).toBe(false);
+    expect(confirmationSuppression("", "Robot 1", true)).toBe(false);
+    expect(confirmationSuppression("GAEC des Trois Chenes", "GAEC des Trois Chenes")).toBe(true);
+    expect(confirmationSuppression("SUPPRIMER", "GAEC des Trois Chenes")).toBe(false);
+  });
+
+  it("alerte si un équipement de la ferme porte déjà le même nom ou numéro de série", () => {
+    const eqs = [
+      { id: "a", nom: "Robot 1", numeroSerie: "SN-100" },
+      { id: "b", nom: "Robot 2", numeroSerie: "" },
+    ];
+    expect(doublonsEquipement(eqs, { nom: " robot 1 ", numeroSerie: "" })).toEqual({ nom: true, serie: false });
+    expect(doublonsEquipement(eqs, { nom: "Robot 3", numeroSerie: "sn-100" })).toEqual({ nom: false, serie: true });
+    expect(doublonsEquipement(eqs, { nom: "Robot 3", numeroSerie: "" })).toEqual({ nom: false, serie: false });
+    // Modifier un équipement ne le signale pas comme doublon de lui-même.
+    expect(doublonsEquipement(eqs, { nom: "Robot 1", numeroSerie: "SN-100" }, "a")).toEqual({ nom: false, serie: false });
   });
 });

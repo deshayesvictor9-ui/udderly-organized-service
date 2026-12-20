@@ -14,9 +14,9 @@ export const Route = createFileRoute("/_authenticated/stats")({
   }),
   head: () => ({
     meta: [
-      { title: "Stats — Lait's Fix" },
+      { title: "Stats — Lait's Track" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Stats — Lait's Fix" },
+      { property: "og:title", content: "Stats — Lait's Track" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

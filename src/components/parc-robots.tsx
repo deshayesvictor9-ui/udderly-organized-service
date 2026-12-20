@@ -1,8 +1,8 @@
-import { ArrowLeftRight, MoreVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeftRight, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EquipementDialog } from "@/components/fiche-dialogs";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { SupprimerEquipementDialog, useDroitsSuppression } from "@/components/suppressions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useStore } from "@/lib/store";
 import { autreModele, badgesRobots, libelleRobots, MODELES, nomRobotLibre, type Equipement, type Modele, type ParcRobots } from "@/lib/traite";
@@ -30,9 +30,10 @@ export function ResumeRobots({ parc, surBleu = false }: { parc: ParcRobots; surB
   );
 }
 
-/** Menu d'une ligne d'équipement : changer de modèle en 2 appuis, modifier, supprimer (avec confirmation). */
+/** Menu « Gérer » d'une ligne d'équipement : changer de modèle, modifier, et supprimer pour l'Admin / Super-Admin seulement (confirmation renforcée). */
 export function MenuEquipement({ equipement, fermeNom }: { equipement: Equipement; fermeNom: string }) {
-  const { enregistrerEquipement, supprimerEquipement } = useStore();
+  const { enregistrerEquipement } = useStore();
+  const droits = useDroitsSuppression();
   const [modif, setModif] = useState(false);
   const [suppression, setSuppression] = useState(false);
   const [enCours, setEnCours] = useState(false);
@@ -62,28 +63,16 @@ export function MenuEquipement({ equipement, fermeNom }: { equipement: Equipemen
     }
   }
 
-  async function supprimer() {
-    setEnCours(true);
-    try {
-      await supprimerEquipement(equipement.id);
-      toast.success(`${equipement.nom} supprimé`);
-      setSuppression(false);
-    } catch (e) {
-      toast.error(e instanceof Error && e.message ? e.message : "La suppression a échoué. Réessayez.");
-    } finally {
-      setEnCours(false);
-    }
-  }
-
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
           disabled={enCours}
-          aria-label={`Actions pour ${equipement.nom}`}
+          aria-label={`Gérer ${equipement.nom}`}
+          title="Gérer"
           className="panel flex min-h-20 w-14 shrink-0 items-center justify-center text-primary hover:border-primary focus-visible:outline-3 focus-visible:outline-ring disabled:opacity-50"
         >
-          <MoreVertical className="size-7" aria-hidden />
+          <MoreHorizontal className="size-7" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-64">
           {station && (
@@ -96,40 +85,20 @@ export function MenuEquipement({ equipement, fermeNom }: { equipement: Equipemen
             <Pencil className="size-6" aria-hidden />
             Modifier la fiche
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem className="min-h-14 gap-3 text-lg font-semibold text-destructive focus:text-destructive" onSelect={() => setSuppression(true)}>
-            <Trash2 className="size-6" aria-hidden />
-            Supprimer
-          </DropdownMenuItem>
+          {droits.equipement && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="min-h-14 gap-3 text-lg font-semibold text-destructive focus:text-destructive" onSelect={() => setSuppression(true)}>
+                <Trash2 className="size-6" aria-hidden />
+                Supprimer…
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 
       <EquipementDialog open={modif} onOpenChange={setModif} fermeId={equipement.fermeId} fermeNom={fermeNom} equipement={equipement} />
-      <AlertDialog open={suppression} onOpenChange={(o) => !o && !enCours && setSuppression(false)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="font-display text-2xl">Supprimer {equipement.nom} ?</AlertDialogTitle>
-            <AlertDialogDescription className="text-base">
-              {equipement.nom} sera retiré de {fermeNom}. Un équipement qui a déjà des interventions ne peut pas être supprimé, pour garder son historique.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="tap tap-outline" disabled={enCours}>
-              Annuler
-            </AlertDialogCancel>
-            <AlertDialogAction
-              className="tap bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={enCours}
-              onClick={(e) => {
-                e.preventDefault();
-                void supprimer();
-              }}
-            >
-              {enCours ? "Suppression…" : "Supprimer"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <SupprimerEquipementDialog open={suppression} onOpenChange={setSuppression} equipement={equipement} fermeNom={fermeNom} />
     </>
   );
 }

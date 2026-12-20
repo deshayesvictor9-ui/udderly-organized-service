@@ -19,9 +19,9 @@ export const Route = createFileRoute("/_authenticated/")({
   },
   head: () => ({
     meta: [
-      { title: "Lait's Fix — Fermes et interventions" },
+      { title: "Lait's Track — Fermes et interventions" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Lait's Fix — Fermes et interventions" },
+      { property: "og:title", content: "Lait's Track — Fermes et interventions" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

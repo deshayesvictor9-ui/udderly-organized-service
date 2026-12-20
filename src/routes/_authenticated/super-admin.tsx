@@ -9,14 +9,14 @@ import { CLE_CONCESSIONS, ConcessionDialog, EquipeDialog, SupprimerDialog } from
 import { useStore } from "@/lib/store";
 import { listerConcessions, type ConcessionGeree } from "@/lib/super-admin.functions";
 
-const DESCRIPTION = "Gestion de toutes les concessions clientes de Lait's Fix, réservée au propriétaire de l'application.";
+const DESCRIPTION = "Gestion de toutes les concessions clientes de Lait's Track, réservée au propriétaire de l'application.";
 
 export const Route = createFileRoute("/_authenticated/super-admin")({
   head: () => ({
     meta: [
-      { title: "Super-Admin — Lait's Fix" },
+      { title: "Super-Admin — Lait's Track" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Super-Admin — Lait's Fix" },
+      { property: "og:title", content: "Super-Admin — Lait's Track" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -70,7 +70,7 @@ function SuperAdmin() {
         <ShieldCheck className="size-9 shrink-0 text-primary-text" aria-hidden />
         Super-Admin
       </h1>
-      <p className="mt-1 text-lg text-muted-foreground">Toutes les concessions clientes de Lait's Fix.</p>
+      <p className="mt-1 text-lg text-muted-foreground">Toutes les concessions clientes de Lait's Track.</p>
 
       <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Compteur titre="Concessions actives" valeur={concessions.filter((c) => c.active).length} />

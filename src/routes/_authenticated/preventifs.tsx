@@ -20,9 +20,9 @@ export const Route = createFileRoute("/_authenticated/preventifs")({
   },
   head: () => ({
     meta: [
-      { title: "Préventifs — Lait's Fix" },
+      { title: "Préventifs — Lait's Track" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Préventifs — Lait's Fix" },
+      { property: "og:title", content: "Préventifs — Lait's Track" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

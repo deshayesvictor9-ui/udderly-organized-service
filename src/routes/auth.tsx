@@ -3,14 +3,14 @@ import { MailCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
-const DESCRIPTION = "Connectez-vous à Lait's Fix ou créez le compte de votre concession.";
+const DESCRIPTION = "Connectez-vous à Lait's Track ou créez le compte de votre concession.";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Connexion — Lait's Fix" },
+      { title: "Connexion — Lait's Track" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Connexion — Lait's Fix" },
+      { property: "og:title", content: "Connexion — Lait's Track" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -82,7 +82,7 @@ function Auth() {
       <div className="mb-6 flex items-center justify-center gap-3">
         <img src="/favicon.svg" alt="" width={48} height={48} className="size-12 rounded-xl" />
         <span className="font-display text-4xl font-bold tracking-wide text-primary">
-          Lait's <span className="text-action">Fix</span>
+          Lait's <span className="text-action">Track</span>
         </span>
       </div>
 

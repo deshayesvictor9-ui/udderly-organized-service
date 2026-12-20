@@ -37,7 +37,7 @@ export function AppHeader() {
         <Link to="/" className="flex items-center gap-3 rounded-md focus-visible:outline-3 focus-visible:outline-ring">
           <img src="/favicon.svg" alt="" width={36} height={36} className="size-9 rounded-lg ring-1 ring-primary-foreground/30" />
           <span className="font-display text-2xl font-bold tracking-wide">
-            Lait's <span className="text-action">Fix</span>
+            Lait's <span className="text-action">Track</span>
           </span>
         </Link>
 

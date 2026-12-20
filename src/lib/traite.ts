@@ -557,7 +557,7 @@ export function urlEquipement(origine: string, equipementId: string): string {
   return `${origine}/equipements/${equipementId}`;
 }
 
-/** Identifiant d'équipement lu dans un QR code Lait's Fix, ou null si ce n'en est pas un. */
+/** Identifiant d'équipement lu dans un QR code Lait's Track, ou null si ce n'en est pas un. */
 export function idEquipementDepuisScan(texte: string): string | null {
   const m = /\/equipements\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]|$)/i.exec(texte.trim());
   return m?.[1]?.toLowerCase() ?? null;
@@ -911,7 +911,7 @@ const lignePiece = (p: Piece) => `- ${p.reference} x ${p.quantite}${p.designatio
 export function lienMailSecretariat(email: string, d: DonneesRapport): string {
   const depannage = d.type === "depannage";
   const aCommander = d.pieces.filter((p) => p.aRecommander);
-  const objet = `Rapport Lait's Fix - ${d.ferme || "Ferme"} - ${d.equipement || "Équipement"} - ${formatDate(d.date)}`;
+  const objet = `Rapport Lait's Track - ${d.ferme || "Ferme"} - ${d.equipement || "Équipement"} - ${formatDate(d.date)}`;
   const corps = [
     `Rapport d'intervention - ${depannage ? "DÉPANNAGE" : "MAINTENANCE PRÉVENTIVE"}`,
     `Date : ${formatDate(d.date)}`,
@@ -1493,7 +1493,7 @@ export type DonneesAstreinte = {
 /** Lien mailto: vers le secrétariat avec le récapitulatif de la feuille d'astreinte. */
 export function lienMailAstreinte(email: string, d: Pick<DonneesAstreinte, "technicien" | "debut" | "fin" | "lignes">): string {
   const t = totauxAstreinte(d.lignes);
-  const objet = `Feuille d'astreinte Lait's Fix - ${d.technicien} - ${formatDateCourte(d.debut)} au ${formatDateCourte(d.fin)}`;
+  const objet = `Feuille d'astreinte Lait's Track - ${d.technicien} - ${formatDateCourte(d.debut)} au ${formatDateCourte(d.fin)}`;
   const corps = [
     `Feuille d'astreinte - ${d.technicien}`,
     `Période : du ${formatDateCourte(d.debut)} au ${formatDateCourte(d.fin)}`,
@@ -2150,4 +2150,44 @@ export function topPannes(interventions: readonly InterventionStat[], limite = 1
     .map(([panne, c]) => ({ panne, ...c, part: Math.round((c.nombre / depannages.length) * 100) }))
     .sort((a, b) => b.nombre - a.nombre || b.minutes - a.minutes || a.panne.localeCompare(b.panne, "fr"))
     .slice(0, limite);
+}
+
+// ---------------------------------------------------------------------------
+// Suppressions protégées et doublons d'équipement
+// ---------------------------------------------------------------------------
+
+export const MOT_SUPPRESSION = "SUPPRIMER";
+export type DroitsSuppression = { equipement: boolean; intervention: boolean; ferme: boolean };
+
+/**
+ * Qui peut supprimer quoi : un équipement ou une intervention pour l'Admin et le Super-Admin, une ferme pour le
+ * Super-Admin seul. Jamais pendant la consultation d'une concession cliente (lecture seule).
+ */
+export function droitsSuppression(p: Pick<Profil, "role" | "superAdmin" | "inspection">): DroitsSuppression {
+  const actif = !p.inspection;
+  const admin = actif && (p.role === "admin" || p.superAdmin);
+  return { equipement: admin, intervention: admin, ferme: actif && p.superAdmin };
+}
+
+/** La saisie débloque la suppression : nom exact, ou le mot « SUPPRIMER » quand `motAccepte`. */
+export function confirmationSuppression(saisie: string, nom: string, motAccepte = false): boolean {
+  const s = saisie.trim();
+  if (s === "") return false;
+  return s === nom.trim() || (motAccepte && s === MOT_SUPPRESSION);
+}
+
+/** Équipements de la ferme qui portent déjà ce nom ou ce numéro de série (hors celui qu'on modifie). */
+export function doublonsEquipement(
+  existants: readonly Pick<Equipement, "id" | "nom" | "numeroSerie">[],
+  saisie: { nom: string; numeroSerie: string },
+  saufId?: string,
+): { nom: boolean; serie: boolean } {
+  const cle = (t: string) => t.trim().toLowerCase().replace(/\s+/g, " ");
+  const nom = cle(saisie.nom);
+  const serie = cle(saisie.numeroSerie);
+  const autres = existants.filter((e) => e.id !== saufId);
+  return {
+    nom: nom !== "" && autres.some((e) => cle(e.nom) === nom),
+    serie: serie !== "" && autres.some((e) => cle(e.numeroSerie) === serie),
+  };
 }

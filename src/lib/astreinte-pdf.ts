@@ -43,7 +43,7 @@ function dessiner(d: DonneesAstreinte, echelle: number): jsPDF {
     head: [["Total Semaine (hors 8h–17h)", "Total Week-end (Sam / Dim)", "Total général d'astreinte"]],
     body: [[formatDuree(t.semaine), formatDuree(t.weekend), formatDuree(t.total)]],
   });
-  piedDePage(doc, "Feuille d'astreinte générée avec Lait's Fix");
+  piedDePage(doc, "Feuille d'astreinte générée avec Lait's Track");
   return doc;
 }
 

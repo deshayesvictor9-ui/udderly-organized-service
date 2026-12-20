@@ -1,15 +1,12 @@
-import { HorairesIntervention } from "@/components/horaires-intervention";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronDown, Copy, Search, Wrench, X } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { ChevronRight, Search, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
-import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
-import { DupliquerDialog } from "@/components/dupliquer-dialog";
+import { DetailIntervention } from "@/components/detail-intervention";
 import { Pastille } from "@/components/identite-technique";
 import { Page } from "@/components/page";
-import { PhotosIntervention } from "@/components/photos";
 import { useStore } from "@/lib/store";
-import { filtrerChronologie, formatDate, formatTemps, libelleIntervention, trierParDateDesc, type FiltresChronologie, type Intervention, type LigneSecretariat } from "@/lib/traite";
+import { filtrerChronologie, formatDate, formatTemps, libelleIntervention, trierParDateDesc, type FiltresChronologie, type LigneSecretariat } from "@/lib/traite";
 
 const DESCRIPTION = "Toutes les interventions de la concession, de la plus récente à la plus ancienne, avec filtres.";
 const PAS = 30;
@@ -28,9 +25,9 @@ export const Route = createFileRoute("/_authenticated/chronologie")({
   }),
   head: () => ({
     meta: [
-      { title: "Chronologie — Lait's Fix" },
+      { title: "Chronologie — Lait's Track" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Chronologie — Lait's Fix" },
+      { property: "og:title", content: "Chronologie — Lait's Track" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -52,7 +49,6 @@ function Chronologie() {
   const navigate = Route.useNavigate();
   const [visibles, setVisibles] = useState(PAS);
   const [ouverte, setOuverte] = useState<string | null>(null);
-  const [aDupliquer, setADupliquer] = useState<Intervention | null>(null);
 
   const f: FiltresChronologie = {
     q: s.q ?? "",
@@ -95,10 +91,6 @@ function Chronologie() {
   const techniciens = [...new Set(interventions.map((i) => i.technicien))].sort((a, b) => a.localeCompare(b));
   const robots = equipements.filter((e) => !f.ferme || e.fermeId === f.ferme);
   const filtre = f.q !== "" || f.ferme !== "" || f.equipement !== "" || f.tech !== "" || f.type !== "" || f.astreinte;
-  const autresRobots = (i: Intervention) => {
-    const eq = equipements.find((e) => e.id === i.equipementId);
-    return equipements.some((e) => e.fermeId === eq?.fermeId && e.id !== i.equipementId);
-  };
   const etiquette = "flex flex-col gap-1.5 font-semibold";
 
   return (
@@ -187,13 +179,12 @@ function Chronologie() {
       <ol className="mt-3 flex flex-col gap-3">
         {lignes.slice(0, visibles).map(({ i, equipement, ferme }) => {
           const depannage = i.type === "depannage";
-          const detail = ouverte === i.id;
           return (
             <li key={i.id} className="panel overflow-hidden">
               <button
                 type="button"
-                aria-expanded={detail}
-                onClick={() => setOuverte(detail ? null : i.id)}
+                aria-haspopup="dialog"
+                onClick={() => setOuverte(i.id)}
                 className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 p-4 text-left hover:bg-secondary/60 focus-visible:outline-3 focus-visible:outline-ring"
               >
                 <span className="min-w-0">
@@ -212,57 +203,10 @@ function Chronologie() {
                     <Wrench className="size-4 shrink-0" aria-hidden />
                     {i.technicien}
                   </span>
-                  {!detail && <span className="mt-1 line-clamp-2 leading-snug">{depannage ? i.probleme || i.travaux : i.travaux}</span>}
+                  <span className="mt-1 line-clamp-2 leading-snug">{depannage ? i.probleme || i.travaux : i.travaux}</span>
                 </span>
-                <ChevronDown className={"mt-1 size-7 shrink-0 text-primary transition-transform " + (detail ? "rotate-180" : "")} aria-hidden />
+                <ChevronRight className="mt-1 size-7 shrink-0 text-primary" aria-hidden />
               </button>
-              {detail && (
-                <div className="flex flex-col gap-3 border-t border-border p-4">
-                  {depannage && i.probleme && (
-                    <p className="leading-snug">
-                      <span className="font-bold">Problème constaté : </span>
-                      {i.probleme}
-                    </p>
-                  )}
-                  <p className="leading-snug">
-                    <span className="font-bold">Travaux effectués : </span>
-                    {i.travaux || "—"}
-                  </p>
-                  {i.remarques && (
-                    <p className="leading-snug">
-                      <span className="font-bold">Remarques : </span>
-                      {i.remarques}
-                    </p>
-                  )}
-                  {i.pieces.length > 0 && (
-                    <ul className="flex flex-col gap-1 border-t border-border pt-3">
-                      {i.pieces.map((p, n) => (
-                        <li key={n} className="flex flex-wrap items-center gap-x-2">
-                          <span className="font-mono font-semibold">{p.reference}</span>
-                          {p.designation && <span>· {p.designation}</span>}
-                          <span className="text-muted-foreground">× {p.quantite}</span>
-                          {p.aRecommander && <span className="rounded-full bg-destructive px-2 py-0.5 text-xs font-bold text-destructive-foreground">À recommander</span>}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {i.photos.length > 0 && <PhotosIntervention chemins={i.photos} />}
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <BoutonPdf intervention={i} />
-                    <BoutonMail intervention={i} />
-                    <HorairesIntervention intervention={i} />
-                    {autresRobots(i) && (
-                      <button type="button" className="tap tap-outline w-full" onClick={() => setADupliquer(i)}>
-                        <Copy className="size-6 shrink-0" aria-hidden />
-                        Dupliquer sur un autre robot
-                      </button>
-                    )}
-                    <Link to="/equipements/$equipementId" params={{ equipementId: i.equipementId }} className="tap tap-outline w-full">
-                      Ouvrir la fiche du robot
-                    </Link>
-                  </div>
-                </div>
-              )}
             </li>
           );
         })}
@@ -272,7 +216,8 @@ function Chronologie() {
           Afficher plus ({lignes.length - visibles} restantes)
         </button>
       )}
-      <DupliquerDialog intervention={aDupliquer} onOpenChange={(o) => !o && setADupliquer(null)} />
+      {/* Le détail s'ouvre par-dessus la liste : filtres et défilement restent en place. */}
+      <DetailIntervention interventionId={ouverte} onFermer={() => setOuverte(null)} />
     </Page>
   );
 }

@@ -1,12 +1,16 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight, FileText, KeyRound, LockKeyhole, MapPin, Navigation, Pencil, Phone, Plus, TriangleAlert } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ChevronRight, FileText, KeyRound, LockKeyhole, MapPin, Navigation, Pencil, Phone, Plus, Settings2, Trash2, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
 import { BoutonSecteur } from "@/components/compresseurs";
 import { BilanAnnuel } from "@/components/bilan-annuel";
 import { HistoriqueFerme } from "@/components/historique-ferme";
 import { BadgesFerme } from "@/components/identite-technique";
-import { AjoutRapideRobot, MenuEquipement, ResumeRobots } from "@/components/parc-robots";
+import { MenuEquipement, ResumeRobots } from "@/components/parc-robots";
+import { DetailIntervention } from "@/components/detail-intervention";
+import { SupprimerFermeDialog, useDroitsSuppression } from "@/components/suppressions";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { MiseEnRoute } from "@/components/garantie";
 import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
@@ -17,9 +21,9 @@ import { aujourdhui, destinationFerme, docsPourFerme, libelleModele, lienGoogleM
 export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
   head: () => ({
     meta: [
-      { title: "Fiche ferme — Lait's Fix" },
+      { title: "Fiche ferme — Lait's Track" },
       { name: "description", content: "Coordonnées, note d'accès et équipements suivis sur la ferme." },
-      { property: "og:title", content: "Fiche ferme — Lait's Fix" },
+      { property: "og:title", content: "Fiche ferme — Lait's Track" },
       { property: "og:description", content: "Coordonnées, note d'accès et équipements suivis sur la ferme." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -28,6 +32,9 @@ export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
   }),
   component: FicheFerme,
 });
+
+const FAB =
+  "fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-4 z-40 flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_8px_24px_rgb(0_49_102/0.45)] ring-2 ring-primary-foreground/70 hover:bg-primary-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring sm:right-6";
 
 function FicheFerme() {
   const { fermeId } = Route.useParams();
@@ -38,6 +45,11 @@ function FicheFerme() {
   const [ajout, setAjout] = useState(false);
   const [modif, setModif] = useState(false);
   const [docsOuverts, setDocsOuverts] = useState(false);
+  const [suppression, setSuppression] = useState(false);
+  const [choixRobot, setChoixRobot] = useState(false);
+  const [detail, setDetail] = useState<string | null>(null);
+  const droits = useDroitsSuppression();
+  const navigate = useNavigate();
 
   const ferme = fermes.find((f) => f.id === fermeId);
   if (!ferme) return <Introuvable quoi="Ferme" />;
@@ -47,6 +59,8 @@ function FicheFerme() {
   const parc = parcRobots(eqs);
   const gereRobots = profil.role !== "secretaire";
   const docsFerme = docsPourFerme(docs, ferme);
+  // Un seul équipement : le « + » ouvre directement son formulaire ; sinon, choix rapide.
+  const seul = eqs.length === 1 ? eqs[0] : undefined;
 
   return (
     <Page>
@@ -55,14 +69,31 @@ function FicheFerme() {
         <div className="bg-primary p-5 text-primary-foreground">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
             <h1 className="text-4xl font-bold leading-tight">{ferme.nom}</h1>
-            <button
-              type="button"
-              onClick={() => setModif(true)}
-              className="flex h-12 shrink-0 items-center gap-2 rounded-lg border-2 border-primary-foreground/60 px-3 font-display text-lg font-semibold hover:bg-primary-foreground/10 focus-visible:outline-3 focus-visible:outline-ring"
-            >
-              <Pencil className="size-5" aria-hidden />
-              Modifier
-            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger className="flex h-12 shrink-0 items-center gap-2 rounded-lg border-2 border-primary-foreground/60 px-3 font-display text-lg font-semibold hover:bg-primary-foreground/10 focus-visible:outline-3 focus-visible:outline-ring">
+                <Settings2 className="size-5" aria-hidden />
+                Gérer
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-64">
+                <DropdownMenuItem className="min-h-14 gap-3 text-lg font-semibold" onSelect={() => setModif(true)}>
+                  <Pencil className="size-6" aria-hidden />
+                  Modifier la ferme
+                </DropdownMenuItem>
+                <DropdownMenuItem className="min-h-14 gap-3 text-lg font-semibold" onSelect={() => setAjout(true)}>
+                  <Plus className="size-6" aria-hidden />
+                  Ajouter un équipement
+                </DropdownMenuItem>
+                {droits.ferme && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem className="min-h-14 gap-3 text-lg font-semibold text-destructive focus:text-destructive" onSelect={() => setSuppression(true)}>
+                      <Trash2 className="size-6" aria-hidden />
+                      Supprimer la ferme…
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
           <p className="mt-1 flex items-center gap-2 text-lg text-primary-foreground/85">
             <MapPin className="size-5 shrink-0" aria-hidden />
@@ -152,17 +183,62 @@ function FicheFerme() {
           </li>
         ))}
       </ul>
-      {gereRobots && (
-        <div className="mt-4">
-          <AjoutRapideRobot fermeId={ferme.id} equipements={eqs} />
-        </div>
-      )}
-      <button type="button" className="tap tap-outline mt-3 w-full border-dashed" onClick={() => setAjout(true)}>
-        <Plus className="size-7" aria-hidden />
-        Ajouter un autre équipement
-      </button>
+      {eqs.length === 0 && <p className="panel mt-3 p-6 text-center text-lg">Aucun équipement. Ajoutez-en un depuis « Gérer », en haut de la fiche.</p>}
 
-      <HistoriqueFerme fermeId={ferme.id} equipements={eqs} />
+      <HistoriqueFerme fermeId={ferme.id} equipements={eqs} onOuvrir={setDetail} />
+      <DetailIntervention interventionId={detail} onFermer={() => setDetail(null)} />
+
+      {/* Ajout rapide d'intervention : jamais pendant la consultation d'une concession cliente. */}
+      {!profil.inspection && (
+        <TooltipProvider delayDuration={200}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              {seul ? (
+                <Link to="/equipements/$equipementId/intervention" params={{ equipementId: seul.id }} aria-label="Nouvelle intervention" className={FAB}>
+                  <Plus className="size-9" aria-hidden />
+                </Link>
+              ) : (
+                <button type="button" aria-label="Nouvelle intervention" className={FAB} onClick={() => setChoixRobot(true)}>
+                  <Plus className="size-9" aria-hidden />
+                </button>
+              )}
+            </TooltipTrigger>
+            <TooltipContent side="left" className="text-base font-semibold">
+              Nouvelle intervention
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )}
+      <Dialog open={choixRobot} onOpenChange={setChoixRobot}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">Nouvelle intervention</DialogTitle>
+            <DialogDescription className="text-base">{eqs.length === 0 ? `${ferme.nom} n'a pas encore d'équipement.` : `${ferme.nom} — sur quel équipement ?`}</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            {eqs.map((e) => (
+              <Link key={e.id} to="/equipements/$equipementId/intervention" params={{ equipementId: e.id }} className="tap tap-outline min-h-16 w-full justify-between text-xl">
+                <span className="min-w-0 truncate">{e.nom}</span>
+                <span className="shrink-0 text-base font-normal text-muted-foreground">{libelleModele(e) || e.categorie}</span>
+              </Link>
+            ))}
+            {eqs.length === 0 && (
+              <button
+                type="button"
+                className="tap tap-primary w-full"
+                onClick={() => {
+                  setChoixRobot(false);
+                  setAjout(true);
+                }}
+              >
+                <Plus className="size-7" aria-hidden />
+                Ajouter un équipement
+              </button>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+      <SupprimerFermeDialog open={suppression} onOpenChange={setSuppression} ferme={ferme} onSupprimee={() => void navigate({ to: "/" })} />
 
       <EquipementDialog open={ajout} onOpenChange={setAjout} fermeId={ferme.id} fermeNom={ferme.nom} />
       <Dialog open={docsOuverts} onOpenChange={setDocsOuverts}>

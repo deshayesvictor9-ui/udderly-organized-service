@@ -25,9 +25,9 @@ export const Route = createFileRoute("/_authenticated/optitraite")({
   },
   head: () => ({
     meta: [
-      { title: "Optitraite — Lait's Fix" },
+      { title: "Optitraite — Lait's Track" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Optitraite — Lait's Fix" },
+      { property: "og:title", content: "Optitraite — Lait's Track" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -29,9 +29,9 @@ import {
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId_/intervention")({
   head: () => ({
     meta: [
-      { title: "Nouvelle intervention — Lait's Fix" },
+      { title: "Nouvelle intervention — Lait's Track" },
       { name: "description", content: "Saisie d'un dépannage ou d'une maintenance préventive, avec les pièces changées." },
-      { property: "og:title", content: "Nouvelle intervention — Lait's Fix" },
+      { property: "og:title", content: "Nouvelle intervention — Lait's Track" },
       { property: "og:description", content: "Saisie d'un dépannage ou d'une maintenance préventive, avec les pièces changées." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

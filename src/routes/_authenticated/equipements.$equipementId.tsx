@@ -16,6 +16,7 @@ import { PhotosIntervention } from "@/components/photos";
 import { QrCodeDialog } from "@/components/qr-dialogs";
 import { EncartRappels } from "@/components/rappels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { useStore } from "@/lib/store";
 import { aujourdhui, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
 
@@ -27,9 +28,9 @@ export const Route = createFileRoute("/_authenticated/equipements/$equipementId"
   },
   head: () => ({
     meta: [
-      { title: "Fiche équipement — Lait's Fix" },
+      { title: "Fiche équipement — Lait's Track" },
       { name: "description", content: "Historique des interventions et notes d'équipe pour cet équipement." },
-      { property: "og:title", content: "Fiche équipement — Lait's Fix" },
+      { property: "og:title", content: "Fiche équipement — Lait's Track" },
       { property: "og:description", content: "Historique des interventions et notes d'équipe pour cet équipement." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -320,6 +321,7 @@ function FicheEquipement() {
                         Dupliquer sur un autre robot
                       </button>
                     )}
+                    <BoutonSupprimerIntervention intervention={i} equipementNom={eq.nom} className="sm:col-span-2" />
                   </div>
                 </li>
               ))}

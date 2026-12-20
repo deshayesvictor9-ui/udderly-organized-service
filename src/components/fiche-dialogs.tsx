@@ -3,9 +3,9 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useEcritureOptitraite } from "@/components/optitraite";
 import { useStore } from "@/lib/store";
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Minus, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { ChampsIdentite, ChoixGeneration, ChoixModele, ChoixOptions, ChoixOrientation, Pastille } from "@/components/identite-technique";
-import { ajouterMois, CATEGORIES, INTERVALLE_PREVENTIF_MOIS, NOMS_RAPIDES, generationPourModele, robotSuivant, type Categorie, type Equipement, type Ferme, type IdentiteTechnique, type OptionEquipement, type RobotSaisi } from "@/lib/traite";
+import { ajouterMois, doublonsEquipement, nomRobotLibre, CATEGORIES, INTERVALLE_PREVENTIF_MOIS, NOMS_RAPIDES, generationPourModele, robotSuivant, type Categorie, type Equipement, type Ferme, type IdentiteTechnique, type OptionEquipement, type RobotSaisi } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 const ECHEC = "Enregistrement impossible. Vérifiez le réseau et réessayez.";
@@ -203,8 +203,9 @@ export function EquipementDialog({
   fermeNom,
   equipement,
 }: Ouverture & { fermeId: string; fermeNom: string; equipement?: Equipement }) {
-  const { enregistrerEquipement } = useStore();
+  const { enregistrerEquipement, equipements } = useStore();
   const [nom, setNom] = useState("");
+  const [confirmeDoublon, setConfirmeDoublon] = useState(false);
   const [categorie, setCategorie] = useState<Categorie>("Station de traite");
   const [serie, setSerie] = useState("");
   const [identite, setIdentite] = useState<IdentiteTechnique>({ modele: "VMS V300", generation: null, orientation: null, options: [] });
@@ -221,7 +222,9 @@ export function EquipementDialog({
   useEffect(() => {
     if (!open) return;
     setDernierOptitraite(equipement?.dernierOptitraite ?? "");
-    setNom(equipement?.nom ?? "");
+    // À l'ajout, le premier nom « Robot N » encore libre est proposé : pas de doublon par défaut.
+    setNom(equipement?.nom ?? nomRobotLibre(equipements.filter((x) => x.fermeId === fermeId).map((x) => x.nom)));
+    setConfirmeDoublon(false);
     setCategorie(equipement?.categorie ?? "Station de traite");
     setSerie(equipement?.numeroSerie ?? "");
     setDernierEntretien(equipement?.dernierEntretien ?? "");
@@ -231,9 +234,13 @@ export function EquipementDialog({
     setIdentite({ modele: equipement?.modele ?? "VMS V300", generation: equipement?.generation ?? null, orientation: equipement?.orientation ?? null, options: equipement?.options ?? [] });
   }, [open, equipement]);
 
+  // Même nom ou même numéro de série qu'un autre équipement de la ferme : validation explicite exigée.
+  const doublons = doublonsEquipement(equipements.filter((x) => x.fermeId === fermeId), { nom, numeroSerie: serie }, equipement?.id);
+  const enDouble = doublons.nom || doublons.serie;
+
   async function valider(e: FormEvent) {
     e.preventDefault();
-    if (!nom.trim()) return;
+    if (!nom.trim() || (enDouble && !confirmeDoublon)) return;
     setEnCours(true);
     try {
       await enregistrerEquipement({
@@ -350,8 +357,22 @@ export function EquipementDialog({
               </span>
             </label>
           )}
-          <button type="submit" className="tap tap-action w-full" disabled={enCours}>
-            {enCours ? "Enregistrement…" : equipement ? "Enregistrer" : "Ajouter"}
+          {enDouble && (
+            <div role="alert" className="flex flex-col gap-3 rounded-xl border-2 border-destructive bg-destructive/10 p-3">
+              <p className="flex items-start gap-2 font-semibold leading-snug">
+                <TriangleAlert className="mt-0.5 size-6 shrink-0 text-destructive" aria-hidden />
+                <span>
+                  Doublon possible : un équipement de cette ferme porte déjà {doublons.nom && doublons.serie ? "ce nom et ce numéro de série" : doublons.nom ? "ce nom" : "ce numéro de série"}.
+                </span>
+              </p>
+              <label className="flex min-h-14 cursor-pointer items-center gap-3 font-semibold">
+                <input type="checkbox" className="bigcheck" checked={confirmeDoublon} onChange={(e) => setConfirmeDoublon(e.target.checked)} />
+                <span>Ce n'est pas un doublon, {equipement ? "enregistrer" : "ajouter"} quand même</span>
+              </label>
+            </div>
+          )}
+          <button type="submit" className="tap tap-action w-full" disabled={enCours || (enDouble && !confirmeDoublon)}>
+            {enCours ? "Enregistrement…" : equipement ? "Enregistrer" : "Ajouter l'équipement"}
           </button>
         </form>
       </DialogContent>

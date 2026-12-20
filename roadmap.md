@@ -30,3 +30,7 @@
 - [x] Stats : compteurs de période, part astreinte / journée, compresseurs à jour, top des pannes, option « Inclure l'archive Codial »
 - [x] « Marquer fait » : choix des robots concernés par le rapport (tous cochés ou un seul), travaux, pièces hors kit et durée sur le robot choisi
 - [ ] (attend l'autorisation en base, outil de modification désactivé) Accès du serveur à `compressor_service_checks` pour écrire l'historique des entretiens compresseur ; vérification des nouveaux écrans en étant connecté
+- [x] Renommage en « Lait's Track » (en-tête, connexion, titres, manifeste, PDF, mails)
+- [x] Ajout d'équipement regroupé dans « Gérer » avec contrôle anti-doublon ; suppression d'équipement (Admin / Super-Admin, saisie du nom ou SUPPRIMER), de ferme (Super-Admin, double confirmation) et d'intervention (Admin / Super-Admin)
+- [x] Fiche ferme : bouton flottant « + » (Nouvelle intervention) ; Chronologie et historique de ferme : panneau de détail de l'intervention
+- [ ] (connexion de test indisponible) Vérification connectée des suppressions, du « + » et du panneau de détail

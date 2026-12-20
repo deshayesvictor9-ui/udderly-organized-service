@@ -45,9 +45,9 @@ export const Route = createFileRoute("/_authenticated/astreinte")({
   }),
   head: () => ({
     meta: [
-      { title: "Feuille d'astreinte — Lait's Fix" },
+      { title: "Feuille d'astreinte — Lait's Track" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Feuille d'astreinte — Lait's Fix" },
+      { property: "og:title", content: "Feuille d'astreinte — Lait's Track" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

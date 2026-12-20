@@ -19,7 +19,7 @@ export function ScannerDialog({ open, onOpenChange }: Ouverture) {
   function lire(texte: string): boolean {
     const id = idEquipementDepuisScan(texte);
     if (!id) {
-      setRefus("Ce code n'est pas une étiquette d'équipement Lait's Fix.");
+      setRefus("Ce code n'est pas une étiquette d'équipement Lait's Track.");
       return false;
     }
     if (!equipements.some((e) => e.id === id)) {
@@ -86,7 +86,7 @@ function Etiquette({ fermeNom, equipement, url }: { fermeNom: string; equipement
         <p className="etiquette-ferme">{fermeNom}</p>
         <p className="etiquette-nom">{equipement.nom}</p>
         <p className="etiquette-serie">N° de série : {equipement.numeroSerie || "non renseigné"}</p>
-        <p className="etiquette-marque">Lait's Fix</p>
+        <p className="etiquette-marque">Lait's Track</p>
       </div>
     </div>
   );
