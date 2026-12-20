@@ -38,7 +38,7 @@ function normaliser(s: string) {
 }
 
 function Accueil() {
-  const { fermes, equipements, interventions } = useStore();
+  const { fermes, equipements, interventions, debutHistorique } = useStore();
   const [recherche, setRecherche] = useState("");
   const [scanner, setScanner] = useState(false);
   const [ajout, setAjout] = useState(false);
@@ -131,7 +131,7 @@ function Accueil() {
                       </span>
                     )}
                     <span className="text-muted-foreground">
-                      Dernière intervention : {derniere ? formatDate(derniere.date) : "aucune"}
+                      Dernière intervention : {derniere ? formatDate(derniere.date) : debutHistorique ? `aucune depuis le ${formatDate(debutHistorique)}` : "aucune"}
                     </span>
                   </p>
                 </div>

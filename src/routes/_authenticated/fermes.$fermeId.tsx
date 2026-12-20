@@ -39,7 +39,7 @@ const FAB =
 
 function FicheFerme() {
   const { fermeId } = Route.useParams();
-  const { fermes, equipements, interventions, concession, docs, docsCharges, catalogue, profil } = useStore();
+  const { fermes, equipements, concession, docs, docsCharges, catalogue, profil } = useStore();
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
   const regle = { min: concession.alerteMin, jours: concession.alerteJours };
   const [ajout, setAjout] = useState(false);
@@ -163,7 +163,7 @@ function FicheFerme() {
               <div className="min-w-0">
                 <p className="flex items-center gap-2 font-display text-2xl font-bold">
                   <span className="truncate">{e.nom}</span>
-                  {pannesRecurrentes(interventions.filter((i) => i.equipementId === e.id), jour, regle, remplacements).length > 0 && (
+                  {pannesRecurrentes(historique.interventions.filter((i) => i.equipementId === e.id), jour, regle, remplacements).length > 0 && (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive px-2.5 py-0.5 font-sans text-sm font-bold text-destructive-foreground">
                       <TriangleAlert className="size-4" aria-hidden />
                       Alerte

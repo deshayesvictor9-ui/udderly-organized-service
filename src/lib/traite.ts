@@ -2212,7 +2212,7 @@ export function voitSecretariat(p: Pick<Profil, "role" | "superAdmin">): boolean
 // Historique récent (chargé à l'ouverture) et historique complet (à la demande)
 // ---------------------------------------------------------------------------
 
-export const MOIS_HISTORIQUE_RECENT = 12;
+const MOIS_HISTORIQUE_RECENT = 12;
 
 /** Première date chargée à l'ouverture de l'application : il y a 12 mois, jour pour jour. */
 export function debutHistoriqueRecent(jour: string): string {

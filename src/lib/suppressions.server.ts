@@ -41,9 +41,10 @@ export async function retirerPhotos(admin: Client, chemins: string[], concession
 }
 
 /**
- * Retire, juste avant la suppression d'une ferme ou d'un équipement, les contrôles qui y sont rattachés :
- * historique Optitraite, et entretiens compresseur pour une ferme (ils sont suivis par ferme, jamais par robot).
- * La base les retire aussi d'elle-même avec la ferme ou l'équipement : un échec ici est noté sans bloquer la suppression.
+ * Retire les contrôles rattachés à une ferme ou un équipement supprimé : historique Optitraite, et entretiens
+ * compresseur pour une ferme (suivis par ferme, jamais par robot). La base les retire déjà d'elle-même en cascade
+ * (aucune erreur de clé étrangère possible) ; ce passage, fait une fois la suppression réussie, garantit qu'il n'en
+ * reste aucun sans jamais effacer l'historique d'une ferme ou d'un robot dont la suppression aurait échoué.
  */
 export async function nettoyerControles(admin: Client, cible: { fermeId: string } | { equipementId: string }, concessionId: string): Promise<void> {
   const retraits =

@@ -8,7 +8,7 @@ import { SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { SelecteurPieces } from "@/components/pieces-intervention";
 import { cleBrouillon as cle } from "@/lib/brouillon";
 import { garderPhotosBrouillon, lirePhotosBrouillon } from "@/lib/photos-brouillon";
-import { useStore } from "@/lib/store";
+import { useHistoriqueDe, useStore } from "@/lib/store";
 import { BandeauGarantie } from "@/components/garantie";
 import {
   sousGarantie,
@@ -85,7 +85,9 @@ const VIDE: Brouillon = {
 
 function NouvelleIntervention() {
   const { equipementId } = Route.useParams();
-  const { equipements, fermes, interventions, ajouterIntervention, envoyerPhoto, profil, catalogue } = useStore();
+  const { equipements, fermes, ajouterIntervention, envoyerPhoto, profil, catalogue } = useStore();
+  // Numéro de visite proposé : calculé sur tout l'historique du robot, pas seulement les 12 derniers mois.
+  const { interventions } = useHistoriqueDe([equipementId]);
   const navigate = useNavigate();
   const [b, setB] = useState<Brouillon>(VIDE);
   const [charge, setCharge] = useState(false);
@@ -152,7 +154,7 @@ function NouvelleIntervention() {
   // Cycle préventif : le prochain kit de la ferme s'il est connu, sinon dernière visite + 1 ; le technicien peut choisir un autre numéro.
   // Entretien de la ferme déjà enregistré ce jour-là (autre robot de la même ferme) : même kit, le cycle n'avance pas deux fois.
   const memeEntretien = ferme?.dernierKit && ferme.dernierEntretien === (b.date || aujourdhui()) ? ferme.dernierKit : null;
-  const visiteProposee = memeEntretien ?? ferme?.prochainKit ?? prochaineVisite(interventions.filter((i) => i.equipementId === equipementId));
+  const visiteProposee = memeEntretien ?? ferme?.prochainKit ?? prochaineVisite(interventions);
   const visite = b.visite && b.visite >= 1 && b.visite <= VISITES_CYCLE ? b.visite : visiteProposee;
 
   // Astreinte : détectée d'après le jour et les heures, mais le technicien garde la main sur l'interrupteur.

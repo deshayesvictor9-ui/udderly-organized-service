@@ -47,12 +47,12 @@ export const supprimerFerme = createServerFn({ method: "POST" })
     if (eqs.error) return { ok: false, erreur: ECHEC };
     const photos = await photosDesEquipements(supabaseAdmin, eqs.data.map((e) => e.id), concessionId);
 
-    await nettoyerControles(supabaseAdmin, { fermeId: data.id }, concessionId);
     const suppression = await supabaseAdmin.from("fermes").delete().eq("id", data.id).eq("concession_id", concessionId);
     if (suppression.error) {
       console.error("supprimerFerme:", suppression.error.message);
       return { ok: false, erreur: ECHEC };
     }
+    await nettoyerControles(supabaseAdmin, { fermeId: data.id }, concessionId);
     await retirerPhotos(supabaseAdmin, photos, concessionId);
     return { ok: true };
   });

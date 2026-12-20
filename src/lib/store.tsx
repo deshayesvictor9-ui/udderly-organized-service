@@ -151,6 +151,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     toutDemande.current = true;
     setChargementHistorique(true);
     try {
+      // Une relecture « 12 mois » déjà en route ne doit pas écraser l'historique complet à son arrivée.
+      await qc.cancelQueries({ queryKey: CLES.interventions, exact: true });
       qc.setQueryData<Intervention[]>(CLES.interventions, await donnees.chargerInterventions(null));
       setHistoriqueComplet(true);
     } catch {
@@ -439,7 +441,10 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       // Un rapport par robot coché dans « Marquer fait » : c'est par robot que le secrétariat saisit dans Codial.
       const toutesLesStations = (qc.getQueryData<Equipement[]>(CLES.equipements) ?? []).filter((e) => e.fermeId === v.fermeId && e.categorie === "Station de traite");
       const stations = v.equipementIds?.length ? robotsDuRapportPreventif(toutesLesStations, v.equipementIds) : toutesLesStations;
-      const toutes = qc.getQueryData<Intervention[]>(CLES.interventions) ?? [];
+      const recentes = qc.getQueryData<Intervention[]>(CLES.interventions) ?? [];
+      // Kit non précisé : le numéro de visite se déduit de tout l'historique des robots, archives de plus de 12 mois comprises.
+      const archives = v.kit === null && !toutDemande.current ? await donnees.chargerInterventionsAnciennes(stations.map((e) => e.id), debutRecent).catch(() => []) : [];
+      const toutes = fusionnerInterventions(recentes, archives);
       // Travaux, pièces hors kit et durée saisis dans « Marquer fait » : portés par le rapport du robot choisi (le premier à défaut).
       const cible = stations.find((e) => e.id === v.details?.equipementId) ?? stations[0];
       let garantieManquee = false;
@@ -484,7 +489,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         await qc.invalidateQueries({ queryKey: CLES.interventions });
       }
     },
-    [qc, CLES, enInspection, ecrireSuivi, profil.data?.nomComplet, marquerGarantie],
+    [qc, CLES, enInspection, ecrireSuivi, profil.data?.nomComplet, marquerGarantie, debutRecent],
   );
   const ajouterIntervention = useCallback(
     async (i: SaisieIntervention) => {
