@@ -151,7 +151,7 @@ function Accueil() {
         </p>
       )}
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:justify-end md:p-8">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 flex justify-center p-4 pb-3 md:justify-end md:px-8 lg:bottom-0 lg:p-8 lg:pb-[max(2rem,env(safe-area-inset-bottom))]">
         <button
           type="button"
           onClick={() => setScanner(true)}

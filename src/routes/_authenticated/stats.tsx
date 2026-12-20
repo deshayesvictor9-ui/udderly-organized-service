@@ -1,3 +1,4 @@
+import { estAdminConcession } from "@/lib/traite";
 import { createFileRoute } from "@tanstack/react-router";
 import { Pastille } from "@/components/identite-technique";
 import { Page } from "@/components/page";
@@ -43,7 +44,7 @@ function Stats() {
   const { profil, interventions, equipements, fermes, astreintes, astreintesChargees } = useStore();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  if (profil.role !== "admin") {
+  if (!estAdminConcession(profil)) {
     return (
       <Page>
         <div className="panel p-6 text-center">

@@ -2,19 +2,21 @@ import { FileBarChart } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useStore } from "@/lib/store";
+import { useHistoriqueDe, useStore } from "@/lib/store";
 import { remettreFichier } from "@/lib/telechargement";
 import { aujourdhui, donneesBilan, type Ferme } from "@/lib/traite";
 
 /** Bouton "Bilan annuel PDF" de la fiche ferme : choix de l'année, puis document client (sans notes entre techs). */
 export function BilanAnnuel({ ferme }: { ferme: Ferme }) {
-  const { concession, equipements, interventions, logoUrl } = useStore();
+  const { concession, equipements, logoUrl } = useStore();
   const courante = Number(aujourdhui().slice(0, 4));
   const [ouvert, setOuvert] = useState(false);
   const [annee, setAnnee] = useState(courante);
   const [enCours, setEnCours] = useState(false);
 
   const ids = new Set(equipements.filter((e) => e.fermeId === ferme.id).map((e) => e.id));
+  // Toutes les années de la ferme, archives de plus de 12 mois comprises.
+  const { interventions } = useHistoriqueDe([...ids]);
   const annees = [...new Set([courante, ...interventions.filter((i) => ids.has(i.equipementId)).map((i) => Number(i.date.slice(0, 4)))])].filter((a) => a > 0).sort((a, b) => b - a);
   const nombre = interventions.filter((i) => ids.has(i.equipementId) && i.date.startsWith(`${annee}-`)).length;
 

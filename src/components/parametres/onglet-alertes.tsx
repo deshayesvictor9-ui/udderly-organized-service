@@ -1,3 +1,4 @@
+import { estAdminConcession } from "@/lib/traite";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ReglageNotifications } from "@/components/chat";
@@ -34,7 +35,8 @@ function Interrupteur({ libelle, aide, actif, onChange }: { libelle: string; aid
 export function OngletAlertes() {
   const { profil, concession, enregistrerConcession } = useStore();
   const { preferences, regler } = usePreferences();
-  const admin = profil.role === "admin";
+  // Le Super-Admin n'est jamais bloqué, même avec un rôle de base technicien.
+  const admin = estAdminConcession(profil);
   const [min, setMin] = useState(String(concession.alerteMin));
   const [jours, setJours] = useState(String(concession.alerteJours));
   const [enCours, setEnCours] = useState(false);

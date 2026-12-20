@@ -6,6 +6,7 @@ import { BadgeReseau, BandeReseau } from "@/components/compresseurs";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { useChat } from "@/lib/chat";
 import { useStore } from "@/lib/store";
+import { estAdminConcession, voitSecretariat } from "@/lib/traite";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 const LIENS = [
@@ -16,7 +17,7 @@ const LIENS = [
   { to: "/chronologie", label: "Chronologie", icon: History },
   { to: "/astreinte", label: "Astreinte", icon: MoonStar },
   { to: "/messages", label: "Messages", icon: MessagesSquare },
-  { to: "/secretariat", label: "Secrétariat", icon: ClipboardList },
+  { to: "/secretariat", label: "Secrétariat", icon: ClipboardList, bureau: true },
   { to: "/stats", label: "Stats", icon: BarChart3, admin: true },
   { to: "/parametres", label: "Paramètres", icon: Settings },
   { to: "/super-admin", label: "Super-Admin", icon: ShieldCheck, superAdmin: true },
@@ -29,8 +30,11 @@ export function AppHeader() {
   // Pastille : messages non lus.
   const pastille = (to: string) => (to === "/messages" ? totalNonLus : 0);
   const deconnexion = useDeconnexion();
-  // "Stats" n'apparaît que pour l'admin, "Super-Admin" que pour le propriétaire de l'application.
-  const liens = LIENS.filter((l) => (!("admin" in l) || profil.role === "admin") && (!("superAdmin" in l) || profil.superAdmin));
+  // "Stats" : admin et Super-Admin ; "Secrétariat" : masqué pour le technicien standard ; "Super-Admin" : propriétaire de l'application.
+  const visibles = LIENS.filter((l) => (!("admin" in l) || estAdminConcession(profil)) && (!("bureau" in l) || voitSecretariat(profil)) && (!("superAdmin" in l) || profil.superAdmin));
+  // Pour la secrétaire, son espace passe en tête du menu.
+  const secretaire = profil.role === "secretaire" && !profil.superAdmin;
+  const liens = secretaire ? [...visibles.filter((l) => "bureau" in l), ...visibles.filter((l) => !("bureau" in l))] : visibles;
   return (
     <header className="bg-primary-strong text-primary-foreground shadow-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4">
@@ -72,7 +76,7 @@ export function AppHeader() {
           <Link
             to="/messages"
             aria-label="Messages"
-            className="relative flex size-12 items-center justify-center rounded-lg hover:bg-primary-foreground/10 focus-visible:outline-3 focus-visible:outline-ring data-[status=active]:bg-primary-foreground/15"
+            className="relative hidden size-12 items-center justify-center rounded-lg hover:bg-primary-foreground/10 focus-visible:outline-3 focus-visible:outline-ring data-[status=active]:bg-primary-foreground/15 lg:flex"
           >
             <MessagesSquare className="size-7" aria-hidden />
             <PastilleNonLus nombre={totalNonLus} className="absolute -right-0.5 -top-0.5 h-5 min-w-5 px-1 text-xs ring-2 ring-primary-strong" />

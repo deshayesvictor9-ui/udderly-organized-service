@@ -5,19 +5,25 @@ import { supprimerFerme as supprimerFermeServeur, supprimerIntervention as suppr
 import { marquerPiecesGarantie } from "./garantie.functions";
 import { listerOptitraite, supprimerControleOptitraite as supprimerControleServeur, validerOptitraite as validerOptitraiteServeur } from "./optitraite.functions";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { enregistrerSuiviFerme as enregistrerSuiviServeur } from "./preventifs.functions";
 import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
-import { entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
+import { aujourdhui, debutHistoriqueRecent, fusionnerInterventions, entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 type Store = {
   profil: Profil;
   fermes: Ferme[];
   equipements: Equipement[];
+  /** Interventions chargées : les 12 derniers mois à l'ouverture (plus les rapports non saisis), tout l'historique après `chargerHistoriqueComplet`. */
   interventions: Intervention[];
+  /** Première date chargée (AAAA-MM-JJ) ; null quand tout l'historique est chargé. */
+  debutHistorique: string | null;
+  chargementHistorique: boolean;
+  /** Récupère les archives plus anciennes, à la demande (Chronologie, Secrétariat). */
+  chargerHistoriqueComplet: () => Promise<void>;
   enregistrerFerme: (f: SaisieFerme) => Promise<string>;
   enregistrerEquipement: (e: SaisieEquipement) => Promise<string>;
   /** Admin / Super-Admin : supprime un équipement et son historique ; l'erreur porte le motif du refus. */
@@ -130,7 +136,30 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const enInspection = Boolean(profil.data?.inspection);
   const fermes = useQuery({ queryKey: CLES.fermes, queryFn: donnees.chargerFermes, enabled: pret });
   const equipements = useQuery({ queryKey: CLES.equipements, queryFn: donnees.chargerEquipements, enabled: pret });
-  const interventions = useQuery({ queryKey: CLES.interventions, queryFn: donnees.chargerInterventions, enabled: pret });
+  // À l'ouverture : les 12 derniers mois seulement (léger sur téléphone) ; tout l'historique une fois demandé, relectures comprises.
+  const debutRecent = useMemo(() => debutHistoriqueRecent(aujourdhui()), []);
+  const toutDemande = useRef(false);
+  const [historiqueComplet, setHistoriqueComplet] = useState(false);
+  const [chargementHistorique, setChargementHistorique] = useState(false);
+  useEffect(() => {
+    toutDemande.current = false;
+    setHistoriqueComplet(false);
+  }, [userId]);
+  const interventions = useQuery({ queryKey: CLES.interventions, queryFn: () => donnees.chargerInterventions(toutDemande.current ? null : debutRecent), enabled: pret });
+  const chargerHistoriqueComplet = useCallback(async () => {
+    if (toutDemande.current) return;
+    toutDemande.current = true;
+    setChargementHistorique(true);
+    try {
+      qc.setQueryData<Intervention[]>(CLES.interventions, await donnees.chargerInterventions(null));
+      setHistoriqueComplet(true);
+    } catch {
+      toutDemande.current = false;
+      toast.error("L'historique complet n'a pas pu être chargé. Vérifiez le réseau et réessayez.");
+    } finally {
+      setChargementHistorique(false);
+    }
+  }, [qc, CLES]);
 
   // Le catalogue et le logo ne bloquent jamais l'application : sans eux, tout le reste fonctionne.
   const catalogue = useQuery({ queryKey: CLES.catalogue, queryFn: donnees.chargerCatalogue, enabled: pret });
@@ -446,7 +475,9 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             if (!resultat.ok) garantieManquee = true;
           }
         }
-        if (garantieManquee) toast.warning("Rapport créé, mais la mention « Garantie » des pièces n'a pas pu être enregistrée.");
+        // Bien visible et durable : sans cette mention, des pièces à renvoyer au constructeur pourraient être jetées.
+        if (garantieManquee)
+          toast.error("Rapport créé, mais la mention « Garantie (à conserver) » n'a pas pu être enregistrée sur les pièces. Conservez-les et prévenez le secrétariat.", { duration: 15000 });
       } catch {
         throw new Error("Le préventif est validé, mais le rapport d'intervention n'a pas pu être créé pour tous les robots. Saisissez-le depuis la fiche du robot.");
       } finally {
@@ -523,6 +554,9 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             fermes: fermes.data,
             equipements: equipements.data,
             interventions: interventions.data,
+            debutHistorique: historiqueComplet ? null : debutRecent,
+            chargementHistorique,
+            chargerHistoriqueComplet,
             enregistrerFerme,
             enregistrerEquipement,
             supprimerEquipement,
@@ -567,7 +601,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             validerPreventifFerme,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, enregistrerFerme, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {
@@ -635,4 +669,27 @@ export function useLiensPhotos(chemins: string[], actif = true): { liens: Record
     gcTime: 40 * 60_000,
   });
   return { liens: q.data ?? {}, erreur: q.isError };
+}
+
+/**
+ * Historique COMPLET de ces équipements (fiches ferme et équipement) : les interventions récentes du cache principal,
+ * complétées par les plus anciennes lues à la demande pour ces équipements seulement. `actif: false` : rien n'est lu.
+ */
+export function useHistoriqueDe(equipementIds: string[], actif = true): { interventions: Intervention[]; chargement: boolean; erreur: boolean } {
+  const { interventions, debutHistorique, profil } = useStore();
+  const ids = useMemo(() => [...equipementIds].sort(), [equipementIds.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const aLire = actif && debutHistorique !== null && ids.length > 0;
+  // Sous la clé des interventions : toute relecture des interventions (ajout, suppression) relit aussi ces archives.
+  const q = useQuery({
+    queryKey: ["interventions", profil.id, "anciennes", debutHistorique, ...ids],
+    queryFn: () => donnees.chargerInterventionsAnciennes(ids, debutHistorique ?? ""),
+    enabled: aLire,
+    staleTime: 5 * 60_000,
+  });
+  const anciennes = aLire ? q.data : undefined;
+  const toutes = useMemo(() => {
+    const voulus = new Set(ids);
+    return fusionnerInterventions(interventions.filter((i) => voulus.has(i.equipementId)), anciennes ?? []);
+  }, [interventions, anciennes, ids]);
+  return { interventions: toutes, chargement: aLire && q.isPending, erreur: aLire && q.isError };
 }

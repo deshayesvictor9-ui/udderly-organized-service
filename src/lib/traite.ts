@@ -1329,8 +1329,10 @@ type LieuFerme = Pick<Ferme, "nom" | "commune" | "adresse">;
 export function destinationFerme(f: LieuFerme): string {
   return f.adresse.trim() || [f.nom, f.commune].map((x) => x.trim()).filter(Boolean).join(" ");
 }
-export const lienGoogleMaps = (f: LieuFerme): string => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(destinationFerme(f))}`;
-export const lienWaze = (f: LieuFerme): string => `https://waze.com/ul?q=${encodeURIComponent(destinationFerme(f))}`;
+// Les trois liens lancent directement l'itinéraire vers la ferme.
+export const lienGoogleMaps = (f: LieuFerme): string => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destinationFerme(f))}`;
+export const lienWaze = (f: LieuFerme): string => `https://waze.com/ul?q=${encodeURIComponent(destinationFerme(f))}&navigate=yes`;
+export const lienPlans = (f: LieuFerme): string => `https://maps.apple.com/?daddr=${encodeURIComponent(destinationFerme(f))}`;
 
 // ---------------------------------------------------------------------------
 // Astreinte : heures normales du lundi au vendredi de 08:00 à 17:00 ; tout le reste est de l'astreinte
@@ -2190,4 +2192,71 @@ export function doublonsEquipement(
     nom: nom !== "" && autres.some((e) => cle(e.nom) === nom),
     serie: serie !== "" && autres.some((e) => cle(e.numeroSerie) === serie),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Droits d'administration et accès au Secrétariat
+// ---------------------------------------------------------------------------
+
+/** Écrans d'administration de la concession (Stats, réglages, équipe, docs) : l'admin, et toujours le Super-Admin quel que soit son rôle de base. */
+export function estAdminConcession(p: Pick<Profil, "role" | "superAdmin">): boolean {
+  return p.role === "admin" || p.superAdmin;
+}
+
+/** Lien « Secrétariat » du menu : secrétaire, admin et Super-Admin ; masqué pour un technicien standard. */
+export function voitSecretariat(p: Pick<Profil, "role" | "superAdmin">): boolean {
+  return p.superAdmin || p.role !== "tech";
+}
+
+// ---------------------------------------------------------------------------
+// Historique récent (chargé à l'ouverture) et historique complet (à la demande)
+// ---------------------------------------------------------------------------
+
+export const MOIS_HISTORIQUE_RECENT = 12;
+
+/** Première date chargée à l'ouverture de l'application : il y a 12 mois, jour pour jour. */
+export function debutHistoriqueRecent(jour: string): string {
+  return ajouterMois(jour, -MOIS_HISTORIQUE_RECENT);
+}
+
+/** Réunit deux lectures d'interventions sans doublon (une même intervention peut venir des deux). */
+export function fusionnerInterventions<T extends { id: string }>(recentes: T[], anciennes: T[]): T[] {
+  const vues = new Set(recentes.map((i) => i.id));
+  return [...recentes, ...anciennes.filter((i) => !vues.has(i.id))];
+}
+
+// ---------------------------------------------------------------------------
+// Secrétariat : récapitulatif des pièces à commander
+// ---------------------------------------------------------------------------
+
+export type LigneCommande = { reference: string; designation: string; quantite: number; fermes: string[] };
+
+/**
+ * Panier groupé : pièces « À recommander » des rapports pas encore saisis dans Codial, cumulées par référence
+ * (à défaut par désignation), avec la quantité totale et les fermes concernées.
+ */
+export function recapCommandes(lignes: { i: Pick<Intervention, "pieces" | "saisiCodial">; ferme: string }[]): LigneCommande[] {
+  const parCle = new Map<string, LigneCommande>();
+  for (const { i, ferme } of lignes) {
+    if (i.saisiCodial) continue;
+    for (const p of i.pieces) {
+      if (!p.aRecommander) continue;
+      const cle = normaliserReference(p.reference) || `nom:${sansAccents(p.designation.trim())}`;
+      const ligne = parCle.get(cle) ?? { reference: p.reference.trim(), designation: "", quantite: 0, fermes: [] };
+      ligne.quantite += Math.max(1, p.quantite || 1);
+      if (!ligne.designation && p.designation.trim()) ligne.designation = p.designation.trim();
+      if (ferme && ferme !== "—" && !ligne.fermes.includes(ferme)) ligne.fermes.push(ferme);
+      parCle.set(cle, ligne);
+    }
+  }
+  return [...parCle.values()]
+    .map((l) => ({ ...l, fermes: [...l.fermes].sort((a, b) => a.localeCompare(b, "fr")) }))
+    .sort((a, b) => (a.reference || a.designation).localeCompare(b.reference || b.designation, "fr", { numeric: true }));
+}
+
+/** Texte du récapitulatif à coller dans Codial ou à envoyer au magasinier : une pièce par ligne. */
+export function texteRecapCommandes(recap: LigneCommande[]): string {
+  return recap
+    .map((l) => `${l.reference || "(sans référence)"} x ${l.quantite}${l.designation ? ` - ${l.designation}` : ""}${l.fermes.length > 0 ? ` (${l.fermes.join(", ")})` : ""}`)
+    .join("\n");
 }

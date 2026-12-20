@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { AppHeader } from "@/components/app-header";
+import { BarreBasse } from "@/components/barre-basse";
 import { InviteNotifications } from "@/components/chat";
 import { BandeauSuperAdmin } from "@/components/super-admin/bandeau";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
@@ -37,6 +38,8 @@ function Espace() {
           </div>
           <Outlet />
           <InviteNotifications />
+          {/* Téléphone et tablette : 4 onglets et le « + » à portée de pouce. */}
+          <BarreBasse />
         </ChatProvider>
         </FileAttenteProvider>
       </StoreProvider>

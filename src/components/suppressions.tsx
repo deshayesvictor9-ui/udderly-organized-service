@@ -2,7 +2,7 @@ import { Trash2, TriangleAlert } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useStore } from "@/lib/store";
+import { useHistoriqueDe, useStore } from "@/lib/store";
 import { confirmationSuppression, droitsSuppression, formatDate, MOT_SUPPRESSION, type DroitsSuppression, type Equipement, type Ferme, type Intervention } from "@/lib/traite";
 
 const ECHEC = "La suppression a échoué. Réessayez.";
@@ -117,8 +117,10 @@ export function ConfirmationSuppression({ open, onOpenChange, titre, children, n
 
 /** Suppression d'un équipement : nombre d'interventions liées affiché, nom exact ou « SUPPRIMER » à saisir. */
 export function SupprimerEquipementDialog({ open, onOpenChange, equipement, fermeNom }: { open: boolean; onOpenChange: (o: boolean) => void; equipement: Equipement; fermeNom: string }) {
-  const { interventions, supprimerEquipement } = useStore();
-  const liees = interventions.filter((i) => i.equipementId === equipement.id).length;
+  const { supprimerEquipement } = useStore();
+  // Compte sur tout l'historique (archives comprises), lu seulement quand la fenêtre s'ouvre.
+  const historique = useHistoriqueDe([equipement.id], open);
+  const liees = historique.interventions.length;
   return (
     <ConfirmationSuppression
       open={open}
@@ -136,7 +138,9 @@ export function SupprimerEquipementDialog({ open, onOpenChange, equipement, ferm
         {equipement.nom} sera retiré de {fermeNom || "la ferme"}.
       </p>
       <p>
-        {liees === 0
+        {historique.chargement || historique.erreur
+          ? "Toutes ses interventions (rapports, pièces, photos), y compris celles de plus de 12 mois, seront supprimées avec lui, ainsi que ses rappels et contrôles."
+          : liees === 0
           ? "Aucune intervention n'est liée à cet équipement."
           : `${pluriel(liees, "intervention")} liée${liees > 1 ? "s" : ""} ${liees > 1 ? "seront supprimées" : "sera supprimée"} avec lui (rapports, pièces, photos), ainsi que ses rappels et contrôles.`}
       </p>
@@ -146,9 +150,10 @@ export function SupprimerEquipementDialog({ open, onOpenChange, equipement, ferm
 
 /** Suppression d'une ferme, réservée au Super-Admin : avertissement, puis nom exact de la ferme à retaper. */
 export function SupprimerFermeDialog({ open, onOpenChange, ferme, onSupprimee }: { open: boolean; onOpenChange: (o: boolean) => void; ferme: Ferme; onSupprimee: () => void }) {
-  const { equipements, interventions, supprimerFerme } = useStore();
+  const { equipements, supprimerFerme } = useStore();
   const ids = new Set(equipements.filter((e) => e.fermeId === ferme.id).map((e) => e.id));
-  const liees = interventions.filter((i) => ids.has(i.equipementId)).length;
+  const historique = useHistoriqueDe([...ids], open);
+  const liees = historique.interventions.length;
   return (
     <ConfirmationSuppression
       open={open}
@@ -166,7 +171,7 @@ export function SupprimerFermeDialog({ open, onOpenChange, ferme, onSupprimee }:
       <p>La ferme « {ferme.nom} » sera supprimée définitivement, avec tout ce qui lui est lié :</p>
       <ul className="list-disc pl-5">
         <li>{pluriel(ids.size, "équipement")}</li>
-        <li>{pluriel(liees, "intervention")} (rapports, pièces, photos)</li>
+        <li>{historique.chargement || historique.erreur ? "toutes ses interventions, y compris celles de plus de 12 mois" : pluriel(liees, "intervention")} (rapports, pièces, photos)</li>
         <li>les rappels, les contrôles Optitraite, le suivi préventif et compresseur</li>
       </ul>
     </ConfirmationSuppression>

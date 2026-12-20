@@ -1,3 +1,4 @@
+import { BoutonYAller } from "@/components/y-aller";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight, CircleCheck, Pencil, Search } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -191,12 +192,15 @@ function Preventifs() {
                 </dl>
                 <div className="mt-3">{kit(f)}</div>
                 {f.notesEntretien && <p className="mt-2 text-sm leading-snug text-muted-foreground">Notes entretien : {f.notesEntretien}</p>}
-                {ecriture && (
-                  <button type="button" className="tap tap-action mt-3 w-full" onClick={() => setAValider(f.id)}>
-                    <CircleCheck className="size-7 shrink-0" aria-hidden />
-                    Marquer fait
-                  </button>
-                )}
+                <div className={"mt-3 grid gap-2 " + (ecriture ? "grid-cols-[auto_minmax(0,1fr)]" : "")}>
+                  <BoutonYAller ferme={f} className="tap tap-outline px-4" icone="size-6" />
+                  {ecriture && (
+                    <button type="button" className="tap tap-action w-full" onClick={() => setAValider(f.id)}>
+                      <CircleCheck className="size-7 shrink-0" aria-hidden />
+                      Marquer fait
+                    </button>
+                  )}
+                </div>
               </li>
             );
           })}

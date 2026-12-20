@@ -16,10 +16,10 @@ const nouveauMembre = z.object({
 
 type Client = SupabaseClient<Database>;
 
-/** Vérifie, avec les droits de l'appelant, qu'il est admin et renvoie sa concession. */
+/** Vérifie, avec les droits de l'appelant, qu'il est admin (ou Super-Admin, quel que soit son rôle de base) et renvoie sa concession. */
 async function concessionAdmin(supabase: Client, userId: string, action: string): Promise<{ concessionId: string } | { erreur: string }> {
-  const admin = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
-  if (admin.error || admin.data !== true) return { erreur: `Seul un admin peut ${action}.` };
+  const [admin, superAdmin] = await Promise.all([supabase.rpc("has_role", { _user_id: userId, _role: "admin" }), supabase.rpc("is_super_admin")]);
+  if (admin.data !== true && superAdmin.data !== true) return { erreur: `Seul un admin peut ${action}.` };
   // Concession affichée par la base : celle du compte, ou celle que le Super-Admin consulte ; aucune si elle est suspendue.
   const concession = await supabase.rpc("current_concession_id");
   if (concession.error || !concession.data) return { erreur: "Concession introuvable pour votre compte." };

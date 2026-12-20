@@ -751,8 +751,8 @@ describe("duplication et accès ferme", async () => {
   });
 
   it("guide vers l'adresse, sinon vers le nom et la commune", () => {
-    expect(lienGoogleMaps({ nom: "GAEC du Pré", commune: "Vitré", adresse: "12 route des Prés, 35500 Vitré" })).toBe("https://www.google.com/maps/search/?api=1&query=12%20route%20des%20Pr%C3%A9s%2C%2035500%20Vitr%C3%A9");
-    expect(lienWaze({ nom: "GAEC du Pré", commune: "Vitré", adresse: "" })).toBe("https://waze.com/ul?q=GAEC%20du%20Pr%C3%A9%20Vitr%C3%A9");
+    expect(lienGoogleMaps({ nom: "GAEC du Pré", commune: "Vitré", adresse: "12 route des Prés, 35500 Vitré" })).toBe("https://www.google.com/maps/dir/?api=1&destination=12%20route%20des%20Pr%C3%A9s%2C%2035500%20Vitr%C3%A9");
+    expect(lienWaze({ nom: "GAEC du Pré", commune: "Vitré", adresse: "" })).toBe("https://waze.com/ul?q=GAEC%20du%20Pr%C3%A9%20Vitr%C3%A9&navigate=yes");
   });
 });
 
@@ -1246,5 +1246,50 @@ describe("suppressions protégées et doublons", () => {
     expect(doublonsEquipement(eqs, { nom: "Robot 3", numeroSerie: "" })).toEqual({ nom: false, serie: false });
     // Modifier un équipement ne le signale pas comme doublon de lui-même.
     expect(doublonsEquipement(eqs, { nom: "Robot 1", numeroSerie: "SN-100" }, "a")).toEqual({ nom: false, serie: false });
+  });
+});
+
+describe("droits d'administration, historique récent et récapitulatif commandes", async () => {
+  const { debutHistoriqueRecent, estAdminConcession, fusionnerInterventions, lienPlans, recapCommandes, texteRecapCommandes, voitSecretariat } = await import("@/lib/traite");
+
+  it("le Super-Admin accède aux écrans d'administration même avec un rôle de base technicien", () => {
+    expect(estAdminConcession({ role: "tech", superAdmin: true })).toBe(true);
+    expect(estAdminConcession({ role: "admin", superAdmin: false })).toBe(true);
+    expect(estAdminConcession({ role: "tech", superAdmin: false })).toBe(false);
+    expect(estAdminConcession({ role: "secretaire", superAdmin: false })).toBe(false);
+  });
+
+  it("le Secrétariat est masqué pour le technicien standard seulement", () => {
+    expect(voitSecretariat({ role: "tech", superAdmin: false })).toBe(false);
+    expect(voitSecretariat({ role: "tech", superAdmin: true })).toBe(true);
+    expect(voitSecretariat({ role: "secretaire", superAdmin: false })).toBe(true);
+    expect(voitSecretariat({ role: "admin", superAdmin: false })).toBe(true);
+  });
+
+  it("charge par défaut les 12 derniers mois", () => {
+    expect(debutHistoriqueRecent("2026-12-20")).toBe("2025-12-20");
+    expect(debutHistoriqueRecent("2024-02-29")).toBe("2023-02-28");
+  });
+
+  it("réunit l'historique récent et ancien sans doublon", () => {
+    expect(fusionnerInterventions([{ id: "a" }, { id: "b" }], [{ id: "b" }, { id: "c" }]).map((i) => i.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("lance l'itinéraire dans Plans", () => {
+    expect(lienPlans({ nom: "GAEC du Pré", commune: "Vitré", adresse: "" })).toBe("https://maps.apple.com/?daddr=GAEC%20du%20Pr%C3%A9%20Vitr%C3%A9");
+  });
+
+  it("cumule par référence les pièces à recommander des rapports non saisis, avec les fermes", () => {
+    const piece = (reference: string, quantite: number, aRecommander: boolean, designation = "") => ({ reference, designation, quantite, aRecommander });
+    const recap = recapCommandes([
+      { ferme: "GAEC B", i: { saisiCodial: false, pieces: [piece("ab 12", 2, true, "Joint"), piece("ZZ-9", 1, false)] } },
+      { ferme: "GAEC A", i: { saisiCodial: false, pieces: [piece("AB12", 3, true), piece("", 1, true, "Tuyau lait")] } },
+      { ferme: "GAEC C", i: { saisiCodial: true, pieces: [piece("AB12", 10, true)] } },
+    ]);
+    expect(recap).toEqual([
+      { reference: "ab 12", designation: "Joint", quantite: 5, fermes: ["GAEC A", "GAEC B"] },
+      { reference: "", designation: "Tuyau lait", quantite: 1, fermes: ["GAEC A"] },
+    ]);
+    expect(texteRecapCommandes(recap)).toBe("ab 12 x 5 - Joint (GAEC A, GAEC B)\n(sans référence) x 1 - Tuyau lait (GAEC A)");
   });
 });

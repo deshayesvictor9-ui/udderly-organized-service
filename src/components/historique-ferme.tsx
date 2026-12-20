@@ -2,18 +2,19 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
-import { useStore } from "@/lib/store";
+import { useHistoriqueDe } from "@/lib/store";
 import { formatDate, formatTemps, libelleIntervention, trierParDateDesc, type Equipement } from "@/lib/traite";
 
 const PAS = 20;
 
 /** Historique complet d'une ferme : les interventions de tous ses équipements (lien par l'équipement), récentes en premier. */
 export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: string; equipements: Equipement[]; /** Ouvre le détail de l'intervention, sans quitter la fiche. */ onOuvrir: (interventionId: string) => void }) {
-  const { interventions } = useStore();
+  // Les fiches gardent tout l'historique : les archives de plus de 12 mois sont lues pour cette ferme seulement.
+  const { interventions, chargement, erreur } = useHistoriqueDe(equipements.map((e) => e.id));
   const [visibles, setVisibles] = useState(PAS);
   useEffect(() => setVisibles(PAS), [fermeId]);
   const noms = new Map(equipements.map((e) => [e.id, e.nom]));
-  const historique = trierParDateDesc(interventions.filter((i) => noms.has(i.equipementId)));
+  const historique = trierParDateDesc(interventions);
 
   return (
     <section className="mt-7" aria-labelledby="historique-ferme">
@@ -28,8 +29,18 @@ export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: s
           </Link>
         )}
       </div>
+      {chargement && (
+        <p role="status" className="mt-2 text-muted-foreground">
+          Chargement des interventions de plus de 12 mois…
+        </p>
+      )}
+      {erreur && (
+        <p role="alert" className="mt-2 font-semibold text-destructive">
+          Les interventions de plus de 12 mois n'ont pas pu être chargées. Vérifiez le réseau.
+        </p>
+      )}
       {historique.length === 0 ? (
-        <p className="panel mt-3 p-6 text-center text-lg">Aucune intervention enregistrée sur cette ferme.</p>
+        <p className="panel mt-3 p-6 text-center text-lg">{chargement ? "Chargement de l'historique…" : "Aucune intervention enregistrée sur cette ferme."}</p>
       ) : (
         <ol className="mt-3 flex flex-col gap-3">
           {historique.slice(0, visibles).map((i) => {

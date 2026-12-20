@@ -17,7 +17,7 @@ import { QrCodeDialog } from "@/components/qr-dialogs";
 import { EncartRappels } from "@/components/rappels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
-import { useStore } from "@/lib/store";
+import { useHistoriqueDe, useStore } from "@/lib/store";
 import { aujourdhui, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
@@ -102,7 +102,9 @@ const PAS_HISTORIQUE = 30;
 
 function FicheEquipement() {
   const { equipementId } = Route.useParams();
-  const { equipements, fermes, interventions, concession, docs, docsCharges, catalogue } = useStore();
+  const { equipements, fermes, concession, docs, docsCharges, catalogue } = useStore();
+  // La fiche garde tout l'historique du robot : les archives de plus de 12 mois sont lues pour lui seul.
+  const { interventions, chargement: archivesEnCours } = useHistoriqueDe([equipementId]);
   const { dupliquer } = Route.useSearch();
   const navigate = Route.useNavigate();
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
@@ -115,7 +117,7 @@ function FicheEquipement() {
   const eq = equipements.find((e) => e.id === equipementId);
   if (!eq) return <Introuvable quoi="Équipement" />;
   const ferme = fermes.find((f) => f.id === eq.fermeId);
-  const historique = trierParDateDesc(interventions.filter((i) => i.equipementId === eq.id));
+  const historique = trierParDateDesc(interventions);
   const suivi = suiviPreventif(historique);
   const docsEquipement = docsPourEquipement(docs, eq, ferme);
   const jour = aujourdhui();
@@ -250,6 +252,11 @@ function FicheEquipement() {
         </TabsList>
 
         <TabsContent value="historique" className="mt-4">
+          {archivesEnCours && (
+            <p role="status" className="mb-3 text-muted-foreground">
+              Chargement des interventions de plus de 12 mois…
+            </p>
+          )}
           {historique.length === 0 ? (
             <p className="panel p-6 text-center text-lg">Aucune intervention enregistrée pour cet équipement.</p>
           ) : (

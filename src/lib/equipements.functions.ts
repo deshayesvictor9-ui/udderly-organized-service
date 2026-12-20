@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { droitsDe, photosDesEquipements, retirerPhotos } from "./suppressions.server";
+import { droitsDe, nettoyerControles, photosDesEquipements, retirerPhotos } from "./suppressions.server";
 import { confirmationSuppression } from "./traite";
 
 export type ResultatSuppression = { ok: true } | { ok: false; erreur: string };
@@ -23,6 +23,7 @@ export const supprimerEquipement = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const photos = await photosDesEquipements(supabaseAdmin, [data.id], cible.data.concession_id);
+    await nettoyerControles(supabaseAdmin, { equipementId: data.id }, cible.data.concession_id);
     const suppression = await supabaseAdmin.from("equipements").delete().eq("id", data.id).eq("concession_id", cible.data.concession_id);
     if (suppression.error) {
       console.error("supprimerEquipement:", suppression.error.message);

@@ -1,3 +1,4 @@
+import { estAdminConcession } from "@/lib/traite";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Building2, Copy, Eye, EyeOff, LogOut, Trash2, UserPlus, UserRound } from "lucide-react";
@@ -35,7 +36,8 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
   const [role, setRole] = useState<Role>("tech");
   const [erreur, setErreur] = useState("");
   const [aRetirer, setARetirer] = useState<Membre | null>(null);
-  const admin = profil.role === "admin";
+  // Le Super-Admin n'est jamais bloqué, même avec un rôle de base technicien.
+  const admin = estAdminConcession(profil);
   const rafraichir = () => qc.invalidateQueries({ queryKey: ["equipe", profil.id] });
   const echec = (message: string) => {
     setErreur(message);

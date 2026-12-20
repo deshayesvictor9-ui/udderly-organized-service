@@ -25,7 +25,7 @@ export function InviteNotifications() {
   const [enCours, setEnCours] = useState(false);
   if (!inviteVisible) return null;
   return (
-    <div role="dialog" aria-label="Activer les notifications" className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md">
+    <div role="dialog" aria-label="Activer les notifications" className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md lg:bottom-3">
       <div className="panel flex flex-col gap-3 border-2 border-primary p-4 shadow-xl">
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
@@ -178,7 +178,7 @@ export function FilDiscussion({ salon, sousTitre }: { salon: SalonChat; sousTitr
   }
 
   return (
-    <section aria-label={salon.titre} className="panel flex h-[calc(100dvh-7.5rem)] min-h-96 flex-col overflow-hidden">
+    <section aria-label={salon.titre} className="panel flex h-[calc(100dvh-13rem)] min-h-80 lg:h-[calc(100dvh-7.5rem)] lg:min-h-96 flex-col overflow-hidden">
       <header className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 border-b border-border bg-secondary px-2 py-2 lg:px-4">
         <Link
           to="/messages"

@@ -25,10 +25,10 @@ function Bloc({ titre, children }: { titre: string; children: React.ReactNode })
  * Détail complet d'une intervention dans un panneau latéral : la liste d'où l'on vient reste en place derrière
  * (filtres et défilement intacts). `interventionId` null = panneau fermé.
  */
-export function DetailIntervention({ interventionId, onFermer }: { interventionId: string | null; onFermer: () => void }) {
+export function DetailIntervention({ interventionId, onFermer, parmi }: { interventionId: string | null; onFermer: () => void; /** Liste où chercher l'intervention (historique complet d'une fiche) ; à défaut, les interventions chargées. */ parmi?: Intervention[] }) {
   const { interventions, equipements, fermes } = useStore();
   const [aDupliquer, setADupliquer] = useState<Intervention | null>(null);
-  const trouvee = interventionId ? (interventions.find((x) => x.id === interventionId) ?? null) : null;
+  const trouvee = interventionId ? ((parmi ?? interventions).find((x) => x.id === interventionId) ?? null) : null;
   // Le contenu reste affiché pendant l'animation de fermeture.
   const derniere = useRef<Intervention | null>(null);
   if (trouvee) derniere.current = trouvee;

@@ -101,14 +101,29 @@ export async function chargerEquipements(): Promise<Equipement[]> {
   }));
 }
 
-/** Toutes les interventions de la concession, lues par pages (Supabase renvoie 1000 lignes au plus par requête). */
-export async function chargerInterventions(): Promise<Intervention[]> {
+const requeteInterventions = () => supabase.from("interventions").select("*, intervention_parts(part_ref, part_name, quantity, to_reorder, under_warranty)");
+type RequeteInterventions = ReturnType<typeof requeteInterventions>;
+
+/**
+ * Interventions de la concession. `depuis` (AAAA-MM-JJ) : seulement à partir de cette date, plus les rapports pas
+ * encore saisis dans Codial quelle que soit leur date (le secrétariat ne doit en perdre aucun) ; null : tout l'historique.
+ */
+export function chargerInterventions(depuis: string | null = null): Promise<Intervention[]> {
+  return lireInterventions((r) => (depuis ? r.or(`date.gte.${depuis},processed_erp.eq.false`) : r));
+}
+
+/** Interventions de ces équipements antérieures à `avant` : complète l'historique récent sur les fiches ferme et équipement. */
+export function chargerInterventionsAnciennes(equipementIds: string[], avant: string): Promise<Intervention[]> {
+  if (equipementIds.length === 0) return Promise.resolve([]);
+  return lireInterventions((r) => r.in("equipement_id", equipementIds).lt("date", avant));
+}
+
+/** Lecture par pages (Supabase renvoie 1000 lignes au plus par requête). */
+async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteInterventions): Promise<Intervention[]> {
   const resultat: Intervention[] = [];
   for (let debut = 0; ; debut += PAGE) {
     const lignes = verifier(
-      await supabase
-        .from("interventions")
-        .select("*, intervention_parts(part_ref, part_name, quantity, to_reorder, under_warranty)")
+      await filtrer(requeteInterventions())
         .order("date", { ascending: false })
         .order("created_at", { ascending: false })
         .order("id")

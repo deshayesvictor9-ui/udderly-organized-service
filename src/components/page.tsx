@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export function Page({ children, className }: { children: ReactNode; className?: string }) {
-  return <main className={cn("mx-auto w-full max-w-3xl px-4 pb-32 pt-5", className)}>{children}</main>;
+  return <main className={cn("mx-auto w-full max-w-3xl px-4 pb-44 pt-5 lg:pb-32", className)}>{children}</main>;
 }
 
 export function Retour({ label, ...link }: { label: string } & Pick<LinkProps, "to" | "params">) {

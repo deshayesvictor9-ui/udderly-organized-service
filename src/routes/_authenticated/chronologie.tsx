@@ -3,6 +3,7 @@ import { ChevronRight, Search, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
 import { DetailIntervention } from "@/components/detail-intervention";
+import { HistoriqueComplet } from "@/components/historique-complet";
 import { Pastille } from "@/components/identite-technique";
 import { Page } from "@/components/page";
 import { useStore } from "@/lib/store";
@@ -96,7 +97,7 @@ function Chronologie() {
   return (
     <Page className="max-w-4xl">
       <h1 className="text-4xl font-bold leading-tight">Chronologie</h1>
-      <p className="mt-1 text-lg text-muted-foreground">Toutes les interventions, de la plus récente à la plus ancienne.</p>
+      <p className="mt-1 text-lg text-muted-foreground">Les interventions, de la plus récente à la plus ancienne.</p>
 
       <section className="panel mt-4 flex flex-col gap-4 p-4" aria-label="Filtres">
         <label className={etiquette}>
@@ -167,6 +168,8 @@ function Chronologie() {
           )}
         </div>
       </section>
+
+      <HistoriqueComplet />
 
       <p className="mt-4 font-semibold" role="status">
         {lignes.length} intervention{lignes.length > 1 ? "s" : ""}

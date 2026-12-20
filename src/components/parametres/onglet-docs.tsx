@@ -1,3 +1,4 @@
+import { estAdminConcession } from "@/lib/traite";
 import { ExternalLink, FileText, FileUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -170,7 +171,8 @@ const ACTION = "tap min-h-12 px-3 text-lg";
 
 export function OngletDocs() {
   const { profil, docs, docsCharges, supprimerDoc } = useStore();
-  const admin = profil.role === "admin";
+  // Le Super-Admin n'est jamais bloqué, même avec un rôle de base technicien.
+  const admin = estAdminConcession(profil);
   const [ajout, setAjout] = useState(false);
   const [aModifier, setAModifier] = useState<DocTechnique | null>(null);
   const [aSupprimer, setASupprimer] = useState<DocTechnique | null>(null);

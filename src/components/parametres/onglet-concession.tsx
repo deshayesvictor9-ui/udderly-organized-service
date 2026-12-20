@@ -1,3 +1,4 @@
+import { estAdminConcession } from "@/lib/traite";
 import { ImagePlus, Lock, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -18,7 +19,8 @@ export function LectureSeule() {
 
 export function OngletConcession() {
   const { profil, concession, logoUrl, enregistrerConcession, envoyerLogo, supprimerLogo } = useStore();
-  const admin = profil.role === "admin";
+  // Le Super-Admin n'est jamais bloqué, même avec un rôle de base technicien.
+  const admin = estAdminConcession(profil);
   const [nom, setNom] = useState(concession.nom);
   const [adresse, setAdresse] = useState(concession.adresse);
   const [telephone, setTelephone] = useState(concession.telephone);

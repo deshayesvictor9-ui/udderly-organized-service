@@ -1,10 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, FileText, KeyRound, LockKeyhole, MapPin, Navigation, Pencil, Phone, Plus, Settings2, Trash2, TriangleAlert } from "lucide-react";
+import { ChevronRight, FileText, KeyRound, LockKeyhole, MapPin, Pencil, Phone, Plus, Settings2, Trash2, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
 import { BoutonSecteur } from "@/components/compresseurs";
 import { BilanAnnuel } from "@/components/bilan-annuel";
 import { HistoriqueFerme } from "@/components/historique-ferme";
+import { BoutonYAller } from "@/components/y-aller";
 import { BadgesFerme } from "@/components/identite-technique";
 import { MenuEquipement, ResumeRobots } from "@/components/parc-robots";
 import { DetailIntervention } from "@/components/detail-intervention";
@@ -15,8 +16,8 @@ import { MiseEnRoute } from "@/components/garantie";
 import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useStore } from "@/lib/store";
-import { aujourdhui, destinationFerme, docsPourFerme, libelleModele, lienGoogleMaps, lienWaze, pannesRecurrentes, lienTelephone, parcRobots, resumeFerme, tableRemplacements } from "@/lib/traite";
+import { useHistoriqueDe, useStore } from "@/lib/store";
+import { aujourdhui, docsPourFerme, libelleModele, pannesRecurrentes, lienTelephone, parcRobots, resumeFerme, tableRemplacements } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
   head: () => ({
@@ -34,13 +35,12 @@ export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
 });
 
 const FAB =
-  "fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-4 z-40 flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_8px_24px_rgb(0_49_102/0.45)] ring-2 ring-primary-foreground/70 hover:bg-primary-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring sm:right-6";
+  "fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-4 z-40 lg:bottom-[calc(1.25rem+env(safe-area-inset-bottom))] flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_8px_24px_rgb(0_49_102/0.45)] ring-2 ring-primary-foreground/70 hover:bg-primary-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring sm:right-6";
 
 function FicheFerme() {
   const { fermeId } = Route.useParams();
   const { fermes, equipements, interventions, concession, docs, docsCharges, catalogue, profil } = useStore();
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
-  const [trajet, setTrajet] = useState(false);
   const regle = { min: concession.alerteMin, jours: concession.alerteJours };
   const [ajout, setAjout] = useState(false);
   const [modif, setModif] = useState(false);
@@ -51,6 +51,8 @@ function FicheFerme() {
   const droits = useDroitsSuppression();
   const navigate = useNavigate();
 
+  // Historique complet de la ferme (archives de plus de 12 mois comprises), pour ouvrir le détail d'une ancienne intervention.
+  const historique = useHistoriqueDe(equipements.filter((e) => e.fermeId === fermeId).map((e) => e.id));
   const ferme = fermes.find((f) => f.id === fermeId);
   if (!ferme) return <Introuvable quoi="Ferme" />;
   const eqs = equipements.filter((e) => e.fermeId === ferme.id);
@@ -117,10 +119,7 @@ function FicheFerme() {
           </div>
         </div>
         <div className="flex flex-col gap-4 p-5">
-          <button type="button" className="tap tap-primary min-h-16 w-full text-2xl" onClick={() => setTrajet(true)}>
-            <Navigation className="size-7" aria-hidden />
-            Y aller
-          </button>
+          <BoutonYAller ferme={ferme} />
           {ferme.telephone && (
             <a href={lienTelephone(ferme.telephone)} className="tap tap-action w-full text-2xl">
               <Phone className="size-7" aria-hidden />
@@ -186,7 +185,7 @@ function FicheFerme() {
       {eqs.length === 0 && <p className="panel mt-3 p-6 text-center text-lg">Aucun équipement. Ajoutez-en un depuis « Gérer », en haut de la fiche.</p>}
 
       <HistoriqueFerme fermeId={ferme.id} equipements={eqs} onOuvrir={setDetail} />
-      <DetailIntervention interventionId={detail} onFermer={() => setDetail(null)} />
+      <DetailIntervention interventionId={detail} parmi={historique.interventions} onFermer={() => setDetail(null)} />
 
       {/* Ajout rapide d'intervention : jamais pendant la consultation d'une concession cliente. */}
       {!profil.inspection && (
@@ -248,23 +247,6 @@ function FicheFerme() {
             <DialogDescription className="text-base">Documents généraux et ceux liés aux options de {ferme.nom}.</DialogDescription>
           </DialogHeader>
           <ListeDocs docs={docsFerme} charge={docsCharges} vide="Aucun document général pour cette ferme." />
-        </DialogContent>
-      </Dialog>
-      <Dialog open={trajet} onOpenChange={setTrajet}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="font-display text-2xl">Y aller</DialogTitle>
-            <DialogDescription className="text-base">{destinationFerme(ferme)}</DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-3">
-            <a href={lienGoogleMaps(ferme)} target="_blank" rel="noopener noreferrer" className="tap tap-primary min-h-16 w-full text-xl" onClick={() => setTrajet(false)}>
-              Google Maps
-            </a>
-            <a href={lienWaze(ferme)} target="_blank" rel="noopener noreferrer" className="tap tap-action min-h-16 w-full text-xl" onClick={() => setTrajet(false)}>
-              Waze
-            </a>
-            {!ferme.adresse && <p className="text-sm text-muted-foreground">Sans adresse complète, la recherche se fait sur le nom et la commune de la ferme.</p>}
-          </div>
         </DialogContent>
       </Dialog>
       <FermeDialog open={modif} onOpenChange={setModif} ferme={ferme} />

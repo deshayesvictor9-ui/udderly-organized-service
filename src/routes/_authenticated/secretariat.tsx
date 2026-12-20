@@ -1,5 +1,5 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
-import { Check, ClipboardCopy, RotateCcw, Search, X } from "lucide-react";
+import { Check, ClipboardCopy, RotateCcw, Search, ShoppingCart, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -7,6 +7,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { BadgeAstreinte } from "@/components/astreinte";
 import { BadgeGarantie } from "@/components/garantie";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
+import { HistoriqueComplet } from "@/components/historique-complet";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Page } from "@/components/page";
 import { BoutonPhotos } from "@/components/photos";
 import { BadgeRappels } from "@/components/rappels";
@@ -19,7 +21,9 @@ import {
   formatTemps,
   libelleIntervention,
   nombrePieces,
+  recapCommandes,
   textePieces,
+  texteRecapCommandes,
   trierSaisisEnBas,
   trierParDateDesc,
   type Intervention,
@@ -120,6 +124,65 @@ function BadgeHistorique() {
   return <span className="inline-block whitespace-nowrap rounded-full border border-current px-2 py-0.5 text-xs font-semibold">Historique Codial</span>;
 }
 
+/** Panier groupé : toutes les pièces « À recommander » des rapports pas encore saisis, cumulées par référence, à copier en un clic. */
+function RecapCommandes({ lignes }: { lignes: LigneSecretariat[] }) {
+  const [ouvert, setOuvert] = useState(false);
+  const recap = recapCommandes(lignes);
+  const total = recap.reduce((n, l) => n + l.quantite, 0);
+  async function copier() {
+    try {
+      await navigator.clipboard.writeText(texteRecapCommandes(recap));
+      toast.success("Liste copiée dans le presse-papiers");
+    } catch {
+      toast.error("La copie a été refusée par le navigateur.");
+    }
+  }
+  return (
+    <>
+      <button type="button" className="tap tap-outline min-h-12 px-4" onClick={() => setOuvert(true)}>
+        <ShoppingCart className="size-6 shrink-0" aria-hidden />
+        Récapitulatif commandes
+        {recap.length > 0 && <span className="rounded-full bg-destructive px-2.5 py-0.5 text-sm font-bold text-destructive-foreground">{recap.length}</span>}
+      </button>
+      <Dialog open={ouvert} onOpenChange={setOuvert}>
+        <DialogContent className="flex max-h-[92vh] flex-col sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">Récapitulatif commandes</DialogTitle>
+            <DialogDescription className="text-base">
+              Pièces « À recommander » des rapports pas encore saisis dans Codial, cumulées par référence
+              {recap.length > 0 && ` : ${recap.length} référence${recap.length > 1 ? "s" : ""}, ${total} pièce${total > 1 ? "s" : ""}`}.
+            </DialogDescription>
+          </DialogHeader>
+          {recap.length === 0 ? (
+            <p className="panel p-6 text-center text-lg">Aucune pièce à recommander sur les rapports en attente.</p>
+          ) : (
+            <>
+              <ul className="-mx-1 flex min-h-0 flex-1 flex-col divide-y divide-border overflow-y-auto px-1">
+                {recap.map((l) => (
+                  <li key={l.reference + "|" + l.designation} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="break-words text-lg font-semibold">
+                        <span className="font-mono">{l.reference || "(sans référence)"}</span>
+                        {l.designation && <span className="font-normal"> · {l.designation}</span>}
+                      </p>
+                      <p className="break-words text-sm text-muted-foreground">{l.fermes.length > 0 ? l.fermes.join(", ") : "Ferme inconnue"}</p>
+                    </div>
+                    <span className="whitespace-nowrap rounded-full bg-primary px-3 py-1 font-display text-lg font-bold text-primary-foreground tabular-nums">× {l.quantite}</span>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className="tap tap-primary w-full shrink-0" onClick={() => void copier()}>
+                <ClipboardCopy className="size-6 shrink-0" aria-hidden />
+                Copier la liste
+              </button>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 function Secretariat() {
   const { interventions, equipements, fermes, basculerCodial } = useStore();
   const f = Route.useSearch();
@@ -159,6 +222,7 @@ function Secretariat() {
           <p className="text-lg text-muted-foreground">{f.historique ? "Tous les rapports, historique Codial compris" : "Rapports à saisir dans Codial"}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <RecapCommandes lignes={toutes} />
           <button
             type="button"
             role="switch"
@@ -230,6 +294,9 @@ function Secretariat() {
           )}
         </div>
       </section>
+
+      {/* Les rapports à saisir sont tous chargés, quelle que soit leur date ; les archives servent à l'historique Codial. */}
+      <HistoriqueComplet />
 
       <p className="mt-4 font-semibold" role="status">
         {lignes.length} intervention{lignes.length > 1 ? "s" : ""} affichée{lignes.length > 1 ? "s" : ""}

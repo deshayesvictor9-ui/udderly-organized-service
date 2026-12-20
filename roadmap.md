@@ -34,3 +34,6 @@
 - [x] Ajout d'équipement regroupé dans « Gérer » avec contrôle anti-doublon ; suppression d'équipement (Admin / Super-Admin, saisie du nom ou SUPPRIMER), de ferme (Super-Admin, double confirmation) et d'intervention (Admin / Super-Admin)
 - [x] Fiche ferme : bouton flottant « + » (Nouvelle intervention) ; Chronologie et historique de ferme : panneau de détail de l'intervention
 - [ ] (connexion de test indisponible) Vérification connectée des suppressions, du « + » et du panneau de détail
+- [x] Droits Super-Admin (Stats, Paramètres, équipe), Secrétariat masqué aux techniciens, nettoyage des contrôles avant suppression, alerte garantie visible
+- [x] Interventions chargées sur 12 mois avec « Charger l'historique complet » ; barre basse mobile avec « + » ; « Y aller » sur les Préventifs ; « Récapitulatif commandes » au Secrétariat
+- [ ] (connexion de test indisponible) Vérification connectée de la barre basse, de l'historique à la demande et du récapitulatif commandes

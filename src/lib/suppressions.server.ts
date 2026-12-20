@@ -39,3 +39,19 @@ export async function retirerPhotos(admin: Client, chemins: string[], concession
     if (retrait.error) console.error("retirerPhotos:", retrait.error.message);
   }
 }
+
+/**
+ * Retire, juste avant la suppression d'une ferme ou d'un équipement, les contrôles qui y sont rattachés :
+ * historique Optitraite, et entretiens compresseur pour une ferme (ils sont suivis par ferme, jamais par robot).
+ * La base les retire aussi d'elle-même avec la ferme ou l'équipement : un échec ici est noté sans bloquer la suppression.
+ */
+export async function nettoyerControles(admin: Client, cible: { fermeId: string } | { equipementId: string }, concessionId: string): Promise<void> {
+  const retraits =
+    "fermeId" in cible
+      ? await Promise.all([
+          admin.from("optitraite_checks").delete().eq("ferme_id", cible.fermeId).eq("concession_id", concessionId),
+          admin.from("compressor_service_checks").delete().eq("ferme_id", cible.fermeId).eq("concession_id", concessionId),
+        ])
+      : [await admin.from("optitraite_checks").delete().eq("equipement_id", cible.equipementId).eq("concession_id", concessionId)];
+  for (const r of retraits) if (r.error) console.error("nettoyerControles:", r.error.message);
+}
