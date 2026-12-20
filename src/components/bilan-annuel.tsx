@@ -24,7 +24,7 @@ export function BilanAnnuel({ ferme }: { ferme: Ferme }) {
     setEnCours(true);
     try {
       const { genererBilanPdf, nomFichierBilan } = await import("@/lib/bilan-pdf");
-      const d = { ...donneesBilan(concession, ferme, equipements, interventions, annee), ...(logoUrl ? { logo: logoUrl } : {}) };
+      const d = { ...donneesBilan(concession, ferme, equipements, interventions, annee, aujourdhui()), ...(logoUrl ? { logo: logoUrl } : {}) };
       await remettreFichier(genererBilanPdf(d), nomFichierBilan(d));
       setOuvert(false);
     } catch {
@@ -44,7 +44,7 @@ export function BilanAnnuel({ ferme }: { ferme: Ferme }) {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">Bilan annuel PDF</DialogTitle>
-            <DialogDescription className="text-base">Document client pour {ferme.nom} : équipements, interventions de l'année et pièces remplacées.</DialogDescription>
+            <DialogDescription className="text-base">Document client pour {ferme.nom} : équipements, suivi des entretiens (préventif, Optitraite, compresseur), interventions de l'année et pièces remplacées.</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4">
             <label className="flex flex-col gap-1.5 font-semibold">

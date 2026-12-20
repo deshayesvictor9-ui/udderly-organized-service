@@ -179,7 +179,7 @@ export function SupprimerFermeDialog({ open, onOpenChange, ferme, onSupprimee }:
 }
 
 /** Bouton « Supprimer » d'une intervention : affiché seulement pour l'Admin et le Super-Admin, avec confirmation. */
-export function BoutonSupprimerIntervention({ intervention, equipementNom, className = "" }: { intervention: Intervention; equipementNom?: string; className?: string }) {
+export function BoutonSupprimerIntervention({ intervention, equipementNom, className = "", onSupprimee }: { intervention: Intervention; equipementNom?: string; className?: string; /** Appelé une fois la suppression réussie (fermer un panneau, par exemple). */ onSupprimee?: () => void }) {
   const { supprimerIntervention } = useStore();
   const droits = useDroitsSuppression();
   const [ouvert, setOuvert] = useState(false);
@@ -198,6 +198,7 @@ export function BoutonSupprimerIntervention({ intervention, equipementNom, class
         onConfirmer={async () => {
           await supprimerIntervention(intervention.id);
           toast.success("Intervention supprimée");
+          onSupprimee?.();
         }}
       >
         <p>

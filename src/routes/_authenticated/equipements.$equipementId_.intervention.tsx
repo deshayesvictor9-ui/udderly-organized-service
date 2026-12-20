@@ -62,6 +62,8 @@ type Brouillon = {
   motifAstreinte: string;
   /** Identifiant d'envoi : le même tant que le brouillon n'est pas enregistré, pour ne jamais doubler. */
   demande: string;
+  /** Un envoi a échoué (pas de réseau) : le rapport est signalé « en attente » sur l'accueil. */
+  nonEnvoye?: boolean;
 };
 
 const VIDE: Brouillon = {
@@ -217,6 +219,7 @@ function NouvelleIntervention() {
     } catch {
       // Le brouillon reste sur l'appareil : rien n'est perdu.
       toast.error("Pas de réseau ? L'intervention n'a pas été envoyée. Votre brouillon est conservé, réessayez plus tard.");
+      setB((p) => ({ ...p, nonEnvoye: true }));
       setEnvoi(false);
       return;
     }
@@ -248,7 +251,7 @@ function NouvelleIntervention() {
 
       <p className="mt-3 flex items-center gap-2 rounded-lg bg-secondary px-3 py-2 text-sm font-medium" aria-live="polite">
         <CloudOff className="size-5 shrink-0" aria-hidden />
-        {repris ? "Brouillon repris. " : ""}Brouillon enregistré automatiquement sur cet appareil, même sans réseau.
+        {b.nonEnvoye ? "Ce rapport n'a pas encore été envoyé : relisez-le puis appuyez sur Enregistrer. " : repris ? "Brouillon repris. " : ""}Brouillon enregistré automatiquement sur cet appareil, même sans réseau.
       </p>
 
       <DicteeVocale

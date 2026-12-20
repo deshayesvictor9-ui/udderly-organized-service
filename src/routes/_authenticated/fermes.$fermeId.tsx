@@ -1,8 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, FileText, KeyRound, LockKeyhole, MapPin, Pencil, Phone, Plus, Settings2, Trash2, TriangleAlert } from "lucide-react";
+import { ChevronRight, FileText, KeyRound, LockKeyhole, MapPin, Pencil, Phone, Plus, Settings2, Trash2, TriangleAlert, Wind } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
-import { BoutonSecteur } from "@/components/compresseurs";
+import { BadgeCompresseur, BoutonSecteur } from "@/components/compresseurs";
 import { BilanAnnuel } from "@/components/bilan-annuel";
 import { HistoriqueFerme } from "@/components/historique-ferme";
 import { BoutonYAller } from "@/components/y-aller";
@@ -17,7 +17,7 @@ import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useHistoriqueDe, useStore } from "@/lib/store";
-import { aujourdhui, docsPourFerme, libelleModele, pannesRecurrentes, lienTelephone, parcRobots, resumeFerme, tableRemplacements } from "@/lib/traite";
+import { aujourdhui, echeanceCompresseur, formatDateCourte, docsPourFerme, libelleModele, pannesRecurrentes, lienTelephone, parcRobots, resumeFerme, tableRemplacements } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
   head: () => ({
@@ -61,6 +61,7 @@ function FicheFerme() {
   const parc = parcRobots(eqs);
   const gereRobots = profil.role !== "secretaire";
   const docsFerme = docsPourFerme(docs, ferme);
+  const compresseur = echeanceCompresseur(ferme.dernierCompresseur, ferme.intervalleCompresseur, jour);
   // Un seul équipement : le « + » ouvre directement son formulaire ; sinon, choix rapide.
   const seul = eqs.length === 1 ? eqs[0] : undefined;
 
@@ -140,6 +141,30 @@ function FicheFerme() {
               Note d'accès
             </h2>
             <p className="mt-1 text-lg leading-snug">{ferme.noteAcces || "Aucune note d'accès."}</p>
+          </div>
+          <div className="rounded-xl border-2 border-border p-4">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+              <h2 className="flex min-w-0 items-center gap-2 text-xl font-bold">
+                <Wind className="size-5 shrink-0" aria-hidden />
+                <span className="truncate">Compresseur</span>
+              </h2>
+              <BadgeCompresseur statut={compresseur.statut} />
+            </div>
+            <dl className="mt-2 grid grid-cols-2 gap-x-4">
+              <div>
+                <dt className="text-sm text-muted-foreground">Dernier entretien</dt>
+                <dd className="text-lg font-semibold">{compresseur.dernier ? formatDateCourte(compresseur.dernier) : "Jamais noté"}</dd>
+              </div>
+              <div>
+                <dt className="text-sm text-muted-foreground">Échéance (tous les {ferme.intervalleCompresseur || 4} ans)</dt>
+                <dd className={"text-lg font-semibold " + (compresseur.statut === "retard" ? "text-destructive" : "")}>{compresseur.echeance ? formatDateCourte(compresseur.echeance) : "—"}</dd>
+              </div>
+            </dl>
+            {ferme.notesCompresseur && <p className="mt-2 text-sm leading-snug text-muted-foreground">Notes : {ferme.notesCompresseur}</p>}
+            <Link to="/compresseurs" className="mt-1 flex min-h-12 items-center gap-1 font-semibold text-primary-text underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-ring">
+              Valider ou régler sur la page Compresseurs
+              <ChevronRight className="size-5 shrink-0" aria-hidden />
+            </Link>
           </div>
           <button type="button" className="tap tap-outline w-full" onClick={() => setDocsOuverts(true)}>
             <FileText className="size-7 shrink-0" aria-hidden />

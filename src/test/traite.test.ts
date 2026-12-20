@@ -1293,3 +1293,66 @@ describe("droits d'administration, historique récent et récapitulatif commande
     expect(texteRecapCommandes(recap)).toBe("ab 12 x 5 - Joint (GAEC A, GAEC B)\n(sans référence) x 1 - Tuyau lait (GAEC A)");
   });
 });
+
+describe("recherche de fermes, secteur, brouillons en attente et validation Codial groupée", async () => {
+  const { aValiderCodial, brouillonEnAttente, confirmationGroupee, dansSecteur, fermeCorrespond, suiviBilan, SANS_SECTEUR } = await import("@/lib/traite");
+  const ferme = { nom: "GAEC du Pré", commune: "Châteaubriant", secteur: "Nord" };
+  const robots = [{ nom: "Robot 1", numeroSerie: "RT-4521" }];
+
+  it("retrouve une ferme par son nom, sa commune, son secteur, un robot ou un numéro de série", () => {
+    expect(fermeCorrespond(ferme, robots, "")).toBe(true);
+    expect(fermeCorrespond(ferme, robots, "pre")).toBe(true);
+    expect(fermeCorrespond(ferme, robots, "chateaubriant")).toBe(true);
+    expect(fermeCorrespond(ferme, robots, "nord")).toBe(true);
+    expect(fermeCorrespond(ferme, robots, "robot 1")).toBe(true);
+    expect(fermeCorrespond(ferme, robots, "4521")).toBe(true);
+    expect(fermeCorrespond(ferme, robots, "pré vitré")).toBe(false);
+    expect(fermeCorrespond(ferme, [], "4521")).toBe(false);
+  });
+
+  it("filtre par secteur, « Sans secteur » pour les fermes sans secteur", () => {
+    expect(dansSecteur({ secteur: "Nord" }, "")).toBe(true);
+    expect(dansSecteur({ secteur: " Nord " }, "Nord")).toBe(true);
+    expect(dansSecteur({ secteur: "Sud" }, "Nord")).toBe(false);
+    expect(dansSecteur({ secteur: "" }, SANS_SECTEUR)).toBe(true);
+    expect(dansSecteur({ secteur: "Nord" }, SANS_SECTEUR)).toBe(false);
+  });
+
+  it("un brouillon compte comme rapport en attente seulement s'il contient une saisie ou si l'envoi a échoué", () => {
+    const vide = { type: "depannage", date: "2026-12-20", technicien: "Paul", probleme: "", travaux: "", remarques: "", pieces: [], aPrevoir: "" };
+    expect(brouillonEnAttente("e1", vide)).toBeNull();
+    expect(brouillonEnAttente("e1", null)).toBeNull();
+    expect(brouillonEnAttente("e1", { ...vide, pieces: [{ reference: " ", quantite: 1 }] })).toBeNull();
+    expect(brouillonEnAttente("e1", { ...vide, travaux: "Changé le joint" })).toEqual({ equipementId: "e1", date: "2026-12-20", type: "depannage", nonEnvoye: false });
+    expect(brouillonEnAttente("e1", { ...vide, type: "preventif", pieces: [{ reference: "AB12", quantite: 1 }] })?.type).toBe("preventif");
+    expect(brouillonEnAttente("e1", { ...vide, nonEnvoye: true })?.nonEnvoye).toBe(true);
+  });
+
+  it("validation groupée : seuls les rapports cochés, affichés et pas encore saisis sont validés", () => {
+    const lignes = [{ i: { id: "a", saisiCodial: false } }, { i: { id: "b", saisiCodial: true } }, { i: { id: "c", saisiCodial: false } }];
+    expect(aValiderCodial(["c", "b", "a", "absent"], lignes).map((l) => l.i.id)).toEqual(["a", "c"]);
+    expect(aValiderCodial([], lignes)).toEqual([]);
+  });
+
+  it("validation groupée : il faut retaper exactement le nombre de rapports", () => {
+    expect(confirmationGroupee("7", 7)).toBe(true);
+    expect(confirmationGroupee(" 7 ", 7)).toBe(true);
+    expect(confirmationGroupee("", 7)).toBe(false);
+    expect(confirmationGroupee("6", 7)).toBe(false);
+    expect(confirmationGroupee("0", 0)).toBe(false);
+  });
+
+  it("bilan annuel : suivi préventif, Optitraite par robot (dernier + 1 an) et compresseur (dernier + périodicité)", () => {
+    const suivi = suiviBilan(
+      { dernierEntretien: "2026-09-10", dernierKit: 3, prochainEntretien: "2027-01-10", prochainKit: 4, dernierCompresseur: "2024-05-02", intervalleCompresseur: 4 },
+      [{ nom: "Robot 1", dernierOptitraite: "2026-03-15" }, { nom: "Robot 2", dernierOptitraite: null }],
+      "2026-12-20",
+    );
+    expect(suivi).toEqual([
+      { libelle: "Maintenance préventive", dernier: "10/09/2026 (kit 3)", prochain: "10/01/2027 (kit 4)" },
+      { libelle: "Contrôle Optitraite - Robot 1", dernier: "15/03/2026", prochain: "15/03/2027" },
+      { libelle: "Contrôle Optitraite - Robot 2", dernier: "Non renseigné", prochain: "À planifier" },
+      { libelle: "Entretien compresseur", dernier: "02/05/2024", prochain: "02/05/2028" },
+    ]);
+  });
+});

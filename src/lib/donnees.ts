@@ -288,6 +288,13 @@ export async function marquerCodial(interventionId: string, saisi: boolean): Pro
   verifier(await supabase.from("interventions").update({ processed_erp: saisi }).eq("id", interventionId).select("id").single());
 }
 
+/** Validation groupée : marque plusieurs rapports « saisis dans Codial » (par lots, pour garder des requêtes courtes). */
+export async function marquerCodialGroupe(interventionIds: string[]): Promise<void> {
+  for (let n = 0; n < interventionIds.length; n += 100) {
+    verifier(await supabase.from("interventions").update({ processed_erp: true }).in("id", interventionIds.slice(n, n + 100)).select("id"));
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Catalogue de pièces
 // ---------------------------------------------------------------------------

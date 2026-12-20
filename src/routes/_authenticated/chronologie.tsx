@@ -12,14 +12,13 @@ import { filtrerChronologie, formatDate, formatTemps, libelleIntervention, trier
 const DESCRIPTION = "Toutes les interventions de la concession, de la plus récente à la plus ancienne, avec filtres.";
 const PAS = 30;
 
-type Recherche = { q?: string; ferme?: string; equipement?: string; tech?: string; type?: string; astreinte?: boolean };
+type Recherche = { q?: string; ferme?: string; tech?: string; type?: string; astreinte?: boolean };
 const texte = (v: unknown): string => (typeof v === "string" ? v : "");
 
 export const Route = createFileRoute("/_authenticated/chronologie")({
   validateSearch: (s: Record<string, unknown>): Recherche => ({
     ...(texte(s["q"]) ? { q: texte(s["q"]) } : {}),
     ...(texte(s["ferme"]) ? { ferme: texte(s["ferme"]) } : {}),
-    ...(texte(s["equipement"]) ? { equipement: texte(s["equipement"]) } : {}),
     ...(texte(s["tech"]) ? { tech: texte(s["tech"]) } : {}),
     ...(texte(s["type"]) ? { type: texte(s["type"]) } : {}),
     ...(s["astreinte"] === true || s["astreinte"] === "true" ? { astreinte: true } : {}),
@@ -54,7 +53,8 @@ function Chronologie() {
   const f: FiltresChronologie = {
     q: s.q ?? "",
     ferme: s.ferme ?? "",
-    equipement: s.equipement ?? "",
+    // Pas de filtre par robot : les anciennes fiches importées n'ont pas toujours le bon numéro de robot.
+    equipement: "",
     tech: s.tech ?? "",
     type: s.type === "depannage" || s.type === "preventif" ? s.type : "",
     astreinte: s.astreinte ?? false,
@@ -64,14 +64,11 @@ function Chronologie() {
 
   const maj = (patch: Partial<FiltresChronologie>) => {
     const n = { ...f, ...patch };
-    // Changer de ferme retire le robot choisi s'il n'est pas sur cette ferme.
-    if (patch.ferme !== undefined && n.equipement && equipements.find((e) => e.id === n.equipement)?.fermeId !== n.ferme) n.equipement = "";
     void navigate({
       to: ".",
       search: {
         ...(n.q ? { q: n.q } : {}),
         ...(n.ferme ? { ferme: n.ferme } : {}),
-        ...(n.equipement ? { equipement: n.equipement } : {}),
         ...(n.tech ? { tech: n.tech } : {}),
         ...(n.type ? { type: n.type } : {}),
         ...(n.astreinte ? { astreinte: true } : {}),
@@ -90,8 +87,7 @@ function Chronologie() {
   });
   const lignes = filtrerChronologie(toutes, f);
   const techniciens = [...new Set(interventions.map((i) => i.technicien))].sort((a, b) => a.localeCompare(b));
-  const robots = equipements.filter((e) => !f.ferme || e.fermeId === f.ferme);
-  const filtre = f.q !== "" || f.ferme !== "" || f.equipement !== "" || f.tech !== "" || f.type !== "" || f.astreinte;
+  const filtre = f.q !== "" || f.ferme !== "" || f.tech !== "" || f.type !== "" || f.astreinte;
   const etiquette = "flex flex-col gap-1.5 font-semibold";
 
   return (
@@ -107,7 +103,7 @@ function Chronologie() {
             <input type="search" className="field pl-13 font-normal" value={f.q} onChange={(e) => maj({ q: e.target.value })} placeholder="Ferme, robot, pièce, texte…" />
           </span>
         </label>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           <label className={etiquette}>
             Ferme
             <select className="field font-normal" value={f.ferme} onChange={(e) => maj({ ferme: e.target.value })}>
@@ -115,18 +111,6 @@ function Chronologie() {
               {fermes.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.nom}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={etiquette}>
-            Équipement / Robot
-            <select className="field font-normal" value={f.equipement} onChange={(e) => maj({ equipement: e.target.value })}>
-              <option value="">Tous les équipements</option>
-              {robots.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.nom}
-                  {f.ferme ? "" : ` — ${fermes.find((x) => x.id === e.fermeId)?.nom ?? ""}`}
                 </option>
               ))}
             </select>

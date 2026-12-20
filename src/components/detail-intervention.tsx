@@ -117,7 +117,7 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                       Dupliquer sur un autre robot
                     </button>
                   )}
-                  <BoutonSupprimerIntervention intervention={i} {...(eq ? { equipementNom: eq.nom } : {})} />
+                  <BoutonSupprimerIntervention intervention={i} onSupprimee={onFermer} {...(eq ? { equipementNom: eq.nom } : {})} />
                   {eq && (
                     <Link
                       to="/equipements/$equipementId"

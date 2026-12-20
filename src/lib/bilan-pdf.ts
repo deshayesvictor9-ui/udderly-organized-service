@@ -41,6 +41,18 @@ export function octetsBilanPdf(d: DonneesBilan): ArrayBuffer {
     body: d.equipements.length > 0 ? d.equipements.map((e) => [e.nom, e.detail || "-"]) : [[{ content: "Aucun équipement.", colSpan: 2, styles: { textColor: GRIS } }]],
     columnStyles: { 0: { cellWidth: 60 } },
   });
+  if (d.suivi && d.suivi.length > 0) {
+    autoTable(doc, {
+      startY: finTable(doc) + 5,
+      margin: marges,
+      theme: "grid",
+      styles: base,
+      headStyles: tete,
+      head: [[{ content: "SUIVI DES ENTRETIENS ET CONTRÔLES", colSpan: 3, styles: titre }], ["Suivi", "Dernier", "Prochaine échéance"]],
+      body: d.suivi.map((l) => [l.libelle, l.dernier, l.prochain]),
+      columnStyles: { 1: { cellWidth: 45 }, 2: { cellWidth: 45 } },
+    });
+  }
   autoTable(doc, {
     startY: finTable(doc) + 5,
     margin: marges,

@@ -36,6 +36,8 @@ type Store = {
   ajouterIntervention: (i: SaisieIntervention) => Promise<string>;
   enregistrerNote: (equipementId: string, texte: string) => Promise<void>;
   basculerCodial: (interventionId: string) => void;
+  /** Validation groupée : marque les rapports donnés « saisis dans Codial » ; lève une erreur si l'enregistrement échoue. */
+  validerCodialGroupe: (interventionIds: string[]) => Promise<void>;
   /** Réglages de la concession (nom, coordonnées, logo, seuils d'alerte). */
   concession: Concession;
   /** Logo prêt à afficher et à mettre dans le PDF (data URL), null s'il n'y en a pas ou s'il n'a pas pu être lu. */
@@ -551,6 +553,22 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [qc, CLES],
   );
 
+  const validerCodialGroupe = useCallback(
+    async (interventionIds: string[]) => {
+      if (interventionIds.length === 0) return;
+      const ids = new Set(interventionIds);
+      try {
+        await donnees.marquerCodialGroupe(interventionIds);
+        qc.setQueryData<Intervention[]>(CLES.interventions, (prev) => prev?.map((i) => (ids.has(i.id) ? { ...i, saisiCodial: true } : i)));
+      } catch (e) {
+        // Un lot a pu passer avant l'échec : la liste est relue pour afficher l'état réel.
+        void qc.invalidateQueries({ queryKey: CLES.interventions });
+        throw e;
+      }
+    },
+    [qc, CLES],
+  );
+
   const value = useMemo<Store | null>(
     () =>
       profil.data?.id === userId && fermes.data && equipements.data && interventions.data
@@ -570,6 +588,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             ajouterIntervention,
             enregistrerNote,
             basculerCodial,
+            validerCodialGroupe,
             concession: profil.data.concession,
             logoUrl: logoChemin ? (logo.data ?? null) : null,
             catalogue: catalogue.data ?? [],
@@ -606,7 +625,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             validerPreventifFerme,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {

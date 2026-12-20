@@ -9,15 +9,16 @@ import { Page } from "@/components/page";
 import { ResumeRobots } from "@/components/parc-robots";
 import { MarquerFaitDialog, ModifierSuiviDialog } from "@/components/preventifs-ferme";
 import { useStore } from "@/lib/store";
-import { aujourdhui, decalerMois, formatDateCourte, libelleMois, parcRobots, preventifEnRetard, robotTypeDeFerme, sansAccents, vuePreventifs, vuePreventifsDepuisUrl, type Equipement, type Ferme } from "@/lib/traite";
+import { aujourdhui, dansSecteur, SANS_SECTEUR, secteursConnus, decalerMois, formatDateCourte, libelleMois, parcRobots, preventifEnRetard, robotTypeDeFerme, sansAccents, vuePreventifs, vuePreventifsDepuisUrl, type Equipement, type Ferme } from "@/lib/traite";
 
 const DESCRIPTION = "Échéancier des entretiens préventifs par ferme, tous les 4 mois, avec le prochain kit et la validation des entretiens faits.";
 
 export const Route = createFileRoute("/_authenticated/preventifs")({
   // `vue` : "retard", "toutes", "sans" (sans échéance) ou un mois "AAAA-MM" ; absente : retards s'il y en a, sinon le mois en cours.
-  validateSearch: (search: Record<string, unknown>): { vue?: string } => {
+  validateSearch: (search: Record<string, unknown>): { vue?: string; secteur?: string } => {
     const vue = search["vue"];
-    return typeof vue === "string" && vue ? { vue } : {};
+    const secteur = search["secteur"];
+    return { ...(typeof vue === "string" && vue ? { vue } : {}), ...(typeof secteur === "string" && secteur ? { secteur } : {}) };
   },
   head: () => ({
     meta: [
@@ -49,7 +50,11 @@ function Preventifs() {
   const ceMois = jour.slice(0, 7);
   const moisProchain = decalerMois(ceMois, 1);
   const vue = vuePreventifsDepuisUrl(search.vue, fermes, jour);
-  const aller = (v: string) => void navigate({ to: ".", search: { vue: v }, replace: true });
+  const aller = (v: string) => void navigate({ to: ".", search: (prev) => ({ ...prev, vue: v }), replace: true });
+  // Tournée du jour : n'afficher que les fermes d'un secteur (proposé dès qu'un secteur est renseigné).
+  const secteurs = secteursConnus(fermes);
+  const secteur = search.secteur ?? "";
+  const choisirSecteur = (s: string) => void navigate({ to: ".", search: (prev) => ({ ...(prev.vue ? { vue: prev.vue } : {}), ...(s ? { secteur: s } : {}) }), replace: true });
 
   const stationsDe = useMemo(() => {
     const groupes = new Map<string, Equipement[]>();
@@ -58,7 +63,8 @@ function Preventifs() {
   }, [equipements]);
 
   const q = sansAccents(recherche.trim());
-  const trouvees = q ? fermes.filter((f) => sansAccents(`${f.nom} ${f.commune}`).includes(q)) : fermes;
+  const duSecteur = fermes.filter((f) => dansSecteur(f, secteur));
+  const trouvees = q ? duSecteur.filter((f) => sansAccents(`${f.nom} ${f.commune} ${f.secteur}`).includes(q)) : duSecteur;
   const nombre = (v: string) => vuePreventifs(trouvees, v, jour).aFaire.length;
   const { aFaire, validees } = vuePreventifs(trouvees, vue, jour);
   const estMois = /^\d{4}-\d{2}$/.test(vue);
@@ -108,8 +114,20 @@ function Preventifs() {
       <label className="relative mt-4 block">
         <span className="sr-only">Rechercher une ferme</span>
         <Search className="pointer-events-none absolute left-4 top-1/2 size-6 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <input type="search" className="field pl-13" placeholder="Rechercher une ferme" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+        <input type="search" className="field pl-13" placeholder="Ferme, commune ou secteur" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
       </label>
+      {(secteurs.length > 0 || secteur) && (
+        <label className="mt-3 flex flex-col gap-1.5 font-semibold">
+          Secteur
+          <select className="field font-normal" value={secteur} onChange={(e) => choisirSecteur(e.target.value)}>
+            <option value="">Tous les secteurs</option>
+            {[...new Set([...secteurs, ...(secteur && secteur !== SANS_SECTEUR ? [secteur] : [])])].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+            <option>{SANS_SECTEUR}</option>
+          </select>
+        </label>
+      )}
 
       <div role="group" aria-label="Choisir la période" className="mt-3 flex flex-wrap items-center gap-2">
         <Pastille actif={vue === "retard"} onClick={() => aller("retard")}>
@@ -146,7 +164,7 @@ function Preventifs() {
 
       {aFaire.length === 0 ? (
         <p className="panel mt-3 p-6 text-center text-lg">
-          {q ? "Aucune ferme ne correspond." : vue === "retard" ? "Aucune ferme en retard." : vue === "sans" ? "Toutes les fermes ont une échéance." : estMois ? "Aucune ferme à faire sur ce mois." : "Aucune ferme n'a encore d'échéance préventive."}
+          {q || secteur ? "Aucune ferme ne correspond." : vue === "retard" ? "Aucune ferme en retard." : vue === "sans" ? "Toutes les fermes ont une échéance." : estMois ? "Aucune ferme à faire sur ce mois." : "Aucune ferme n'a encore d'échéance préventive."}
         </p>
       ) : (
         <ul className="mt-3 flex flex-col gap-3">

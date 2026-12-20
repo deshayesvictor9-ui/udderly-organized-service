@@ -1561,6 +1561,8 @@ export type DonneesBilan = {
   minutesDepannage: number;
   lignes: { date: string; equipement: string; libelle: string; technicien: string; temps: string; resume: string }[];
   pieces: PieceCumulee[];
+  /** État du suivi au jour de l'édition (préventif, Optitraite par robot, compresseur) ; absent si le jour n'est pas fourni. */
+  suivi?: { libelle: string; dernier: string; prochain: string }[];
 };
 
 /**
@@ -1569,10 +1571,12 @@ export type DonneesBilan = {
  */
 export function donneesBilan(
   concession: Pick<Concession, "nom" | "adresse" | "telephone">,
-  ferme: Pick<Ferme, "id" | "nom" | "commune">,
-  equipements: Pick<Equipement, "id" | "fermeId" | "nom" | "categorie" | "numeroSerie" | "modele" | "generation">[],
+  ferme: Pick<Ferme, "id" | "nom" | "commune"> & Partial<Pick<Ferme, "dernierEntretien" | "prochainEntretien" | "dernierKit" | "prochainKit" | "dernierCompresseur" | "intervalleCompresseur">>,
+  equipements: (Pick<Equipement, "id" | "fermeId" | "nom" | "categorie" | "numeroSerie" | "modele" | "generation"> & Partial<Pick<Equipement, "dernierOptitraite">>)[],
   interventions: Intervention[],
   annee: number,
+  /** Jour de l'édition : ajoute l'état du suivi (préventif, Optitraite, compresseur). */
+  jour?: string,
 ): DonneesBilan {
   const eqs = equipements.filter((e) => e.fermeId === ferme.id);
   const noms = new Map(eqs.map((e) => [e.id, e.nom]));
@@ -1599,6 +1603,7 @@ export function donneesBilan(
       resume: (i.type === "depannage" ? [i.probleme, i.travaux] : [i.travaux, i.remarques]).map((t) => t.trim()).filter(Boolean).join(" — "),
     })),
     pieces: cumulerPieces(liste),
+    ...(jour ? { suivi: suiviBilan(ferme, eqs.filter((e) => e.categorie === "Station de traite").map((e) => ({ nom: e.nom, dernierOptitraite: e.dernierOptitraite ?? null })), jour) } : {}),
   };
 }
 
@@ -2259,4 +2264,72 @@ export function texteRecapCommandes(recap: LigneCommande[]): string {
   return recap
     .map((l) => `${l.reference || "(sans référence)"} x ${l.quantite}${l.designation ? ` - ${l.designation}` : ""}${l.fermes.length > 0 ? ` (${l.fermes.join(", ")})` : ""}`)
     .join("\n");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Recherche de fermes, filtre par secteur, brouillons en attente et validation Codial groupée.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Recherche de l'accueil : chaque mot tapé doit se retrouver dans le nom de la ferme, sa commune, son secteur,
+ * ou dans le nom ou le numéro de série d'un de ses équipements (sans tenir compte des accents ni de la casse).
+ */
+export function fermeCorrespond(ferme: Pick<Ferme, "nom" | "commune" | "secteur">, equipements: readonly Pick<Equipement, "nom" | "numeroSerie">[], recherche: string): boolean {
+  const mots = sansAccents(recherche).split(/\s+/).filter(Boolean);
+  if (mots.length === 0) return true;
+  const texte = sansAccents([ferme.nom, ferme.commune, ferme.secteur, ...equipements.flatMap((e) => [e.nom, e.numeroSerie])].join(" "));
+  return mots.every((m) => texte.includes(m));
+}
+
+/** Filtre par secteur : "" = tous les secteurs, « Sans secteur » = fermes dont le secteur est vide. */
+export function dansSecteur(ferme: Pick<Ferme, "secteur">, secteur: string): boolean {
+  if (!secteur) return true;
+  const s = ferme.secteur.trim();
+  return secteur === SANS_SECTEUR ? s === "" : s === secteur;
+}
+
+export type BrouillonEnAttente = { equipementId: string; date: string; type: TypeIntervention; /** Un envoi a déjà échoué (pas de réseau). */ nonEnvoye: boolean };
+
+/**
+ * Un brouillon gardé sur l'appareil compte comme « rapport en attente » dès qu'il contient une vraie saisie
+ * (texte ou pièce) ou qu'un envoi a échoué : un formulaire simplement ouvert puis quitté ne compte pas.
+ */
+export function brouillonEnAttente(equipementId: string, brut: unknown): BrouillonEnAttente | null {
+  if (typeof brut !== "object" || brut === null) return null;
+  const b = brut as Record<string, unknown>;
+  const rempli = (v: unknown) => typeof v === "string" && v.trim() !== "";
+  const pieces = Array.isArray(b["pieces"]) ? b["pieces"] : [];
+  const avecPiece = pieces.some((p) => typeof p === "object" && p !== null && rempli((p as Record<string, unknown>)["reference"]));
+  const nonEnvoye = b["nonEnvoye"] === true;
+  if (!nonEnvoye && !avecPiece && !["probleme", "travaux", "remarques", "aPrevoir"].some((c) => rempli(b[c]))) return null;
+  return { equipementId, date: rempli(b["date"]) ? String(b["date"]) : "", type: b["type"] === "depannage" ? "depannage" : "preventif", nonEnvoye };
+}
+
+/** Validation Codial groupée : parmi les rapports cochés, ceux encore affichés et pas encore saisis, dans l'ordre de la liste. */
+export function aValiderCodial<L extends { i: Pick<Intervention, "id" | "saisiCodial"> }>(coches: readonly string[], lignes: readonly L[]): L[] {
+  const choisis = new Set(coches);
+  return lignes.filter((l) => choisis.has(l.i.id) && !l.i.saisiCodial);
+}
+
+/** Garde-fou de la validation groupée : il faut retaper exactement le nombre de rapports sélectionnés. */
+export function confirmationGroupee(saisie: string, nombre: number): boolean {
+  return nombre > 0 && saisie.trim() === String(nombre);
+}
+
+/** Lignes « Suivi des entretiens et contrôles » du bilan annuel : préventif de la ferme, Optitraite par robot, compresseur. */
+export function suiviBilan(
+  ferme: Partial<Pick<Ferme, "dernierEntretien" | "prochainEntretien" | "dernierKit" | "prochainKit" | "dernierCompresseur" | "intervalleCompresseur">>,
+  stations: readonly Pick<Equipement, "nom" | "dernierOptitraite">[],
+  jour: string,
+): { libelle: string; dernier: string; prochain: string }[] {
+  const date = (d: string | null | undefined, kit?: number | null) => (d ? formatDateCourte(d) + (kit ? ` (kit ${kit})` : "") : "Non renseigné");
+  const compresseur = echeanceCompresseur(ferme.dernierCompresseur, ferme.intervalleCompresseur, jour);
+  return [
+    { libelle: "Maintenance préventive", dernier: date(ferme.dernierEntretien, ferme.dernierKit), prochain: date(ferme.prochainEntretien, ferme.prochainKit) },
+    ...stations.map((e) => {
+      const o = echeanceOptitraite(e.dernierOptitraite, jour);
+      return { libelle: `Contrôle Optitraite - ${e.nom}`, dernier: date(o.dernier), prochain: o.prochain ? date(o.prochain) : "À planifier" };
+    }),
+    { libelle: "Entretien compresseur", dernier: date(compresseur.dernier), prochain: compresseur.echeance ? date(compresseur.echeance) : "À faire" },
+  ];
 }

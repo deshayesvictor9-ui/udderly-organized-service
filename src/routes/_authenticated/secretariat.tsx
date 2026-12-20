@@ -1,5 +1,5 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
-import { Check, ClipboardCopy, RotateCcw, Search, ShoppingCart, X } from "lucide-react";
+import { Check, CheckCheck, ClipboardCopy, RotateCcw, Search, ShoppingCart, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -15,6 +15,8 @@ import { BadgeRappels } from "@/components/rappels";
 import { useStore } from "@/lib/store";
 import {
   aRecommander,
+  aValiderCodial,
+  confirmationGroupee,
   filtrerLignes,
   interventionSousGarantie,
   formatDate,
@@ -183,8 +185,81 @@ function RecapCommandes({ lignes }: { lignes: LigneSecretariat[] }) {
   );
 }
 
+/**
+ * Validation Codial groupée, volontairement en plusieurs gestes : cocher les rapports (mode à activer exprès),
+ * relire la liste, puis retaper le nombre de rapports. Jamais de validation en un clic.
+ */
+function ValidationGroupee({ lignes, open, onOpenChange, onValidee }: { lignes: LigneSecretariat[]; open: boolean; onOpenChange: (o: boolean) => void; onValidee: () => void }) {
+  const { validerCodialGroupe } = useStore();
+  const [saisie, setSaisie] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  useEffect(() => {
+    if (open) setSaisie("");
+  }, [open]);
+  const n = lignes.length;
+  const pret = confirmationGroupee(saisie, n);
+  async function valider() {
+    if (!pret || envoi) return;
+    setEnvoi(true);
+    try {
+      await validerCodialGroupe(lignes.map((l) => l.i.id));
+      toast.success(`${n} rapport${n > 1 ? "s" : ""} marqué${n > 1 ? "s" : ""} saisi${n > 1 ? "s" : ""} dans Codial`);
+      onValidee();
+    } catch {
+      toast.error("La validation groupée n'a pas pu être enregistrée en entier. Vérifiez le réseau, puis la liste, et réessayez.");
+    } finally {
+      setEnvoi(false);
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={(o) => !envoi && onOpenChange(o)}>
+      <DialogContent className="flex max-h-[92vh] flex-col sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="font-display text-2xl">
+            Valider {n} rapport{n > 1 ? "s" : ""} dans Codial ?
+          </DialogTitle>
+          <DialogDescription className="text-base">Relisez la liste : ces rapports seront marqués « saisis » et quitteront les rapports à saisir.</DialogDescription>
+        </DialogHeader>
+        <ul className="-mx-1 flex min-h-0 flex-1 flex-col divide-y divide-border overflow-y-auto px-1">
+          {lignes.map(({ i, ferme, equipement }) => (
+            <li key={i.id} className="py-2">
+              <span className="font-semibold">{formatDate(i.date)}</span> · {ferme} · {equipement}
+              <span className="block text-sm text-muted-foreground">
+                {libelleIntervention(i)} · {i.technicien} · {nombrePieces(i)} pièce{nombrePieces(i) > 1 ? "s" : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <form
+          className="flex shrink-0 flex-col gap-3 border-t border-border pt-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void valider();
+          }}
+        >
+          <label className="flex flex-col gap-1.5 font-semibold">
+            <span>
+              Pour confirmer, tapez le nombre de rapports : <span className="font-display text-xl text-primary-text">{n}</span>
+            </span>
+            <input className="field font-normal" inputMode="numeric" autoComplete="off" value={saisie} onChange={(e) => setSaisie(e.target.value)} placeholder="Nombre de rapports" />
+          </label>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <button type="button" className="tap tap-outline w-full" onClick={() => onOpenChange(false)} disabled={envoi}>
+              Annuler
+            </button>
+            <button type="submit" className="tap tap-primary w-full" disabled={!pret || envoi}>
+              <CheckCheck className="size-6 shrink-0" aria-hidden />
+              {envoi ? "Enregistrement…" : "Confirmer la saisie"}
+            </button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function Secretariat() {
-  const { interventions, equipements, fermes, basculerCodial } = useStore();
+  const { interventions, equipements, fermes, basculerCodial, profil } = useStore();
   const f = Route.useSearch();
   const navigate = Route.useNavigate();
   const maj = (patch: Partial<typeof SANS_FILTRE>) => void navigate({ to: ".", search: (prev) => ({ ...prev, ...patch }), replace: true });
@@ -205,6 +280,27 @@ function Secretariat() {
   useEffect(() => setVisibles(PAS), [cle]);
   const affichees = lignes.slice(0, visibles);
   const [demande, setDemande] = useState<LigneSecretariat | null>(null);
+  // Validation groupée : les cases n'apparaissent qu'une fois le mode activé ; seuls les rapports affichés et en attente comptent.
+  const [groupe, setGroupe] = useState(false);
+  const [coches, setCoches] = useState<string[]>([]);
+  const [confirmation, setConfirmation] = useState(false);
+  const choisis = groupe ? aValiderCodial(coches, affichees) : [];
+  const cochables = affichees.filter((l) => !l.i.saisiCodial);
+  const cocher = (id: string, oui: boolean) => setCoches((prev) => (oui ? [...new Set([...prev, id])] : prev.filter((x) => x !== id)));
+  const quitterGroupe = () => {
+    setGroupe(false);
+    setCoches([]);
+    setConfirmation(false);
+  };
+  const caseGroupe = (l: LigneSecretariat) => (
+    <input
+      type="checkbox"
+      className="bigcheck"
+      aria-label={`Sélectionner le rapport du ${formatDate(l.i.date)}, ${l.ferme}, ${l.equipement}`}
+      checked={coches.includes(l.i.id)}
+      onChange={(e) => cocher(l.i.id, e.target.checked)}
+    />
+  );
   const techniciens = [...new Set(interventions.map((i) => i.technicien))].sort((a, b) => a.localeCompare(b));
   const restantes = interventions.filter((i) => !i.saisiCodial).length;
   const traitees = interventions.length - restantes;
@@ -223,6 +319,12 @@ function Secretariat() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <RecapCommandes lignes={toutes} />
+          {!profil.inspection && (
+            <button type="button" aria-pressed={groupe} className={"tap min-h-12 px-4 " + (groupe ? "tap-primary" : "tap-outline")} onClick={() => (groupe ? quitterGroupe() : setGroupe(true))}>
+              <CheckCheck className="size-6 shrink-0" aria-hidden />
+              {groupe ? "Quitter la validation groupée" : "Validation groupée"}
+            </button>
+          )}
           <button
             type="button"
             role="switch"
@@ -318,6 +420,11 @@ function Secretariat() {
           <table className="w-full border-collapse text-left text-base">
             <thead className="bg-primary text-primary-foreground">
               <tr>
+                {groupe && (
+                  <th scope="col" className="px-3 py-3">
+                    <span className="sr-only">Sélection</span>
+                  </th>
+                )}
                 {["Date", "Ferme", "Équipement", "Type", "Temps", "Technicien", "Pièces", "Commande", "Actions", "Codial"].map((t) => (
                   <th key={t} scope="col" className="whitespace-nowrap px-3 py-3 font-display text-lg font-bold">
                     {t}
@@ -327,7 +434,8 @@ function Secretariat() {
             </thead>
             <tbody>
               {affichees.map(({ i, equipement, ferme, garantie }) => (
-                <tr key={i.id} className={"border-t border-border " + (i.saisiCodial ? "bg-muted text-muted-foreground opacity-40 focus-within:opacity-100" : "hover:bg-secondary/60")}>
+                <tr key={i.id} className={"border-t border-border " + (i.saisiCodial ? "bg-muted text-muted-foreground opacity-40 focus-within:opacity-100" : coches.includes(i.id) && groupe ? "bg-secondary" : "hover:bg-secondary/60")}>
+                  {groupe && <td className="px-3 py-3">{!i.saisiCodial && caseGroupe({ i, equipement, ferme, fermeId: "" })}</td>}
                   <td className="whitespace-nowrap px-3 py-3 font-semibold">
                     {formatDate(i.date)}
                     {i.saisiCodial && (
@@ -381,6 +489,7 @@ function Secretariat() {
         {affichees.map(({ i, equipement, ferme, garantie }) => (
           <li key={i.id} className={"panel p-4 " + (i.saisiCodial ? "bg-muted text-muted-foreground opacity-40 focus-within:opacity-100" : "")}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {groupe && !i.saisiCodial && caseGroupe({ i, equipement, ferme, fermeId: "" })}
               <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
               {i.saisiCodial && <BadgeHistorique />}
               {!i.saisiCodial && (
@@ -416,6 +525,29 @@ function Secretariat() {
           Afficher plus ({lignes.length - visibles} restantes)
         </button>
       )}
+
+      {/* Barre collée en bas de l'écran pendant que la liste défile. */}
+      {groupe && (
+        <section aria-label="Validation groupée" className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mt-3 rounded-xl border-2 border-primary bg-card p-4 shadow-fab lg:bottom-4">
+          <p className="font-semibold leading-snug" role="status">
+            Validation groupée : cochez les rapports déjà saisis dans Codial, puis validez. {choisis.length} rapport{choisis.length > 1 ? "s" : ""} coché{choisis.length > 1 ? "s" : ""} sur {cochables.length} affiché{cochables.length > 1 ? "s" : ""}.
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-[auto_auto_minmax(0,1fr)]">
+            <button type="button" className="tap tap-outline min-h-12 px-4 text-lg" disabled={cochables.length === 0} onClick={() => setCoches(cochables.map((l) => l.i.id))}>
+              Tout cocher
+            </button>
+            <button type="button" className="tap tap-outline min-h-12 px-4 text-lg" disabled={choisis.length === 0} onClick={() => setCoches([])}>
+              Tout décocher
+            </button>
+            <button type="button" className="tap tap-primary min-h-12 px-4" disabled={choisis.length === 0} onClick={() => setConfirmation(true)}>
+              <CheckCheck className="size-6 shrink-0" aria-hidden />
+              Valider {choisis.length > 0 ? `les ${choisis.length} ` : ""}dans Codial…
+            </button>
+          </div>
+        </section>
+      )}
+
+      <ValidationGroupee lignes={choisis} open={confirmation && choisis.length > 0} onOpenChange={setConfirmation} onValidee={quitterGroupe} />
 
       <AlertDialog open={demande !== null} onOpenChange={(o) => !o && setDemande(null)}>
         <AlertDialogContent>

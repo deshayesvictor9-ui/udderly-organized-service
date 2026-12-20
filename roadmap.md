@@ -37,3 +37,6 @@
 - [x] Droits Super-Admin (Stats, Paramètres, équipe), Secrétariat masqué aux techniciens, nettoyage des contrôles avant suppression, alerte garantie visible
 - [x] Interventions chargées sur 12 mois avec « Charger l'historique complet » ; barre basse mobile avec « + » ; « Y aller » sur les Préventifs ; « Récapitulatif commandes » au Secrétariat
 - [ ] (connexion de test indisponible) Vérification connectée de la barre basse, de l'historique à la demande et du récapitulatif commandes
+- [x] Second audit : recherche multi-critères et filtre secteur (Accueil, Préventifs), bouton Scanner compact sur téléphone, rapports en attente sur l'appareil, filtre robot retiré de la Chronologie, fermeture du détail après suppression
+- [x] Validation Codial groupée protégée (mode à activer, cases, nombre à retaper) ; suivi des entretiens dans le bilan annuel ; encart Compresseur sur la fiche ferme
+- [ ] (connexion de test indisponible) Vérification connectée de la validation groupée, du bandeau des rapports en attente et du nouvel accueil sur téléphone
