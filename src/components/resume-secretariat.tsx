@@ -6,7 +6,7 @@ import { BoutonPdf } from "@/components/bouton-pdf";
 import { BadgeGarantie } from "@/components/garantie";
 import { PhotosIntervention } from "@/components/photos";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { compteRendu, formatDate, formatDureeLisible, libelleIntervention, nombrePieces, textePiecesACommander, type LigneSecretariat } from "@/lib/traite";
+import { compteRendu, formatDate, formatDureeLisible, libelleIntervention, mentionPresenceClient, nombrePieces, textePiecesACommander, type LigneSecretariat } from "@/lib/traite";
 
 const TITRE = "text-sm font-bold uppercase tracking-wide text-muted-foreground";
 
@@ -131,6 +131,12 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
                 <div>
                   <h3 className={TITRE}>Remarques</h3>
                   <p className="mt-0.5 whitespace-pre-line text-lg leading-snug">{i.remarques}</p>
+                </div>
+              )}
+              {mentionPresenceClient(i.clientPresent) && (
+                <div>
+                  <h3 className={TITRE}>Présence du client</h3>
+                  <p className="mt-0.5 text-lg leading-snug">{mentionPresenceClient(i.clientPresent)}</p>
                 </div>
               )}
               {i.photos.length > 0 && (

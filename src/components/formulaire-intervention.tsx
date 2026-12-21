@@ -3,6 +3,7 @@ import { CloudOff, Loader2, Check } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { DicteeVocale } from "@/components/dictee-vocale";
+import { ChoixClientPresent } from "@/components/client-present";
 import { BandeauGarantie } from "@/components/garantie";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
@@ -56,6 +57,8 @@ type Brouillon = {
   motifAstreinte: string;
   /** Précision facultative d'une intervention « Autre (hors robot) ». */
   autreLibelle: string;
+  /** Client présent durant l'intervention ? null tant que la question n'a pas de réponse. */
+  clientPresent: boolean | null;
   /** Identifiant d'envoi : le même tant que le brouillon n'est pas enregistré, pour ne jamais doubler. */
   demande: string;
   /** Un envoi a échoué (pas de réseau) : le rapport est signalé « en attente » sur l'accueil. */
@@ -79,10 +82,11 @@ const VIDE: Brouillon = {
   astreinte: null,
   motifAstreinte: "",
   autreLibelle: "",
+  clientPresent: null,
   demande: "",
 };
 
-const ID_CHAMP: Record<ChampObligatoire, string> = { ferme: "champ-equipement", equipement: "champ-equipement", date: "champ-date", technicien: "champ-technicien", temps: "champ-heures", compteRendu: "champ-compte-rendu" };
+const ID_CHAMP: Record<ChampObligatoire, string> = { clientPresent: "champ-client-present", ferme: "champ-equipement", equipement: "champ-equipement", date: "champ-date", technicien: "champ-technicien", temps: "champ-heures", compteRendu: "champ-compte-rendu" };
 
 /**
  * Formulaire « Nouvelle intervention » : sur un robot de la ferme (`equipementId`) ou « Autre (hors robot) » (null),
@@ -135,6 +139,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         if (!depart.technicien) depart.technicien = profil.nomComplet;
         if (typeof depart.demande !== "string") depart.demande = "";
         if (typeof depart.autreLibelle !== "string") depart.autreLibelle = "";
+        if (typeof depart.clientPresent !== "boolean") depart.clientPresent = null;
         // Brouillons, copies et dictées d'avant le champ unique : problème et travaux sont réunis dans le compte-rendu.
         depart.probleme = texteCompteRendu({ probleme: String(depart.probleme ?? ""), travaux: String(depart.travaux ?? "") });
         depart.travaux = "";
@@ -174,8 +179,8 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const heureDebut = minutesDeHeure(b.heureDebut) !== null ? b.heureDebut : null;
   const heureFin = minutesDeHeure(b.heureFin) !== null ? b.heureFin : null;
   const dureeSaisie = (Number(b.heures) || 0) * 60 + (Number(b.minutes) || 0);
-  // Temps passé demandé pour les deux types : la durée saisie, sinon celle que donnent les heures de début et de fin.
-  const dureeRetenue = dureeSaisie || (dureeHoraire(heureDebut, heureFin) ?? 0);
+  // Dépannage : la durée saisie, sinon celle que donnent les heures de début et de fin. Préventif : jamais de temps passé (on y reste la journée).
+  const dureeRetenue = depannage ? dureeSaisie || (dureeHoraire(heureDebut, heureFin) ?? 0) : null;
   const astreinteAuto = astreinteDetectee(b.date || aujourdhui(), heureDebut, heureFin);
   const astreinte = b.astreinte ?? astreinteAuto;
   const portions = astreinte ? segmentsAstreinte(b.date || aujourdhui(), heureDebut, heureFin, dureeRetenue) : [];
@@ -213,7 +218,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     else void navigate({ to: "/fermes/$fermeId/intervention", params: { fermeId }, replace: true });
   }
 
-  const saisieObligatoire = { technicien: b.technicien, date: b.date, ferme: true, equipement: true, dureeMinutes: dureeRetenue, heureDebut, heureFin, compteRendu: b.probleme };
+  const saisieObligatoire = { type: b.type, technicien: b.technicien, date: b.date, ferme: true, equipement: true, dureeMinutes: dureeRetenue ?? 0, heureDebut, heureFin, compteRendu: b.probleme, clientPresent: b.clientPresent };
   // Le rouge disparaît dès que le champ est rempli, sans attendre une nouvelle validation.
   const invalide = (champ: ChampObligatoire) => manquants.includes(champ) && champsManquants(saisieObligatoire).includes(champ);
 
@@ -248,6 +253,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         // La ferme est toujours enregistrée ; hors robot, c'est le seul rattachement.
         fermeId,
         autreLibelle: equipementId ? "" : b.autreLibelle.trim().slice(0, AUTRE_LIBELLE_MAX),
+        clientPresent: b.clientPresent,
         date: b.date || aujourdhui(),
         type: b.type,
         technicien: b.technicien.trim(),
@@ -408,7 +414,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
             </label>
           </div>
 
-          {(
+          {depannage && (
             <fieldset>
               <legend className="font-semibold">
                 Temps passé <span className="font-normal text-muted-foreground">(ou heures de début et de fin, plus bas)</span>
@@ -470,6 +476,9 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
               <textarea className="field min-h-28 font-normal" value={b.remarques} onChange={(e) => maj("remarques", e.target.value)} />
             </label>
           )}
+
+          {/* Au-dessus des pièces et des photos : pas besoin de descendre en bas pour répondre. */}
+          <ChoixClientPresent id="champ-client-present" valeur={b.clientPresent} onChange={(present) => maj("clientPresent", present)} invalide={invalide("clientPresent")} />
         </section>
 
         <section className="panel flex flex-col gap-3 p-4" aria-label="Astreinte et horaires">

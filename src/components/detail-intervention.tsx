@@ -11,7 +11,7 @@ import { PhotosIntervention } from "@/components/photos";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useStore } from "@/lib/store";
-import { compteRendu, fermeIdDe, nomEquipementDe, formatDate, formatTemps, libelleIntervention, type Intervention } from "@/lib/traite";
+import { compteRendu, mentionPresenceClient, fermeIdDe, nomEquipementDe, formatDate, formatTemps, libelleIntervention, type Intervention } from "@/lib/traite";
 
 function Bloc({ titre, children }: { titre: string; children: React.ReactNode }) {
   return (
@@ -89,6 +89,7 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                 <Bloc titre="Compte-rendu / Travaux effectués">{compteRendu(i).principal || "—"}</Bloc>
                 {compteRendu(i).complement && <Bloc titre="Travaux effectués">{compteRendu(i).complement}</Bloc>}
                 <Bloc titre="Remarques">{i.remarques || "—"}</Bloc>
+                {mentionPresenceClient(i.clientPresent) && <Bloc titre="Présence du client">{mentionPresenceClient(i.clientPresent)}</Bloc>}
                 <div>
                   <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Pièces posées ({i.pieces.length})</h3>
                   {i.pieces.length === 0 ? (

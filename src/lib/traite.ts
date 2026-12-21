@@ -352,6 +352,8 @@ export type Intervention = {
   fermeId?: string | null;
   /** Précision facultative d'une intervention hors robot (compresseur, tank, lavage…). */
   autreLibelle?: string;
+  /** Le client était-il présent durant l'intervention ? null ou absent : question jamais posée (anciens rapports). */
+  clientPresent?: boolean | null;
   date: string; // AAAA-MM-JJ
   type: TypeIntervention;
   technicien: string;
@@ -413,7 +415,38 @@ export function quantiteAjustee(actuelle: number, delta: number): number {
   return Math.max(1, base + delta);
 }
 
-export type ChampObligatoire = "technicien" | "date" | "ferme" | "equipement" | "temps" | "compteRendu";
+// ---------------------------------------------------------------------------
+// Client présent durant l'intervention (mention portée sur le rapport)
+// ---------------------------------------------------------------------------
+
+const PRESENCE_CLIENT = "Client présent durant l'intervention : ";
+const LIGNE_PRESENCE = /(?:^|\n)[ \t]*Client présent durant l'intervention : (Oui|Non)[ \t]*$/;
+
+/**
+ * La réponse est rangée en dernière ligne du compte-rendu enregistré (la base n'a pas de champ pour elle) ;
+ * l'application la retire du texte à la lecture et la remet à l'enregistrement. null : aucune ligne ajoutée.
+ */
+export function avecPresenceClient(texte: string, present: boolean | null | undefined): string {
+  const propre = separerPresenceClient(texte).texte;
+  if (present === null || present === undefined) return propre;
+  return `${propre}${propre ? "\n\n" : ""}${PRESENCE_CLIENT}${present ? "Oui" : "Non"}`;
+}
+
+/** Sépare le compte-rendu de la réponse « client présent » rangée en dernière ligne ; null si elle n'y est pas. */
+export function separerPresenceClient(texte: string): { texte: string; clientPresent: boolean | null } {
+  const fin = texte.trimEnd();
+  const trouve = LIGNE_PRESENCE.exec(fin);
+  if (!trouve) return { texte, clientPresent: null };
+  return { texte: fin.slice(0, trouve.index).trimEnd(), clientPresent: trouve[1] === "Oui" };
+}
+
+/** Phrase du rapport PDF et du mail ; "" quand la question n'a pas été posée (anciens rapports). */
+export function mentionPresenceClient(present: boolean | null | undefined): string {
+  if (present === null || present === undefined) return "";
+  return present ? "Le client était présent durant l'intervention." : "Le client n'était pas présent durant l'intervention.";
+}
+
+export type ChampObligatoire = "technicien" | "date" | "ferme" | "equipement" | "temps" | "compteRendu" | "clientPresent";
 export const LIBELLE_CHAMP: Record<ChampObligatoire, string> = {
   technicien: "Technicien",
   date: "Date",
@@ -421,20 +454,23 @@ export const LIBELLE_CHAMP: Record<ChampObligatoire, string> = {
   equipement: "Équipement",
   temps: "Temps passé (durée ou heures de début et de fin)",
   compteRendu: "Compte-rendu / Travaux effectués",
+  clientPresent: "Client présent (Oui / Non)",
 };
 
 /**
  * Champs obligatoires encore vides, dans l'ordre du formulaire. Pièces et photos ne sont jamais exigées.
- * `equipement` : true dès qu'un robot ou « Autre (hors robot) » est choisi. Temps : une durée > 0 ou les deux horaires.
+ * `equipement` : true dès qu'un robot ou « Autre (hors robot) » est choisi. Temps : une durée > 0 ou les deux horaires,
+ * pour un dépannage seulement (un préventif occupe la journée : aucun temps demandé). Client présent : Oui ou Non.
  */
-export function champsManquants(s: { technicien: string; date: string; ferme: boolean; equipement: boolean; dureeMinutes: number; heureDebut: string | null; heureFin: string | null; compteRendu: string }): ChampObligatoire[] {
+export function champsManquants(s: { type: TypeIntervention; technicien: string; date: string; ferme: boolean; equipement: boolean; dureeMinutes: number; heureDebut: string | null; heureFin: string | null; compteRendu: string; clientPresent: boolean | null }): ChampObligatoire[] {
   const manquants: ChampObligatoire[] = [];
   if (!s.ferme) manquants.push("ferme");
   if (!s.equipement) manquants.push("equipement");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date)) manquants.push("date");
   if (!s.technicien.trim()) manquants.push("technicien");
-  if (!(s.dureeMinutes > 0) && !(s.heureDebut && s.heureFin)) manquants.push("temps");
+  if (s.type === "depannage" && !(s.dureeMinutes > 0) && !(s.heureDebut && s.heureFin)) manquants.push("temps");
   if (!s.compteRendu.trim()) manquants.push("compteRendu");
+  if (s.clientPresent === null) manquants.push("clientPresent");
   return manquants;
 }
 
@@ -668,6 +704,8 @@ export type DonneesRapport = {
   pieces: Piece[];
   /** Date de mise en route, présente seulement si le robot est sous garantie à la date de l'intervention. */
   garantieMiseEnRoute?: string;
+  /** Réponse à « Client présent durant l'intervention ? » ; absente des anciens rapports. */
+  clientPresent?: boolean;
 };
 
 export function donneesRapport(
@@ -698,6 +736,7 @@ export function donneesRapport(
     remarques: depannage ? "" : i.remarques,
     pieces: i.pieces.map((p) => ({ reference: p.reference, designation: p.designation, quantite: p.quantite, aRecommander: p.aRecommander, ...(p.sousGarantie ? { sousGarantie: true } : {}) })),
     ...(miseEnRoute && sousGarantie(miseEnRoute, i.date) ? { garantieMiseEnRoute: miseEnRoute } : {}),
+    ...(typeof i.clientPresent === "boolean" ? { clientPresent: i.clientPresent } : {}),
   };
 }
 
@@ -997,6 +1036,7 @@ export function lienMailSecretariat(email: string, d: DonneesRapport): string {
     d.probleme || "-",
     ...(d.travaux ? ["", "Travaux effectués :", d.travaux] : []),
     ...(depannage ? [] : ["", "Remarques spéciales maintenance :", d.remarques || "Aucune"]),
+    ...(mentionPresenceClient(d.clientPresent) ? ["", mentionPresenceClient(d.clientPresent)] : []),
     "",
     "Pièces changées :",
     ...(d.pieces.length > 0 ? d.pieces.map(lignePiece) : ["Aucune"]),

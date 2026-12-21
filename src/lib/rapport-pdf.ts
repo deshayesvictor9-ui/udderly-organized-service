@@ -1,7 +1,7 @@
 // Rapport d'intervention au format PDF, une page A4. Chargé à la demande (import dynamique).
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { formatDate, formatDateCourte, formatTemps, VISITES_CYCLE, type DonneesRapport } from "./traite";
+import { formatDate, formatDateCourte, formatTemps, VISITES_CYCLE, type DonneesRapport, mentionPresenceClient } from "./traite";
 
 type RVB = [number, number, number];
 const MARINE: RVB = [0, 75, 147];
@@ -117,6 +117,9 @@ function dessiner(d: DonneesRapport, echelle: number): jsPDF {
         ...(d.travaux ? ([["TRAVAUX EFFECTUÉS", d.travaux]] satisfies [string, string][]) : []),
         ["REMARQUES SPÉCIALES MAINTENANCE", d.remarques || "Aucune"],
       ];
+  // Présence du client : inscrite noir sur blanc dès que la question a été posée (jamais sur les anciens rapports).
+  const presence = mentionPresenceClient(d.clientPresent);
+  if (presence) blocs.push(["PRÉSENCE DU CLIENT", presence]);
   for (const [nom, texte] of blocs) {
     autoTable(doc, {
       startY: finTable() + 4 * echelle,

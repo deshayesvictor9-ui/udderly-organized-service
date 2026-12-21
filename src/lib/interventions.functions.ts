@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { nommerFermeAstreinte } from "./interventions.server";
 import { retirerPhotos } from "./suppressions.server";
-import { AUTRE_LIBELLE_MAX, lireEtatAcces, PHOTOS_MAX, segmentsAstreinte } from "./traite";
+import { AUTRE_LIBELLE_MAX, avecPresenceClient, lireEtatAcces, PHOTOS_MAX, segmentsAstreinte } from "./traite";
 
 export type ResultatModification = { ok: true } | { ok: false; erreur: string };
 const ECHEC = "La modification n'a pas pu être enregistrée. Réessayez.";
@@ -18,6 +18,8 @@ const saisie = z.object({
   type: z.enum(["depannage", "preventif"]),
   dureeMinutes: z.number().int().min(0).max(2880).nullable(),
   compteRendu: z.string().trim().min(1).max(10000),
+  /** Réponse « Client présent ? » ; null : question jamais posée sur ce rapport. */
+  clientPresent: z.boolean().nullable(),
   remarques: z.string().trim().max(5000),
   numeroVisite: z.number().int().min(1).max(12).nullable(),
   astreinte: z.boolean(),
@@ -111,7 +113,7 @@ export const modifierIntervention = createServerFn({ method: "POST" })
         date: data.date,
         type: data.type,
         duration_minutes: duree,
-        problem_description: data.compteRendu,
+        problem_description: avecPresenceClient(data.compteRendu, data.clientPresent),
         work_done: "",
         maintenance_remarks: depannage ? "" : data.remarques,
         preventive_visit_number: depannage ? null : data.numeroVisite,

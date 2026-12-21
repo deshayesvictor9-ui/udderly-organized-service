@@ -3,7 +3,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { enDataUrl } from "./images";
 import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
-import { ALERTE_DEFAUT, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase, segmentsAstreinte } from "./traite";
+import { ALERTE_DEFAUT, avecPresenceClient, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase, segmentsAstreinte } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (res.error) throw new Error(res.error.message);
@@ -135,6 +135,9 @@ async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteIn
         .range(debut, debut + PAGE - 1),
     );
     for (const i of lignes) {
+      // La réponse « client présent » est rangée en dernière ligne du compte-rendu : elle en est retirée ici.
+      const probleme = separerPresenceClient(i.problem_description);
+      const travaux = separerPresenceClient(i.work_done);
       resultat.push({
         id: i.id,
         techId: i.tech_id,
@@ -145,8 +148,9 @@ async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteIn
         type: (i.type === "preventif" ? "preventif" : "depannage") satisfies TypeIntervention,
         technicien: i.tech_name,
         dureeMinutes: i.duration_minutes,
-        probleme: i.problem_description,
-        travaux: i.work_done,
+        probleme: probleme.texte,
+        travaux: travaux.texte,
+        clientPresent: probleme.clientPresent ?? travaux.clientPresent,
         remarques: i.maintenance_remarks,
         pieces: i.intervention_parts.map((p) => ({
           reference: p.part_ref,
@@ -267,6 +271,8 @@ export async function creerIntervention(i: SaisieIntervention): Promise<string> 
   const lignes = i.astreinte
     ? segmentsAstreinte(i.date, i.heureDebut, i.heureFin, i.dureeMinutes).map((s) => ({ entry_date: s.date, start_time: s.debut, end_time: s.fin, duration_minutes: s.minutes, period_type: s.periode }))
     : [];
+  // La réponse « client présent » voyage en dernière ligne du compte-rendu (aucun champ pour elle en base).
+  const compteRendu = avecPresenceClient(i.probleme, i.clientPresent);
   return verifier(
     await supabase.rpc("creer_intervention_astreinte", {
       p_request_id: i.demande,
@@ -276,9 +282,9 @@ export async function creerIntervention(i: SaisieIntervention): Promise<string> 
       p_type: i.type,
       p_tech_name: i.technicien,
       p_duration_minutes: i.dureeMinutes ?? 0,
-      p_problem_description: i.probleme,
+      p_problem_description: compteRendu,
       // La base vide le compte-rendu d'un préventif à la création : il voyage dans les travaux, puis est rangé à sa place juste après (store).
-      p_work_done: i.travaux || (i.type === "preventif" ? i.probleme : ""),
+      p_work_done: i.travaux || (i.type === "preventif" ? compteRendu : ""),
       p_maintenance_remarks: i.remarques,
       p_parts: pieces,
       // Ignoré par la base pour un dépannage ; un préventif hors robot n'entre dans aucun cycle de visites.

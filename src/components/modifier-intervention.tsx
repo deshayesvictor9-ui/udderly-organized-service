@@ -1,6 +1,7 @@
 import { Loader2, Pencil, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { ChoixClientPresent } from "@/components/client-present";
 import { BandeauGarantie } from "@/components/garantie";
 import { PhotosIntervention, SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { SelecteurPieces } from "@/components/pieces-intervention";
@@ -51,6 +52,7 @@ type Saisie = {
   pieces: Piece[];
   /** Photos déjà enregistrées que l'auteur garde. */
   photosGardees: string[];
+  clientPresent: boolean | null;
 };
 
 function depuis(i: Intervention): Saisie {
@@ -70,6 +72,7 @@ function depuis(i: Intervention): Saisie {
     astreinte: i.astreinte,
     pieces: i.pieces.map((p) => ({ ...p })),
     photosGardees: [...i.photos],
+    clientPresent: i.clientPresent ?? null,
   };
 }
 
@@ -115,8 +118,21 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
 
   // Mêmes champs obligatoires qu'à la création. Le temps passé n'est exigé que si le rapport en portait déjà un :
   // corriger une faute sur un ancien rapport sans durée ne doit pas obliger à en inventer une.
-  const sansTemps = !i.dureeMinutes && !(i.heureDebut && i.heureFin);
-  const absents = champsManquants({ technicien: i.technicien || "-", date: s.date, ferme: true, equipement: true, dureeMinutes: sansTemps ? 1 : (duree ?? 0), heureDebut: heureDebut || null, heureFin: heureFin || null, compteRendu: s.compteRendu });
+  const sansTemps = !depannage || (!i.dureeMinutes && !(i.heureDebut && i.heureFin));
+  // « Client présent » : exigé sauf sur un rapport d'avant cette question, qui peut rester sans réponse.
+  const sansReponse = typeof i.clientPresent !== "boolean";
+  const absents = champsManquants({
+    type: s.type,
+    technicien: i.technicien || "-",
+    date: s.date,
+    ferme: true,
+    equipement: true,
+    dureeMinutes: sansTemps ? 1 : (duree ?? 0),
+    heureDebut: heureDebut || null,
+    heureFin: heureFin || null,
+    compteRendu: s.compteRendu,
+    clientPresent: sansReponse ? (s.clientPresent ?? false) : s.clientPresent,
+  });
   const invalide = (champ: ChampObligatoire) => signale && absents.includes(champ);
 
   async function enregistrer(e: FormEvent) {
@@ -150,6 +166,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
         type: s.type,
         dureeMinutes: duree,
         compteRendu: s.compteRendu.trim(),
+        clientPresent: s.clientPresent,
         remarques: depannage ? "" : s.remarques.trim(),
         numeroVisite: depannage || !s.equipementId ? null : s.visite,
         astreinte,
@@ -285,6 +302,8 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                   <textarea className="field min-h-24 font-normal" value={s.remarques} onChange={(e) => maj("remarques", e.target.value)} maxLength={5000} />
                 </label>
               )}
+
+              <ChoixClientPresent id="modif-clientPresent" valeur={s.clientPresent} onChange={(present) => maj("clientPresent", present)} invalide={invalide("clientPresent")} optionnel={sansReponse} />
 
               <section className="panel flex flex-col gap-3 p-4" aria-label="Astreinte et horaires">
                 <h3 className="text-xl font-bold">Astreinte / Horaires</h3>

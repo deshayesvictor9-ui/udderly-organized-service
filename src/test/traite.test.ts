@@ -1438,11 +1438,38 @@ describe("intervention « Autre (hors robot) », quantités et champs obligatoir
   });
 
   it("n'exige que les champs obligatoires, dans l'ordre du formulaire", () => {
-    const complet = { technicien: "Julien Morel", date: "2026-12-21", ferme: true, equipement: true, dureeMinutes: 45, heureDebut: null, heureFin: null, compteRendu: "Joint changé" };
+    const complet = { type: "depannage" as const, technicien: "Julien Morel", date: "2026-12-21", ferme: true, equipement: true, dureeMinutes: 45, heureDebut: null, heureFin: null, compteRendu: "Joint changé", clientPresent: true };
     expect(champsManquants(complet)).toEqual([]);
     // Les horaires remplacent la durée ; un seul horaire ne suffit pas.
     expect(champsManquants({ ...complet, dureeMinutes: 0, heureDebut: "08:00", heureFin: "09:30" })).toEqual([]);
     expect(champsManquants({ ...complet, dureeMinutes: 0, heureDebut: "08:00" })).toEqual(["temps"]);
-    expect(champsManquants({ technicien: " ", date: "", ferme: false, equipement: false, dureeMinutes: 0, heureDebut: null, heureFin: null, compteRendu: "  " })).toEqual(["ferme", "equipement", "date", "technicien", "temps", "compteRendu"]);
+    expect(champsManquants({ type: "depannage", technicien: " ", date: "", ferme: false, equipement: false, dureeMinutes: 0, heureDebut: null, heureFin: null, compteRendu: "  ", clientPresent: null })).toEqual(["ferme", "equipement", "date", "technicien", "temps", "compteRendu", "clientPresent"]);
+  });
+
+  it("ne demande jamais de temps passé pour un préventif (on y reste la journée)", () => {
+    const preventif = { type: "preventif" as const, technicien: "Julien Morel", date: "2026-12-21", ferme: true, equipement: true, dureeMinutes: 0, heureDebut: null, heureFin: null, compteRendu: "Kit 3 posé", clientPresent: false };
+    expect(champsManquants(preventif)).toEqual([]);
+    expect(champsManquants({ ...preventif, type: "depannage" })).toEqual(["temps"]);
+  });
+
+  it("exige la réponse « Client présent » : Oui comme Non conviennent, pas l'absence de réponse", async () => {
+    const { avecPresenceClient, mentionPresenceClient, separerPresenceClient } = await import("@/lib/traite");
+    const base = { type: "preventif" as const, technicien: "T", date: "2026-12-21", ferme: true, equipement: true, dureeMinutes: 0, heureDebut: null, heureFin: null, compteRendu: "RAS" };
+    expect(champsManquants({ ...base, clientPresent: null })).toEqual(["clientPresent"]);
+    expect(champsManquants({ ...base, clientPresent: false })).toEqual([]);
+    // Mention du PDF et du mail.
+    expect(mentionPresenceClient(true)).toBe("Le client était présent durant l'intervention.");
+    expect(mentionPresenceClient(false)).toBe("Le client n'était pas présent durant l'intervention.");
+    expect(mentionPresenceClient(null)).toBe("");
+    expect(donneesRapport("C", { ...DEPANNAGE, clientPresent: false }, undefined, undefined).clientPresent).toBe(false);
+    expect("clientPresent" in donneesRapport("C", DEPANNAGE, undefined, undefined)).toBe(false);
+    // La réponse est rangée en dernière ligne du compte-rendu enregistré, et retirée à la lecture.
+    const range = avecPresenceClient("Joint changé\nTest OK", false);
+    expect(range).toBe("Joint changé\nTest OK\n\nClient présent durant l'intervention : Non");
+    expect(separerPresenceClient(range)).toEqual({ texte: "Joint changé\nTest OK", clientPresent: false });
+    expect(separerPresenceClient("Joint changé")).toEqual({ texte: "Joint changé", clientPresent: null });
+    // Changer la réponse remplace la ligne, sans la doubler ; null la retire.
+    expect(avecPresenceClient(range, true)).toBe("Joint changé\nTest OK\n\nClient présent durant l'intervention : Oui");
+    expect(avecPresenceClient(range, null)).toBe("Joint changé\nTest OK");
   });
 });
