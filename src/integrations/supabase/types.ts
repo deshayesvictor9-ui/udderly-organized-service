@@ -523,10 +523,12 @@ export type Database = {
           date: string
           duration_minutes: number | null
           end_time: string | null
-          equipement_id: string
+          equipement_id: string | null
+          ferme_id: string | null
           id: string
           is_on_call: boolean
           maintenance_remarks: string
+          other_equipment_label: string | null
           photo_urls: string[]
           preventive_visit_number: number | null
           problem_description: string
@@ -545,10 +547,12 @@ export type Database = {
           date?: string
           duration_minutes?: number | null
           end_time?: string | null
-          equipement_id: string
+          equipement_id?: string | null
+          ferme_id?: string | null
           id?: string
           is_on_call?: boolean
           maintenance_remarks?: string
+          other_equipment_label?: string | null
           photo_urls?: string[]
           preventive_visit_number?: number | null
           problem_description?: string
@@ -566,10 +570,12 @@ export type Database = {
           date?: string
           duration_minutes?: number | null
           end_time?: string | null
-          equipement_id?: string
+          equipement_id?: string | null
+          ferme_id?: string | null
           id?: string
           is_on_call?: boolean
           maintenance_remarks?: string
+          other_equipment_label?: string | null
           photo_urls?: string[]
           preventive_visit_number?: number | null
           problem_description?: string
@@ -595,6 +601,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "equipements"
             referencedColumns: ["id", "concession_id"]
+          },
+          {
+            foreignKeyName: "interventions_ferme_id_fkey"
+            columns: ["ferme_id"]
+            isOneToOne: false
+            referencedRelation: "fermes"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "interventions_tech_id_concession_id_fkey"
