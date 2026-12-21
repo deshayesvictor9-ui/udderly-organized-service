@@ -17,7 +17,7 @@ import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useHistoriqueDe, useStore } from "@/lib/store";
-import { aujourdhui, echeanceCompresseur, libellePeriodicite, formatDateCourte, docsPourFerme, libelleModele, pannesRecurrentes, lienTelephone, parcRobots, resumeFerme, tableRemplacements } from "@/lib/traite";
+import { AUTRE_EQUIPEMENT, aujourdhui, echeanceCompresseur, libellePeriodicite, formatDateCourte, docsPourFerme, libelleModele, pannesRecurrentes, lienTelephone, parcRobots, resumeFerme, tableRemplacements } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
   head: () => ({
@@ -52,7 +52,7 @@ function FicheFerme() {
   const navigate = useNavigate();
 
   // Historique complet de la ferme (archives de plus de 12 mois comprises), pour ouvrir le détail d'une ancienne intervention.
-  const historique = useHistoriqueDe(equipements.filter((e) => e.fermeId === fermeId).map((e) => e.id));
+  const historique = useHistoriqueDe(equipements.filter((e) => e.fermeId === fermeId).map((e) => e.id), true, fermeId);
   const ferme = fermes.find((f) => f.id === fermeId);
   if (!ferme) return <Introuvable quoi="Ferme" />;
   const eqs = equipements.filter((e) => e.fermeId === ferme.id);
@@ -62,8 +62,6 @@ function FicheFerme() {
   const gereRobots = profil.role !== "secretaire";
   const docsFerme = docsPourFerme(docs, ferme);
   const compresseur = echeanceCompresseur(ferme.dernierCompresseur, ferme.intervalleCompresseur, jour);
-  // Un seul équipement : le « + » ouvre directement son formulaire ; sinon, choix rapide.
-  const seul = eqs.length === 1 ? eqs[0] : undefined;
 
   return (
     <Page>
@@ -217,15 +215,9 @@ function FicheFerme() {
         <TooltipProvider delayDuration={200}>
           <Tooltip>
             <TooltipTrigger asChild>
-              {seul ? (
-                <Link to="/equipements/$equipementId/intervention" params={{ equipementId: seul.id }} aria-label="Nouvelle intervention" className={FAB}>
-                  <Plus className="size-9" aria-hidden />
-                </Link>
-              ) : (
-                <button type="button" aria-label="Nouvelle intervention" className={FAB} onClick={() => setChoixRobot(true)}>
-                  <Plus className="size-9" aria-hidden />
-                </button>
-              )}
+              <button type="button" aria-label="Nouvelle intervention" className={FAB} onClick={() => setChoixRobot(true)}>
+                <Plus className="size-9" aria-hidden />
+              </button>
             </TooltipTrigger>
             <TooltipContent side="left" className="text-base font-semibold">
               Nouvelle intervention
@@ -237,7 +229,7 @@ function FicheFerme() {
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">Nouvelle intervention</DialogTitle>
-            <DialogDescription className="text-base">{eqs.length === 0 ? `${ferme.nom} n'a pas encore d'équipement.` : `${ferme.nom} — sur quel équipement ?`}</DialogDescription>
+            <DialogDescription className="text-base">{ferme.nom} — sur quel équipement ?</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
             {eqs.map((e) => (
@@ -246,19 +238,11 @@ function FicheFerme() {
                 <span className="shrink-0 text-base font-normal text-muted-foreground">{libelleModele(e) || e.categorie}</span>
               </Link>
             ))}
-            {eqs.length === 0 && (
-              <button
-                type="button"
-                className="tap tap-primary w-full"
-                onClick={() => {
-                  setChoixRobot(false);
-                  setAjout(true);
-                }}
-              >
-                <Plus className="size-7" aria-hidden />
-                Ajouter un équipement
-              </button>
-            )}
+            {/* Compresseur, tank, lavage… : rattaché à la ferme, sans créer d'équipement. */}
+            <Link to="/fermes/$fermeId/intervention" params={{ fermeId: ferme.id }} className="tap tap-outline min-h-16 w-full justify-between border-dashed text-xl">
+              <span className="min-w-0 truncate">{AUTRE_EQUIPEMENT}</span>
+              <span className="shrink-0 text-base font-normal text-muted-foreground">Tank, compresseur…</span>
+            </Link>
           </div>
         </DialogContent>
       </Dialog>

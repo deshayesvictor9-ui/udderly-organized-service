@@ -45,7 +45,7 @@ export const supprimerFerme = createServerFn({ method: "POST" })
     const concessionId = cible.data.concession_id;
     const eqs = await supabaseAdmin.from("equipements").select("id").eq("ferme_id", data.id).eq("concession_id", concessionId);
     if (eqs.error) return { ok: false, erreur: ECHEC };
-    const photos = await photosDesEquipements(supabaseAdmin, eqs.data.map((e) => e.id), concessionId);
+    const photos = await photosDesEquipements(supabaseAdmin, eqs.data.map((e) => e.id), concessionId, data.id);
 
     const suppression = await supabaseAdmin.from("fermes").delete().eq("id", data.id).eq("concession_id", concessionId);
     if (suppression.error) {

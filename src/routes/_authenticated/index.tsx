@@ -7,7 +7,7 @@ import { Page } from "@/components/page";
 import { ResumeRobots } from "@/components/parc-robots";
 import { ScannerDialog } from "@/components/qr-dialogs";
 import { useStore } from "@/lib/store";
-import { correspondAuFiltre, dansSecteur, fermeCorrespond, SANS_SECTEUR, secteursConnus, FILTRES_PARC, filtreParcDepuisUrl, formatDate, parcRobots, trierParDateDesc, type Equipement, type FiltreParc } from "@/lib/traite";
+import { correspondAuFiltre, dansSecteur, estDeLaFerme, fermeCorrespond, SANS_SECTEUR, secteursConnus, FILTRES_PARC, filtreParcDepuisUrl, formatDate, parcRobots, trierParDateDesc, type Equipement, type FiltreParc } from "@/lib/traite";
 
 const DESCRIPTION =
   "Retrouvez vos fermes, scannez un équipement et saisissez vos interventions sur robots de traite depuis le terrain.";
@@ -129,7 +129,7 @@ function Accueil() {
         {filtrees.map(({ f, eqs, parc }) => {
           const autres = eqs.length - parc.total;
           const ids = new Set(eqs.map((e) => e.id));
-          const derniere = trierParDateDesc(interventions.filter((i) => ids.has(i.equipementId)))[0];
+          const derniere = trierParDateDesc(interventions.filter((i) => estDeLaFerme(i, f.id, ids)))[0];
           return (
             <li key={f.id}>
               <Link

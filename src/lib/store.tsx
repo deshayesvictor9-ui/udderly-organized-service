@@ -3,7 +3,7 @@ import { corrigerHoraires, marquerFeuilleEnvoyee } from "./astreinte.functions";
 import { supprimerEquipement as supprimerEquipementServeur } from "./equipements.functions";
 import { supprimerFerme as supprimerFermeServeur, supprimerIntervention as supprimerInterventionServeur } from "./suppressions.functions";
 import { marquerPiecesGarantie } from "./garantie.functions";
-import { modifierIntervention as modifierInterventionServeur, rangerCompteRendu, type SaisieModification } from "./interventions.functions";
+import { modifierIntervention as modifierInterventionServeur, finaliserIntervention, type SaisieModification } from "./interventions.functions";
 import { listerOptitraite, supprimerControleOptitraite as supprimerControleServeur, validerOptitraite as validerOptitraiteServeur } from "./optitraite.functions";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -11,7 +11,7 @@ import { enregistrerSuiviFerme as enregistrerSuiviServeur } from "./preventifs.f
 import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
-import { aujourdhui, debutHistoriqueRecent, fusionnerInterventions, entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
+import { aujourdhui, debutHistoriqueRecent, estDeLaFerme, fusionnerInterventions, entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 type Store = {
@@ -131,7 +131,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const supprimerFe = useServerFn(supprimerFermeServeur);
   const marquerGarantie = useServerFn(marquerPiecesGarantie);
   const modifierInter = useServerFn(modifierInterventionServeur);
-  const ranger = useServerFn(rangerCompteRendu);
+  const finaliser = useServerFn(finaliserIntervention);
   const lireOptitraite = useServerFn(listerOptitraite);
   const validerOpti = useServerFn(validerOptitraiteServeur);
   const supprimerOpti = useServerFn(supprimerControleServeur);
@@ -410,7 +410,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       const retires = new Set((qc.getQueryData<Equipement[]>(CLES.equipements) ?? []).filter((e) => e.fermeId === id).map((e) => e.id));
       qc.setQueryData<Ferme[]>(CLES.fermes, (prev) => prev?.filter((f) => f.id !== id));
       qc.setQueryData<Equipement[]>(CLES.equipements, (prev) => prev?.filter((e) => e.fermeId !== id));
-      qc.setQueryData<Intervention[]>(CLES.interventions, (prev) => prev?.filter((i) => !retires.has(i.equipementId)));
+      qc.setQueryData<Intervention[]>(CLES.interventions, (prev) => prev?.filter((i) => !estDeLaFerme(i, id, retires) && i.fermeId !== id));
       await qc.invalidateQueries();
     },
     [qc, CLES, supprimerFe],
@@ -480,8 +480,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             motifAstreinte: "",
             demande: crypto.randomUUID(),
           });
-          // Compte-rendu rangé à sa place ; en cas d'échec il reste lisible tel quel.
-          await ranger({ data: { id } }).catch(() => null);
+          // Compte-rendu rangé à sa place, ferme et durée enregistrées ; en cas d'échec le rapport reste lisible tel quel.
+          await finaliser({ data: { id, fermeId: v.fermeId, autreLibelle: "", dureeMinutes: plus?.dureeMinutes ?? null } }).catch(() => null);
           // Pièces "Garantie (à conserver)" : posées juste après, comme depuis le formulaire d'intervention.
           const garanties = pieces.filter((p) => p.sousGarantie).map((p) => ({ reference: p.reference, quantite: p.quantite }));
           if (garanties.length > 0) {
@@ -498,7 +498,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         await qc.invalidateQueries({ queryKey: CLES.interventions });
       }
     },
-    [qc, CLES, enInspection, ecrireSuivi, profil.data?.nomComplet, marquerGarantie, debutRecent, ranger],
+    [qc, CLES, enInspection, ecrireSuivi, profil.data?.nomComplet, marquerGarantie, debutRecent, finaliser],
   );
   const ajouterIntervention = useCallback(
     async (i: SaisieIntervention) => {
@@ -507,9 +507,13 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         toast.error(SAISIE_EN_VISITE);
         throw new Error(SAISIE_EN_VISITE);
       }
+      if (!i.equipementId && !i.fermeId) throw new Error("Ferme manquante");
       const id = await donnees.creerIntervention(i);
-      // Préventif : le compte-rendu est rangé à sa place ; en cas d'échec il reste lisible tel quel.
-      if (i.type === "preventif") await ranger({ data: { id } }).catch(() => null);
+      // Juste après : ferme toujours enregistrée, précision « hors robot », compte-rendu et durée d'un préventif rangés à leur place.
+      const complete = await finaliser({ data: { id, fermeId: i.fermeId ?? null, autreLibelle: i.autreLibelle?.trim() ?? "", dureeMinutes: i.dureeMinutes } }).catch(() => ({ ok: false }));
+      // Hors robot, la ferme est le seul rattachement : sans elle le rapport serait introuvable. L'envoi est alors
+      // signalé en échec ; le rejouer retrouve la même intervention et la complète. Sur un robot, la ferme se retrouve par lui.
+      if (!complete.ok && !i.equipementId) throw new Error("Rattachement à la ferme impossible");
       // Pièces "Garantie (à conserver)" : posées juste après ; rejouer l'envoi retrouve la même intervention et les repose.
       const garanties = i.pieces.filter((p) => p.sousGarantie).map((p) => ({ reference: p.reference, quantite: p.quantite }));
       if (garanties.length > 0) {
@@ -534,7 +538,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       await qc.invalidateQueries({ queryKey: CLES.interventions });
       return id;
     },
-    [qc, CLES, enInspection, marquerGarantie, ecrireSuivi, ranger],
+    [qc, CLES, enInspection, marquerGarantie, ecrireSuivi, finaliser],
   );
   const modifierIntervention = useCallback(
     async (m: SaisieModification) => {
@@ -717,21 +721,21 @@ export function useLiensPhotos(chemins: string[], actif = true): { liens: Record
  * Historique COMPLET de ces équipements (fiches ferme et équipement) : les interventions récentes du cache principal,
  * complétées par les plus anciennes lues à la demande pour ces équipements seulement. `actif: false` : rien n'est lu.
  */
-export function useHistoriqueDe(equipementIds: string[], actif = true): { interventions: Intervention[]; chargement: boolean; erreur: boolean } {
+export function useHistoriqueDe(equipementIds: string[], actif = true, /** Fiche ferme : ajoute les interventions « Autre (hors robot) » de cette ferme. */ fermeId?: string): { interventions: Intervention[]; chargement: boolean; erreur: boolean } {
   const { interventions, debutHistorique, profil } = useStore();
   const ids = useMemo(() => [...equipementIds].sort(), [equipementIds.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
-  const aLire = actif && debutHistorique !== null && ids.length > 0;
+  const aLire = actif && debutHistorique !== null && (ids.length > 0 || Boolean(fermeId));
   // Sous la clé des interventions : toute relecture des interventions (ajout, suppression) relit aussi ces archives.
   const q = useQuery({
-    queryKey: ["interventions", profil.id, "anciennes", debutHistorique, ...ids],
-    queryFn: () => donnees.chargerInterventionsAnciennes(ids, debutHistorique ?? ""),
+    queryKey: ["interventions", profil.id, "anciennes", debutHistorique, fermeId ?? "", ...ids],
+    queryFn: () => donnees.chargerInterventionsAnciennes(ids, debutHistorique ?? "", fermeId),
     enabled: aLire,
     staleTime: 5 * 60_000,
   });
   const anciennes = aLire ? q.data : undefined;
   const toutes = useMemo(() => {
     const voulus = new Set(ids);
-    return fusionnerInterventions(interventions.filter((i) => voulus.has(i.equipementId)), anciennes ?? []);
-  }, [interventions, anciennes, ids]);
+    return fusionnerInterventions(interventions.filter((i) => (i.equipementId !== null ? voulus.has(i.equipementId) : Boolean(fermeId) && i.fermeId === fermeId)), anciennes ?? []);
+  }, [interventions, anciennes, ids, fermeId]);
   return { interventions: toutes, chargement: aLire && q.isPending, erreur: aLire && q.isError };
 }

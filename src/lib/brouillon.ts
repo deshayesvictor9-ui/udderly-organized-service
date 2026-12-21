@@ -1,7 +1,22 @@
-// Brouillon d'intervention gardé sur l'appareil (un par équipement).
+// Brouillon d'intervention gardé sur l'appareil : un par équipement, et un par ferme pour « Autre (hors robot) ».
 import { brouillonEnAttente, type BrouillonEnAttente, type CopieIntervention } from "./traite";
 
 export const cleBrouillon = (equipementId: string) => `traitetrack:brouillon:${equipementId}`;
+
+const CIBLE_FERME = "ferme:";
+/** Cible du brouillon « Autre (hors robot) » d'une ferme (à la place d'un identifiant d'équipement). */
+export const cibleFerme = (fermeId: string) => `${CIBLE_FERME}${fermeId}`;
+/** Ferme d'une cible « hors robot », null quand la cible est un équipement. */
+export const fermeDeCible = (cible: string): string | null => (cible.startsWith(CIBLE_FERME) ? cible.slice(CIBLE_FERME.length) : null);
+
+/** Brouillon avec une vraie saisie sur cette cible (texte, pièce ou envoi échoué) ? */
+export function brouillonRempli(cible: string): boolean {
+  try {
+    return brouillonEnAttente(cible, JSON.parse(window.localStorage.getItem(cleBrouillon(cible)) ?? "null")) !== null;
+  } catch {
+    return false;
+  }
+}
 
 /** Un brouillon est-il en cours sur cet équipement ? */
 export function brouillonExiste(equipementId: string): boolean {

@@ -346,7 +346,12 @@ export type Piece = {
 export type Intervention = {
   id: string;
   techId?: string | null;
-  equipementId: string;
+  /** null : intervention « Autre (hors robot) », rattachée directement à la ferme. */
+  equipementId: string | null;
+  /** Ferme de l'intervention ; absente des anciennes lignes, où elle se retrouve par l'équipement. */
+  fermeId?: string | null;
+  /** Précision facultative d'une intervention hors robot (compresseur, tank, lavage…). */
+  autreLibelle?: string;
   date: string; // AAAA-MM-JJ
   type: TypeIntervention;
   technicien: string;
@@ -366,6 +371,72 @@ export type Intervention = {
   heureDebut: string | null;
   heureFin: string | null;
 };
+
+// ---------------------------------------------------------------------------
+// Intervention « Autre (hors robot) » : rattachée à la ferme, sans équipement
+// ---------------------------------------------------------------------------
+
+export const AUTRE_EQUIPEMENT = "Autre (hors robot)";
+export const AUTRE_LIBELLE_MAX = 120;
+
+/** Ferme d'une intervention : celle qu'elle porte, sinon celle de son équipement (anciennes lignes). */
+export function fermeIdDe(i: Pick<Intervention, "fermeId">, equipement?: Pick<Equipement, "fermeId"> | null): string | null {
+  return i.fermeId ?? equipement?.fermeId ?? null;
+}
+
+/** Nom affiché à la place de l'équipement : le robot, sinon la précision saisie, sinon « Autre (hors robot) ». */
+export function nomEquipementDe(i: Pick<Intervention, "equipementId" | "autreLibelle">, equipement?: Pick<Equipement, "nom"> | null): string {
+  if (equipement) return equipement.nom;
+  return i.equipementId === null ? i.autreLibelle?.trim() || AUTRE_EQUIPEMENT : "—";
+}
+
+/** L'intervention concerne-t-elle cette ferme ? Par un de ses équipements, ou directement (hors robot). */
+export function estDeLaFerme(i: Pick<Intervention, "equipementId" | "fermeId">, fermeId: string, idsEquipements: ReadonlySet<string>): boolean {
+  return i.equipementId !== null ? idsEquipements.has(i.equipementId) : i.fermeId === fermeId;
+}
+
+/** Équipement, ferme et libellés d'une intervention, sans jamais échouer quand elle n'a pas d'équipement. */
+export function situerIntervention<E extends Pick<Equipement, "id" | "nom" | "fermeId">, F extends Pick<Ferme, "id" | "nom">>(
+  i: Pick<Intervention, "equipementId" | "fermeId" | "autreLibelle">,
+  equipements: ReadonlyMap<string, E>,
+  fermes: ReadonlyMap<string, F>,
+): { eq: E | undefined; ferme: F | undefined; equipement: string; fermeNom: string; fermeId: string } {
+  const eq = i.equipementId ? equipements.get(i.equipementId) : undefined;
+  const fermeId = fermeIdDe(i, eq);
+  const ferme = fermeId ? fermes.get(fermeId) : undefined;
+  return { eq, ferme, equipement: nomEquipementDe(i, eq), fermeNom: ferme?.nom ?? "—", fermeId: ferme?.id ?? "" };
+}
+
+/** Boutons − / + d'une pièce : jamais sous 1 (la corbeille seule retire la pièce). */
+export function quantiteAjustee(actuelle: number, delta: number): number {
+  const base = Number.isFinite(actuelle) && actuelle >= 1 ? Math.round(actuelle) : 1;
+  return Math.max(1, base + delta);
+}
+
+export type ChampObligatoire = "technicien" | "date" | "ferme" | "equipement" | "temps" | "compteRendu";
+export const LIBELLE_CHAMP: Record<ChampObligatoire, string> = {
+  technicien: "Technicien",
+  date: "Date",
+  ferme: "Ferme",
+  equipement: "Équipement",
+  temps: "Temps passé (durée ou heures de début et de fin)",
+  compteRendu: "Compte-rendu / Travaux effectués",
+};
+
+/**
+ * Champs obligatoires encore vides, dans l'ordre du formulaire. Pièces et photos ne sont jamais exigées.
+ * `equipement` : true dès qu'un robot ou « Autre (hors robot) » est choisi. Temps : une durée > 0 ou les deux horaires.
+ */
+export function champsManquants(s: { technicien: string; date: string; ferme: boolean; equipement: boolean; dureeMinutes: number; heureDebut: string | null; heureFin: string | null; compteRendu: string }): ChampObligatoire[] {
+  const manquants: ChampObligatoire[] = [];
+  if (!s.ferme) manquants.push("ferme");
+  if (!s.equipement) manquants.push("equipement");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date)) manquants.push("date");
+  if (!s.technicien.trim()) manquants.push("technicien");
+  if (!(s.dureeMinutes > 0) && !(s.heureDebut && s.heureFin)) manquants.push("temps");
+  if (!s.compteRendu.trim()) manquants.push("compteRendu");
+  return manquants;
+}
 
 /** Rappel "À prévoir à la prochaine visite", épinglé sur un équipement tant qu'il n'est pas fait. */
 export type Rappel = { id: string; equipementId: string; description: string; auteur: string; /** AAAA-MM-JJ */ date: string };
@@ -618,7 +689,7 @@ export function donneesRapport(
     technicien: i.technicien,
     ferme: ferme?.nom ?? "",
     ville: ferme?.commune ?? "",
-    equipement: equipement?.nom ?? "",
+    equipement: equipement?.nom ?? (i.equipementId === null ? nomEquipementDe(i) : ""),
     numeroSerie: equipement?.numeroSerie ?? "",
     dureeMinutes: depannage ? i.dureeMinutes : null,
     // Compte-rendu unique ; `travaux` ne porte plus que le complément des anciennes interventions saisies en deux champs.
@@ -1072,6 +1143,8 @@ export function echeancierPreventifs<E extends Pick<Equipement, "id" | "nom" | "
 ): { equipement: E; echeance: EcheanceEntretien }[] {
   const parEquipement = new Map<string, Visite[]>();
   for (const i of interventions) {
+    // Les interventions hors robot ne comptent pour l'échéance d'aucune station.
+    if (i.equipementId === null) continue;
     const liste = parEquipement.get(i.equipementId) ?? [];
     liste.push(i);
     parEquipement.set(i.equipementId, liste);
@@ -1584,7 +1657,8 @@ export function donneesBilan(
   const eqs = equipements.filter((e) => e.fermeId === ferme.id);
   const noms = new Map(eqs.map((e) => [e.id, e.nom]));
   const prefixe = `${annee}-`;
-  const liste = interventions.filter((i) => noms.has(i.equipementId) && i.date.startsWith(prefixe)).sort((a, b) => a.date.localeCompare(b.date));
+  const ids = new Set(noms.keys());
+  const liste = interventions.filter((i) => estDeLaFerme(i, ferme.id, ids) && i.date.startsWith(prefixe)).sort((a, b) => a.date.localeCompare(b.date));
   const depannages = liste.filter((i) => i.type === "depannage");
   return {
     concession: concession.nom,
@@ -1599,7 +1673,7 @@ export function donneesBilan(
     minutesDepannage: depannages.reduce((n, i) => n + Math.max(0, i.dureeMinutes ?? 0), 0),
     lignes: liste.map((i) => ({
       date: i.date,
-      equipement: noms.get(i.equipementId) ?? "",
+      equipement: i.equipementId === null ? nomEquipementDe(i) : (noms.get(i.equipementId) ?? ""),
       libelle: i.type === "depannage" ? "Dépannage" : i.numeroVisite ? `Préventif — Visite ${i.numeroVisite}` : "Préventif",
       technicien: i.technicien,
       temps: i.type === "depannage" ? formatTemps(i) : "",
@@ -1642,6 +1716,8 @@ export type Statistiques = {
   parTechnicien: { technicien: string; nombre: number }[];
 };
 
+const HORS_ROBOT = "hors-robot:";
+
 /** Indicateurs entre deux dates (bornes comprises). */
 export function statistiques(
   interventions: Intervention[],
@@ -1655,10 +1731,12 @@ export function statistiques(
   const depannages = liste.filter((i) => i.type === "depannage");
   const parEquipement = new Map<string, { depannages: number; minutes: number }>();
   for (const i of depannages) {
-    const cumul = parEquipement.get(i.equipementId) ?? { depannages: 0, minutes: 0 };
+    // Hors robot : regroupé par ferme sous « Autre (hors robot) ».
+    const cle = i.equipementId ?? `${HORS_ROBOT}${i.fermeId ?? ""}`;
+    const cumul = parEquipement.get(cle) ?? { depannages: 0, minutes: 0 };
     cumul.depannages++;
     cumul.minutes += Math.max(0, i.dureeMinutes ?? 0);
-    parEquipement.set(i.equipementId, cumul);
+    parEquipement.set(cle, cumul);
   }
   const parTech = new Map<string, number>();
   for (const i of liste) parTech.set(i.technicien, (parTech.get(i.technicien) ?? 0) + 1);
@@ -1671,8 +1749,10 @@ export function statistiques(
     minutesAstreinte: astreintes.filter((a) => a.date >= debut && a.date <= fin).reduce((n, a) => n + a.minutes, 0),
     topEquipements: [...parEquipement]
       .map(([equipementId, c]) => {
-        const eq = equipements.find((e) => e.id === equipementId);
-        return { equipementId, equipement: eq?.nom ?? "—", ferme: fermes.find((f) => f.id === eq?.fermeId)?.nom ?? "—", ...c };
+        const horsRobot = equipementId.startsWith(HORS_ROBOT);
+        const eq = horsRobot ? undefined : equipements.find((e) => e.id === equipementId);
+        const fermeId = horsRobot ? equipementId.slice(HORS_ROBOT.length) : eq?.fermeId;
+        return { equipementId, equipement: horsRobot ? AUTRE_EQUIPEMENT : (eq?.nom ?? "—"), ferme: fermes.find((f) => f.id === fermeId)?.nom ?? "—", ...c };
       })
       .sort((a, b) => b.minutes - a.minutes || b.depannages - a.depannages || a.equipement.localeCompare(b.equipement))
       .slice(0, 5),
@@ -2291,7 +2371,7 @@ export function dansSecteur(ferme: Pick<Ferme, "secteur">, secteur: string): boo
   return secteur === SANS_SECTEUR ? s === "" : s === secteur;
 }
 
-export type BrouillonEnAttente = { equipementId: string; date: string; type: TypeIntervention; /** Un envoi a déjà échoué (pas de réseau). */ nonEnvoye: boolean };
+export type BrouillonEnAttente = { /** Équipement, ou cible « ferme:… » d'un brouillon hors robot. */ equipementId: string; date: string; type: TypeIntervention; /** Un envoi a déjà échoué (pas de réseau). */ nonEnvoye: boolean };
 
 /**
  * Un brouillon gardé sur l'appareil compte comme « rapport en attente » dès qu'il contient une vraie saisie

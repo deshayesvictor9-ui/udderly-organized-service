@@ -31,6 +31,7 @@ import {
   trierParDateDesc,
   type Intervention,
   type LigneSecretariat,
+  situerIntervention,
 } from "@/lib/traite";
 
 const DESCRIPTION = "Toutes les interventions récentes à saisir dans Codial, avec les pièces à recommander.";
@@ -269,9 +270,9 @@ function Secretariat() {
   const eqParId = new Map(equipements.map((e) => [e.id, e]));
   const fermeParId = new Map(fermes.map((x) => [x.id, x]));
   const toutes: LigneSecretariat[] = trierParDateDesc(interventions).map((i) => {
-    const eq = eqParId.get(i.equipementId);
-    const ferme = eq ? fermeParId.get(eq.fermeId) : undefined;
-    return { i, equipement: eq?.nom ?? "—", ferme: ferme?.nom ?? "—", fermeId: ferme?.id ?? "", garantie: interventionSousGarantie(i, eq) };
+    // Hors robot : la ferme est portée par l'intervention elle-même.
+    const lieu = situerIntervention(i, eqParId, fermeParId);
+    return { i, equipement: lieu.equipement, ferme: lieu.fermeNom, fermeId: lieu.fermeId, garantie: interventionSousGarantie(i, lieu.eq) };
   });
   // Les rapports encore à saisir restent toujours en haut, les saisis descendent tout en bas.
   // Les rapports déjà traités (dont l'historique importé) restent masqués tant que l'interrupteur n'est pas activé.
@@ -456,7 +457,7 @@ function Secretariat() {
                     {garantie && <span className="mt-1 block">{i.saisiCodial ? <span className="text-sm">Garantie</span> : <BadgeGarantie />}</span>}
                     {!i.saisiCodial && (
                       <span className="mt-1 block empty:hidden">
-                        <BadgeRappels equipementId={i.equipementId} equipement={equipement} />
+                        {i.equipementId && <BadgeRappels equipementId={i.equipementId} equipement={equipement} />}
                       </span>
                     )}
                   </td>
@@ -507,7 +508,7 @@ function Secretariat() {
                   <BadgeAstreinte intervention={i} />
                   {aRecommander(i) && <BadgeRecommander />}
                   {garantie && <BadgeGarantie />}
-                  <BadgeRappels equipementId={i.equipementId} equipement={equipement} />
+                  {i.equipementId && <BadgeRappels equipementId={i.equipementId} equipement={equipement} />}
                 </>
               )}
             </div>

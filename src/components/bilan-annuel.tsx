@@ -16,9 +16,9 @@ export function BilanAnnuel({ ferme }: { ferme: Ferme }) {
 
   const ids = new Set(equipements.filter((e) => e.fermeId === ferme.id).map((e) => e.id));
   // Toutes les années de la ferme, archives de plus de 12 mois comprises.
-  const { interventions } = useHistoriqueDe([...ids]);
-  const annees = [...new Set([courante, ...interventions.filter((i) => ids.has(i.equipementId)).map((i) => Number(i.date.slice(0, 4)))])].filter((a) => a > 0).sort((a, b) => b - a);
-  const nombre = interventions.filter((i) => ids.has(i.equipementId) && i.date.startsWith(`${annee}-`)).length;
+  const { interventions } = useHistoriqueDe([...ids], true, ferme.id);
+  const annees = [...new Set([courante, ...interventions.map((i) => Number(i.date.slice(0, 4)))])].filter((a) => a > 0).sort((a, b) => b - a);
+  const nombre = interventions.filter((i) => i.date.startsWith(`${annee}-`)).length;
 
   async function generer() {
     setEnCours(true);

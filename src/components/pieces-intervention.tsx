@@ -1,4 +1,4 @@
-import { ArrowRight, Barcode, Plus, ScanBarcode, Trash2 } from "lucide-react";
+import { ArrowRight, Barcode, Minus, Plus, ScanBarcode, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ChampSuggere } from "@/components/champ-suggere";
@@ -6,7 +6,7 @@ import { PieceCatalogueDialog } from "@/components/piece-catalogue-dialog";
 import { ScanPieceDialog } from "@/components/qr-dialogs";
 import { usePreferences } from "@/lib/preferences";
 import { useStore } from "@/lib/store";
-import { ajouterPieceScannee, remplacementDe, trouverParCodeBarres, type Piece } from "@/lib/traite";
+import { ajouterPieceScannee, quantiteAjustee, remplacementDe, trouverParCodeBarres, type Piece } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 const PIECE_VIDE: Piece = { reference: "", designation: "", quantite: 1, aRecommander: false };
@@ -81,7 +81,7 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece" 
                 <Trash2 className="size-6" aria-hidden />
               </button>
             </div>
-            <div className="mt-1 grid gap-3 sm:grid-cols-[1fr_1.4fr_6.5rem]">
+            <div className="mt-1 grid gap-3 sm:grid-cols-[1fr_1.4fr_12.5rem]">
               <div className={ETIQUETTE}>
                 <label htmlFor={`${prefixe}-ref-${n}`}>Référence pièce</label>
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
@@ -112,10 +112,34 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece" 
                   onChoisir={(c) => majPiece(n, { reference: c.reference, designation: c.designation || p.designation })}
                 />
               </div>
-              <label className={ETIQUETTE}>
-                Quantité
-                <input type="number" inputMode="numeric" min={1} className="field font-normal" value={p.quantite} onChange={(e) => majPiece(n, { quantite: Number(e.target.value) })} />
-              </label>
+              <div className={ETIQUETTE}>
+                <label htmlFor={`${prefixe}-quantite-${n}`}>Quantité</label>
+                {/* − s'arrête à 1 : seule la corbeille retire la pièce. Le nombre reste saisissable au clavier. */}
+                <div className="grid grid-cols-[3.75rem_minmax(0,1fr)_3.75rem] gap-2">
+                  <button
+                    type="button"
+                    className="tap tap-outline px-0 disabled:cursor-not-allowed disabled:opacity-40"
+                    aria-label={`Retirer 1 à la quantité de la pièce ${n + 1}`}
+                    disabled={!(p.quantite > 1)}
+                    onClick={() => majPiece(n, { quantite: quantiteAjustee(p.quantite, -1) })}
+                  >
+                    <Minus className="size-7" aria-hidden />
+                  </button>
+                  <input
+                    id={`${prefixe}-quantite-${n}`}
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    className="field px-2 text-center font-display text-2xl font-bold"
+                    value={p.quantite || ""}
+                    onChange={(e) => majPiece(n, { quantite: Math.max(0, Math.round(Number(e.target.value)) || 0) })}
+                    onBlur={() => !(p.quantite >= 1) && majPiece(n, { quantite: 1 })}
+                  />
+                  <button type="button" className="tap tap-outline px-0" aria-label={`Ajouter 1 à la quantité de la pièce ${n + 1}`} onClick={() => majPiece(n, { quantite: quantiteAjustee(p.quantite, 1) })}>
+                    <Plus className="size-7" aria-hidden />
+                  </button>
+                </div>
+              </div>
             </div>
             <label className="mt-3 flex min-h-12 cursor-pointer items-center gap-3 font-semibold">
               <input type="checkbox" className="bigcheck" checked={p.aRecommander} onChange={(e) => majPiece(n, { aRecommander: e.target.checked })} />

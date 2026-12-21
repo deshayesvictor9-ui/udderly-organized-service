@@ -7,7 +7,7 @@ import { HistoriqueComplet } from "@/components/historique-complet";
 import { Pastille } from "@/components/identite-technique";
 import { Page } from "@/components/page";
 import { useStore } from "@/lib/store";
-import { compteRendu, filtrerChronologie, formatDate, formatTemps, libelleIntervention, trierParDateDesc, type FiltresChronologie, type LigneSecretariat } from "@/lib/traite";
+import { compteRendu, filtrerChronologie, formatDate, formatTemps, libelleIntervention, situerIntervention, trierParDateDesc, type FiltresChronologie, type LigneSecretariat } from "@/lib/traite";
 
 const DESCRIPTION = "Toutes les interventions de la concession, de la plus récente à la plus ancienne, avec filtres.";
 const PAS = 30;
@@ -81,9 +81,9 @@ function Chronologie() {
   const eqParId = new Map(equipements.map((e) => [e.id, e]));
   const fermeParId = new Map(fermes.map((x) => [x.id, x]));
   const toutes: LigneSecretariat[] = trierParDateDesc(interventions).map((i) => {
-    const eq = eqParId.get(i.equipementId);
-    const ferme = eq ? fermeParId.get(eq.fermeId) : undefined;
-    return { i, equipement: eq?.nom ?? "—", ferme: ferme?.nom ?? "—", fermeId: ferme?.id ?? "" };
+    // Hors robot : la ferme est portée par l'intervention elle-même.
+    const lieu = situerIntervention(i, eqParId, fermeParId);
+    return { i, equipement: lieu.equipement, ferme: lieu.fermeNom, fermeId: lieu.fermeId };
   });
   const lignes = filtrerChronologie(toutes, f);
   const techniciens = [...new Set(interventions.map((i) => i.technicien))].sort((a, b) => a.localeCompare(b));

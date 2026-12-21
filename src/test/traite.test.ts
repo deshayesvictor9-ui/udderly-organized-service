@@ -1396,3 +1396,53 @@ describe("pièces à commander d'un rapport", () => {
     expect(textePiecesACommander({ pieces: [pieces[1]!] })).toBe("");
   });
 });
+
+describe("intervention « Autre (hors robot) », quantités et champs obligatoires", async () => {
+  const { AUTRE_EQUIPEMENT, champsManquants, donneesBilan, estDeLaFerme, fermeIdDe, nomEquipementDe, quantiteAjustee, situerIntervention } = await import("@/lib/traite");
+  const HORS_ROBOT: Intervention = { ...DEPANNAGE, id: "h1", equipementId: null, fermeId: "f1", autreLibelle: "" };
+
+  it("retrouve la ferme par l'intervention, sinon par l'équipement", () => {
+    expect(fermeIdDe({ fermeId: "f1" }, { fermeId: "f2" })).toBe("f1");
+    expect(fermeIdDe({ fermeId: null }, { fermeId: "f2" })).toBe("f2");
+    expect(fermeIdDe({}, undefined)).toBeNull();
+  });
+
+  it("affiche la précision saisie, sinon « Autre (hors robot) », quand il n'y a pas d'équipement", () => {
+    expect(nomEquipementDe(HORS_ROBOT)).toBe("Autre (hors robot)");
+    expect(nomEquipementDe({ ...HORS_ROBOT, autreLibelle: "  Tank à lait " })).toBe("Tank à lait");
+    expect(nomEquipementDe(DEPANNAGE, { nom: "Robot 1" })).toBe("Robot 1");
+    expect(AUTRE_EQUIPEMENT).toBe("Autre (hors robot)");
+  });
+
+  it("fait remonter une intervention hors robot sur sa ferme, sans équipement", () => {
+    const ids = new Set(["e1"]);
+    expect(estDeLaFerme(HORS_ROBOT, "f1", ids)).toBe(true);
+    expect(estDeLaFerme(HORS_ROBOT, "f2", ids)).toBe(false);
+    expect(estDeLaFerme(DEPANNAGE, "f1", ids)).toBe(true);
+    const lieu = situerIntervention(HORS_ROBOT, new Map([["e1", { id: "e1", nom: "Robot 1", fermeId: "f1" }]]), new Map([["f1", { id: "f1", nom: "GAEC des Trois Chenes" }]]));
+    expect(lieu).toMatchObject({ eq: undefined, equipement: "Autre (hors robot)", fermeNom: "GAEC des Trois Chenes", fermeId: "f1" });
+  });
+
+  it("porte « Autre (hors robot) » dans le rapport et le bilan annuel", () => {
+    expect(donneesRapport("Concession", { ...HORS_ROBOT, autreLibelle: "Compresseur" }, undefined, { nom: "GAEC", commune: "Vire" })).toMatchObject({ ferme: "GAEC", equipement: "Compresseur", numeroSerie: "" });
+    const bilan = donneesBilan({ nom: "C", adresse: "", telephone: "" }, { id: "f1", nom: "GAEC", commune: "Vire" }, [], [HORS_ROBOT, { ...HORS_ROBOT, id: "h2", fermeId: "f2" }], 2026);
+    expect(bilan.lignes.map((l) => l.equipement)).toEqual(["Autre (hors robot)"]);
+  });
+
+  it("boutons − / + : + ajoute 1, − s'arrête à 1", () => {
+    expect(quantiteAjustee(1, 1)).toBe(2);
+    expect(quantiteAjustee(3, -1)).toBe(2);
+    expect(quantiteAjustee(1, -1)).toBe(1);
+    expect(quantiteAjustee(0, -1)).toBe(1);
+    expect(quantiteAjustee(Number.NaN, 1)).toBe(2);
+  });
+
+  it("n'exige que les champs obligatoires, dans l'ordre du formulaire", () => {
+    const complet = { technicien: "Julien Morel", date: "2026-12-21", ferme: true, equipement: true, dureeMinutes: 45, heureDebut: null, heureFin: null, compteRendu: "Joint changé" };
+    expect(champsManquants(complet)).toEqual([]);
+    // Les horaires remplacent la durée ; un seul horaire ne suffit pas.
+    expect(champsManquants({ ...complet, dureeMinutes: 0, heureDebut: "08:00", heureFin: "09:30" })).toEqual([]);
+    expect(champsManquants({ ...complet, dureeMinutes: 0, heureDebut: "08:00" })).toEqual(["temps"]);
+    expect(champsManquants({ technicien: " ", date: "", ferme: false, equipement: false, dureeMinutes: 0, heureDebut: null, heureFin: null, compteRendu: "  " })).toEqual(["ferme", "equipement", "date", "technicien", "temps", "compteRendu"]);
+  });
+});

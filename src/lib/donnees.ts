@@ -112,10 +112,15 @@ export function chargerInterventions(depuis: string | null = null): Promise<Inte
   return lireInterventions((r) => (depuis ? r.or(`date.gte.${depuis},processed_erp.eq.false`) : r));
 }
 
-/** Interventions de ces équipements antérieures à `avant` : complète l'historique récent sur les fiches ferme et équipement. */
-export function chargerInterventionsAnciennes(equipementIds: string[], avant: string): Promise<Intervention[]> {
-  if (equipementIds.length === 0) return Promise.resolve([]);
-  return lireInterventions((r) => r.in("equipement_id", equipementIds).lt("date", avant));
+/**
+ * Interventions de ces équipements antérieures à `avant` : complète l'historique récent sur les fiches ferme et équipement.
+ * `fermeId` : ajoute celles rattachées directement à cette ferme (« Autre (hors robot) »).
+ */
+export function chargerInterventionsAnciennes(equipementIds: string[], avant: string, fermeId?: string): Promise<Intervention[]> {
+  if (equipementIds.length === 0 && !fermeId) return Promise.resolve([]);
+  if (!fermeId) return lireInterventions((r) => r.in("equipement_id", equipementIds).lt("date", avant));
+  const duRobot = equipementIds.length > 0 ? `equipement_id.in.(${equipementIds.join(",")}),` : "";
+  return lireInterventions((r) => r.or(`${duRobot}ferme_id.eq.${fermeId}`).lt("date", avant));
 }
 
 /** Lecture par pages (Supabase renvoie 1000 lignes au plus par requête). */
@@ -134,6 +139,8 @@ async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteIn
         id: i.id,
         techId: i.tech_id,
         equipementId: i.equipement_id,
+        fermeId: i.ferme_id,
+        autreLibelle: i.other_equipment_label ?? "",
         date: i.date,
         type: (i.type === "preventif" ? "preventif" : "depannage") satisfies TypeIntervention,
         technicien: i.tech_name,
@@ -263,7 +270,8 @@ export async function creerIntervention(i: SaisieIntervention): Promise<string> 
   return verifier(
     await supabase.rpc("creer_intervention_astreinte", {
       p_request_id: i.demande,
-      p_equipement_id: i.equipementId,
+      // « Autre (hors robot) » : aucun équipement ; la base l'accepte, le type généré ne le sait pas encore.
+      p_equipement_id: i.equipementId as string,
       p_date: i.date,
       p_type: i.type,
       p_tech_name: i.technicien,
@@ -273,9 +281,11 @@ export async function creerIntervention(i: SaisieIntervention): Promise<string> 
       p_work_done: i.travaux || (i.type === "preventif" ? i.probleme : ""),
       p_maintenance_remarks: i.remarques,
       p_parts: pieces,
-      p_visit_number: i.numeroVisite ?? 1, // ignoré par la base pour un dépannage
+      // Ignoré par la base pour un dépannage ; un préventif hors robot n'entre dans aucun cycle de visites.
+      p_visit_number: i.numeroVisite ?? (i.equipementId ? 1 : (null as unknown as number)),
       p_photo_urls: i.photos,
-      p_followup: i.aPrevoir.trim(),
+      // Un rappel « à prévoir » s'épingle sur un équipement : aucun pour une intervention hors robot.
+      p_followup: i.equipementId ? i.aPrevoir.trim() : "",
       p_is_on_call: i.astreinte,
       p_start_time: i.heureDebut ?? "",
       p_end_time: i.heureFin ?? "",

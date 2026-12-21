@@ -152,7 +152,7 @@ export function SupprimerEquipementDialog({ open, onOpenChange, equipement, ferm
 export function SupprimerFermeDialog({ open, onOpenChange, ferme, onSupprimee }: { open: boolean; onOpenChange: (o: boolean) => void; ferme: Ferme; onSupprimee: () => void }) {
   const { equipements, supprimerFerme } = useStore();
   const ids = new Set(equipements.filter((e) => e.fermeId === ferme.id).map((e) => e.id));
-  const historique = useHistoriqueDe([...ids], open);
+  const historique = useHistoriqueDe([...ids], open, ferme.id);
   const liees = historique.interventions.length;
   return (
     <ConfirmationSuppression

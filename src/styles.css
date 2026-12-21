@@ -264,6 +264,10 @@ html.texte-agrandi {
     outline-offset: 1px;
     border-color: var(--primary);
   }
+  &[aria-invalid="true"] {
+    border-color: var(--destructive);
+    background-color: color-mix(in oklab, var(--destructive) 8%, var(--card));
+  }
   &::placeholder {
     color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
   }

@@ -11,7 +11,7 @@ import { PhotosIntervention } from "@/components/photos";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useStore } from "@/lib/store";
-import { compteRendu, formatDate, formatTemps, libelleIntervention, type Intervention } from "@/lib/traite";
+import { compteRendu, fermeIdDe, nomEquipementDe, formatDate, formatTemps, libelleIntervention, type Intervention } from "@/lib/traite";
 
 function Bloc({ titre, children }: { titre: string; children: React.ReactNode }) {
   return (
@@ -34,9 +34,12 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
   const derniere = useRef<Intervention | null>(null);
   if (trouvee) derniere.current = trouvee;
   const i = trouvee ?? derniere.current;
-  const eq = i ? equipements.find((e) => e.id === i.equipementId) : undefined;
-  const ferme = eq ? fermes.find((f) => f.id === eq.fermeId) : undefined;
-  const autresRobots = eq ? equipements.some((e) => e.fermeId === eq.fermeId && e.id !== eq.id) : false;
+  const eq = i?.equipementId ? equipements.find((e) => e.id === i.equipementId) : undefined;
+  // Hors robot : la ferme est portée par l'intervention.
+  const fermeId = i ? fermeIdDe(i, eq) : null;
+  const ferme = fermeId ? fermes.find((f) => f.id === fermeId) : undefined;
+  const nomEq = i ? nomEquipementDe(i, eq) : "—";
+  const autresRobots = fermeId ? equipements.some((e) => e.fermeId === fermeId && e.id !== eq?.id) : false;
   const depannage = i?.type === "depannage";
 
   return (
@@ -48,7 +51,7 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
               <SheetHeader className="bg-primary p-5 pr-14 text-left text-primary-foreground">
                 <SheetTitle className="font-display text-3xl font-bold text-primary-foreground">Intervention du {formatDate(i.date)}</SheetTitle>
                 <SheetDescription className="text-lg text-primary-foreground/90">
-                  {ferme?.nom ?? "—"} · {eq?.nom ?? "—"}
+                  {ferme?.nom ?? "—"} · {nomEq}
                 </SheetDescription>
               </SheetHeader>
               <div className="flex flex-1 flex-col gap-4 p-5">
@@ -66,7 +69,7 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                   </div>
                   <div>
                     <dt className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Robot / équipement</dt>
-                    <dd className="text-lg font-semibold leading-snug">{eq?.nom ?? "—"}</dd>
+                    <dd className="text-lg font-semibold leading-snug">{nomEq}</dd>
                   </div>
                   <div>
                     <dt className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Technicien</dt>
@@ -119,7 +122,7 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                       Dupliquer sur un autre robot
                     </button>
                   )}
-                  <BoutonSupprimerIntervention intervention={i} onSupprimee={onFermer} {...(eq ? { equipementNom: eq.nom } : {})} />
+                  <BoutonSupprimerIntervention intervention={i} onSupprimee={onFermer} equipementNom={nomEq} />
                   {eq && (
                     <Link
                       to="/equipements/$equipementId"

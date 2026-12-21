@@ -5,14 +5,16 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { brouillonExiste, cleBrouillon, deposerCopie } from "@/lib/brouillon";
 import { garderPhotosBrouillon } from "@/lib/photos-brouillon";
 import { useStore } from "@/lib/store";
-import { copieIntervention, libelleIntervention, libelleModele, type Intervention } from "@/lib/traite";
+import { copieIntervention, fermeIdDe, libelleIntervention, libelleModele, type Intervention } from "@/lib/traite";
 
 /** Choix d'un autre équipement de la même ferme : ouvre "Nouvelle intervention" pré-remplie avec la copie. */
 export function DupliquerDialog({ intervention, onOpenChange }: { intervention: Intervention | null; onOpenChange: (o: boolean) => void }) {
   const { equipements } = useStore();
   const navigate = useNavigate();
-  const source = intervention ? equipements.find((e) => e.id === intervention.equipementId) : undefined;
-  const autres = source ? equipements.filter((e) => e.fermeId === source.fermeId && e.id !== source.id) : [];
+  const source = intervention?.equipementId ? equipements.find((e) => e.id === intervention.equipementId) : undefined;
+  // Depuis une intervention hors robot, tous les robots de sa ferme sont proposés.
+  const fermeId = intervention ? fermeIdDe(intervention, source) : null;
+  const autres = fermeId ? equipements.filter((e) => e.fermeId === fermeId && e.id !== source?.id) : [];
 
   function choisir(equipementId: string) {
     if (!intervention) return;

@@ -2,13 +2,13 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, CloudUpload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { listerBrouillons } from "@/lib/brouillon";
+import { fermeDeCible, listerBrouillons } from "@/lib/brouillon";
 import { useStore } from "@/lib/store";
-import { formatDate, LIBELLE_TYPE, type BrouillonEnAttente } from "@/lib/traite";
+import { AUTRE_EQUIPEMENT, formatDate, LIBELLE_TYPE, type BrouillonEnAttente } from "@/lib/traite";
 
 /** Rapports restés sur cet appareil pour des équipements de la concession affichée ; relus au retour du réseau ou de l'écran. */
 function useBrouillonsEnAttente(): BrouillonEnAttente[] {
-  const { equipements } = useStore();
+  const { equipements, fermes } = useStore();
   const [brouillons, setBrouillons] = useState<BrouillonEnAttente[]>([]);
   useEffect(() => {
     const relire = () => setBrouillons(listerBrouillons());
@@ -21,8 +21,13 @@ function useBrouillonsEnAttente(): BrouillonEnAttente[] {
       document.removeEventListener("visibilitychange", relire);
     };
   }, []);
-  const connus = new Set(equipements.map((e) => e.id));
-  return brouillons.filter((b) => connus.has(b.equipementId));
+  return brouillons.filter((b) => cibleConnue(b.equipementId, equipements, fermes));
+}
+
+/** La cible d'un brouillon (équipement, ou ferme pour « Autre (hors robot) ») existe-t-elle dans la concession affichée ? */
+function cibleConnue(cible: string, equipements: readonly { id: string }[], fermes: readonly { id: string }[]): boolean {
+  const fermeId = fermeDeCible(cible);
+  return fermeId ? fermes.some((f) => f.id === fermeId) : equipements.some((e) => e.id === cible);
 }
 
 /** Accueil : rappelle les rapports saisis mais jamais envoyés (zone blanche), avec un accès direct pour les envoyer. */
@@ -37,21 +42,23 @@ export function BandeauBrouillons() {
         <CloudUpload className="size-6 shrink-0" aria-hidden />
         {n} rapport{n > 1 ? "s" : ""} en attente sur cet appareil
       </h2>
-      <p className="mt-1 leading-snug">Pas encore envoyé{n > 1 ? "s" : ""}. Ouvrez-le{n > 1 ? "s" : ""}, relisez, puis appuyez sur Enregistrer.</p>
+      <p className="mt-1 leading-snug">Pas encore envoyé{n > 1 ? "s" : ""}. Ouvrez-le{n > 1 ? "s" : ""}, relisez, puis appuyez sur « Valider l'intervention ».</p>
       <ul className="mt-3 flex flex-col gap-2">
         {brouillons.map((b) => {
-          const eq = equipements.find((e) => e.id === b.equipementId);
-          const ferme = fermes.find((f) => f.id === eq?.fermeId);
+          const horsRobot = fermeDeCible(b.equipementId);
+          const eq = horsRobot ? undefined : equipements.find((e) => e.id === b.equipementId);
+          const ferme = fermes.find((f) => f.id === (horsRobot ?? eq?.fermeId));
           return (
             <li key={b.equipementId}>
               <Link
-                to="/equipements/$equipementId/intervention"
-                params={{ equipementId: b.equipementId }}
+                {...(horsRobot
+                  ? { to: "/fermes/$fermeId/intervention" as const, params: { fermeId: horsRobot } }
+                  : { to: "/equipements/$equipementId/intervention" as const, params: { equipementId: b.equipementId } })}
                 className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border-2 border-warning bg-card px-4 py-2 text-foreground hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring"
               >
                 <span className="min-w-0">
                   <span className="block truncate text-lg font-bold">
-                    {ferme?.nom ?? "—"} · {eq?.nom ?? "—"}
+                    {ferme?.nom ?? "—"} · {horsRobot ? AUTRE_EQUIPEMENT : (eq?.nom ?? "—")}
                   </span>
                   <span className="block truncate text-sm text-muted-foreground">
                     {LIBELLE_TYPE[b.type]}
@@ -73,24 +80,30 @@ export function BandeauBrouillons() {
 
 /** Sur tous les écrans : dès que le réseau revient, propose d'envoyer les rapports restés sur l'appareil. */
 export function AlerteRetourReseau() {
-  const { equipements, profil } = useStore();
+  const { equipements, fermes, profil } = useStore();
   const navigate = useNavigate();
   const inspection = profil.inspection;
   useEffect(() => {
     if (inspection) return;
     const prevenir = () => {
-      const connus = new Set(equipements.map((e) => e.id));
-      const attente = listerBrouillons().filter((b) => connus.has(b.equipementId));
+      const attente = listerBrouillons().filter((b) => cibleConnue(b.equipementId, equipements, fermes));
       const premier = attente[0];
       if (!premier) return;
       toast.info(`Réseau revenu : ${attente.length} rapport${attente.length > 1 ? "s" : ""} en attente sur cet appareil.`, {
         id: "brouillons-attente",
         duration: 20000,
-        action: { label: "Envoyer", onClick: () => void navigate({ to: "/equipements/$equipementId/intervention", params: { equipementId: premier.equipementId } }) },
+        action: {
+          label: "Envoyer",
+          onClick: () => {
+            const horsRobot = fermeDeCible(premier.equipementId);
+            if (horsRobot) void navigate({ to: "/fermes/$fermeId/intervention", params: { fermeId: horsRobot } });
+            else void navigate({ to: "/equipements/$equipementId/intervention", params: { equipementId: premier.equipementId } });
+          },
+        },
       });
     };
     window.addEventListener("online", prevenir);
     return () => window.removeEventListener("online", prevenir);
-  }, [equipements, inspection, navigate]);
+  }, [equipements, fermes, inspection, navigate]);
   return null;
 }

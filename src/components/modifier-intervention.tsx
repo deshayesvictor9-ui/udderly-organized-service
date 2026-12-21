@@ -1,4 +1,4 @@
-import { Pencil, X } from "lucide-react";
+import { Loader2, Pencil, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { BandeauGarantie } from "@/components/garantie";
@@ -7,6 +7,13 @@ import { SelecteurPieces } from "@/components/pieces-intervention";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStore } from "@/lib/store";
 import {
+  AUTRE_EQUIPEMENT,
+  AUTRE_LIBELLE_MAX,
+  champsManquants,
+  fermeIdDe,
+  LIBELLE_CHAMP,
+  libelleModele,
+  nomEquipementDe,
   astreinteDetectee,
   dureeHoraire,
   explicationAstreinte,
@@ -18,6 +25,7 @@ import {
   sousGarantie,
   texteCompteRendu,
   VISITES_CYCLE,
+  type ChampObligatoire,
   type Intervention,
   type Piece,
   type TypeIntervention,
@@ -26,6 +34,9 @@ import {
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 
 type Saisie = {
+  /** Robot de la ferme, ou "" pour « Autre (hors robot) ». */
+  equipementId: string;
+  autreLibelle: string;
   type: TypeIntervention;
   date: string;
   heures: string;
@@ -45,6 +56,8 @@ type Saisie = {
 function depuis(i: Intervention): Saisie {
   const duree = i.dureeMinutes ?? 0;
   return {
+    equipementId: i.equipementId ?? "",
+    autreLibelle: i.autreLibelle ?? "",
     type: i.type,
     date: i.date,
     heures: duree > 0 ? String(Math.floor(duree / 60)) : "",
@@ -71,9 +84,13 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   const [nouvelles, setNouvelles] = useState<PhotoChoisie[]>([]);
   const [preparation, setPreparation] = useState(false);
   const [envoi, setEnvoi] = useState(false);
+  const [signale, setSignale] = useState(false);
   if (!peutModifierIntervention(profil, i)) return null;
 
-  const eq = equipements.find((e) => e.id === i.equipementId);
+  const origine = i.equipementId ? equipements.find((e) => e.id === i.equipementId) : undefined;
+  const fermeId = fermeIdDe(i, origine);
+  const eqsFerme = fermeId ? equipements.filter((e) => e.fermeId === fermeId) : [];
+  const eq = s.equipementId ? equipements.find((e) => e.id === s.equipementId) : undefined;
   const depannage = s.type === "depannage";
   const maj = <K extends keyof Saisie>(champ: K, valeur: Saisie[K]) => setS((p) => ({ ...p, [champ]: valeur }));
   const heureDebut = minutesDeHeure(s.heureDebut) !== null ? s.heureDebut : "";
@@ -87,6 +104,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   function ouvrir() {
     setS(depuis(i));
     setNouvelles([]);
+    setSignale(false);
     setOuvert(true);
   }
   function fermer() {
@@ -95,9 +113,24 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
     setOuvert(false);
   }
 
+  // Mêmes champs obligatoires qu'à la création. Le temps passé n'est exigé que si le rapport en portait déjà un :
+  // corriger une faute sur un ancien rapport sans durée ne doit pas obliger à en inventer une.
+  const sansTemps = !i.dureeMinutes && !(i.heureDebut && i.heureFin);
+  const absents = champsManquants({ technicien: i.technicien || "-", date: s.date, ferme: true, equipement: true, dureeMinutes: sansTemps ? 1 : (duree ?? 0), heureDebut: heureDebut || null, heureFin: heureFin || null, compteRendu: s.compteRendu });
+  const invalide = (champ: ChampObligatoire) => signale && absents.includes(champ);
+
   async function enregistrer(e: FormEvent) {
     e.preventDefault();
     if (envoi) return;
+    setSignale(true);
+    const premier = absents[0];
+    if (premier) {
+      toast.error(`Il manque : ${absents.map((c) => LIBELLE_CHAMP[c]).join(", ")}.`, { id: "champs-manquants" });
+      const champ = document.getElementById(`modif-${premier}`);
+      champ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      champ?.focus({ preventScroll: true });
+      return;
+    }
     setEnvoi(true);
     try {
       // Une photo déjà envoyée lors d'un essai précédent n'est pas renvoyée.
@@ -111,12 +144,14 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
       }
       await modifierIntervention({
         id: i.id,
+        equipementId: s.equipementId || null,
+        autreLibelle: s.equipementId ? "" : s.autreLibelle.trim(),
         date: s.date,
         type: s.type,
         dureeMinutes: duree,
         compteRendu: s.compteRendu.trim(),
         remarques: depannage ? "" : s.remarques.trim(),
-        numeroVisite: depannage ? null : s.visite,
+        numeroVisite: depannage || !s.equipementId ? null : s.visite,
         astreinte,
         heureDebut,
         heureFin,
@@ -146,11 +181,40 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
           <DialogHeader className="border-b border-border p-5 pr-12 text-left">
             <DialogTitle className="font-display text-2xl">Modifier l'intervention</DialogTitle>
             <DialogDescription className="text-base">
-              {eq?.nom ?? "Équipement"} · intervention du {formatDate(i.date)}. Vous seul pouvez modifier ce rapport.
+              {nomEquipementDe(i, origine)} · intervention du {formatDate(i.date)}. Vous seul pouvez modifier ce rapport.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={enregistrer} className="flex min-h-0 flex-1 flex-col">
+          <form onSubmit={enregistrer} noValidate className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
+              <div className="flex flex-col gap-3">
+                <label className={ETIQUETTE}>
+                  Équipement
+                  <select className="field font-normal" value={s.equipementId} onChange={(e) => maj("equipementId", e.target.value)}>
+                    {eqsFerme.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.nom}
+                        {libelleModele(e) ? ` — ${libelleModele(e)}` : ""}
+                      </option>
+                    ))}
+                    <option value="">{AUTRE_EQUIPEMENT}</option>
+                  </select>
+                </label>
+                {!s.equipementId && (
+                  <label className={ETIQUETTE}>
+                    <span>
+                      Précision <span className="font-normal text-muted-foreground">(facultatif)</span>
+                    </span>
+                    <input
+                      className="field font-normal"
+                      value={s.autreLibelle}
+                      onChange={(e) => maj("autreLibelle", e.target.value)}
+                      maxLength={AUTRE_LIBELLE_MAX}
+                      placeholder="Préciser si besoin : compresseur, tank, lavage, extérieur..."
+                    />
+                  </label>
+                )}
+              </div>
+
               <div role="radiogroup" aria-label="Type d'intervention" className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-primary bg-card p-1.5">
                 {(["depannage", "preventif"] as const).map((t) => (
                   <button
@@ -169,9 +233,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className={ETIQUETTE}>
                   Date
-                  <input type="date" className="field font-normal" value={s.date} onChange={(e) => maj("date", e.target.value)} required />
+                  <input id="modif-date" type="date" className="field font-normal" value={s.date} onChange={(e) => maj("date", e.target.value)} aria-invalid={invalide("date")} aria-required />
                 </label>
-                {!depannage && (
+                {!depannage && s.equipementId && (
                   <label className={ETIQUETTE}>
                     Numéro de visite (cycle 1 à {VISITES_CYCLE})
                     <select className="field font-normal" value={s.visite} onChange={(e) => maj("visite", Number(e.target.value))}>
@@ -187,14 +251,14 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
 
               {(
                 <fieldset>
-                  <legend className="font-semibold">Temps passé{!depannage && <span className="font-normal text-muted-foreground"> (optionnel)</span>}</legend>
+                  <legend className="font-semibold">Temps passé{sansTemps && <span className="font-normal text-muted-foreground"> (optionnel)</span>}</legend>
                   <div className="mt-1.5 grid grid-cols-2 gap-3">
                     <label className="flex items-center gap-2">
-                      <input type="number" inputMode="numeric" min={0} max={24} className="field" value={s.heures} onChange={(e) => maj("heures", e.target.value)} placeholder="0" aria-label="Heures" />
+                      <input type="number" inputMode="numeric" min={0} max={24} className="field" value={s.heures} onChange={(e) => maj("heures", e.target.value)} placeholder="0" aria-label="Heures" id="modif-temps" aria-invalid={invalide("temps")} />
                       <span className="font-semibold">heures</span>
                     </label>
                     <label className="flex items-center gap-2">
-                      <input type="number" inputMode="numeric" min={0} max={59} className="field" value={s.minutes} onChange={(e) => maj("minutes", e.target.value)} placeholder="0" aria-label="Minutes" />
+                      <input type="number" inputMode="numeric" min={0} max={59} className="field" value={s.minutes} onChange={(e) => maj("minutes", e.target.value)} placeholder="0" aria-label="Minutes" aria-invalid={invalide("temps")} />
                       <span className="font-semibold">minutes</span>
                     </label>
                   </div>
@@ -209,7 +273,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                   onChange={(e) => maj("compteRendu", e.target.value)}
                   placeholder="Décris le problème constaté et les travaux effectués..."
                   maxLength={10000}
-                  required
+                  id="modif-compteRendu"
+                  aria-invalid={invalide("compteRendu")}
+                  aria-required
                 />
               </label>
 
@@ -283,8 +349,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
               <button type="button" className="tap tap-outline w-full" onClick={fermer} disabled={envoi}>
                 Annuler
               </button>
-              <button type="submit" className="tap tap-action w-full" disabled={envoi || preparation}>
-                {envoi ? "Enregistrement…" : preparation ? "Préparation des photos…" : "Enregistrer les modifications"}
+              <button type="submit" className="tap tap-primary w-full shadow-[0_6px_18px_rgb(0_49_102/0.4)] disabled:opacity-80" disabled={envoi || preparation} aria-busy={envoi}>
+                {envoi && <Loader2 className="size-6 shrink-0 animate-spin" aria-hidden />}
+                {envoi ? "Enregistrement…" : preparation ? "Préparation des photos…" : "Valider l'intervention"}
               </button>
             </div>
           </form>

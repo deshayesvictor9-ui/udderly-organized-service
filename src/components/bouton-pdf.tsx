@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import { remettreFichier } from "@/lib/telechargement";
-import { donneesRapport, lienMailSecretariat, type DonneesRapport, type Intervention } from "@/lib/traite";
+import { donneesRapport, fermeIdDe, lienMailSecretariat, type DonneesRapport, type Intervention } from "@/lib/traite";
 import { cn } from "@/lib/utils";
 
 const charger = () => import("@/lib/rapport-pdf");
@@ -14,8 +14,10 @@ type Props = { intervention: Intervention; compact?: boolean; className?: string
 function useDonneesRapport(intervention: Intervention): () => DonneesRapport {
   const { concession, equipements, fermes } = useStore();
   return () => {
-    const eq = equipements.find((e) => e.id === intervention.equipementId);
-    const ferme = fermes.find((f) => f.id === eq?.fermeId);
+    const eq = intervention.equipementId ? equipements.find((e) => e.id === intervention.equipementId) : undefined;
+    // Hors robot : la ferme est portée par l'intervention ; le rapport affiche « Autre (hors robot) » ou la précision saisie.
+    const fermeId = fermeIdDe(intervention, eq);
+    const ferme = fermeId ? fermes.find((f) => f.id === fermeId) : undefined;
     return donneesRapport(concession, intervention, eq, ferme);
   };
 }

@@ -3,17 +3,18 @@ import { ChevronRight, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
 import { useHistoriqueDe } from "@/lib/store";
-import { compteRendu, formatDate, formatTemps, libelleIntervention, trierParDateDesc, type Equipement } from "@/lib/traite";
+import { compteRendu, formatDate, formatTemps, libelleIntervention, nomEquipementDe, trierParDateDesc, type Equipement, type Intervention } from "@/lib/traite";
 
 const PAS = 20;
 
-/** Historique complet d'une ferme : les interventions de tous ses équipements (lien par l'équipement), récentes en premier. */
+/** Historique complet d'une ferme : les interventions de tous ses équipements et celles « hors robot » de la ferme, récentes en premier. */
 export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: string; equipements: Equipement[]; /** Ouvre le détail de l'intervention, sans quitter la fiche. */ onOuvrir: (interventionId: string) => void }) {
   // Les fiches gardent tout l'historique : les archives de plus de 12 mois sont lues pour cette ferme seulement.
-  const { interventions, chargement, erreur } = useHistoriqueDe(equipements.map((e) => e.id));
+  const { interventions, chargement, erreur } = useHistoriqueDe(equipements.map((e) => e.id), true, fermeId);
   const [visibles, setVisibles] = useState(PAS);
   useEffect(() => setVisibles(PAS), [fermeId]);
   const noms = new Map(equipements.map((e) => [e.id, e.nom]));
+  const nomDe = (i: Intervention) => (i.equipementId === null ? nomEquipementDe(i) : (noms.get(i.equipementId) ?? "l'équipement"));
   const historique = trierParDateDesc(interventions);
 
   return (
@@ -51,7 +52,7 @@ export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: s
                 <button
                   type="button"
                   onClick={() => onOuvrir(i.id)}
-                  aria-label={`Ouvrir le détail de l'intervention du ${formatDate(i.date)} sur ${noms.get(i.equipementId) ?? "l'équipement"}`}
+                  aria-label={`Ouvrir le détail de l'intervention du ${formatDate(i.date)} sur ${nomDe(i)}`}
                   className="panel block w-full p-4 text-left hover:border-primary focus-visible:outline-3 focus-visible:outline-ring"
                 >
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -63,7 +64,7 @@ export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: s
                     {depannage && <span className="font-semibold">{formatTemps(i)}</span>}
                   </span>
                   <span className="mt-1 flex flex-wrap items-center gap-x-3 text-muted-foreground">
-                    <span className="font-semibold text-foreground">{noms.get(i.equipementId)}</span>
+                    <span className="font-semibold text-foreground">{nomDe(i)}</span>
                     <span className="flex items-center gap-1.5">
                       <Wrench className="size-4 shrink-0" aria-hidden />
                       {i.technicien}

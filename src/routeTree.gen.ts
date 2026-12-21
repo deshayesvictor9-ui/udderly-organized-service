@@ -25,6 +25,7 @@ import { Route as AuthenticatedSuperAdminRouteImport } from './routes/_authentic
 import { Route as AuthenticatedEquipementsEquipementIdRouteImport } from './routes/_authenticated/equipements.$equipementId'
 import { Route as AuthenticatedFermesFermeIdRouteImport } from './routes/_authenticated/fermes.$fermeId'
 import { Route as AuthenticatedEquipementsEquipementIdInterventionRouteImport } from './routes/_authenticated/equipements.$equipementId_.intervention'
+import { Route as AuthenticatedFermesFermeIdInterventionRouteImport } from './routes/_authenticated/fermes.$fermeId_.intervention'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -111,6 +112,12 @@ const AuthenticatedEquipementsEquipementIdInterventionRoute =
     path: '/equipements/$equipementId/intervention',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedFermesFermeIdInterventionRoute =
+  AuthenticatedFermesFermeIdInterventionRouteImport.update({
+    id: '/fermes/$fermeId_/intervention',
+    path: '/fermes/$fermeId/intervention',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -128,6 +135,7 @@ export interface FileRoutesByFullPath {
   '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
   '/equipements/$equipementId/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
+  '/fermes/$fermeId/intervention': typeof AuthenticatedFermesFermeIdInterventionRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
@@ -145,6 +153,7 @@ export interface FileRoutesByTo {
   '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
   '/equipements/$equipementId/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
+  '/fermes/$fermeId/intervention': typeof AuthenticatedFermesFermeIdInterventionRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -164,6 +173,7 @@ export interface FileRoutesById {
   '/_authenticated/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/_authenticated/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
   '/_authenticated/equipements/$equipementId_/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
+  '/_authenticated/fermes/$fermeId_/intervention': typeof AuthenticatedFermesFermeIdInterventionRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -183,6 +193,7 @@ export interface FileRouteTypes {
     | '/equipements/$equipementId'
     | '/fermes/$fermeId'
     | '/equipements/$equipementId/intervention'
+    | '/fermes/$fermeId/intervention'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
@@ -200,6 +211,7 @@ export interface FileRouteTypes {
     | '/equipements/$equipementId'
     | '/fermes/$fermeId'
     | '/equipements/$equipementId/intervention'
+    | '/fermes/$fermeId/intervention'
   id:
     | '__root__'
     | '/_authenticated'
@@ -218,6 +230,7 @@ export interface FileRouteTypes {
     | '/_authenticated/equipements/$equipementId'
     | '/_authenticated/fermes/$fermeId'
     | '/_authenticated/equipements/$equipementId_/intervention'
+    | '/_authenticated/fermes/$fermeId_/intervention'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -339,6 +352,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedEquipementsEquipementIdInterventionRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/fermes/$fermeId_/intervention': {
+      id: '/_authenticated/fermes/$fermeId_/intervention'
+      path: '/fermes/$fermeId/intervention'
+      fullPath: '/fermes/$fermeId/intervention'
+      preLoaderRoute: typeof AuthenticatedFermesFermeIdInterventionRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
@@ -357,6 +377,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedEquipementsEquipementIdRoute: typeof AuthenticatedEquipementsEquipementIdRoute
   AuthenticatedFermesFermeIdRoute: typeof AuthenticatedFermesFermeIdRoute
   AuthenticatedEquipementsEquipementIdInterventionRoute: typeof AuthenticatedEquipementsEquipementIdInterventionRoute
+  AuthenticatedFermesFermeIdInterventionRoute: typeof AuthenticatedFermesFermeIdInterventionRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -376,6 +397,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFermesFermeIdRoute: AuthenticatedFermesFermeIdRoute,
   AuthenticatedEquipementsEquipementIdInterventionRoute:
     AuthenticatedEquipementsEquipementIdInterventionRoute,
+  AuthenticatedFermesFermeIdInterventionRoute:
+    AuthenticatedFermesFermeIdInterventionRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

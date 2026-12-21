@@ -5,7 +5,7 @@ import { PastilleNonLus } from "@/components/chat";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useChat } from "@/lib/chat";
 import { useStore } from "@/lib/store";
-import { libelleModele, sansAccents } from "@/lib/traite";
+import { AUTRE_EQUIPEMENT, libelleModele, sansAccents } from "@/lib/traite";
 
 const ONGLET =
   "relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[0.7rem] font-semibold leading-none text-muted-foreground hover:text-foreground focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring data-[status=active]:text-primary-text";
@@ -72,7 +72,7 @@ export function BarreBasse() {
   );
 }
 
-/** Choix rapide ferme → équipement ; la ferme de l'écran en cours est proposée d'office, un équipement unique s'ouvre directement. */
+/** Choix rapide ferme → équipement ; la ferme de l'écran en cours est proposée d'office, puis un robot ou « Autre (hors robot) ». */
 function NouvelleInterventionDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { fermes, equipements } = useStore();
   const navigate = useNavigate();
@@ -92,12 +92,13 @@ function NouvelleInterventionDialog({ open, onOpenChange }: { open: boolean; onO
     onOpenChange(false);
     void navigate({ to: "/equipements/$equipementId/intervention", params: { equipementId } });
   };
-  const choisir = (id: string) => {
-    const eqs = equipements.filter((e) => e.fermeId === id);
-    const seul = eqs.length === 1 ? eqs[0] : undefined;
-    if (seul) ouvrir(seul.id);
-    else setFermeId(id);
+  // Hors robot (tank, compresseur, lavage…) : l'intervention est rattachée à la ferme.
+  const ouvrirAutre = (id: string) => {
+    onOpenChange(false);
+    void navigate({ to: "/fermes/$fermeId/intervention", params: { fermeId: id } });
   };
+  // Le choix de l'équipement est toujours proposé : un robot de la ferme ou « Autre (hors robot) ».
+  const choisir = (id: string) => setFermeId(id);
 
   const ferme = fermes.find((f) => f.id === fermeId);
   const eqs = ferme ? equipements.filter((e) => e.fermeId === ferme.id) : [];
@@ -119,14 +120,10 @@ function NouvelleInterventionDialog({ open, onOpenChange }: { open: boolean; onO
                 <span className="shrink-0 text-base font-normal text-muted-foreground">{libelleModele(e) || e.categorie}</span>
               </button>
             ))}
-            {eqs.length === 0 && (
-              <>
-                <p className="panel p-4 text-center">Cette ferme n'a pas encore d'équipement. Ajoutez-en un depuis « Gérer », sur sa fiche.</p>
-                <Link to="/fermes/$fermeId" params={{ fermeId: ferme.id }} className="tap tap-primary w-full" onClick={() => onOpenChange(false)}>
-                  Ouvrir la fiche de la ferme
-                </Link>
-              </>
-            )}
+            <button type="button" className="tap tap-outline min-h-16 w-full justify-between border-dashed text-xl" onClick={() => ouvrirAutre(ferme.id)}>
+              <span className="min-w-0 truncate">{AUTRE_EQUIPEMENT}</span>
+              <span className="shrink-0 text-base font-normal text-muted-foreground">Tank, compresseur…</span>
+            </button>
             <button type="button" className="tap min-h-12 justify-start px-2 text-primary-text underline underline-offset-4" onClick={() => setFermeId("")}>
               <ArrowLeft className="size-5" aria-hidden />
               Choisir une autre ferme

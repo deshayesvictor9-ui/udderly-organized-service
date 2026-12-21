@@ -21,9 +21,11 @@ export async function droitsDe(supabase: Client, userId: string): Promise<Droits
 }
 
 /** Photos des interventions de ces équipements, à retirer du dossier après la suppression. */
-export async function photosDesEquipements(admin: Client, equipementIds: string[], concessionId: string): Promise<string[]> {
-  if (equipementIds.length === 0) return [];
-  const lignes = await admin.from("interventions").select("photo_urls").in("equipement_id", equipementIds).eq("concession_id", concessionId).limit(10000);
+export async function photosDesEquipements(admin: Client, equipementIds: string[], concessionId: string, /** Suppression d'une ferme : ses interventions hors robot comprises. */ fermeId?: string): Promise<string[]> {
+  if (equipementIds.length === 0 && !fermeId) return [];
+  const requete = admin.from("interventions").select("photo_urls").eq("concession_id", concessionId);
+  const duRobot = equipementIds.length > 0 ? `equipement_id.in.(${equipementIds.join(",")})` : "";
+  const lignes = await (fermeId ? requete.or([duRobot, `ferme_id.eq.${fermeId}`].filter(Boolean).join(",")) : requete.in("equipement_id", equipementIds)).limit(10000);
   if (lignes.error) {
     console.error("photosDesEquipements:", lignes.error.message);
     return [];
