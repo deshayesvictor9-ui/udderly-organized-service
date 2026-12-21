@@ -3,7 +3,7 @@ import { ChevronRight, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
 import { useHistoriqueDe } from "@/lib/store";
-import { formatDate, formatTemps, libelleIntervention, trierParDateDesc, type Equipement } from "@/lib/traite";
+import { compteRendu, formatDate, formatTemps, libelleIntervention, trierParDateDesc, type Equipement } from "@/lib/traite";
 
 const PAS = 20;
 
@@ -45,6 +45,7 @@ export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: s
         <ol className="mt-3 flex flex-col gap-3">
           {historique.slice(0, visibles).map((i) => {
             const depannage = i.type === "depannage";
+            const cr = compteRendu(i);
             return (
               <li key={i.id}>
                 <button
@@ -68,16 +69,11 @@ export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: s
                       {i.technicien}
                     </span>
                   </span>
-                  {depannage && i.probleme && (
-                    <span className="mt-2 block leading-snug">
-                      <span className="font-bold">Problème constaté : </span>
-                      {i.probleme}
-                    </span>
-                  )}
-                  {i.travaux && (
-                    <span className="mt-1 block leading-snug">
+                  {cr.principal && <span className="mt-2 block whitespace-pre-line leading-snug">{cr.principal}</span>}
+                  {cr.complement && (
+                    <span className="mt-1 block whitespace-pre-line leading-snug">
                       <span className="font-bold">Travaux effectués : </span>
-                      {i.travaux}
+                      {cr.complement}
                     </span>
                   )}
                   {i.remarques && <span className="mt-1 block italic text-muted-foreground">Remarque : {i.remarques}</span>}

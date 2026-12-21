@@ -1,3 +1,5 @@
 # src/lib rules
 
 - Interventions cache (`useStore().interventions`) holds only the recent window plus every report not yet processed in Codial; screens that need an entity's full history use `useHistoriqueDe(equipementIds)`, and the full archive loads only through `chargerHistoriqueComplet()`. Why: the full table is too heavy for phones.
+- An intervention has one report text: stored in `problem_description` with `work_done` empty, shown everywhere through `compteRendu()` (legacy `work_done` only as a complement). Preventive reports are moved there right after creation by `rangerCompteRendu`. Why: the creation RPC blanks `problem_description` for preventives and the schema is not ours to change.
+- Editing an intervention goes only through `modifierIntervention` (`interventions.functions.ts`): author (`tech_id`) only, refused during Super-Admin inspection, admin client for the row, parts and photos; screens gate with `peutModifierIntervention()`. Deletion stays a separate admin-only path. Why: browsers have no update grant on those columns, and a hidden button is not a permission.

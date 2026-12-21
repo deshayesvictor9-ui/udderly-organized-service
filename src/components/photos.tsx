@@ -96,13 +96,15 @@ type Props = {
   /** Prévient quand des photos sont en cours de compression : l'envoi doit attendre. */
   onPreparation?: (enCours: boolean) => void;
   disabled?: boolean;
+  /** Photos déjà enregistrées sur l'intervention (modification) : elles comptent dans le maximum. */
+  dejaPrises?: number;
 };
 
-export function SelecteurPhotos({ photos, onChange, onPreparation, disabled }: Props) {
+export function SelecteurPhotos({ photos, onChange, onPreparation, disabled, dejaPrises = 0 }: Props) {
   const fichier = useRef<HTMLInputElement>(null);
   const [enCours, setEnCours] = useState(false);
   const [ouverte, setOuverte] = useState<string | null>(null);
-  const places = PHOTOS_MAX - photos.length;
+  const places = PHOTOS_MAX - photos.length - dejaPrises;
 
   async function ajouter(choisis: File[]) {
     if (choisis.length > places) toast.error(`${PHOTOS_MAX} photos au plus par intervention.`);
@@ -117,7 +119,7 @@ export function SelecteurPhotos({ photos, onChange, onPreparation, disabled }: P
         toast.error("Cette image n'a pas pu être lue. Essayez une autre photo.");
       }
     }
-    if (ajoutees.length > 0) onChange((avant) => [...avant, ...ajoutees].slice(0, PHOTOS_MAX));
+    if (ajoutees.length > 0) onChange((avant) => [...avant, ...ajoutees].slice(0, Math.max(0, PHOTOS_MAX - dejaPrises)));
     setEnCours(false);
     onPreparation?.(false);
   }
@@ -152,9 +154,9 @@ export function SelecteurPhotos({ photos, onChange, onPreparation, disabled }: P
       )}
       <button type="button" className="tap tap-outline mt-3 w-full" onClick={() => fichier.current?.click()} disabled={disabled || enCours || places <= 0}>
         <ImagePlus className="size-7 shrink-0" aria-hidden />
-        {enCours ? "Préparation…" : places <= 0 ? `${PHOTOS_MAX} photos ajoutées` : "Prendre / Ajouter une photo"}
+        {enCours ? "Préparation…" : places <= 0 ? `${PHOTOS_MAX} photos au plus` : "Prendre / Ajouter une photo"}
       </button>
-      <p className="mt-2 text-sm text-muted-foreground">Les photos sont allégées avant l'envoi et gardées dans le brouillon sur cet appareil.</p>
+      <p className="mt-2 text-sm text-muted-foreground">{dejaPrises > 0 ? "Les photos sont allégées avant l'envoi." : "Les photos sont allégées avant l'envoi et gardées dans le brouillon sur cet appareil."}</p>
       <input
         ref={fichier}
         type="file"

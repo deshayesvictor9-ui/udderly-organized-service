@@ -6,7 +6,7 @@ import { Pastille } from "@/components/identite-technique";
 import { Page } from "@/components/page";
 import { useFileAttente } from "@/lib/file-attente";
 import { useStore } from "@/lib/store";
-import { aujourdhui, compteursCompresseurs, formatDateCourte, grouperParSecteur, LIBELLE_COMPRESSEUR, listeCompresseurs, sansAccents, type EcheanceCompresseur, type Ferme, type StatutCompresseur } from "@/lib/traite";
+import { aujourdhui, compteursCompresseurs, libellePeriodicite, formatDateCourte, grouperParSecteur, LIBELLE_COMPRESSEUR, listeCompresseurs, sansAccents, type EcheanceCompresseur, type Ferme, type StatutCompresseur } from "@/lib/traite";
 
 const DESCRIPTION = "Entretien des compresseurs de toutes les fermes : dernière date, échéance, validation rapide et périodicité.";
 const STATUTS: readonly StatutCompresseur[] = ["retard", "a-faire", "a-jour"];
@@ -71,7 +71,7 @@ function Compresseurs() {
               <dd className="font-semibold">{echeance.dernier ? formatDateCourte(echeance.dernier) : "Jamais noté"}</dd>
             </div>
             <div>
-              <dt className="text-sm text-muted-foreground">Échéance ({ferme.intervalleCompresseur} an{ferme.intervalleCompresseur > 1 ? "s" : ""})</dt>
+              <dt className="text-sm text-muted-foreground">Échéance ({libellePeriodicite(ferme.intervalleCompresseur)})</dt>
               <dd className="font-semibold">{echeance.echeance ? formatDateCourte(echeance.echeance) : "À faire"}</dd>
             </div>
           </dl>
@@ -102,7 +102,7 @@ function Compresseurs() {
     <Page>
       <OngletsEntretien />
       <h1 className="text-4xl font-bold leading-tight">Compresseurs</h1>
-      <p className="mt-1 text-lg text-muted-foreground">Entretien du compresseur de chaque ferme, tous les 4 ans par défaut.</p>
+      <p className="mt-1 text-lg text-muted-foreground">Entretien du compresseur de chaque ferme, tous les ans par défaut (périodicité modifiable par ferme).</p>
 
       {profil.inspection && (
         <p role="status" className="mt-3 rounded-xl border-2 border-border bg-secondary px-4 py-3 font-semibold leading-snug text-secondary-foreground">

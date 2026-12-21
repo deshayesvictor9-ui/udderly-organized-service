@@ -105,15 +105,16 @@ function dessiner(d: DonneesRapport, echelle: number): jsPDF {
     },
   });
 
-  // Dépannage : temps + problème + travaux. Préventif : travaux + remarques, jamais de temps.
+  // Dépannage : temps + compte-rendu. Préventif : compte-rendu + remarques, jamais de temps. « Travaux » : complément des anciens rapports.
   const blocs: [string, string][] = depannage
     ? [
         ["TEMPS PASSÉ", formatTemps(d)],
-        ["PROBLÈME CONSTATÉ", d.probleme || "-"],
-        ["TRAVAUX EFFECTUÉS", d.travaux || "-"],
+        ["COMPTE-RENDU / TRAVAUX EFFECTUÉS", d.probleme || "-"],
+        ...(d.travaux ? ([["TRAVAUX EFFECTUÉS", d.travaux]] satisfies [string, string][]) : []),
       ]
     : [
-        ["TRAVAUX EFFECTUÉS", d.travaux || "-"],
+        ["COMPTE-RENDU / TRAVAUX EFFECTUÉS", d.probleme || "-"],
+        ...(d.travaux ? ([["TRAVAUX EFFECTUÉS", d.travaux]] satisfies [string, string][]) : []),
         ["REMARQUES SPÉCIALES MAINTENANCE", d.remarques || "Aucune"],
       ];
   for (const [nom, texte] of blocs) {

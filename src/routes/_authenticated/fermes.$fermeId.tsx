@@ -17,7 +17,7 @@ import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useHistoriqueDe, useStore } from "@/lib/store";
-import { aujourdhui, echeanceCompresseur, formatDateCourte, docsPourFerme, libelleModele, pannesRecurrentes, lienTelephone, parcRobots, resumeFerme, tableRemplacements } from "@/lib/traite";
+import { aujourdhui, echeanceCompresseur, libellePeriodicite, formatDateCourte, docsPourFerme, libelleModele, pannesRecurrentes, lienTelephone, parcRobots, resumeFerme, tableRemplacements } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
   head: () => ({
@@ -156,7 +156,7 @@ function FicheFerme() {
                 <dd className="text-lg font-semibold">{compresseur.dernier ? formatDateCourte(compresseur.dernier) : "Jamais noté"}</dd>
               </div>
               <div>
-                <dt className="text-sm text-muted-foreground">Échéance (tous les {ferme.intervalleCompresseur || 4} ans)</dt>
+                <dt className="text-sm text-muted-foreground">Échéance ({libellePeriodicite(ferme.intervalleCompresseur)})</dt>
                 <dd className={"text-lg font-semibold " + (compresseur.statut === "retard" ? "text-destructive" : "")}>{compresseur.echeance ? formatDateCourte(compresseur.echeance) : "—"}</dd>
               </div>
             </dl>

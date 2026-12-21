@@ -269,7 +269,8 @@ export async function creerIntervention(i: SaisieIntervention): Promise<string> 
       p_tech_name: i.technicien,
       p_duration_minutes: i.dureeMinutes ?? 0,
       p_problem_description: i.probleme,
-      p_work_done: i.travaux,
+      // La base vide le compte-rendu d'un préventif à la création : il voyage dans les travaux, puis est rangé à sa place juste après (store).
+      p_work_done: i.travaux || (i.type === "preventif" ? i.probleme : ""),
       p_maintenance_remarks: i.remarques,
       p_parts: pieces,
       p_visit_number: i.numeroVisite ?? 1, // ignoré par la base pour un dépannage

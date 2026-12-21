@@ -1,4 +1,5 @@
 import { HorairesIntervention } from "@/components/horaires-intervention";
+import { BoutonModifierIntervention } from "@/components/modifier-intervention";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CalendarCheck, CalendarClock, Copy, Lock, Pencil, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -18,7 +19,7 @@ import { EncartRappels } from "@/components/rappels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { useHistoriqueDe, useStore } from "@/lib/store";
-import { aujourdhui, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
+import { aujourdhui, compteRendu, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
   // `dupliquer` : intervention dont la copie vers un autre robot est proposée.
@@ -281,19 +282,12 @@ function FicheEquipement() {
                     <Wrench className="size-4" aria-hidden />
                     {i.technicien}
                   </p>
-                  {i.type === "depannage" && i.probleme && i.travaux ? (
-                    <>
-                      <p className="mt-2 text-lg leading-snug">
-                        <span className="font-bold">Problème constaté : </span>
-                        {i.probleme}
-                      </p>
-                      <p className="mt-1 text-lg leading-snug">
-                        <span className="font-bold">Travaux effectués : </span>
-                        {i.travaux}
-                      </p>
-                    </>
-                  ) : (
-                    <p className="mt-2 text-lg leading-snug">{i.type === "depannage" ? i.probleme || i.travaux : i.travaux}</p>
+                  <p className="mt-2 whitespace-pre-line text-lg leading-snug">{compteRendu(i).principal}</p>
+                  {compteRendu(i).complement && (
+                    <p className="mt-1 whitespace-pre-line text-lg leading-snug">
+                      <span className="font-bold">Travaux effectués : </span>
+                      {compteRendu(i).complement}
+                    </p>
                   )}
                   {i.remarques && <p className="mt-1 italic text-muted-foreground">Remarque : {i.remarques}</p>}
                   {i.pieces.length > 0 && (
@@ -321,6 +315,7 @@ function FicheEquipement() {
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     <BoutonPdf intervention={i} />
                     <BoutonMail intervention={i} />
+                    <BoutonModifierIntervention intervention={i} />
                     <HorairesIntervention intervention={i} />
                     {autresRobots && (
                       <button type="button" className="tap tap-outline w-full sm:col-span-2" onClick={() => void navigate({ to: ".", search: { dupliquer: i.id }, replace: true })}>

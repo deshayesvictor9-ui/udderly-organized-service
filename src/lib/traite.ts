@@ -621,8 +621,9 @@ export function donneesRapport(
     equipement: equipement?.nom ?? "",
     numeroSerie: equipement?.numeroSerie ?? "",
     dureeMinutes: depannage ? i.dureeMinutes : null,
-    probleme: depannage ? i.probleme : "",
-    travaux: i.travaux,
+    // Compte-rendu unique ; `travaux` ne porte plus que le complément des anciennes interventions saisies en deux champs.
+    probleme: compteRendu(i).principal,
+    travaux: compteRendu(i).complement,
     remarques: depannage ? "" : i.remarques,
     pieces: i.pieces.map((p) => ({ reference: p.reference, designation: p.designation, quantite: p.quantite, aRecommander: p.aRecommander, ...(p.sousGarantie ? { sousGarantie: true } : {}) })),
     ...(miseEnRoute && sousGarantie(miseEnRoute, i.date) ? { garantieMiseEnRoute: miseEnRoute } : {}),
@@ -718,8 +719,9 @@ export function champsDepuisDictee(brut: unknown): ChampsDictes | null {
     type,
     heures: dureeValide ? String(Math.floor(total / 60)) : "",
     minutes: dureeValide ? String(total % 60) : "",
-    probleme: depannage ? texteDicte(r["problem_description"]) : "",
-    travaux: texteDicte(r["work_done"]),
+    // Un seul compte-rendu : le problème dicté puis les travaux, dans le même champ.
+    probleme: [depannage ? texteDicte(r["problem_description"]) : "", texteDicte(r["work_done"])].filter(Boolean).join("\n"),
+    travaux: "",
     remarques: depannage ? "" : texteDicte(r["maintenance_remarks"]),
     pieces,
   };
@@ -918,10 +920,11 @@ export function lienMailSecretariat(email: string, d: DonneesRapport): string {
     `Technicien : ${d.technicien}`,
     `Ferme : ${d.ferme}${d.ville ? ` (${d.ville})` : ""}`,
     `Équipement : ${d.equipement}${d.numeroSerie ? ` (n° de série ${d.numeroSerie})` : ""}`,
-    ...(depannage ? [`Temps passé : ${formatTemps(d)}`, "", "Problème constaté :", d.probleme || "-"] : []),
+    ...(depannage ? [`Temps passé : ${formatTemps(d)}`] : []),
     "",
-    "Travaux effectués :",
-    d.travaux || "-",
+    "Compte-rendu / Travaux effectués :",
+    d.probleme || "-",
+    ...(d.travaux ? ["", "Travaux effectués :", d.travaux] : []),
     ...(depannage ? [] : ["", "Remarques spéciales maintenance :", d.remarques || "Aucune"]),
     "",
     "Pièces changées :",
@@ -1311,8 +1314,8 @@ export function copieIntervention(i: Pick<Intervention, "type" | "probleme" | "t
   const depannage = i.type === "depannage";
   return {
     type: i.type,
-    probleme: depannage ? i.probleme : "",
-    travaux: i.travaux,
+    probleme: texteCompteRendu(i),
+    travaux: "",
     remarques: depannage ? "" : i.remarques,
     pieces: i.pieces.map((p) => ({ reference: p.reference, designation: p.designation, quantite: p.quantite, aRecommander: p.aRecommander })),
     visite: depannage ? null : i.numeroVisite,
@@ -1600,7 +1603,7 @@ export function donneesBilan(
       libelle: i.type === "depannage" ? "Dépannage" : i.numeroVisite ? `Préventif — Visite ${i.numeroVisite}` : "Préventif",
       technicien: i.technicien,
       temps: i.type === "depannage" ? formatTemps(i) : "",
-      resume: (i.type === "depannage" ? [i.probleme, i.travaux] : [i.travaux, i.remarques]).map((t) => t.trim()).filter(Boolean).join(" — "),
+      resume: [compteRendu(i).principal, compteRendu(i).complement, i.type === "depannage" ? "" : i.remarques].map((t) => t.trim()).filter(Boolean).join(" — "),
     })),
     pieces: cumulerPieces(liste),
     ...(jour ? { suivi: suiviBilan(ferme, eqs.filter((e) => e.categorie === "Station de traite").map((e) => ({ nom: e.nom, dernierOptitraite: e.dernierOptitraite ?? null })), jour) } : {}),
@@ -1985,7 +1988,7 @@ export function jourMessage(date: string, maintenant: Date = new Date()): string
 // ---------------------------------------------------------------------------------------------
 
 export const SANS_SECTEUR = "Sans secteur";
-export const INTERVALLE_COMPRESSEUR_DEFAUT = 4;
+export const INTERVALLE_COMPRESSEUR_DEFAUT = 1;
 export const INTERVALLE_COMPRESSEUR_MAX = 20;
 
 /** Secteurs déjà utilisés dans la concession, triés, pour les proposer à la saisie. */
@@ -2022,7 +2025,7 @@ export type StatutCompresseur = "retard" | "a-faire" | "a-jour";
 export const LIBELLE_COMPRESSEUR: Record<StatutCompresseur, string> = { retard: "En retard", "a-faire": "À faire", "a-jour": "À jour" };
 export type EcheanceCompresseur = { dernier: string | null; /** Dernier entretien + périodicité ; null sans date connue. */ echeance: string | null; statut: StatutCompresseur };
 
-/** Échéance = dernier entretien + périodicité (4 ans par défaut). Sans date : à faire. Échéance dépassée : en retard. */
+/** Échéance = dernier entretien + périodicité (1 an par défaut). Sans date : à faire. Échéance dépassée : en retard. */
 export function echeanceCompresseur(dernier: string | null | undefined, intervalleAns: number | null | undefined, jour: string): EcheanceCompresseur {
   if (!dernier) return { dernier: null, echeance: null, statut: "a-faire" };
   const ans = intervalleAns && intervalleAns >= 1 ? Math.round(intervalleAns) : INTERVALLE_COMPRESSEUR_DEFAUT;
@@ -2332,4 +2335,53 @@ export function suiviBilan(
     }),
     { libelle: "Entretien compresseur", dernier: date(compresseur.dernier), prochain: compresseur.echeance ? date(compresseur.echeance) : "À faire" },
   ];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Compte-rendu unique, modification par l'auteur, pièces à commander
+// ---------------------------------------------------------------------------------------------
+
+/** Mention portée par les interventions importées des anciennes fiches Excel : jamais affichée comme travaux. */
+export const MENTION_ARCHIVE_EXCEL = "Historique Excel (déjà saisi dans Codial)";
+
+/**
+ * Compte-rendu d'une intervention : le texte principal (`probleme`), et en complément les « travaux » des anciennes
+ * interventions saisies en deux champs, seulement s'ils disent autre chose (ni vides, ni identiques, ni la mention d'archive).
+ * Un ancien rapport qui n'a que des travaux les montre comme compte-rendu principal.
+ */
+export function compteRendu(i: Pick<Intervention, "probleme" | "travaux">): { principal: string; complement: string } {
+  const principal = i.probleme.trim();
+  const travaux = i.travaux.trim();
+  const utile = travaux !== "" && travaux !== principal && travaux !== MENTION_ARCHIVE_EXCEL ? travaux : "";
+  return principal ? { principal, complement: utile } : { principal: utile, complement: "" };
+}
+
+/** Le compte-rendu en un seul texte (formulaire de modification, duplication). */
+export function texteCompteRendu(i: Pick<Intervention, "probleme" | "travaux">): string {
+  const c = compteRendu(i);
+  return [c.principal, c.complement].filter(Boolean).join("\n\n");
+}
+
+/** Seul l'auteur d'une intervention peut la modifier ; jamais pendant la consultation d'une concession cliente. */
+export function peutModifierIntervention(profil: Pick<Profil, "id" | "inspection">, i: Pick<Intervention, "techId">): boolean {
+  return !profil.inspection && Boolean(i.techId) && i.techId === profil.id;
+}
+
+/** Pièces « À commander » d'une intervention, prêtes à coller dans Codial ou un mail ; "" s'il n'y en a pas. */
+export function textePiecesACommander(i: Pick<Intervention, "pieces">): string {
+  return i.pieces
+    .filter((p) => p.aRecommander)
+    .map((p) => `${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}${p.sousGarantie ? " [GARANTIE - À CONSERVER]" : ""}`)
+    .join("\n");
+}
+
+/** « tous les ans », « tous les 2 ans » : périodicité de l'entretien compresseur (1 an par défaut). */
+export function libellePeriodicite(ans: number | null | undefined): string {
+  const n = ans && ans >= 1 ? Math.round(ans) : INTERVALLE_COMPRESSEUR_DEFAUT;
+  return n === 1 ? "tous les ans" : `tous les ${n} ans`;
+}
+
+/** Durée en heures et minutes (« 1 h 35 », « 45 min »), "" si elle n'est pas renseignée. */
+export function formatDureeLisible(minutes: number | null | undefined): string {
+  return minutes && minutes > 0 ? formatTemps({ type: "depannage", dureeMinutes: minutes }) : "";
 }

@@ -1,5 +1,5 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
-import { Check, CheckCheck, ClipboardCopy, RotateCcw, Search, ShoppingCart, X } from "lucide-react";
+import { Check, CheckCheck, ClipboardCopy, Eye, RotateCcw, Search, ShoppingCart, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Page } from "@/components/page";
 import { BoutonPhotos } from "@/components/photos";
 import { BadgeRappels } from "@/components/rappels";
+import { ResumeSecretariat } from "@/components/resume-secretariat";
 import { useStore } from "@/lib/store";
 import {
   aRecommander,
@@ -280,6 +281,9 @@ function Secretariat() {
   useEffect(() => setVisibles(PAS), [cle]);
   const affichees = lignes.slice(0, visibles);
   const [demande, setDemande] = useState<LigneSecretariat | null>(null);
+  // Résumé lu dans l'application (sans PDF) : retrouvé par son identifiant pour suivre la saisie Codial en direct.
+  const [resumeId, setResumeId] = useState<string | null>(null);
+  const resume = resumeId ? (toutes.find((l) => l.i.id === resumeId) ?? null) : null;
   // Validation groupée : les cases n'apparaissent qu'une fois le mode activé ; seuls les rapports affichés et en attente comptent.
   const [groupe, setGroupe] = useState(false);
   const [coches, setCoches] = useState<string[]>([]);
@@ -437,7 +441,9 @@ function Secretariat() {
                 <tr key={i.id} className={"border-t border-border " + (i.saisiCodial ? "bg-muted text-muted-foreground opacity-40 focus-within:opacity-100" : coches.includes(i.id) && groupe ? "bg-secondary" : "hover:bg-secondary/60")}>
                   {groupe && <td className="px-3 py-3">{!i.saisiCodial && caseGroupe({ i, equipement, ferme, fermeId: "" })}</td>}
                   <td className="whitespace-nowrap px-3 py-3 font-semibold">
-                    {formatDate(i.date)}
+                    <button type="button" className="underline decoration-dotted underline-offset-4 hover:text-primary-text focus-visible:outline-3 focus-visible:outline-ring" onClick={() => setResumeId(i.id)} title="Voir le résumé">
+                      {formatDate(i.date)}
+                    </button>
                     {i.saisiCodial && (
                       <span className="mt-1 block font-normal">
                         <BadgeHistorique />
@@ -468,6 +474,10 @@ function Secretariat() {
                   <td className="px-3 py-3">{aRecommander(i) && (i.saisiCodial ? <span className="text-sm">À recommander</span> : <BadgeRecommander />)}</td>
                   <td className="px-3 py-3">
                     <div className="flex gap-2">
+                      <button type="button" className="tap tap-primary min-h-11 whitespace-nowrap px-3 text-base" onClick={() => setResumeId(i.id)} aria-label={`Voir le résumé du rapport du ${formatDate(i.date)}, ${ferme}, ${equipement}`}>
+                        <Eye className="size-5" aria-hidden />
+                        Voir le résumé
+                      </button>
                       <BoutonPdf intervention={i} compact />
                       <BoutonMail intervention={i} compact />
                       <BoutonCopier intervention={i} compact />
@@ -507,7 +517,11 @@ function Secretariat() {
             <p className="text-muted-foreground">
               {i.type === "preventif" ? libelleIntervention(i) : `${libelleIntervention(i)} · ${formatTemps(i)}`} · {i.technicien} · {nombrePieces(i)} pièce{nombrePieces(i) > 1 ? "s" : ""}
             </p>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <button type="button" className="tap tap-primary mt-3 w-full" onClick={() => setResumeId(i.id)}>
+              <Eye className="size-6 shrink-0" aria-hidden />
+              Voir le résumé
+            </button>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <BoutonPdf intervention={i} />
               <BoutonMail intervention={i} />
               <BoutonCopier intervention={i} />
@@ -548,6 +562,8 @@ function Secretariat() {
       )}
 
       <ValidationGroupee lignes={choisis} open={confirmation && choisis.length > 0} onOpenChange={setConfirmation} onValidee={quitterGroupe} />
+
+      <ResumeSecretariat ligne={resume} onFermer={() => setResumeId(null)} onDemanderCodial={setDemande} lectureSeule={Boolean(profil.inspection)} />
 
       <AlertDialog open={demande !== null} onOpenChange={(o) => !o && setDemande(null)}>
         <AlertDialogContent>

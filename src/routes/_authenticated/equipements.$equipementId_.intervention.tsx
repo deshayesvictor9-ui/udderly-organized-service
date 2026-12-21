@@ -19,6 +19,7 @@ import {
   minutesDeHeure,
   segmentsAstreinte,
   completerDesignations,
+  texteCompteRendu,
   LIBELLE_TYPE,
   prochaineVisite,
   VISITES_CYCLE,
@@ -47,7 +48,9 @@ type Brouillon = {
   technicien: string;
   heures: string;
   minutes: string;
+  /** Compte-rendu unique : problème constaté et travaux effectués dans le même texte. */
   probleme: string;
+  /** Ancien champ séparé : toujours vide, fondu dans le compte-rendu à la reprise d'un vieux brouillon. */
   travaux: string;
   remarques: string;
   pieces: Piece[];
@@ -128,6 +131,9 @@ function NouvelleIntervention() {
         if (depart.type !== "depannage") depart.type = "preventif";
         if (!depart.technicien) depart.technicien = profil.nomComplet;
         if (typeof depart.demande !== "string") depart.demande = "";
+        // Brouillons, copies et dictées d'avant le champ unique : problème et travaux sont réunis dans le compte-rendu.
+        depart.probleme = texteCompteRendu({ probleme: String(depart.probleme ?? ""), travaux: String(depart.travaux ?? "") });
+        depart.travaux = "";
         setRepris(true);
       }
     } catch {
@@ -201,8 +207,9 @@ function NouvelleIntervention() {
         technicien: b.technicien.trim(),
         // Sans temps passé saisi, les heures de début et de fin donnent la durée.
         dureeMinutes: dureeRetenue,
-        probleme: depannage ? b.probleme.trim() : "",
-        travaux: b.travaux.trim(),
+        // Un seul compte-rendu, rangé dans le champ principal ; les « travaux » séparés restent vides.
+        probleme: b.probleme.trim(),
+        travaux: "",
         remarques: depannage ? "" : b.remarques.trim(),
         pieces: b.pieces
           .filter((p) => p.reference.trim())
@@ -213,7 +220,7 @@ function NouvelleIntervention() {
         astreinte,
         heureDebut,
         heureFin,
-        motifAstreinte: (b.motifAstreinte.trim() || (depannage ? b.probleme : b.travaux).trim()).slice(0, 200),
+        motifAstreinte: (b.motifAstreinte.trim() || b.probleme.trim()).slice(0, 200),
         demande: b.demande,
       });
     } catch {
@@ -258,7 +265,7 @@ function NouvelleIntervention() {
         onChamps={(champs) => {
           // Pré-remplissage seulement : rien n'est enregistré tant que le technicien ne valide pas.
           const pieces = completerDesignations(champs.pieces, catalogue);
-          setB((p) => ({ ...p, ...champs, pieces: pieces.length > 0 ? pieces : p.pieces }));
+          setB((p) => ({ ...p, ...champs, travaux: "", pieces: pieces.length > 0 ? pieces : p.pieces }));
           toast.success("Rapport pré-rempli. Relisez, corrigez si besoin, puis enregistrez.");
         }}
       />
@@ -350,16 +357,16 @@ function NouvelleIntervention() {
             </fieldset>
           )}
 
-          {depannage && (
-            <label className={etiquette}>
-              Problème constaté
-              <textarea className="field min-h-28 font-normal" value={b.probleme} onChange={(e) => maj("probleme", e.target.value)} required />
-            </label>
-          )}
-
           <label className={etiquette}>
-            Travaux effectués
-            <textarea className="field min-h-28 font-normal" value={b.travaux} onChange={(e) => maj("travaux", e.target.value)} required />
+            Compte-rendu / Travaux effectués
+            <textarea
+              className="field min-h-40 font-normal"
+              value={b.probleme}
+              onChange={(e) => maj("probleme", e.target.value)}
+              placeholder="Décris le problème constaté et les travaux effectués..."
+              maxLength={10000}
+              required
+            />
           </label>
 
           {!depannage && (
@@ -410,7 +417,7 @@ function NouvelleIntervention() {
                   value={b.motifAstreinte}
                   onChange={(e) => maj("motifAstreinte", e.target.value)}
                   maxLength={200}
-                  placeholder={depannage ? "Par défaut : le problème constaté" : "Par défaut : les travaux effectués"}
+                  placeholder="Par défaut : le compte-rendu"
                 />
                 <span className="text-sm font-normal text-muted-foreground">La ligne reste modifiable ensuite dans « Astreinte ».</span>
               </label>

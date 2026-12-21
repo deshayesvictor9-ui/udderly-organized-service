@@ -40,3 +40,5 @@
 - [x] Second audit : recherche multi-critères et filtre secteur (Accueil, Préventifs), bouton Scanner compact sur téléphone, rapports en attente sur l'appareil, filtre robot retiré de la Chronologie, fermeture du détail après suppression
 - [x] Validation Codial groupée protégée (mode à activer, cases, nombre à retaper) ; suivi des entretiens dans le bilan annuel ; encart Compresseur sur la fiche ferme
 - [ ] (connexion de test indisponible) Vérification connectée de la validation groupée, du bandeau des rapports en attente et du nouvel accueil sur téléphone
+- [x] Compte-rendu unique « Compte-rendu / Travaux effectués » (formulaire, PDF, mail, écrans) ; résumé d'un rapport dans le Secrétariat sans PDF ; bouton « Modifier » réservé à l'auteur d'une intervention ; entretien compresseur à 1 an par défaut
+- [ ] (connexion de test indisponible) Vérification connectée de la modification d'une intervention, du résumé Secrétariat et du rangement du compte-rendu d'un préventif

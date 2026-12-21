@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
-import { confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
+import { compteRendu, libellePeriodicite, MENTION_ARCHIVE_EXCEL, peutModifierIntervention, texteCompteRendu, textePiecesACommander, confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
   it("affiche la durée pour un dépannage", () => {
@@ -201,8 +201,8 @@ describe("dictée vocale", () => {
       type: "depannage",
       heures: "1",
       minutes: "35",
-      probleme: "Fuite sur le bras.",
-      travaux: "Remplacement du flexible.",
+      probleme: "Fuite sur le bras.\nRemplacement du flexible.",
+      travaux: "",
       remarques: "",
       pieces: [
         { reference: "98765432", designation: "Flexible", quantite: 2, aRecommander: true },
@@ -220,7 +220,7 @@ describe("dictée vocale", () => {
       maintenance_remarks: "Manchons à prévoir.",
       parts: [],
     });
-    expect(c).toMatchObject({ type: "preventif", heures: "", minutes: "", probleme: "", remarques: "Manchons à prévoir.", pieces: [] });
+    expect(c).toMatchObject({ type: "preventif", heures: "", minutes: "", probleme: "Entretien annuel.", travaux: "", remarques: "Manchons à prévoir.", pieces: [] });
   });
 
   it("refuse une réponse inexploitable", () => {
@@ -737,13 +737,13 @@ describe("anciennes références", async () => {
 describe("duplication et accès ferme", async () => {
   const { copieIntervention, lienGoogleMaps, lienWaze } = await import("@/lib/traite");
 
-  it("reprend type, visite, textes et pièces, sans le problème pour un préventif", () => {
+  it("reprend type, visite, compte-rendu unique et pièces", () => {
     const pieces = [{ reference: "AB-1", designation: "Joint", quantite: 2, aRecommander: true }];
-    expect(copieIntervention({ type: "preventif", numeroVisite: 5, probleme: "x", travaux: "Kit 5 posé", remarques: "RAS", pieces })).toEqual({
+    expect(copieIntervention({ type: "preventif", numeroVisite: 5, probleme: "", travaux: "Kit 5 posé", remarques: "RAS", pieces })).toEqual({
       type: "preventif",
       visite: 5,
-      probleme: "",
-      travaux: "Kit 5 posé",
+      probleme: "Kit 5 posé",
+      travaux: "",
       remarques: "RAS",
       pieces,
     });
@@ -1123,12 +1123,16 @@ describe("secteurs et compresseurs", () => {
       ["Sans secteur", ["retard-vide", "ok-indefini"]],
     ]);
   });
-  it("calcule l'échéance du compresseur : dernier entretien + périodicité, 4 ans par défaut", () => {
+  it("calcule l'échéance du compresseur : dernier entretien + périodicité, 1 an par défaut", () => {
     expect(echeanceCompresseur("2023-06-10", 4, jour)).toEqual({ dernier: "2023-06-10", echeance: "2027-06-10", statut: "a-jour" });
     expect(echeanceCompresseur("2022-12-17", 4, jour)).toEqual({ dernier: "2022-12-17", echeance: "2026-12-17", statut: "retard" });
     expect(echeanceCompresseur("2022-12-18", 4, jour).statut).toBe("a-jour");
     expect(echeanceCompresseur("2025-01-01", 1, jour).statut).toBe("retard");
-    expect(echeanceCompresseur("2023-06-10", null, jour).echeance).toBe("2027-06-10");
+    expect(echeanceCompresseur("2026-06-10", null, jour)).toEqual({ dernier: "2026-06-10", echeance: "2027-06-10", statut: "a-jour" });
+    expect(echeanceCompresseur("2025-06-10", 0, jour)).toEqual({ dernier: "2025-06-10", echeance: "2026-06-10", statut: "retard" });
+    expect(libellePeriodicite(null)).toBe("tous les ans");
+    expect(libellePeriodicite(1)).toBe("tous les ans");
+    expect(libellePeriodicite(4)).toBe("tous les 4 ans");
     expect(echeanceCompresseur(null, 4, jour)).toEqual({ dernier: null, echeance: null, statut: "a-faire" });
     expect(ajouterAnnees("2024-02-29", 1)).toBe("2025-02-28");
   });
@@ -1354,5 +1358,41 @@ describe("recherche de fermes, secteur, brouillons en attente et validation Codi
       { libelle: "Contrôle Optitraite - Robot 2", dernier: "Non renseigné", prochain: "À planifier" },
       { libelle: "Entretien compresseur", dernier: "02/05/2024", prochain: "02/05/2028" },
     ]);
+  });
+});
+
+describe("compte-rendu unique", () => {
+  it("affiche le compte-rendu principal, et les anciens travaux seulement s'ils disent autre chose", () => {
+    expect(compteRendu({ probleme: "Fuite réparée, joint changé", travaux: "" })).toEqual({ principal: "Fuite réparée, joint changé", complement: "" });
+    expect(compteRendu({ probleme: "Fuite", travaux: "Joint changé" })).toEqual({ principal: "Fuite", complement: "Joint changé" });
+    expect(compteRendu({ probleme: "Fuite", travaux: " Fuite " })).toEqual({ principal: "Fuite", complement: "" });
+    expect(compteRendu({ probleme: "PB LAVAGE", travaux: MENTION_ARCHIVE_EXCEL })).toEqual({ principal: "PB LAVAGE", complement: "" });
+  });
+  it("un ancien rapport sans problème montre ses travaux comme compte-rendu, jamais la mention d'archive", () => {
+    expect(compteRendu({ probleme: "", travaux: "Entretien préventif Kit 4" })).toEqual({ principal: "Entretien préventif Kit 4", complement: "" });
+    expect(compteRendu({ probleme: "", travaux: MENTION_ARCHIVE_EXCEL })).toEqual({ principal: "", complement: "" });
+    expect(texteCompteRendu({ probleme: "Fuite", travaux: "Joint changé" })).toBe("Fuite\n\nJoint changé");
+  });
+});
+
+describe("modification d'une intervention", () => {
+  it("est réservée à son auteur, jamais en consultation d'une concession cliente", () => {
+    expect(peutModifierIntervention({ id: "u1", inspection: null }, { techId: "u1" })).toBe(true);
+    expect(peutModifierIntervention({ id: "admin", inspection: null }, { techId: "u1" })).toBe(false);
+    expect(peutModifierIntervention({ id: "u1", inspection: null }, { techId: null })).toBe(false);
+    expect(peutModifierIntervention({ id: "u1", inspection: null }, {})).toBe(false);
+    expect(peutModifierIntervention({ id: "u1", inspection: { id: "c2", nom: "Cliente" } }, { techId: "u1" })).toBe(false);
+  });
+});
+
+describe("pièces à commander d'un rapport", () => {
+  it("ne copie que les pièces à commander, avec la mention garantie", () => {
+    const pieces = [
+      { reference: "A1", designation: "Joint", quantite: 2, aRecommander: true },
+      { reference: "B2", designation: "", quantite: 1, aRecommander: false },
+      { reference: "C3", designation: "Capteur", quantite: 1, aRecommander: true, sousGarantie: true },
+    ];
+    expect(textePiecesACommander({ pieces })).toBe("A1 x 2 - Joint\nC3 x 1 - Capteur [GARANTIE - À CONSERVER]");
+    expect(textePiecesACommander({ pieces: [pieces[1]!] })).toBe("");
   });
 });

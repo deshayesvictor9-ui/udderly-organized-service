@@ -10,6 +10,7 @@ import {
   echeanceCompresseur,
   formatDateCourte,
   INTERVALLE_COMPRESSEUR_MAX,
+  libellePeriodicite,
   LIBELLE_COMPRESSEUR,
   LIBELLE_RESEAU,
   SANS_SECTEUR,
@@ -235,7 +236,7 @@ export function FaitCompresseurDialog({ ferme, onOpenChange }: { ferme: Ferme | 
           </label>
           {prochaine && ferme && (
             <p className="rounded-lg bg-secondary px-3 py-2.5 font-medium text-secondary-foreground">
-              Prochaine échéance : {formatDateCourte(prochaine)} (tous les {ferme.intervalleCompresseur} an{ferme.intervalleCompresseur > 1 ? "s" : ""}).
+              Prochaine échéance : {formatDateCourte(prochaine)} ({libellePeriodicite(ferme.intervalleCompresseur)}).
             </p>
           )}
           <button type="submit" className="tap tap-action w-full" disabled={enCours || !date}>

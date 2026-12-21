@@ -3,6 +3,7 @@ import { corrigerHoraires, marquerFeuilleEnvoyee } from "./astreinte.functions";
 import { supprimerEquipement as supprimerEquipementServeur } from "./equipements.functions";
 import { supprimerFerme as supprimerFermeServeur, supprimerIntervention as supprimerInterventionServeur } from "./suppressions.functions";
 import { marquerPiecesGarantie } from "./garantie.functions";
+import { modifierIntervention as modifierInterventionServeur, rangerCompteRendu, type SaisieModification } from "./interventions.functions";
 import { listerOptitraite, supprimerControleOptitraite as supprimerControleServeur, validerOptitraite as validerOptitraiteServeur } from "./optitraite.functions";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -32,6 +33,8 @@ type Store = {
   supprimerIntervention: (id: string) => Promise<void>;
   /** Super-Admin seul : supprime une ferme, ses équipements et leur historique (`nom` = nom exact retapé). */
   supprimerFerme: (id: string, nom: string) => Promise<void>;
+  /** Auteur de l'intervention uniquement (revérifié par le serveur) : corrige le rapport, ses pièces et ses photos. */
+  modifierIntervention: (m: SaisieModification) => Promise<void>;
   /** Renvoie l'identifiant de l'intervention enregistrée. */
   ajouterIntervention: (i: SaisieIntervention) => Promise<string>;
   enregistrerNote: (equipementId: string, texte: string) => Promise<void>;
@@ -127,6 +130,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const supprimerInter = useServerFn(supprimerInterventionServeur);
   const supprimerFe = useServerFn(supprimerFermeServeur);
   const marquerGarantie = useServerFn(marquerPiecesGarantie);
+  const modifierInter = useServerFn(modifierInterventionServeur);
+  const ranger = useServerFn(rangerCompteRendu);
   const lireOptitraite = useServerFn(listerOptitraite);
   const validerOpti = useServerFn(validerOptitraiteServeur);
   const supprimerOpti = useServerFn(supprimerControleServeur);
@@ -462,8 +467,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             type: "preventif",
             technicien: profil.data?.nomComplet ?? "",
             dureeMinutes: plus?.dureeMinutes ?? null,
-            probleme: "",
-            travaux: travauxPreventif(v.kit, plus?.travaux ?? ""),
+            probleme: travauxPreventif(v.kit, plus?.travaux ?? ""),
+            travaux: "",
             remarques: "",
             pieces,
             numeroVisite: v.kit ?? prochaineVisite(toutes.filter((i) => i.equipementId === e.id)),
@@ -475,6 +480,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             motifAstreinte: "",
             demande: crypto.randomUUID(),
           });
+          // Compte-rendu rangé à sa place ; en cas d'échec il reste lisible tel quel.
+          await ranger({ data: { id } }).catch(() => null);
           // Pièces "Garantie (à conserver)" : posées juste après, comme depuis le formulaire d'intervention.
           const garanties = pieces.filter((p) => p.sousGarantie).map((p) => ({ reference: p.reference, quantite: p.quantite }));
           if (garanties.length > 0) {
@@ -491,7 +498,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         await qc.invalidateQueries({ queryKey: CLES.interventions });
       }
     },
-    [qc, CLES, enInspection, ecrireSuivi, profil.data?.nomComplet, marquerGarantie, debutRecent],
+    [qc, CLES, enInspection, ecrireSuivi, profil.data?.nomComplet, marquerGarantie, debutRecent, ranger],
   );
   const ajouterIntervention = useCallback(
     async (i: SaisieIntervention) => {
@@ -501,6 +508,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         throw new Error(SAISIE_EN_VISITE);
       }
       const id = await donnees.creerIntervention(i);
+      // Préventif : le compte-rendu est rangé à sa place ; en cas d'échec il reste lisible tel quel.
+      if (i.type === "preventif") await ranger({ data: { id } }).catch(() => null);
       // Pièces "Garantie (à conserver)" : posées juste après ; rejouer l'envoi retrouve la même intervention et les repose.
       const garanties = i.pieces.filter((p) => p.sousGarantie).map((p) => ({ reference: p.reference, quantite: p.quantite }));
       if (garanties.length > 0) {
@@ -525,7 +534,15 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       await qc.invalidateQueries({ queryKey: CLES.interventions });
       return id;
     },
-    [qc, CLES, enInspection, marquerGarantie, ecrireSuivi],
+    [qc, CLES, enInspection, marquerGarantie, ecrireSuivi, ranger],
+  );
+  const modifierIntervention = useCallback(
+    async (m: SaisieModification) => {
+      const resultat = await modifierInter({ data: m });
+      await Promise.all([qc.invalidateQueries({ queryKey: CLES.interventions }), qc.invalidateQueries({ queryKey: CLES.astreintes })]);
+      if (!resultat.ok) throw new Error(resultat.erreur);
+    },
+    [qc, CLES, modifierInter],
   );
   const enregistrerNote = useCallback(
     async (equipementId: string, texte: string) => {
@@ -616,6 +633,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             marquerAstreintesEnvoyees,
             equipe: equipe.data ?? [],
             modifierHorairesIntervention,
+            modifierIntervention,
             optitraite: optitraite.data ?? [],
             optitraiteCharge: optitraite.isSuccess,
             validerOptitraite,
@@ -625,7 +643,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             validerPreventifFerme,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {

@@ -7,7 +7,7 @@ import { HistoriqueComplet } from "@/components/historique-complet";
 import { Pastille } from "@/components/identite-technique";
 import { Page } from "@/components/page";
 import { useStore } from "@/lib/store";
-import { filtrerChronologie, formatDate, formatTemps, libelleIntervention, trierParDateDesc, type FiltresChronologie, type LigneSecretariat } from "@/lib/traite";
+import { compteRendu, filtrerChronologie, formatDate, formatTemps, libelleIntervention, trierParDateDesc, type FiltresChronologie, type LigneSecretariat } from "@/lib/traite";
 
 const DESCRIPTION = "Toutes les interventions de la concession, de la plus récente à la plus ancienne, avec filtres.";
 const PAS = 30;
@@ -190,7 +190,7 @@ function Chronologie() {
                     <Wrench className="size-4 shrink-0" aria-hidden />
                     {i.technicien}
                   </span>
-                  <span className="mt-1 line-clamp-2 leading-snug">{depannage ? i.probleme || i.travaux : i.travaux}</span>
+                  <span className="mt-1 line-clamp-2 leading-snug">{compteRendu(i).principal}</span>
                 </span>
                 <ChevronRight className="mt-1 size-7 shrink-0 text-primary" aria-hidden />
               </button>

@@ -6,11 +6,12 @@ import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { DupliquerDialog } from "@/components/dupliquer-dialog";
 import { BadgeGarantie } from "@/components/garantie";
 import { HorairesIntervention } from "@/components/horaires-intervention";
+import { BoutonModifierIntervention } from "@/components/modifier-intervention";
 import { PhotosIntervention } from "@/components/photos";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useStore } from "@/lib/store";
-import { formatDate, formatTemps, libelleIntervention, type Intervention } from "@/lib/traite";
+import { compteRendu, formatDate, formatTemps, libelleIntervention, type Intervention } from "@/lib/traite";
 
 function Bloc({ titre, children }: { titre: string; children: React.ReactNode }) {
   return (
@@ -82,8 +83,8 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                     </dd>
                   </div>
                 </dl>
-                {depannage && <Bloc titre="Problème constaté">{i.probleme || "—"}</Bloc>}
-                <Bloc titre="Travaux effectués">{i.travaux || "—"}</Bloc>
+                <Bloc titre="Compte-rendu / Travaux effectués">{compteRendu(i).principal || "—"}</Bloc>
+                {compteRendu(i).complement && <Bloc titre="Travaux effectués">{compteRendu(i).complement}</Bloc>}
                 <Bloc titre="Remarques">{i.remarques || "—"}</Bloc>
                 <div>
                   <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Pièces posées ({i.pieces.length})</h3>
@@ -108,6 +109,7 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                   {i.photos.length === 0 ? <p className="mt-0.5 text-lg">Aucune photo.</p> : <div className="mt-1"><PhotosIntervention chemins={i.photos} /></div>}
                 </div>
                 <div className="mt-2 flex flex-col gap-2 border-t border-border pt-4">
+                  <BoutonModifierIntervention intervention={i} />
                   <BoutonPdf intervention={i} />
                   <BoutonMail intervention={i} />
                   <HorairesIntervention intervention={i} />
