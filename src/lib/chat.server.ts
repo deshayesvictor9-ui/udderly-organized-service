@@ -3,7 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
-import { compterNonLus, TITRE_CANAL_TECHNICIENS, type MessageChat, type SalonChat, type TypeSalon } from "./traite";
+import { accesCanalTechniciens, compterNonLus, TITRE_CANAL_GENERAL, TITRE_CANAL_TECHNICIENS, type MessageChat, type SalonChat, type TypeSalon } from "./traite";
 
 type Client = SupabaseClient<Database>;
 export type AccesChat = { concessionId: string; peutTechniciens: boolean };
@@ -21,22 +21,31 @@ function verifier<R extends Reponse>(res: R, quoi: string): Extract<R, { error: 
 
 /** Concession visible et droit au canal Techniciens, lus avec les droits de l'appelant (jamais depuis le navigateur). */
 export async function accesChat(supabase: Client, userId: string): Promise<AccesChat | null> {
-  const [concession, tech, admin, superAdmin] = await Promise.all([
+  const [concession, tech, superAdmin] = await Promise.all([
     supabase.rpc("current_concession_id"),
     supabase.rpc("has_role", { _user_id: userId, _role: "tech" }),
-    supabase.rpc("has_role", { _user_id: userId, _role: "admin" }),
     supabase.rpc("is_super_admin"),
   ]);
   if (concession.error || !concession.data) return null;
-  return { concessionId: concession.data, peutTechniciens: tech.data === true || admin.data === true || superAdmin.data === true };
+  // Même règle que l'écran : techniciens et Super-Admin, jamais un admin de concession ni le secrétariat.
+  return { concessionId: concession.data, peutTechniciens: accesCanalTechniciens({ role: tech.data === true ? "tech" : "secretaire", superAdmin: superAdmin.data === true }) };
 }
 
-/** Le canal Techniciens de la concession, créé à la première ouverture. Le plus ancien fait foi si deux ont été créés en même temps. */
-async function salonTechniciens(concessionId: string, userId: string): Promise<string> {
-  const lire = () => supabaseAdmin.from("chat_rooms").select("id").eq("concession_id", concessionId).eq("kind", "technicians").order("created_at").order("id").limit(1).maybeSingle();
+/**
+ * Un canal de la concession, créé à la première ouverture. Le plus ancien fait foi si deux ont été créés en même temps.
+ * La base n'accepte que les genres « technicians » et « direct » : le canal Général est un fil « direct » sans membre,
+ * reconnu à son titre (un fil privé n'a jamais de titre), de sorte qu'il ne peut pas être confondu avec le canal Techniciens.
+ */
+async function salonCanal(concessionId: string, userId: string, type: "technicians" | "general"): Promise<string> {
+  const lire = () => {
+    const base = supabaseAdmin.from("chat_rooms").select("id").eq("concession_id", concessionId);
+    const filtre = type === "general" ? base.eq("kind", "direct").eq("title", TITRE_CANAL_GENERAL) : base.eq("kind", "technicians");
+    return filtre.order("created_at").order("id").limit(1).maybeSingle();
+  };
   const existant = verifier(await lire(), "canal");
   if (existant) return existant.id;
-  verifier(await supabaseAdmin.from("chat_rooms").insert({ concession_id: concessionId, kind: "technicians", title: TITRE_CANAL_TECHNICIENS, created_by: userId }).select("id").single(), "création du canal");
+  const ligne = type === "general" ? { kind: "direct", title: TITRE_CANAL_GENERAL } : { kind: "technicians", title: TITRE_CANAL_TECHNICIENS };
+  verifier(await supabaseAdmin.from("chat_rooms").insert({ concession_id: concessionId, created_by: userId, ...ligne }).select("id").single(), "création du canal");
   const cree = verifier(await lire(), "canal");
   if (!cree) throw new Error("chat_indisponible");
   return cree.id;
@@ -54,7 +63,7 @@ async function filsDirects(concessionId: string, userId: string): Promise<{ id: 
   const miens = verifier(await supabaseAdmin.from("chat_members").select("room_id").eq("user_id", userId), "mes fils");
   if (miens.length === 0) return [];
   const salons = verifier(
-    await supabaseAdmin.from("chat_rooms").select("id").eq("kind", "direct").eq("concession_id", concessionId).in("id", miens.map((m) => m.room_id)).order("created_at").order("id"),
+    await supabaseAdmin.from("chat_rooms").select("id").eq("kind", "direct").is("title", null).eq("concession_id", concessionId).in("id", miens.map((m) => m.room_id)).order("created_at").order("id"),
     "fils directs",
   );
   if (salons.length === 0) return [];
@@ -64,10 +73,10 @@ async function filsDirects(concessionId: string, userId: string): Promise<{ id: 
 
 /** Tous les fils visibles par ce compte, avec leur dernier message et le nombre de non lus (d'après les lectures de l'appareil). */
 export async function chargerSalons(acces: AccesChat, userId: string, lus: Record<string, string>): Promise<SalonChat[]> {
-  const canal = acces.peutTechniciens ? await salonTechniciens(acces.concessionId, userId) : null;
+  const [general, canal] = await Promise.all([salonCanal(acces.concessionId, userId, "general"), acces.peutTechniciens ? salonCanal(acces.concessionId, userId, "technicians") : null]);
   // Un seul fil par interlocuteur : le plus ancien si deux ont été ouverts en même temps.
   const directs = (await filsDirects(acces.concessionId, userId)).filter((d, i, tous) => tous.findIndex((x) => x.autreId === d.autreId) === i);
-  const ids = [...(canal ? [canal] : []), ...directs.map((d) => d.id)];
+  const ids = [general, ...(canal ? [canal] : []), ...directs.map((d) => d.id)];
   const recents = ids.length
     ? verifier(await supabaseAdmin.from("chat_messages").select("room_id, sender_id, body, created_at").in("room_id", ids).order("created_at", { ascending: false }).limit(300), "messages récents")
     : [];
@@ -79,20 +88,21 @@ export async function chargerSalons(acces: AccesChat, userId: string, lus: Recor
       id,
       type,
       autreId,
-      titre: type === "technicians" ? TITRE_CANAL_TECHNICIENS : (nom.get(autreId ?? "") ?? "Ancien membre"),
+      titre: type === "technicians" ? TITRE_CANAL_TECHNICIENS : type === "general" ? TITRE_CANAL_GENERAL : (nom.get(autreId ?? "") ?? "Ancien membre"),
       dernier: d ? { corps: d.body.slice(0, 140), date: d.created_at, auteurId: d.sender_id, auteurNom: nom.get(d.sender_id) ?? "Ancien membre" } : null,
       nonLus: nonLus[id] ?? 0,
     };
   };
-  return [...(canal ? [salon(canal, "technicians", null)] : []), ...directs.map((d) => salon(d.id, "direct", d.autreId))];
+  return [salon(general, "general", null), ...(canal ? [salon(canal, "technicians", null)] : []), ...directs.map((d) => salon(d.id, "direct", d.autreId))];
 }
 
-/** Le fil, si ce compte y a droit : canal de sa concession pour les techniciens, fil direct seulement pour ses deux membres. */
+/** Le fil, si ce compte y a droit : canal Général pour toute la concession, canal Techniciens pour les techniciens, fil direct seulement pour ses deux membres. */
 export async function salonAutorise(acces: AccesChat, userId: string, salonId: string): Promise<{ id: string; type: TypeSalon } | null> {
-  const salon = verifier(await supabaseAdmin.from("chat_rooms").select("id, kind, concession_id").eq("id", salonId).maybeSingle(), "fil");
+  const salon = verifier(await supabaseAdmin.from("chat_rooms").select("id, kind, title, concession_id").eq("id", salonId).maybeSingle(), "fil");
   if (!salon || salon.concession_id !== acces.concessionId) return null;
   if (salon.kind === "technicians") return acces.peutTechniciens ? { id: salon.id, type: "technicians" } : null;
   if (salon.kind !== "direct") return null;
+  if (salon.title === TITRE_CANAL_GENERAL) return { id: salon.id, type: "general" };
   const membre = verifier(await supabaseAdmin.from("chat_members").select("user_id").eq("room_id", salonId).eq("user_id", userId).maybeSingle(), "appartenance");
   return membre ? { id: salon.id, type: "direct" } : null;
 }
@@ -146,11 +156,12 @@ export async function destinataires(salon: { id: string; type: TypeSalon }, conc
   }
   const [profils, roles, supers] = await Promise.all([
     supabaseAdmin.from("profiles").select("id").eq("concession_id", concessionId),
-    supabaseAdmin.from("user_roles").select("user_id, role").in("role", ["tech", "admin"]),
+    supabaseAdmin.from("user_roles").select("user_id, role").eq("role", "tech"),
     supabaseAdmin.from("super_admins").select("user_id, inspected_concession_id"),
   ]);
   const dansConcession = new Set(verifier(profils, "destinataires").map((p) => p.id));
-  const techniciens = verifier(roles, "destinataires").map((r) => r.user_id).filter((id) => dansConcession.has(id));
+  // Canal Général : toute la concession. Canal Techniciens : les techniciens seulement.
+  const techniciens = salon.type === "general" ? [...dansConcession] : verifier(roles, "destinataires").map((r) => r.user_id).filter((id) => dansConcession.has(id));
   const visiteurs = verifier(supers, "destinataires").filter((s) => s.inspected_concession_id === concessionId || dansConcession.has(s.user_id)).map((s) => s.user_id);
   return [...new Set([...techniciens, ...visiteurs])].filter((id) => id !== auteurId);
 }

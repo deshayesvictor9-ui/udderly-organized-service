@@ -146,7 +146,7 @@ export function FilDiscussion({ salon, sousTitre }: { salon: SalonChat; sousTitr
   const [texte, setTexte] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const bas = useRef<HTMLDivElement>(null);
-  const canal = salon.type === "technicians";
+  const canal = salon.type !== "direct";
 
   // Le fil reste calé sur le dernier message, à l'ouverture comme à chaque arrivée.
   const dernierId = messages[messages.length - 1]?.id;
@@ -197,7 +197,7 @@ export function FilDiscussion({ salon, sousTitre }: { salon: SalonChat; sousTitr
         {!charge && <p className="text-center text-muted-foreground">Chargement…</p>}
         {erreur && <p className="text-center font-semibold text-destructive">{erreur}</p>}
         {charge && !erreur && messages.length === 0 && (
-          <p className="mt-8 text-center text-muted-foreground">{canal ? "Aucun message pour l'instant. Lancez la discussion entre techniciens." : "Aucun message pour l'instant. Écrivez le premier."}</p>
+          <p className="mt-8 text-center text-muted-foreground">{salon.type === "technicians" ? "Aucun message pour l'instant. Lancez la discussion entre techniciens." : salon.type === "general" ? "Aucun message pour l'instant. Lancez la discussion avec toute l'équipe." : "Aucun message pour l'instant. Écrivez le premier."}</p>
         )}
         <ol className="flex flex-col gap-2">
           {messages.map((m, i) => {

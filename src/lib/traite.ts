@@ -2030,7 +2030,7 @@ export function erreurTailleDoc(taille: number): string | null {
 // Messagerie : canal « Chat Techniciens », messages directs, non lus et notifications.
 // ---------------------------------------------------------------------------------------------
 
-export type TypeSalon = "technicians" | "direct";
+export type TypeSalon = "technicians" | "general" | "direct";
 export type DernierMessage = { corps: string; date: string; auteurId: string; auteurNom: string };
 export type SalonChat = {
   id: string;
@@ -2043,11 +2043,12 @@ export type SalonChat = {
 };
 export type MessageChat = { id: string; salonId: string; auteurId: string; auteurNom: string; corps: string; date: string };
 export const TITRE_CANAL_TECHNICIENS = "Chat Techniciens";
+export const TITRE_CANAL_GENERAL = "Chat Général";
 export const LONGUEUR_MAX_MESSAGE = 4000;
 
-/** Le canal des techniciens : techniciens, admins et Super-Admin, jamais le secrétariat. */
+/** Le canal des techniciens : techniciens et Super-Admin seulement ; ni les admins de concession ni le secrétariat. */
 export function accesCanalTechniciens(compte: { role: Role; superAdmin: boolean }): boolean {
-  return compte.superAdmin || compte.role === "tech" || compte.role === "admin";
+  return compte.superAdmin || compte.role === "tech";
 }
 
 /** L'invitation aux notifications ne s'affiche qu'une fois : jamais répondue sur cet appareil ni sur ce compte, et navigateur encore indécis. */

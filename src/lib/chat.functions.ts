@@ -12,7 +12,7 @@ export type ResultatDirect = { ok: true; salonId: string } | { ok: false; erreur
 const INDISPONIBLE = "La messagerie est indisponible pour le moment. Réessayez.";
 const REFUS = "Cette conversation n'est pas accessible avec ce compte.";
 
-/** Fils du compte (canal Techniciens s'il y a droit, messages directs) et son canal temps réel. */
+/** Fils du compte (canal Général, canal Techniciens s'il y a droit, messages directs) et son canal temps réel. */
 export const chargerChat = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ lus: z.record(z.string().uuid(), z.string().max(40)).refine((l) => Object.keys(l).length <= 500) }).parse(d))

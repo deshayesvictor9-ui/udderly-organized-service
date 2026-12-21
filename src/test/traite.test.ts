@@ -1050,9 +1050,10 @@ describe("taille des documents techniques", () => {
 });
 
 describe("messagerie", () => {
-  it("réserve le canal Techniciens aux techniciens, admins et Super-Admin", () => {
+  it("réserve le canal Techniciens aux techniciens et au Super-Admin, sans les admins", () => {
     expect(accesCanalTechniciens({ role: "tech", superAdmin: false })).toBe(true);
-    expect(accesCanalTechniciens({ role: "admin", superAdmin: false })).toBe(true);
+    expect(accesCanalTechniciens({ role: "admin", superAdmin: false })).toBe(false);
+    expect(accesCanalTechniciens({ role: "admin", superAdmin: true })).toBe(true);
     expect(accesCanalTechniciens({ role: "secretaire", superAdmin: false })).toBe(false);
     expect(accesCanalTechniciens({ role: "secretaire", superAdmin: true })).toBe(true);
   });

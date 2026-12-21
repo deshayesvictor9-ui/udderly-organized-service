@@ -3,7 +3,7 @@ import { CloudOff, Loader2, Check } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { DicteeVocale } from "@/components/dictee-vocale";
-import { ChoixClientPresent } from "@/components/client-present";
+import { QuestionClientPresent } from "@/components/client-present";
 import { BandeauGarantie } from "@/components/garantie";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
@@ -105,6 +105,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const [charge, setCharge] = useState(false);
   const [repris, setRepris] = useState(false);
   const [envoi, setEnvoi] = useState(false);
+  const [question, setQuestion] = useState(false);
   // Les photos du brouillon sont gardées à part sur l'appareil et partent à l'enregistrement.
   const [photos, setPhotos] = useState<PhotoChoisie[]>([]);
   const [photosChargees, setPhotosChargees] = useState(false);
@@ -218,11 +219,12 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     else void navigate({ to: "/fermes/$fermeId/intervention", params: { fermeId }, replace: true });
   }
 
-  const saisieObligatoire = { type: b.type, technicien: b.technicien, date: b.date, ferme: true, equipement: true, dureeMinutes: dureeRetenue ?? 0, heureDebut, heureFin, compteRendu: b.probleme, clientPresent: b.clientPresent };
+  const saisieObligatoire = { type: b.type, technicien: b.technicien, date: b.date, ferme: true, equipement: true, dureeMinutes: dureeRetenue ?? 0, heureDebut, heureFin, compteRendu: b.probleme, clientPresent: true };
+  // « Client présent » n'est pas un champ du formulaire : la question est posée après l'appui sur « Valider l'intervention ».
   // Le rouge disparaît dès que le champ est rempli, sans attendre une nouvelle validation.
   const invalide = (champ: ChampObligatoire) => manquants.includes(champ) && champsManquants(saisieObligatoire).includes(champ);
 
-  async function enregistrer(e: FormEvent) {
+  function enregistrer(e: FormEvent) {
     e.preventDefault();
     if (envoi) return;
     // Seuls les champs obligatoires bloquent : pièces et photos restent facultatives.
@@ -236,6 +238,14 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       champ?.focus({ preventScroll: true });
       return;
     }
+    setQuestion(true);
+  }
+
+  /** Dernière étape : la réponse « Client présent » vient d'être donnée, le rapport part. */
+  async function envoyer(clientPresent: boolean) {
+    if (envoi) return;
+    setQuestion(false);
+    setB((p) => ({ ...p, clientPresent }));
     setEnvoi(true);
     let enregistree = "";
     try {
@@ -253,7 +263,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         // La ferme est toujours enregistrée ; hors robot, c'est le seul rattachement.
         fermeId,
         autreLibelle: equipementId ? "" : b.autreLibelle.trim().slice(0, AUTRE_LIBELLE_MAX),
-        clientPresent: b.clientPresent,
+        clientPresent,
         date: b.date || aujourdhui(),
         type: b.type,
         technicien: b.technicien.trim(),
@@ -476,9 +486,6 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
               <textarea className="field min-h-28 font-normal" value={b.remarques} onChange={(e) => maj("remarques", e.target.value)} />
             </label>
           )}
-
-          {/* Au-dessus des pièces et des photos : pas besoin de descendre en bas pour répondre. */}
-          <ChoixClientPresent id="champ-client-present" valeur={b.clientPresent} onChange={(present) => maj("clientPresent", present)} invalide={invalide("clientPresent")} />
         </section>
 
         <section className="panel flex flex-col gap-3 p-4" aria-label="Astreinte et horaires">
@@ -582,6 +589,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
           Vider le brouillon
         </button>
       </form>
+      <QuestionClientPresent open={question} onOpenChange={setQuestion} onReponse={(present) => void envoyer(present)} />
     </Page>
   );
 }

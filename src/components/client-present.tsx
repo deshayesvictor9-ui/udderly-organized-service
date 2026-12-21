@@ -1,3 +1,5 @@
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
 /**
  * Question « Client présent durant l'intervention ? » : deux gros boutons Oui / Non, sans réponse par défaut
  * (la réponse figure sur le rapport PDF : elle doit être donnée exprès).
@@ -32,5 +34,33 @@ export function ChoixClientPresent({ id, valeur, onChange, invalide = false, opt
       </div>
       <p className="mt-1 text-sm text-muted-foreground">La réponse est inscrite sur le rapport PDF.</p>
     </fieldset>
+  );
+}
+
+/**
+ * Posée après l'appui sur « Valider l'intervention » : la réponse (Oui / Non) enregistre le rapport.
+ * Fermer la fenêtre sans répondre n'envoie rien.
+ */
+export function QuestionClientPresent({ open, onOpenChange, onReponse }: { open: boolean; onOpenChange: (open: boolean) => void; onReponse: (present: boolean) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="border-2 border-primary sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="font-display text-2xl leading-tight">Client présent durant l'intervention ?</DialogTitle>
+          <DialogDescription className="text-base text-foreground">Votre réponse est inscrite sur le rapport PDF, puis l'intervention est enregistrée.</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" className="tap tap-primary min-h-20 text-2xl" onClick={() => onReponse(true)}>
+            Oui
+          </button>
+          <button type="button" className="tap tap-outline min-h-20 text-2xl" onClick={() => onReponse(false)}>
+            Non
+          </button>
+        </div>
+        <button type="button" className="tap w-full text-muted-foreground underline underline-offset-4" onClick={() => onOpenChange(false)}>
+          Revenir au rapport
+        </button>
+      </DialogContent>
+    </Dialog>
   );
 }

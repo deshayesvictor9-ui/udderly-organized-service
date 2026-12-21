@@ -7,7 +7,7 @@ import { useStore } from "@/lib/store";
 import { accesCanalTechniciens, LIBELLE_ROLE, type SalonChat } from "@/lib/traite";
 import { cn } from "@/lib/utils";
 
-const DESCRIPTION = "Messagerie de la concession : canal des techniciens et messages privés entre collègues.";
+const DESCRIPTION = "Messagerie de la concession : chat général, canal des techniciens et messages privés entre collègues.";
 
 export const Route = createFileRoute("/_authenticated/messages")({
   // `fil` : conversation ouverte.
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/_authenticated/messages")({
 });
 
 const apercu = (salon: SalonChat | undefined, moi: string, defaut: string) =>
-  salon?.dernier ? `${salon.dernier.auteurId === moi ? "Vous : " : salon.type === "technicians" ? `${salon.dernier.auteurNom} : ` : ""}${salon.dernier.corps}` : defaut;
+  salon?.dernier ? `${salon.dernier.auteurId === moi ? "Vous : " : salon.type !== "direct" ? `${salon.dernier.auteurNom} : ` : ""}${salon.dernier.corps}` : defaut;
 
 function Messages() {
   const { fil } = Route.useSearch();
@@ -39,7 +39,8 @@ function Messages() {
   const { userId, disponible, charge, salons, ouvrirDirect } = useChat();
   const [ouverture, setOuverture] = useState<string | null>(null);
 
-  const canal = salons.find((s) => s.type === "technicians");
+  const general = salons.find((s) => s.type === "general");
+  const canal = accesCanalTechniciens(profil) ? salons.find((s) => s.type === "technicians") : undefined;
   const directs = salons.filter((s) => s.type === "direct");
   const collegues = equipe.filter((m) => m.id !== userId);
   // Fils dont l'interlocuteur n'est plus dans l'équipe affichée (ancien membre, Super-Admin en visite).
@@ -62,7 +63,7 @@ function Messages() {
 
   const roleDe = (salon: SalonChat) => {
     const membre = collegues.find((m) => m.id === salon.autreId);
-    return salon.type === "technicians" ? "Techniciens et admins de la concession" : membre ? LIBELLE_ROLE[membre.role] : "Message privé";
+    return salon.type === "technicians" ? "Réservé aux techniciens" : salon.type === "general" ? "Toute l'équipe de la concession" : membre ? LIBELLE_ROLE[membre.role] : "Message privé";
   };
 
   return (
@@ -85,12 +86,13 @@ function Messages() {
 
           {disponible && (
             <>
-              {canal && accesCanalTechniciens(profil) && (
+              {(general || canal) && (
                 <section aria-labelledby="titre-canal" className="flex flex-col gap-2">
                   <h2 id="titre-canal" className="text-xl font-bold">
-                    Canal
+                    Canaux
                   </h2>
-                  <LigneConversation canal titre={canal.titre} sousTitre={apercu(canal, userId, "Réservé aux techniciens")} nonLus={canal.nonLus} actif={canal.id === fil} onClick={() => ouvrir(canal.id)} />
+                  {general && <LigneConversation canal titre={general.titre} sousTitre={apercu(general, userId, "Toute l'équipe de la concession")} nonLus={general.nonLus} actif={general.id === fil} onClick={() => ouvrir(general.id)} />}
+                  {canal && <LigneConversation canal titre={canal.titre} sousTitre={apercu(canal, userId, "Réservé aux techniciens")} nonLus={canal.nonLus} actif={canal.id === fil} onClick={() => ouvrir(canal.id)} />}
                 </section>
               )}
 

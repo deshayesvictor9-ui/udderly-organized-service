@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { chargerChat, envoyerMessage, listerMessages, marquerInviteNotifications, ouvrirDirect as ouvrirDirectServeur, type EtatChat, type ResultatFil } from "./chat.functions";
 import { useStore } from "./store";
-import { doitNotifier, doitProposerNotifications, lireLusChat, TITRE_CANAL_TECHNICIENS, type MessageChat, type SalonChat } from "./traite";
+import { doitNotifier, doitProposerNotifications, lireLusChat, type MessageChat, type SalonChat } from "./traite";
 
 /** Nom imposé de la marque « invitation déjà vue » sur l'appareil. */
 const CLE_INVITE = "lf_notif_prompt_done";
@@ -133,7 +133,7 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
       if (!salon || !dernier || dernier.date === avant) return;
       const permission = typeof Notification === "undefined" ? null : Notification.permission;
       if (!doitNotifier({ permission, auteurId: dernier.auteurId, moi: userId, salonId, filOuvert: filActif.current, pageVisible: document.visibilityState === "visible" })) return;
-      const titre = salon.type === "technicians" ? `${TITRE_CANAL_TECHNICIENS} · ${dernier.auteurNom}` : dernier.auteurNom;
+      const titre = salon.type === "direct" ? dernier.auteurNom : `${salon.titre} · ${dernier.auteurNom}`;
       try {
         const n = new Notification(titre, { body: dernier.corps, tag: salonId, icon: "/favicon.svg" });
         n.onclick = () => {
