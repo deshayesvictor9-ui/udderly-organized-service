@@ -63,7 +63,8 @@ export const modifierIntervention = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const depannage = data.type === "depannage";
-    const duree = depannage ? data.dureeMinutes : null;
+    // La durée est gardée telle qu'envoyée, préventif compris : une correction ne l'efface jamais.
+    const duree = data.dureeMinutes;
 
     // 1. Pièces : les nouvelles lignes sont posées avant de retirer les anciennes, pour ne jamais en perdre.
     const existantes = await supabaseAdmin.from("intervention_parts").select("id, part_ref, part_name, quantity, to_reorder, under_warranty").eq("intervention_id", data.id).eq("concession_id", concessionId);

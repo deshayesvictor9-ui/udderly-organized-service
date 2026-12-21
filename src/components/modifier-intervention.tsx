@@ -79,7 +79,8 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   const heureDebut = minutesDeHeure(s.heureDebut) !== null ? s.heureDebut : "";
   const heureFin = minutesDeHeure(s.heureFin) !== null ? s.heureFin : "";
   const dureeSaisie = (Number(s.heures) || 0) * 60 + (Number(s.minutes) || 0);
-  const duree = depannage ? dureeSaisie || (dureeHoraire(heureDebut || null, heureFin || null) ?? 0) : null;
+  // Durée gardée pour les deux types : celle d'un préventif n'est jamais effacée par une simple correction.
+  const duree = dureeSaisie || (dureeHoraire(heureDebut || null, heureFin || null) ?? 0) || (depannage ? 0 : null);
   const astreinte = s.astreinte ?? astreinteDetectee(s.date, heureDebut || null, heureFin || null);
   const garantie = sousGarantie(eq?.miseEnRoute, s.date);
 
@@ -184,9 +185,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                 )}
               </div>
 
-              {depannage && (
+              {(
                 <fieldset>
-                  <legend className="font-semibold">Temps passé</legend>
+                  <legend className="font-semibold">Temps passé{!depannage && <span className="font-normal text-muted-foreground"> (optionnel)</span>}</legend>
                   <div className="mt-1.5 grid grid-cols-2 gap-3">
                     <label className="flex items-center gap-2">
                       <input type="number" inputMode="numeric" min={0} max={24} className="field" value={s.heures} onChange={(e) => maj("heures", e.target.value)} placeholder="0" aria-label="Heures" />
