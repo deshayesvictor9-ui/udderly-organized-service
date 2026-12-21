@@ -1,20 +1,22 @@
 import { createFileRoute, getRouteApi, Link, stripSearchParams } from "@tanstack/react-router";
-import { BellRing, Building2, FileText, ScanBarcode, Users } from "lucide-react";
+import { BellRing, Building2, FileText, PanelBottom, ScanBarcode, Users } from "lucide-react";
 import { z } from "zod";
 import { Page } from "@/components/page";
+import { OngletBarre } from "@/components/parametres/onglet-barre";
 import { OngletAlertes } from "@/components/parametres/onglet-alertes";
 import { OngletDocs } from "@/components/parametres/onglet-docs";
 import { OngletConcession } from "@/components/parametres/onglet-concession";
 import { OngletEquipe } from "@/components/parametres/onglet-equipe";
 import { OngletPieces } from "@/components/parametres/onglet-pieces";
 
-const DESCRIPTION = "Catalogue de pièces, documents techniques, concession, alertes, préférences et équipe.";
+const DESCRIPTION = "Catalogue de pièces, documents techniques, concession, alertes, préférences, barre de navigation mobile et équipe.";
 
 const ONGLETS = [
   { id: "pieces", label: "Pièces & Codes-barres", icon: ScanBarcode },
   { id: "docs", label: "Docs techniques", icon: FileText },
   { id: "concession", label: "Concession", icon: Building2 },
   { id: "alertes", label: "Alertes & App", icon: BellRing },
+  { id: "barre", label: "Ma barre mobile", icon: PanelBottom },
   { id: "equipe", label: "Équipe & Compte", icon: Users },
 ] as const;
 type Onglet = (typeof ONGLETS)[number]["id"];
@@ -55,7 +57,7 @@ function Parametres() {
     <Page>
       <h1 className="text-4xl font-bold">Paramètres</h1>
 
-      <div role="tablist" aria-label="Rubriques des paramètres" className="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-primary bg-card p-1.5 md:grid-cols-5">
+      <div role="tablist" aria-label="Rubriques des paramètres" className="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-primary bg-card p-1.5 md:grid-cols-3 lg:grid-cols-6">
         {ONGLETS.map(({ id, label, icon: Icon }) => (
           <Link
             key={id}
@@ -80,6 +82,7 @@ function Parametres() {
         {actif === "docs" && <OngletDocs />}
         {actif === "concession" && <OngletConcession />}
         {actif === "alertes" && <OngletAlertes />}
+        {actif === "barre" && <OngletBarre />}
         {actif === "equipe" && <OngletEquipe email={email} />}
       </div>
     </Page>

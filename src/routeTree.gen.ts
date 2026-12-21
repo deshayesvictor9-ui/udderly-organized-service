@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedAFaireRouteImport } from './routes/_authenticated/a-faire'
 import { Route as AuthenticatedAstreinteRouteImport } from './routes/_authenticated/astreinte'
 import { Route as AuthenticatedChronologieRouteImport } from './routes/_authenticated/chronologie'
 import { Route as AuthenticatedCompresseursRouteImport } from './routes/_authenticated/compresseurs'
@@ -39,6 +40,11 @@ const AuthRoute = AuthRouteImport.update({
 const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedAFaireRoute = AuthenticatedAFaireRouteImport.update({
+  id: '/a-faire',
+  path: '/a-faire',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedAstreinteRoute = AuthenticatedAstreinteRouteImport.update({
@@ -122,6 +128,7 @@ const AuthenticatedFermesFermeIdInterventionRoute =
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
+  '/a-faire': typeof AuthenticatedAFaireRoute
   '/astreinte': typeof AuthenticatedAstreinteRoute
   '/chronologie': typeof AuthenticatedChronologieRoute
   '/compresseurs': typeof AuthenticatedCompresseursRoute
@@ -139,6 +146,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
+  '/a-faire': typeof AuthenticatedAFaireRoute
   '/astreinte': typeof AuthenticatedAstreinteRoute
   '/chronologie': typeof AuthenticatedChronologieRoute
   '/compresseurs': typeof AuthenticatedCompresseursRoute
@@ -159,6 +167,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/_authenticated/a-faire': typeof AuthenticatedAFaireRoute
   '/_authenticated/astreinte': typeof AuthenticatedAstreinteRoute
   '/_authenticated/chronologie': typeof AuthenticatedChronologieRoute
   '/_authenticated/compresseurs': typeof AuthenticatedCompresseursRoute
@@ -180,6 +189,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/a-faire'
     | '/astreinte'
     | '/chronologie'
     | '/compresseurs'
@@ -197,6 +207,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
+    | '/a-faire'
     | '/astreinte'
     | '/chronologie'
     | '/compresseurs'
@@ -216,6 +227,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_authenticated'
     | '/auth'
+    | '/_authenticated/a-faire'
     | '/_authenticated/astreinte'
     | '/_authenticated/chronologie'
     | '/_authenticated/compresseurs'
@@ -259,6 +271,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/a-faire': {
+      id: '/_authenticated/a-faire'
+      path: '/a-faire'
+      fullPath: '/a-faire'
+      preLoaderRoute: typeof AuthenticatedAFaireRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/astreinte': {
@@ -363,6 +382,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAFaireRoute: typeof AuthenticatedAFaireRoute
   AuthenticatedAstreinteRoute: typeof AuthenticatedAstreinteRoute
   AuthenticatedChronologieRoute: typeof AuthenticatedChronologieRoute
   AuthenticatedCompresseursRoute: typeof AuthenticatedCompresseursRoute
@@ -381,6 +401,7 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAFaireRoute: AuthenticatedAFaireRoute,
   AuthenticatedAstreinteRoute: AuthenticatedAstreinteRoute,
   AuthenticatedChronologieRoute: AuthenticatedChronologieRoute,
   AuthenticatedCompresseursRoute: AuthenticatedCompresseursRoute,

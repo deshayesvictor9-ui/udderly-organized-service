@@ -1,9 +1,10 @@
 // Préférences terrain du technicien connecté, gardées sur l'appareil (jamais en base).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-export type Preferences = { sombre: boolean; texteAgrandi: boolean; recommanderParDefaut: boolean };
+/** `barre` : disposition choisie de la barre du bas (null = disposition d'origine) ; elle est filtrée par les droits du compte à l'affichage (`reglageBarre`). */
+export type Preferences = { sombre: boolean; texteAgrandi: boolean; recommanderParDefaut: boolean; barre: { onglets: string[]; plus: boolean } | null };
 
-const DEFAUT: Preferences = { sombre: false, texteAgrandi: false, recommanderParDefaut: false };
+const DEFAUT: Preferences = { sombre: false, texteAgrandi: false, recommanderParDefaut: false, barre: null };
 const cle = (userId: string) => `laitsfix:preferences:${userId}`;
 
 export function lirePreferences(brut: string | null): Preferences {
@@ -11,7 +12,11 @@ export function lirePreferences(brut: string | null): Preferences {
     const v: unknown = brut ? JSON.parse(brut) : null;
     if (typeof v !== "object" || v === null) return DEFAUT;
     const r = v as Record<string, unknown>;
-    return { sombre: r["sombre"] === true, texteAgrandi: r["texteAgrandi"] === true, recommanderParDefaut: r["recommanderParDefaut"] === true };
+    const b = r["barre"];
+    const barre = typeof b === "object" && b !== null && Array.isArray((b as Record<string, unknown>)["onglets"])
+      ? { onglets: ((b as Record<string, unknown>)["onglets"] as unknown[]).filter((o): o is string => typeof o === "string").slice(0, 20), plus: (b as Record<string, unknown>)["plus"] !== false }
+      : null;
+    return { sombre: r["sombre"] === true, texteAgrandi: r["texteAgrandi"] === true, recommanderParDefaut: r["recommanderParDefaut"] === true, barre };
   } catch {
     return DEFAUT;
   }

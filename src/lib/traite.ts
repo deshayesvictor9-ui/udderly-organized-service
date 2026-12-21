@@ -2677,3 +2677,93 @@ export function resumeImportCodial(b: Pick<ImportCodial, "ajoutees" | "misesAJou
   const s = (n: number) => (n > 1 ? "s" : "");
   return `${b.ajoutees} pièce${s(b.ajoutees)} ajoutée${s(b.ajoutees)}, ${b.misesAJour} mise${s(b.misesAJour)} à jour, ${b.ignorees} ignorée${s(b.ignorees)}`;
 }
+
+// ---------------------------------------------------------------------------
+// Liste de dépannage partagée (« À faire »)
+// ---------------------------------------------------------------------------
+
+export const LONGUEUR_MAX_A_FAIRE = 300;
+export type LigneAFaire = { id: string; contenu: string; fait: boolean; faitPar: string; faitLe: string | null; creePar: string; creeLe: string };
+
+/** En haut ce qui reste à faire (dans l'ordre d'ajout), en dessous ce qui est coché (le dernier coché en premier). */
+export function partagerAFaire<L extends Pick<LigneAFaire, "fait" | "faitLe" | "creeLe">>(lignes: L[]): { aFaire: L[]; faites: L[] } {
+  return {
+    aFaire: lignes.filter((l) => !l.fait).sort((a, b) => a.creeLe.localeCompare(b.creeLe)),
+    faites: lignes.filter((l) => l.fait).sort((a, b) => (b.faitLe ?? "").localeCompare(a.faitLe ?? "")),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Barre de navigation basse, réglable par chaque utilisateur
+// ---------------------------------------------------------------------------
+
+/** Tous les onglets qu'on peut placer dans la barre du bas ; `court` sert quand la barre est très remplie. */
+export const ONGLETS_BARRE = [
+  { id: "fermes", label: "Fermes", court: "Fermes" },
+  { id: "preventifs", label: "Préventifs", court: "Prévent." },
+  { id: "a-faire", label: "À faire", court: "À faire" },
+  { id: "chronologie", label: "Chronologie", court: "Chrono." },
+  { id: "messages", label: "Messages", court: "Messages" },
+  { id: "astreinte", label: "Astreinte", court: "Astreinte" },
+  { id: "optitraite", label: "Optitraite", court: "Optitr." },
+  { id: "compresseurs", label: "Compresseurs", court: "Compr." },
+  { id: "pieces", label: "Pièces", court: "Pièces" },
+  { id: "secretariat", label: "Secrétariat", court: "Secrét." },
+  { id: "stats", label: "Stats", court: "Stats" },
+] as const;
+export type OngletBarre = (typeof ONGLETS_BARRE)[number]["id"];
+export type ReglageBarre = { onglets: OngletBarre[]; plus: boolean };
+export const BARRE_MIN = 3;
+export const BARRE_MAX = 6;
+
+type CompteBarre = Pick<Profil, "role" | "superAdmin">;
+
+/** Onglets que ce compte a le droit d'ouvrir : Secrétariat et Stats suivent les mêmes règles que le menu. */
+export function ongletsAutorises(p: CompteBarre): OngletBarre[] {
+  return ONGLETS_BARRE.map((o) => o.id).filter((id) => (id !== "secretariat" || voitSecretariat(p)) && (id !== "stats" || estAdminConcession(p)));
+}
+
+/** Disposition d'origine : Fermes, Préventifs, +, Chronologie, Messages (Secrétariat à la place des Préventifs pour la secrétaire). */
+export function barreParDefaut(p: CompteBarre): ReglageBarre {
+  const secretaire = p.role === "secretaire" && !p.superAdmin;
+  return { onglets: ["fermes", secretaire ? "secretariat" : "preventifs", "chronologie", "messages"], plus: true };
+}
+
+/**
+ * Réglage réellement affiché : ce qui est gardé sur l'appareil, filtré par les droits du compte, sans doublon,
+ * ramené entre 3 et 6 onglets (complété par la disposition d'origine s'il en manque).
+ */
+export function reglageBarre(brut: unknown, p: CompteBarre): ReglageBarre {
+  const defaut = barreParDefaut(p);
+  if (typeof brut !== "object" || brut === null) return defaut;
+  const r = brut as Record<string, unknown>;
+  const autorises = ongletsAutorises(p);
+  const voulus = Array.isArray(r["onglets"]) ? r["onglets"] : [];
+  const onglets = autorises.length ? [...new Set(voulus.filter((id): id is OngletBarre => autorises.includes(id as OngletBarre)))].slice(0, BARRE_MAX) : [];
+  for (const id of [...defaut.onglets, ...autorises]) {
+    if (onglets.length >= BARRE_MIN) break;
+    if (!onglets.includes(id)) onglets.push(id);
+  }
+  return { onglets, plus: r["plus"] !== false };
+}
+
+/** Ajoute ou retire un onglet ; sans effet si cela ferait passer sous 3 ou au-dessus de 6. */
+export function basculerOngletBarre(onglets: OngletBarre[], id: OngletBarre): OngletBarre[] {
+  if (onglets.includes(id)) return onglets.length > BARRE_MIN ? onglets.filter((o) => o !== id) : onglets;
+  return onglets.length < BARRE_MAX ? [...onglets, id] : onglets;
+}
+
+/** Déplace un onglet d'un cran vers la gauche (-1, « Monter ») ou la droite (+1, « Descendre »). */
+export function deplacerOngletBarre(onglets: OngletBarre[], id: OngletBarre, sens: -1 | 1): OngletBarre[] {
+  const i = onglets.indexOf(id);
+  const j = i + sens;
+  if (i < 0 || j < 0 || j >= onglets.length) return onglets;
+  const copie = [...onglets];
+  [copie[i], copie[j]] = [copie[j] as OngletBarre, copie[i] as OngletBarre];
+  return copie;
+}
+
+/** Le « + » se place au milieu : nombre d'onglets à sa gauche. */
+export function positionPlus(nombre: number): number {
+  return Math.ceil(nombre / 2);
+}

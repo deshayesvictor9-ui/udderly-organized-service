@@ -1,0 +1,57 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { accesAFaire, ajouter, canalAFaire, cocher, effacerCochees, lireListe, prevenirAFaire, retirer, type AccesAFaire } from "./a-faire.server";
+import { LONGUEUR_MAX_A_FAIRE, type LigneAFaire } from "./traite";
+
+export type EtatAFaire = { etat: "ok"; canal: string; ecriture: boolean; lignes: LigneAFaire[] } | { etat: "indisponible" };
+export type ResultatAFaire = { ok: true } | { ok: false; erreur: string };
+
+const INDISPONIBLE = "La liste de dépannage est indisponible pour le moment. Réessayez.";
+const LECTURE_SEULE = "Mode Super-Admin : la liste se modifie depuis un compte de la concession.";
+
+export const chargerAFaire = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<EtatAFaire> => {
+    try {
+      const acces = await accesAFaire(context.supabase);
+      if (!acces) return { etat: "indisponible" };
+      const [lignes, canal] = await Promise.all([lireListe(acces, context.userId), canalAFaire(acces.concessionId)]);
+      return { etat: "ok", canal, ecriture: acces.ecriture, lignes };
+    } catch {
+      return { etat: "indisponible" };
+    }
+  });
+
+/** Toute écriture : un compte de la concession, jamais en visite Super-Admin ; les collègues sont prévenus en direct après coup. */
+async function ecrire(context: { supabase: Parameters<typeof accesAFaire>[0] }, action: (acces: AccesAFaire) => Promise<boolean | void>, introuvable: string): Promise<ResultatAFaire> {
+  try {
+    const acces = await accesAFaire(context.supabase);
+    if (!acces) return { ok: false, erreur: INDISPONIBLE };
+    if (!acces.ecriture) return { ok: false, erreur: LECTURE_SEULE };
+    if ((await action(acces)) === false) return { ok: false, erreur: introuvable };
+    await prevenirAFaire(acces.concessionId);
+    return { ok: true };
+  } catch {
+    return { ok: false, erreur: INDISPONIBLE };
+  }
+}
+
+export const ajouterAFaire = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ contenu: z.string().trim().min(1).max(LONGUEUR_MAX_A_FAIRE) }).parse(d))
+  .handler(({ data, context }) => ecrire(context, (acces) => ajouter(acces, context.userId, data.contenu), INDISPONIBLE));
+
+export const cocherAFaire = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ ligneId: z.string().uuid(), fait: z.boolean() }).parse(d))
+  .handler(({ data, context }) => ecrire(context, (acces) => cocher(acces, context.userId, data.ligneId, data.fait), "Cette ligne a déjà été supprimée par un collègue."));
+
+export const supprimerAFaire = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ ligneId: z.string().uuid() }).parse(d))
+  .handler(({ data, context }) => ecrire(context, (acces) => retirer(acces, data.ligneId), INDISPONIBLE));
+
+export const effacerCocheesAFaire = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) => ecrire(context, (acces) => effacerCochees(acces, context.userId), INDISPONIBLE));

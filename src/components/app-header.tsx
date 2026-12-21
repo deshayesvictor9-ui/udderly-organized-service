@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { BarChart3, CalendarClock, Fan, ClipboardList, Gauge, History, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
+import { BarChart3, CalendarClock, Fan, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
 import { useState } from "react";
 import { PastilleNonLus } from "@/components/chat";
 import { BadgeReseau, BandeReseau } from "@/components/compresseurs";
@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 const LIENS = [
   { to: "/", label: "Fermes", icon: Tractor },
   { to: "/preventifs", label: "Préventifs", icon: CalendarClock },
+  { to: "/a-faire", label: "À faire", icon: ListChecks },
   { to: "/compresseurs", label: "Compresseurs", icon: Fan, menu: true },
   { to: "/optitraite", label: "Optitraite", icon: Gauge },
   { to: "/chronologie", label: "Chronologie", icon: History },

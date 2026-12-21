@@ -42,3 +42,6 @@
 - [ ] (connexion de test indisponible) Vérification connectée de la validation groupée, du bandeau des rapports en attente et du nouvel accueil sur téléphone
 - [x] Compte-rendu unique « Compte-rendu / Travaux effectués » (formulaire, PDF, mail, écrans) ; résumé d'un rapport dans le Secrétariat sans PDF ; bouton « Modifier » réservé à l'auteur d'une intervention ; entretien compresseur à 1 an par défaut
 - [ ] (connexion de test indisponible) Vérification connectée de la modification d'une intervention, du résumé Secrétariat et du rangement du compte-rendu d'un préventif
+- [x] Onglet « À faire » (liste de dépannage partagée, une note cachée par concession, mise à jour en direct) et barre du bas réglable par utilisateur (Paramètres → Ma barre mobile)
+- [ ] (connexion de test indisponible) Vérification de « À faire » et de la barre réglable en étant connecté
+

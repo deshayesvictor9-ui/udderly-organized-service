@@ -1,73 +1,117 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { ArrowLeft, CalendarClock, ChevronRight, ClipboardList, History, MessagesSquare, Plus, Search, Tractor } from "lucide-react";
+import { ArrowLeft, BarChart3, CalendarClock, ChevronRight, ClipboardList, Fan, Gauge, History, ListChecks, MessagesSquare, MoonStar, Plus, ScanBarcode, Search, Tractor, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PastilleNonLus } from "@/components/chat";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useChat } from "@/lib/chat";
+import { usePreferences } from "@/lib/preferences";
 import { useStore } from "@/lib/store";
-import { AUTRE_EQUIPEMENT, libelleModele, sansAccents } from "@/lib/traite";
+import { AUTRE_EQUIPEMENT, libelleModele, ONGLETS_BARRE, positionPlus, reglageBarre, sansAccents, type OngletBarre } from "@/lib/traite";
 
 const ONGLET =
-  "relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 text-[0.7rem] font-semibold leading-none text-muted-foreground hover:text-foreground focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring data-[status=active]:text-primary-text";
+  "relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 font-semibold leading-none text-muted-foreground hover:text-foreground focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring data-[status=active]:text-primary-text";
 const MAX_FERMES = 40;
 
+/** Où mène chaque onglet ; « Pièces » ouvre le catalogue des Paramètres. */
+const DESTINATION = {
+  fermes: { to: "/", icon: Tractor },
+  preventifs: { to: "/preventifs", icon: CalendarClock },
+  "a-faire": { to: "/a-faire", icon: ListChecks },
+  chronologie: { to: "/chronologie", icon: History },
+  messages: { to: "/messages", icon: MessagesSquare },
+  astreinte: { to: "/astreinte", icon: MoonStar },
+  optitraite: { to: "/optitraite", icon: Gauge },
+  compresseurs: { to: "/compresseurs", icon: Fan },
+  pieces: { to: "/parametres", icon: ScanBarcode },
+  secretariat: { to: "/secretariat", icon: ClipboardList },
+  stats: { to: "/stats", icon: BarChart3 },
+} as const satisfies Record<OngletBarre, { to: string; icon: LucideIcon }>;
+
+const COLONNES: Record<number, string> = { 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5", 6: "grid-cols-6", 7: "grid-cols-7" };
+
 /**
- * Barre de navigation basse (téléphone et tablette, sous 1024 px) : 4 onglets principaux et, au centre, le « + »
- * qui ouvre « Nouvelle intervention » depuis n'importe quel écran. Les autres pages restent dans le menu.
+ * Les onglets et, au milieu, le « + ». De 3 à 7 cases : au-delà de 5, les libellés passent en version courte et
+ * les icônes rétrécissent pour rester lisibles. `apercu` : même rendu, sans rien de cliquable (page Paramètres).
+ */
+export function OngletsBarre({ onglets, plus, nonLus = 0, apercu = false, onPlus }: { onglets: OngletBarre[]; plus: boolean; nonLus?: number; apercu?: boolean; onPlus?: () => void }) {
+  const cases = onglets.length + (plus ? 1 : 0);
+  const dense = cases >= 6;
+  const taille = dense ? "text-[0.62rem]" : "text-[0.7rem]";
+  const icone = dense ? "size-5" : "size-6";
+  const rond =
+    "-mt-5 flex items-center justify-center self-start justify-self-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_18px_rgb(0_49_102/0.45)] ring-4 ring-card " + (dense ? "size-13" : "size-16");
+  const milieu = positionPlus(onglets.length);
+
+  const onglet = (id: OngletBarre) => {
+    const def = ONGLETS_BARRE.find((o) => o.id === id);
+    if (!def) return null;
+    const { to, icon: Icone } = DESTINATION[id];
+    const contenu = (
+      <>
+        <span className="relative">
+          <Icone className={icone} aria-hidden />
+          {id === "messages" && <PastilleNonLus nombre={nonLus} className="absolute -right-3 -top-2 h-5 min-w-5 px-1 text-xs ring-2 ring-card" />}
+        </span>
+        <span className="max-w-full truncate">{dense ? def.court : def.label}</span>
+      </>
+    );
+    const classe = `${ONGLET} ${taille}`;
+    if (apercu) return <span key={id} className={classe}>{contenu}</span>;
+    if (id === "pieces")
+      return (
+        <Link key={id} to="/parametres" search={{ onglet: "pieces" }} aria-label={def.label} className={classe}>
+          {contenu}
+        </Link>
+      );
+    return (
+      <Link key={id} to={to} activeOptions={{ exact: to === "/" }} aria-label={def.label} className={classe}>
+        {contenu}
+      </Link>
+    );
+  };
+
+  return (
+    <div className={"mx-auto grid h-16 max-w-xl items-stretch " + (COLONNES[cases] ?? "grid-cols-5")}>
+      {onglets.slice(0, milieu).map(onglet)}
+      {plus &&
+        (apercu ? (
+          <span className={rond}>
+            <Plus className={dense ? "size-7" : "size-9"} aria-hidden />
+          </span>
+        ) : (
+          <button type="button" aria-label="Nouvelle intervention" title="Nouvelle intervention" onClick={onPlus} className={rond + " hover:bg-primary-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"}>
+            <Plus className={dense ? "size-7" : "size-9"} aria-hidden />
+          </button>
+        ))}
+      {onglets.slice(milieu).map(onglet)}
+    </div>
+  );
+}
+
+/** Réglage de la barre de ce compte sur cet appareil, toujours filtré par ses droits réels. */
+export function useBarre() {
+  const { profil } = useStore();
+  const { preferences } = usePreferences();
+  const reglage = reglageBarre(preferences.barre, profil);
+  // Le Super-Admin qui consulte une concession cliente ne saisit pas d'intervention.
+  return { ...reglage, plusAffiche: reglage.plus && !profil.inspection };
+}
+
+/**
+ * Barre de navigation basse (téléphone et tablette, sous 1024 px) : les onglets choisis par l'utilisateur dans Paramètres
+ * (3 à 6) et, au centre, le « + » qui ouvre « Nouvelle intervention » depuis n'importe quel écran. Les autres pages restent dans le menu.
  */
 export function BarreBasse() {
-  const { profil } = useStore();
+  const { onglets, plusAffiche } = useBarre();
   const { totalNonLus } = useChat();
   const [nouvelle, setNouvelle] = useState(false);
-  // Le Super-Admin qui consulte une concession cliente ne saisit pas d'intervention.
-  const saisie = !profil.inspection;
-  // La secrétaire a son espace à portée de pouce, à la place des Préventifs (qui restent dans le menu).
-  const secretaire = profil.role === "secretaire" && !profil.superAdmin;
 
   return (
     <>
       <nav aria-label="Navigation rapide" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgb(0_49_102/0.14)] lg:hidden print:hidden">
-        <div className={"mx-auto grid h-16 max-w-xl items-stretch " + (saisie ? "grid-cols-5" : "grid-cols-4")}>
-          <Link to="/" activeOptions={{ exact: true }} className={ONGLET}>
-            <Tractor className="size-6" aria-hidden />
-            Fermes
-          </Link>
-          {secretaire ? (
-            <Link to="/secretariat" className={ONGLET}>
-              <ClipboardList className="size-6" aria-hidden />
-              Secrétariat
-            </Link>
-          ) : (
-            <Link to="/preventifs" className={ONGLET}>
-              <CalendarClock className="size-6" aria-hidden />
-              Préventifs
-            </Link>
-          )}
-          {saisie && (
-            <button
-              type="button"
-              aria-label="Nouvelle intervention"
-              title="Nouvelle intervention"
-              onClick={() => setNouvelle(true)}
-              className="-mt-5 flex size-16 items-center justify-center self-start justify-self-center rounded-full bg-primary text-primary-foreground shadow-[0_6px_18px_rgb(0_49_102/0.45)] ring-4 ring-card hover:bg-primary-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <Plus className="size-9" aria-hidden />
-            </button>
-          )}
-          <Link to="/chronologie" className={ONGLET}>
-            <History className="size-6" aria-hidden />
-            Chronologie
-          </Link>
-          <Link to="/messages" className={ONGLET}>
-            <span className="relative">
-              <MessagesSquare className="size-6" aria-hidden />
-              <PastilleNonLus nombre={totalNonLus} className="absolute -right-3 -top-2 h-5 min-w-5 px-1 text-xs ring-2 ring-card" />
-            </span>
-            Messages
-          </Link>
-        </div>
+        <OngletsBarre onglets={onglets} plus={plusAffiche} nonLus={totalNonLus} onPlus={() => setNouvelle(true)} />
       </nav>
-      {saisie && <NouvelleInterventionDialog open={nouvelle} onOpenChange={setNouvelle} />}
+      {plusAffiche && <NouvelleInterventionDialog open={nouvelle} onOpenChange={setNouvelle} />}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { barreParDefaut, basculerOngletBarre, deplacerOngletBarre, ongletsAutorises, partagerAFaire, positionPlus, reglageBarre } from "@/lib/traite";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
 import { classerPieces, devinerColonnesCodial, motifRecherche, motsRecherche, preparerImportCodial, preRemplissagePiece, resumeImportCodial, surlignerRecherche, tableauCsv } from "@/lib/traite";
 import { compteRendu, libellePeriodicite, MENTION_ARCHIVE_EXCEL, peutModifierIntervention, texteCompteRendu, textePiecesACommander, confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
@@ -1534,5 +1535,57 @@ describe("recherche de pièces et import Codial", () => {
     ]);
     expect([bilan.ajoutees, bilan.misesAJour, bilan.ignorees]).toEqual([1, 1, 4]);
     expect(resumeImportCodial(bilan)).toBe("1 pièce ajoutée, 1 mise à jour, 4 ignorées");
+  });
+});
+
+describe("liste de dépannage « À faire »", () => {
+  it("place les non cochés en haut dans l'ordre d'ajout, les cochés en dessous (dernier coché en premier)", () => {
+    const l = (id: string, fait: boolean, creeLe: string, faitLe: string | null = null) => ({ id, fait, creeLe, faitLe });
+    const { aFaire, faites } = partagerAFaire([l("b", false, "2026-12-21T10:00:00Z"), l("c", true, "2026-12-20T08:00:00Z", "2026-12-21T09:00:00Z"), l("a", false, "2026-12-21T08:00:00Z"), l("d", true, "2026-12-19T08:00:00Z", "2026-12-21T11:00:00Z")]);
+    expect(aFaire.map((x) => x.id)).toEqual(["a", "b"]);
+    expect(faites.map((x) => x.id)).toEqual(["d", "c"]);
+  });
+});
+
+describe("barre de navigation basse personnalisée", () => {
+  const tech = { role: "tech", superAdmin: false } as const;
+  const secretaire = { role: "secretaire", superAdmin: false } as const;
+  const admin = { role: "admin", superAdmin: false } as const;
+
+  it("remet la disposition d'origine : Fermes, Préventifs, +, Chronologie, Messages", () => {
+    expect(barreParDefaut(tech)).toEqual({ onglets: ["fermes", "preventifs", "chronologie", "messages"], plus: true });
+    expect(reglageBarre(null, tech)).toEqual(barreParDefaut(tech));
+    expect(positionPlus(4)).toBe(2);
+    expect(barreParDefaut(secretaire).onglets).toEqual(["fermes", "secretariat", "chronologie", "messages"]);
+  });
+  it("ne propose Secrétariat et Stats qu'aux rôles qui y ont droit", () => {
+    expect(ongletsAutorises(tech)).not.toContain("secretariat");
+    expect(ongletsAutorises(tech)).not.toContain("stats");
+    expect(ongletsAutorises(secretaire)).toContain("secretariat");
+    expect(ongletsAutorises(secretaire)).not.toContain("stats");
+    expect(ongletsAutorises(admin)).toEqual(expect.arrayContaining(["secretariat", "stats", "a-faire", "pieces"]));
+    expect(ongletsAutorises({ role: "tech", superAdmin: true })).toContain("stats");
+  });
+  it("filtre toujours le réglage gardé sur l'appareil selon les droits réels", () => {
+    const garde = { onglets: ["stats", "a-faire", "secretariat", "fermes", "inconnu", "fermes", "messages"], plus: false };
+    expect(reglageBarre(garde, tech)).toEqual({ onglets: ["a-faire", "fermes", "messages"], plus: false });
+    expect(reglageBarre(garde, admin).onglets).toEqual(["stats", "a-faire", "secretariat", "fermes", "messages"]);
+  });
+  it("garde entre 3 et 6 onglets", () => {
+    expect(reglageBarre({ onglets: ["stats"] }, tech).onglets).toEqual(["fermes", "preventifs", "chronologie"]);
+    expect(reglageBarre({ onglets: ["a-faire"] }, tech).onglets).toEqual(["a-faire", "fermes", "preventifs"]);
+    const sept = ["fermes", "preventifs", "a-faire", "chronologie", "messages", "astreinte", "optitraite"];
+    expect(reglageBarre({ onglets: sept }, tech).onglets).toHaveLength(6);
+    const trois = ["fermes", "a-faire", "messages"] as const;
+    expect(basculerOngletBarre([...trois], "fermes")).toEqual(trois);
+    expect(basculerOngletBarre([...trois], "pieces")).toEqual(["fermes", "a-faire", "messages", "pieces"]);
+    const six = reglageBarre({ onglets: sept }, tech).onglets;
+    expect(basculerOngletBarre(six, "pieces")).toEqual(six);
+    expect(basculerOngletBarre(six, "fermes")).toHaveLength(5);
+  });
+  it("déplace un onglet d'un cran, sans sortir de la barre", () => {
+    expect(deplacerOngletBarre(["fermes", "a-faire", "messages"], "a-faire", -1)).toEqual(["a-faire", "fermes", "messages"]);
+    expect(deplacerOngletBarre(["fermes", "a-faire", "messages"], "a-faire", 1)).toEqual(["fermes", "messages", "a-faire"]);
+    expect(deplacerOngletBarre(["fermes", "a-faire", "messages"], "fermes", -1)).toEqual(["fermes", "a-faire", "messages"]);
   });
 });

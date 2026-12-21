@@ -9,7 +9,7 @@ import { useStore } from "@/lib/store";
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 
 /** Interrupteur large, utilisable avec des gants. */
-function Interrupteur({ libelle, aide, actif, onChange }: { libelle: string; aide: string; actif: boolean; onChange: (actif: boolean) => void }) {
+export function Interrupteur({ libelle, aide, actif, onChange }: { libelle: string; aide: string; actif: boolean; onChange: (actif: boolean) => void }) {
   return (
     <button
       type="button"
