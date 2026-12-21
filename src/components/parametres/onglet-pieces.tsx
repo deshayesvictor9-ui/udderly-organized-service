@@ -1,6 +1,7 @@
 import { Download, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { ImportCodial } from "@/components/parametres/import-codial";
 import { PieceCatalogueDialog } from "@/components/piece-catalogue-dialog";
 import {
   AlertDialog,
@@ -14,13 +15,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useStore } from "@/lib/store";
 import { remettreFichier } from "@/lib/telechargement";
-import { analyserCsvCatalogue, aujourdhui, decoderCsv, exporterCsvCatalogue, filtrerCatalogue, type PieceCatalogue } from "@/lib/traite";
+import { analyserCsvCatalogue, aujourdhui, estAdminConcession, decoderCsv, exporterCsvCatalogue, filtrerCatalogue, type PieceCatalogue } from "@/lib/traite";
 
 const PAS = 100;
 const TAILLE_MAX = 5_000_000;
 
 export function OngletPieces({ recherche, onRecherche }: { recherche: string; onRecherche: (q: string) => void }) {
-  const { catalogue, catalogueCharge, importerCatalogue, supprimerPieceCatalogue } = useStore();
+  const { catalogue, catalogueCharge, importerCatalogue, supprimerPieceCatalogue, profil } = useStore();
   const [ajout, setAjout] = useState(false);
   const [aModifier, setAModifier] = useState<PieceCatalogue | null>(null);
   const [aSupprimer, setASupprimer] = useState<PieceCatalogue | null>(null);
@@ -94,6 +95,8 @@ export function OngletPieces({ recherche, onRecherche }: { recherche: string; on
           Exporter CSV
         </button>
       </div>
+      {/* Import Codial : admin et Super-Admin seulement, jamais pendant la consultation d'une concession cliente. */}
+      {estAdminConcession(profil) && !profil.inspection && <ImportCodial />}
       <input
         ref={fichier}
         type="file"

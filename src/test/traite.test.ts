@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
+import { classerPieces, devinerColonnesCodial, motifRecherche, motsRecherche, preparerImportCodial, preRemplissagePiece, resumeImportCodial, surlignerRecherche, tableauCsv } from "@/lib/traite";
 import { compteRendu, libellePeriodicite, MENTION_ARCHIVE_EXCEL, peutModifierIntervention, texteCompteRendu, textePiecesACommander, confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
@@ -1471,5 +1472,66 @@ describe("intervention « Autre (hors robot) », quantités et champs obligatoir
     // Changer la réponse remplace la ligne, sans la doubler ; null la retire.
     expect(avecPresenceClient(range, true)).toBe("Joint changé\nTest OK\n\nClient présent durant l'intervention : Oui");
     expect(avecPresenceClient(range, null)).toBe("Joint changé\nTest OK");
+  });
+});
+
+describe("recherche de pièces et import Codial", () => {
+  const piece = (reference: string, designation: string, codeBarres = reference) => ({ id: reference, codeBarres, reference, designation });
+  const catalogue = [piece("927-123 45", "Joint de vanne à lait"), piece("90914402", "Gripper VMS"), piece("ABC1", "Vanne pilote"), piece("555", "Électrovanne eau")];
+
+  it("trouve une pièce par tous les mots tapés, dans n'importe quel ordre, sans accents ni majuscules", () => {
+    expect(classerPieces(catalogue, "vanne joint").map((p) => p.reference)).toEqual(["927-123 45"]);
+    expect(classerPieces(catalogue, "GRIPPER").map((p) => p.reference)).toEqual(["90914402"]);
+    expect(classerPieces(catalogue, "electrovanne").map((p) => p.reference)).toEqual(["555"]);
+    expect(classerPieces(catalogue, "joint pilote")).toEqual([]);
+  });
+
+  it("trouve une référence par une partie de ses chiffres, en ignorant espaces et tirets", () => {
+    expect(classerPieces(catalogue, "92712").map((p) => p.reference)).toEqual(["927-123 45"]);
+    expect(classerPieces(catalogue, "914").map((p) => p.reference)).toEqual(["90914402"]);
+  });
+
+  it("classe d'abord les références qui commencent par le texte tapé et limite à 25 résultats", () => {
+    const beaucoup = Array.from({ length: 40 }, (_, n) => piece(`X${n}`, "Vanne 927"));
+    const trouvees = classerPieces([...beaucoup, ...catalogue], "927");
+    expect(trouvees).toHaveLength(25);
+    expect(trouvees[0]?.reference).toBe("927-123 45");
+  });
+
+  it("prépare un motif de base insensible aux accents et aux séparateurs", () => {
+    expect(motsRecherche("  Joint, VANNE é ")).toEqual(["joint", "vanne", "e"]);
+    expect(new RegExp(motifRecherche("ele"), "i").test("Électrovanne")).toBe(true);
+    expect(new RegExp(motifRecherche("92712")).test("927-123 45")).toBe(true);
+  });
+
+  it("met en évidence les mots trouvés", () => {
+    expect(surlignerRecherche("Électrovanne eau", ["elec"])).toEqual([{ texte: "Élec", trouve: true }, { texte: "trovanne eau", trouve: false }]);
+  });
+
+  it("range le texte tapé en référence s'il est surtout fait de chiffres, sinon en nom", () => {
+    expect(preRemplissagePiece("927-1234")).toEqual({ reference: "927-1234", designation: "" });
+    expect(preRemplissagePiece("joint torique")).toEqual({ reference: "", designation: "joint torique" });
+  });
+
+  it("devine les colonnes d'un export Codial", () => {
+    expect(devinerColonnesCodial(["Famille", "Code", "Désignation", "Prix"])).toEqual({ reference: 1, designation: 2 });
+    expect(devinerColonnesCodial(["Libellé", "Ref fournisseur"])).toEqual({ reference: 1, designation: 0 });
+    expect(devinerColonnesCodial(["A", "B"])).toEqual({ reference: -1, designation: -1 });
+  });
+
+  it("lit un CSV séparé par des points-virgules ou des virgules", () => {
+    expect(tableauCsv("Code;Désignation\n1;Joint\n\n")).toEqual([["Code", "Désignation"], ["1", "Joint"]]);
+    expect(tableauCsv('Code,Désignation\n1,"Joint, gros"')).toEqual([["Code", "Désignation"], ["1", "Joint, gros"]]);
+  });
+
+  it("ajoute les nouvelles références, met à jour le nom des existantes, ignore lignes vides et doublons", () => {
+    const existant = [{ codeBarres: "3700001", reference: "ABC1", designation: "Vanne pilote", anciennesRefs: "OLD1" }, { codeBarres: "555", reference: "555", designation: "Électrovanne eau" }];
+    const bilan = preparerImportCodial([["abc 1", "Vanne pilote V2"], ["NEW9", "Joint neuf"], ["", "Sans référence"], ["new9", "Doublon"], ["555", "Électrovanne eau"], ["555", ""]], 0, 1, existant);
+    expect(bilan.aEcrire).toEqual([
+      { codeBarres: "3700001", reference: "ABC1", designation: "Vanne pilote V2" },
+      { codeBarres: "NEW9", reference: "NEW9", designation: "Joint neuf" },
+    ]);
+    expect([bilan.ajoutees, bilan.misesAJour, bilan.ignorees]).toEqual([1, 1, 4]);
+    expect(resumeImportCodial(bilan)).toBe("1 pièce ajoutée, 1 mise à jour, 4 ignorées");
   });
 });

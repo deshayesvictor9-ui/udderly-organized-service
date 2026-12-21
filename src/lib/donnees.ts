@@ -3,7 +3,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { enDataUrl } from "./images";
 import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
-import { ALERTE_DEFAUT, avecPresenceClient, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase, segmentsAstreinte } from "./traite";
+import { classerPieces, motifRecherche, motsRecherche, ALERTE_DEFAUT, avecPresenceClient, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase, segmentsAstreinte } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (res.error) throw new Error(res.error.message);
@@ -328,6 +328,23 @@ export async function chargerCatalogue(): Promise<PieceCatalogue[]> {
   return lignes.map(versPiece);
 }
 
+/**
+ * Recherche de pièces faite par la base (tout le catalogue de la concession, quelle que soit sa taille) :
+ * chaque mot doit figurer dans la référence, le nom, le code-barres ou les anciennes références.
+ */
+export async function rechercherPieces(texte: string): Promise<PieceCatalogue[]> {
+  const mots = motsRecherche(texte);
+  if (mots.length === 0) return [];
+  let requete = supabase.from("parts_catalog").select(COLONNES_CATALOGUE);
+  for (const mot of mots) {
+    const motif = motifRecherche(mot);
+    requete = requete.or(["part_ref", "part_name", "barcode", "old_refs"].map((colonne) => `${colonne}.imatch."${motif}"`).join(","));
+  }
+  // Plus large que l'affichage : le classement (référence d'abord) se fait ensuite sur ces lignes.
+  const lignes = verifier(await requete.order("part_ref").order("id").limit(200));
+  return classerPieces(lignes.map(versPiece), texte);
+}
+
 export type SaisiePieceCatalogue = LigneCatalogue & { id?: string };
 
 /** Crée la pièce, ou la met à jour (par son identifiant, sinon par son code-barres). */
@@ -351,7 +368,7 @@ export async function supprimerPieceCatalogue(id: string): Promise<void> {
 }
 
 /** Import par lots : une pièce dont le code-barres existe déjà est mise à jour, jamais doublée. */
-export async function importerCatalogue(lignes: LigneCatalogue[]): Promise<number> {
+export async function importerCatalogue(lignes: LigneCatalogue[], progres?: (faites: number) => void): Promise<number> {
   let total = 0;
   // Sans colonne d'anciennes références dans le fichier, celles du catalogue sont laissées telles quelles.
   const avecAnciennes = lignes.some((l) => l.anciennesRefs !== undefined);
@@ -360,6 +377,7 @@ export async function importerCatalogue(lignes: LigneCatalogue[]): Promise<numbe
       .slice(debut, debut + 500)
       .map((l) => ({ barcode: l.codeBarres, part_ref: l.reference, part_name: l.designation, ...(avecAnciennes ? { old_refs: l.anciennesRefs ?? "" } : {}) }));
     total += verifier(await supabase.from("parts_catalog").upsert(lot, { onConflict: "concession_id,barcode" }).select("id")).length;
+    progres?.(Math.min(lignes.length, debut + 500));
   }
   return total;
 }

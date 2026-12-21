@@ -11,7 +11,7 @@ import { enregistrerSuiviFerme as enregistrerSuiviServeur } from "./preventifs.f
 import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
-import { aujourdhui, debutHistoriqueRecent, estDeLaFerme, fusionnerInterventions, entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
+import { classerPieces, motsRecherche, preparerImportCodial, RECHERCHE_PIECES_MIN, type ImportCodial, aujourdhui, debutHistoriqueRecent, estDeLaFerme, fusionnerInterventions, entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 type Store = {
@@ -51,6 +51,8 @@ type Store = {
   enregistrerPieceCatalogue: (p: SaisiePieceCatalogue) => Promise<PieceCatalogue>;
   supprimerPieceCatalogue: (id: string) => Promise<void>;
   importerCatalogue: (lignes: LigneCatalogue[]) => Promise<number>;
+  /** Import d'un fichier Codial (lignes sans en-tête, colonnes choisies) : compare au catalogue à jour, écrit par lots de 500. */
+  importerCodial: (lignes: string[][], iReference: number, iDesignation: number, progres: (faites: number, total: number) => void) => Promise<Pick<ImportCodial, "ajoutees" | "misesAJour" | "ignorees">>;
   enregistrerConcession: (c: SaisieConcession) => Promise<void>;
   envoyerLogo: (image: Blob) => Promise<void>;
   supprimerLogo: () => Promise<void>;
@@ -327,6 +329,21 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     async (id: string) => {
       await donnees.supprimerPieceCatalogue(id);
       qc.setQueryData<PieceCatalogue[]>(CLES.catalogue, (prev) => prev?.filter((x) => x.id !== id));
+    },
+    [qc, CLES],
+  );
+  const importerCodial = useCallback(
+    async (lignes: string[][], iReference: number, iDesignation: number, progres: (faites: number, total: number) => void) => {
+      // Catalogue relu juste avant : une pièce ajoutée entre-temps par un collègue est mise à jour, pas doublée.
+      const actuel = await donnees.chargerCatalogue();
+      const { aEcrire, ...bilan } = preparerImportCodial(lignes, iReference, iDesignation, actuel);
+      progres(0, aEcrire.length);
+      try {
+        if (aEcrire.length > 0) await donnees.importerCatalogue(aEcrire, (faites) => progres(faites, aEcrire.length));
+      } finally {
+        await qc.invalidateQueries({ queryKey: CLES.catalogue });
+      }
+      return bilan;
     },
     [qc, CLES],
   );
@@ -617,6 +634,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             enregistrerPieceCatalogue,
             supprimerPieceCatalogue,
             importerCatalogue,
+            importerCodial,
             enregistrerConcession,
             envoyerLogo,
             supprimerLogo,
@@ -647,7 +665,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             validerPreventifFerme,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerCodial, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {
@@ -738,4 +756,31 @@ export function useHistoriqueDe(equipementIds: string[], actif = true, /** Fiche
     return fusionnerInterventions(interventions.filter((i) => (i.equipementId !== null ? voulus.has(i.equipementId) : Boolean(fermeId) && i.fermeId === fermeId)), anciennes ?? []);
   }, [interventions, anciennes, ids, fermeId]);
   return { interventions: toutes, chargement: aLire && q.isPending, erreur: aLire && q.isError };
+}
+
+/**
+ * Recherche de pièces pour une intervention : la base est interrogée 200 ms après la dernière frappe, dès 2 caractères.
+ * En attendant sa réponse (ou sans réseau), le catalogue déjà chargé sur l'appareil répond tout de suite.
+ */
+export function useRecherchePieces(texte: string): { resultats: PieceCatalogue[]; actif: boolean; chargement: boolean } {
+  const { catalogue, profil } = useStore();
+  const [retarde, setRetarde] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setRetarde(texte), 200);
+    return () => clearTimeout(t);
+  }, [texte]);
+  const cle = motsRecherche(retarde).join(" ");
+  const actif = texte.trim().length >= RECHERCHE_PIECES_MIN && motsRecherche(texte).length > 0;
+  const aLire = actif && retarde.trim().length >= RECHERCHE_PIECES_MIN && cle !== "";
+  // Sous la clé du catalogue : un ajout ou un import relance la recherche en cours.
+  const q = useQuery({
+    queryKey: ["catalogue", profil.id, "recherche", cle],
+    queryFn: () => donnees.rechercherPieces(cle),
+    enabled: aLire,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const local = useMemo(() => (actif ? classerPieces(catalogue, texte) : []), [catalogue, texte, actif]);
+  const aJour = aLire && q.isSuccess && cle === motsRecherche(texte).join(" ");
+  return { resultats: !actif ? [] : aJour ? q.data : local, actif, chargement: actif && !aJour && !q.isError };
 }

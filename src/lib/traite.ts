@@ -2505,3 +2505,174 @@ export function libellePeriodicite(ans: number | null | undefined): string {
 export function formatDureeLisible(minutes: number | null | undefined): string {
   return minutes && minutes > 0 ? formatTemps({ type: "depannage", dureeMinutes: minutes }) : "";
 }
+
+// ---------------------------------------------------------------------------
+// Recherche de pièces (référence ou nom, plusieurs mots) et import du catalogue Codial
+// ---------------------------------------------------------------------------
+
+export const RECHERCHE_PIECES_MIN = 2;
+export const RECHERCHE_PIECES_MAX = 25;
+
+/** Mots d'une recherche de pièce : sans accents ni majuscules, coupés sur tout ce qui n'est ni lettre ni chiffre (6 au plus). */
+export function motsRecherche(texte: string): string[] {
+  return [...new Set(sansAccents(texte).split(/[^a-z0-9]+/).filter(Boolean))].slice(0, 6);
+}
+
+/** Texte comparable : sans accents, majuscules, espaces, tirets ni ponctuation (« 927-123 45 » se trouve en tapant « 92712 »). */
+function compact(texte: string): string {
+  return sansAccents(texte).replace(/[^a-z0-9]/g, "");
+}
+
+/** La pièce correspond si CHACUN des mots figure dans sa référence, son nom, son code-barres ou ses anciennes références. */
+export function pieceCorrespond(p: LigneCatalogue, mots: string[]): boolean {
+  if (mots.length === 0) return false;
+  const champs = [compact(p.reference), compact(p.designation), compact(p.codeBarres), compact(p.anciennesRefs ?? "")];
+  return mots.every((m) => champs.some((c) => c.includes(m)));
+}
+
+/**
+ * Les meilleures pièces pour une recherche : d'abord celles dont la référence commence par un mot tapé,
+ * puis celles dont la référence le contient, puis celles trouvées par le nom ; une seule ligne par référence.
+ */
+export function classerPieces<T extends LigneCatalogue>(pieces: T[], texte: string, max = RECHERCHE_PIECES_MAX): T[] {
+  const mots = motsRecherche(texte);
+  const vues = new Set<string>();
+  const notees: { p: T; note: number }[] = [];
+  for (const p of pieces) {
+    if (!pieceCorrespond(p, mots)) continue;
+    const cle = normaliserReference(p.reference);
+    if (vues.has(cle)) continue;
+    vues.add(cle);
+    const ref = compact(p.reference);
+    const nom = sansAccents(p.designation);
+    let note = 3;
+    if (mots.some((m) => ref.startsWith(m))) note = 0;
+    else if (mots.some((m) => ref.includes(m))) note = 1;
+    else if (mots.some((m) => nom.split(/[^a-z0-9]+/).some((mot) => mot.startsWith(m)))) note = 2;
+    notees.push({ p, note });
+  }
+  return notees
+    .sort((a, b) => a.note - b.note || a.p.reference.localeCompare(b.p.reference, "fr", { numeric: true }))
+    .slice(0, max)
+    .map((x) => x.p);
+}
+
+const VARIANTES: Record<string, string> = { a: "aàâäÀÂÄ", c: "cçÇ", e: "eéèêëÉÈÊË", i: "iîïÎÏ", o: "oôöÔÖ", u: "uùûüÙÛÜ", y: "yÿ", n: "nñÑ" };
+
+/**
+ * Motif de recherche envoyé à la base pour un mot (lettres et chiffres uniquement) : insensible aux accents,
+ * et tolérant aux espaces, tirets, points ou barres glissés entre deux caractères d'une référence.
+ */
+export function motifRecherche(mot: string): string {
+  return [...mot.replace(/[^a-z0-9]/g, "")].map((c) => (VARIANTES[c] ? `[${VARIANTES[c]}]` : c)).join("[ ._/-]*");
+}
+
+/** Découpe un texte pour mettre en évidence les mots recherchés (sans tenir compte des accents ni des majuscules). */
+export function surlignerRecherche(texte: string, mots: string[]): { texte: string; trouve: boolean }[] {
+  // Un caractère affiché = un caractère comparé, pour que les positions correspondent.
+  const simple = [...texte].map((c) => sansAccents(c)[0] ?? " ");
+  const marque: boolean[] = simple.map(() => false);
+  const lettres = simple.join("");
+  for (const m of mots) {
+    for (let n = lettres.indexOf(m); n >= 0; n = lettres.indexOf(m, n + 1)) for (let k = n; k < n + m.length; k++) marque[k] = true;
+  }
+  const morceaux: { texte: string; trouve: boolean }[] = [];
+  [...texte].forEach((c, n) => {
+    const dernier = morceaux[morceaux.length - 1];
+    const trouve = marque[n] === true;
+    if (dernier && dernier.trouve === trouve) dernier.texte += c;
+    else morceaux.push({ texte: c, trouve });
+  });
+  return morceaux;
+}
+
+/** Texte tapé dans la recherche, rangé pour « Créer une nouvelle pièce » : surtout des chiffres = référence, sinon nom. */
+export function preRemplissagePiece(texte: string): { reference: string; designation: string } {
+  const t = texte.trim();
+  const chiffres = t.replace(/\D/g, "").length;
+  const lettres = t.replace(/[^\p{L}]/gu, "").length;
+  return chiffres > 0 && chiffres >= lettres ? { reference: t, designation: "" } : { reference: "", designation: t };
+}
+
+/** Lit un CSV en tableau de cellules, séparateur `;` ou `,` détecté sur la première ligne ; lignes vides retirées. */
+export function tableauCsv(texte: string): string[][] {
+  const propre = texte.replace(/^\uFEFF/, "");
+  const premiere = propre.split(/\r?\n/, 1)[0] ?? "";
+  const separateur = (premiere.match(/;/g)?.length ?? 0) >= (premiere.match(/,/g)?.length ?? 0) ? ";" : ",";
+  return lignesCsv(propre, separateur);
+}
+
+const COLONNES_CODIAL = {
+  reference: ["reference", "ref", "code", "codearticle", "reffournisseur", "referencefournisseur", "refarticle", "referencearticle", "article", "partref"],
+  designation: ["designation", "libelle", "nom", "libellearticle", "designationarticle", "description", "partname"],
+} as const;
+
+/** Colonnes « Référence » et « Nom / Désignation » devinées d'après les en-têtes courants d'un export Codial ; -1 si rien ne ressemble. */
+export function devinerColonnesCodial(entete: string[]): { reference: number; designation: number } {
+  const cles = entete.map((c) => sansAccents(c).replace(/[^a-z0-9]/g, ""));
+  const trouver = (noms: readonly string[]) => {
+    for (const nom of noms) {
+      const exact = cles.indexOf(nom);
+      if (exact >= 0) return exact;
+    }
+    for (const nom of noms) {
+      const debut = cles.findIndex((c) => c.startsWith(nom));
+      if (debut >= 0) return debut;
+    }
+    return -1;
+  };
+  const reference = trouver(COLONNES_CODIAL.reference);
+  const designation = cles.findIndex((c, n) => n !== reference && COLONNES_CODIAL.designation.some((nom) => c === nom || c.startsWith(nom)));
+  return { reference, designation };
+}
+
+export type ImportCodial = { aEcrire: LigneCatalogue[]; ajoutees: number; misesAJour: number; ignorees: number };
+
+/**
+ * Prépare l'import d'un fichier Codial (lignes sans l'en-tête) : lignes sans référence et doublons ignorés,
+ * référence déjà au catalogue = nom mis à jour (code-barres et anciennes références conservés),
+ * nouvelle référence = pièce ajoutée, dont la référence sert de code-barres.
+ */
+export function preparerImportCodial(lignes: string[][], iReference: number, iDesignation: number, catalogue: LigneCatalogue[]): ImportCodial {
+  const parRef = new Map<string, LigneCatalogue>();
+  const parCode = new Map<string, LigneCatalogue>();
+  for (const p of catalogue) {
+    const ref = normaliserReference(p.reference);
+    if (ref && !parRef.has(ref)) parRef.set(ref, p);
+    parCode.set(normaliserReference(p.codeBarres), p);
+  }
+  const bilan: ImportCodial = { aEcrire: [], ajoutees: 0, misesAJour: 0, ignorees: 0 };
+  const vues = new Set<string>();
+  const codes = new Set<string>();
+  for (const l of lignes) {
+    const reference = String(l[iReference] ?? "").trim().replace(/\s+/g, " ").slice(0, 200);
+    const designation = iDesignation >= 0 ? String(l[iDesignation] ?? "").trim().replace(/\s+/g, " ").slice(0, 300) : "";
+    const cle = normaliserReference(reference);
+    if (!cle || vues.has(cle)) {
+      bilan.ignorees++;
+      continue;
+    }
+    vues.add(cle);
+    const connue = parRef.get(cle) ?? parCode.get(cle);
+    if (connue) {
+      if (!designation || designation === connue.designation || codes.has(connue.codeBarres)) {
+        bilan.ignorees++;
+        continue;
+      }
+      codes.add(connue.codeBarres);
+      bilan.aEcrire.push({ codeBarres: connue.codeBarres, reference: connue.reference, designation });
+      bilan.misesAJour++;
+    } else {
+      codes.add(reference);
+      bilan.aEcrire.push({ codeBarres: reference, reference, designation });
+      bilan.ajoutees++;
+    }
+  }
+  return bilan;
+}
+
+/** « 12 pièces ajoutées, 3 mises à jour, 1 ignorée ». */
+export function resumeImportCodial(b: Pick<ImportCodial, "ajoutees" | "misesAJour" | "ignorees">): string {
+  const s = (n: number) => (n > 1 ? "s" : "");
+  return `${b.ajoutees} pièce${s(b.ajoutees)} ajoutée${s(b.ajoutees)}, ${b.misesAJour} mise${s(b.misesAJour)} à jour, ${b.ignorees} ignorée${s(b.ignorees)}`;
+}

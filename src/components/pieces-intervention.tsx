@@ -3,10 +3,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ChampSuggere } from "@/components/champ-suggere";
 import { PieceCatalogueDialog } from "@/components/piece-catalogue-dialog";
+import { RecherchePieces } from "@/components/recherche-pieces";
 import { ScanPieceDialog } from "@/components/qr-dialogs";
 import { usePreferences } from "@/lib/preferences";
 import { useStore } from "@/lib/store";
-import { ajouterPieceScannee, quantiteAjustee, remplacementDe, trouverParCodeBarres, type Piece } from "@/lib/traite";
+import { ajouterPieceScannee, preRemplissagePiece, quantiteAjustee, remplacementDe, trouverParCodeBarres, type Piece } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 const PIECE_VIDE: Piece = { reference: "", designation: "", quantite: 1, aRecommander: false };
@@ -41,6 +42,8 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece" 
   // Scan d'un sachet : `ligne` vaut le numéro de la ligne à remplir, ou null pour une nouvelle pièce.
   const [scan, setScan] = useState<{ ligne: number | null } | null>(null);
   const [inconnu, setInconnu] = useState<{ code: string; ligne: number | null } | null>(null);
+  // « Créer une nouvelle pièce » depuis la recherche : texte tapé, rangé en référence ou en nom.
+  const [creation, setCreation] = useState<{ reference: string; designation: string } | null>(null);
 
   const majPiece = (index: number, patch: Partial<Piece>) => onChange(pieces.map((x, n) => (n === index ? { ...x, ...patch } : x)));
 
@@ -66,7 +69,8 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece" 
         <ScanBarcode className="size-8" aria-hidden />
         Scanner un sachet
       </button>
-      {pieces.length === 0 && <p className="mt-1 text-muted-foreground">Aucune pièce pour l'instant.</p>}
+      <RecherchePieces pieces={pieces} prefixe={prefixe} onAjouter={(piece) => ajouterPiece(piece, null)} onCreer={(texte) => setCreation(preRemplissagePiece(texte))} />
+      {pieces.length === 0 && <p className="mt-3 text-muted-foreground">Aucune pièce pour l'instant.</p>}
       <ul className="mt-3 flex flex-col gap-4">
         {pieces.map((p, n) => (
           <li key={n} className="rounded-xl border-2 border-border bg-background p-3">
@@ -154,7 +158,7 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece" 
       </ul>
       <button type="button" className="tap tap-outline mt-4 w-full border-dashed" onClick={() => onChange([...pieces, { ...PIECE_VIDE, aRecommander: preferences.recommanderParDefaut }])}>
         <Plus className="size-7" aria-hidden />
-        Ajouter une pièce
+        Saisir une pièce à la main
       </button>
       {/* Les fenêtres ci-dessous ont leur propre formulaire : leur validation ne doit pas valider le formulaire qui contient ce sélecteur. */}
       <div onSubmit={(e) => e.stopPropagation()}>
@@ -173,6 +177,13 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece" 
           {...(inconnu ? { codeInconnu: inconnu.code } : {})}
           onEnregistree={(piece) => ajouterPiece(piece, inconnu?.ligne ?? null)}
           onHorsLigne={(piece) => ajouterPiece(piece, inconnu?.ligne ?? null)}
+        />
+        <PieceCatalogueDialog
+          open={creation !== null}
+          onOpenChange={(o) => !o && setCreation(null)}
+          {...(creation ? { nouvelle: creation } : {})}
+          onEnregistree={(piece) => ajouterPiece(piece, null)}
+          onHorsLigne={(piece) => ajouterPiece(piece, null)}
         />
       </div>
     </>

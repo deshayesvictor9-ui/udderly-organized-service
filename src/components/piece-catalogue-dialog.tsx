@@ -16,13 +16,15 @@ type Props = {
   piece?: PieceCatalogue;
   /** Code-barres scanné et inconnu : seules la référence et la désignation sont demandées. */
   codeInconnu?: string;
+  /** Pièce créée depuis la recherche d'une intervention : champs pré-remplis, code-barres facultatif (la référence le remplace). */
+  nouvelle?: { reference: string; designation: string };
   onEnregistree?: (piece: LigneCatalogue) => void;
   /** Sans réseau : la saisie est rendue quand même, pour ne pas bloquer l'intervention en cours. */
   onHorsLigne?: (piece: LigneCatalogue) => void;
 };
 
 /** Ajout ou modification d'une pièce du catalogue (code-barres, référence, désignation). */
-export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, onEnregistree, onHorsLigne }: Props) {
+export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, nouvelle, onEnregistree, onHorsLigne }: Props) {
   const { enregistrerPieceCatalogue } = useStore();
   const [codeBarres, setCodeBarres] = useState("");
   const [reference, setReference] = useState("");
@@ -35,15 +37,15 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, o
   useEffect(() => {
     if (!open) return;
     setCodeBarres(piece?.codeBarres ?? codeInconnu ?? "");
-    setReference(piece?.reference ?? "");
-    setDesignation(piece?.designation ?? "");
+    setReference(piece?.reference ?? nouvelle?.reference ?? "");
+    setDesignation(piece?.designation ?? nouvelle?.designation ?? "");
     setAnciennes(piece?.anciennesRefs ?? "");
     setScan(false);
-  }, [open, piece, codeInconnu]);
+  }, [open, piece, codeInconnu, nouvelle]);
 
   async function valider(e: FormEvent) {
     e.preventDefault();
-    const saisie = { codeBarres: codeBarres.trim(), reference: reference.trim(), designation: designation.trim(), anciennesRefs: formaterAnciennesRefs(anciennes) };
+    const saisie = { codeBarres: codeBarres.trim() || (nouvelle ? reference.trim() : ""), reference: reference.trim(), designation: designation.trim(), anciennesRefs: formaterAnciennesRefs(anciennes) };
     if (!saisie.codeBarres || !saisie.reference) return;
     setEnCours(true);
     try {
@@ -71,17 +73,21 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, o
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">
-            {inconnu ? "Code-barres inconnu — Ajouter au catalogue" : piece ? "Modifier la pièce" : "Ajouter une pièce"}
+            {inconnu ? "Code-barres inconnu — Ajouter au catalogue" : nouvelle ? "Créer une nouvelle pièce" : piece ? "Modifier la pièce" : "Ajouter une pièce"}
           </DialogTitle>
           <DialogDescription className="text-base">
             {inconnu
               ? "Indiquez la référence et la désignation : la pièce sera reconnue au prochain scan."
-              : "Le code-barres du sachet permet de retrouver la pièce d'un simple scan."}
+              : nouvelle
+                ? "La pièce est ajoutée au catalogue et à l'intervention. Sans code-barres, la référence en tient lieu."
+                : "Le code-barres du sachet permet de retrouver la pièce d'un simple scan."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={valider} className="flex flex-col gap-4">
           <div className={ETIQUETTE}>
-            <label htmlFor="catalogue-code">Code-barres</label>
+            <label htmlFor="catalogue-code">
+              Code-barres{nouvelle && <span className="font-normal text-muted-foreground"> (optionnel)</span>}
+            </label>
             <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
               <input
                 id="catalogue-code"
@@ -91,7 +97,7 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, o
                 maxLength={200}
                 readOnly={inconnu}
                 autoComplete="off"
-                required
+                required={!nouvelle}
               />
               {!inconnu && (
                 <button
@@ -154,7 +160,7 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, o
             <span className="text-sm font-normal text-muted-foreground">Séparées par des virgules. Une ancienne référence saisie en intervention sera signalée et comptée avec la nouvelle.</span>
           </label>
           <button type="submit" className="tap tap-action w-full" disabled={enCours}>
-            {enCours ? "Enregistrement…" : inconnu ? "Ajouter au catalogue et à l'intervention" : piece ? "Enregistrer" : "Ajouter"}
+            {enCours ? "Enregistrement…" : inconnu || nouvelle ? "Ajouter au catalogue et à l'intervention" : piece ? "Enregistrer" : "Ajouter"}
           </button>
         </form>
       </DialogContent>
