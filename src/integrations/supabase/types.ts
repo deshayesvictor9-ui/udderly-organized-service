@@ -708,6 +708,9 @@ export type Database = {
       }
       on_call_note_items: {
         Row: {
+          assigned_at: string | null
+          assigned_name: string | null
+          assigned_to: string | null
           concession_id: string
           content: string
           created_at: string
@@ -721,6 +724,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          assigned_at?: string | null
+          assigned_name?: string | null
+          assigned_to?: string | null
           concession_id: string
           content: string
           created_at?: string
@@ -733,6 +739,9 @@ export type Database = {
           note_id: string
         }
         Update: {
+          assigned_at?: string | null
+          assigned_name?: string | null
+          assigned_to?: string | null
           concession_id?: string
           content?: string
           created_at?: string
@@ -745,6 +754,13 @@ export type Database = {
           note_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "on_call_note_items_assigned_to_fkey"
+            columns: ["assigned_to"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "on_call_note_items_concession_id_fkey"
             columns: ["concession_id"]
@@ -922,6 +938,7 @@ export type Database = {
           created_at: string
           full_name: string
           id: string
+          list_color: string | null
           notification_prompt_shown: boolean
           role: string | null
         }
@@ -931,6 +948,7 @@ export type Database = {
           created_at?: string
           full_name?: string
           id: string
+          list_color?: string | null
           notification_prompt_shown?: boolean
           role?: string | null
         }
@@ -939,6 +957,7 @@ export type Database = {
           created_at?: string
           full_name?: string
           id?: string
+          list_color?: string | null
           notification_prompt_shown?: boolean
           role?: string | null
         }
