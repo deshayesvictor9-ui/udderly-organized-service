@@ -361,3 +361,23 @@ html.texte-agrandi {
     text-transform: uppercase;
   }
 }
+
+/* Liste dépannage : couleur du technicien (--teinte en clair, --teinte-sombre en sombre), posée en style sur l'élément. */
+.teinte {
+  --t: var(--teinte);
+}
+.dark .teinte {
+  --t: var(--teinte-sombre, var(--teinte));
+}
+.teinte-ligne {
+  border-left: 7px solid var(--t);
+  background-color: color-mix(in srgb, var(--t) 9%, var(--card));
+}
+.teinte-badge {
+  border: 2px solid var(--t);
+  background-color: color-mix(in srgb, var(--t) 16%, var(--card));
+  color: var(--foreground);
+}
+.teinte-point {
+  background-color: var(--t);
+}

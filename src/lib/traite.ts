@@ -2679,11 +2679,24 @@ export function resumeImportCodial(b: Pick<ImportCodial, "ajoutees" | "misesAJou
 }
 
 // ---------------------------------------------------------------------------
-// Liste de dépannage partagée (« À faire »)
+// Liste dépannage partagée : lignes à cocher, prises par un technicien (couleur par membre)
 // ---------------------------------------------------------------------------
 
 export const LONGUEUR_MAX_A_FAIRE = 300;
-export type LigneAFaire = { id: string; contenu: string; fait: boolean; faitPar: string; faitLe: string | null; creePar: string; creeLe: string };
+export type LigneAFaire = {
+  id: string;
+  contenu: string;
+  fait: boolean;
+  faitPar: string;
+  faitParId: string | null;
+  faitLe: string | null;
+  creePar: string;
+  creeLe: string;
+  /** Technicien qui a pris le dépannage (« Je prends ») ; null tant qu'il est libre. */
+  prisParId: string | null;
+  prisPar: string;
+  prisLe: string | null;
+};
 
 /** En haut ce qui reste à faire (dans l'ordre d'ajout), en dessous ce qui est coché (le dernier coché en premier). */
 export function partagerAFaire<L extends Pick<LigneAFaire, "fait" | "faitLe" | "creeLe">>(lignes: L[]): { aFaire: L[]; faites: L[] } {
@@ -2691,6 +2704,106 @@ export function partagerAFaire<L extends Pick<LigneAFaire, "fait" | "faitLe" | "
     aFaire: lignes.filter((l) => !l.fait).sort((a, b) => a.creeLe.localeCompare(b.creeLe)),
     faites: lignes.filter((l) => l.fait).sort((a, b) => (b.faitLe ?? "").localeCompare(a.faitLe ?? "")),
   };
+}
+
+/** Couleurs proposées aux membres ; `sombre` est la variante lisible sur fond sombre. La valeur gardée en base est `hex`. */
+export const PALETTE_LISTE = [
+  { nom: "Bleu", hex: "#004B93", sombre: "#0088CE" },
+  { nom: "Émeraude", hex: "#059669", sombre: "#34D399" },
+  { nom: "Ambre", hex: "#D97706", sombre: "#FBBF24" },
+  { nom: "Violet", hex: "#7C3AED", sombre: "#A78BFA" },
+  { nom: "Corail", hex: "#E11D48", sombre: "#FB7185" },
+  { nom: "Teal", hex: "#0D9488", sombre: "#2DD4BF" },
+  { nom: "Indigo", hex: "#4F46E5", sombre: "#818CF8" },
+] as const;
+export type TeinteListe = (typeof PALETTE_LISTE)[number];
+
+/** Couleur de la palette (écriture normalisée) ou null : rien d'autre n'est accepté, ni affiché. */
+export function couleurListeValide(valeur: unknown): string | null {
+  if (typeof valeur !== "string") return null;
+  const v = valeur.trim().toUpperCase();
+  return PALETTE_LISTE.find((c) => c.hex === v || c.sombre === v)?.hex ?? null;
+}
+
+/**
+ * Une couleur par membre de l'équipe : celle qu'il a choisie, sinon la première de la palette encore libre
+ * (dans l'ordre d'arrivée dans l'équipe) ; la palette recommence quand elle est épuisée.
+ */
+export function couleursEquipe(membres: readonly { id: string; couleur: string | null }[]): Record<string, string> {
+  const resultat: Record<string, string> = {};
+  const prises = new Set<string>();
+  for (const m of membres) {
+    const choisie = couleurListeValide(m.couleur);
+    if (choisie) {
+      resultat[m.id] = choisie;
+      prises.add(choisie);
+    }
+  }
+  let rang = 0;
+  for (const m of membres) {
+    if (resultat[m.id]) continue;
+    const libres = PALETTE_LISTE.filter((c) => !prises.has(c.hex));
+    const couleur = (libres[0] ?? PALETTE_LISTE[rang++ % PALETTE_LISTE.length] ?? PALETTE_LISTE[0]).hex;
+    resultat[m.id] = couleur;
+    prises.add(couleur);
+  }
+  return resultat;
+}
+
+/** Teinte d'un membre ; un compte qui n'est plus dans l'équipe garde une couleur stable, tirée de son identifiant. */
+export function teinteDe(id: string | null, couleurs: Readonly<Record<string, string>>): TeinteListe {
+  const hex = id ? couleurs[id] : undefined;
+  const trouvee = PALETTE_LISTE.find((c) => c.hex === hex);
+  if (trouvee) return trouvee;
+  let somme = 0;
+  for (const c of id ?? "") somme = (somme + c.charCodeAt(0)) % PALETTE_LISTE.length;
+  return PALETTE_LISTE[somme] ?? PALETTE_LISTE[0];
+}
+
+/** Prénom affiché sur le badge : le premier mot du nom complet. */
+export function prenomDe(nomComplet: string): string {
+  return nomComplet.trim().split(/\s+/)[0] ?? "";
+}
+
+export type ActionPrise = "prendre" | "liberer" | "reprendre";
+
+/** Clic sur un dépannage : libre → je le prends ; le mien → je le libère ; celui d'un collègue → reprise (avec confirmation). */
+export function actionPrise(ligne: Pick<LigneAFaire, "prisParId">, moi: string): ActionPrise {
+  if (!ligne.prisParId) return "prendre";
+  return ligne.prisParId === moi ? "liberer" : "reprendre";
+}
+
+/** Techniciens ayant au moins un dépannage pris et pas encore fait, par ordre alphabétique. */
+export function preneursListe(lignes: readonly Pick<LigneAFaire, "fait" | "prisParId" | "prisPar">[]): { id: string; nom: string; nombre: number }[] {
+  const parId = new Map<string, { id: string; nom: string; nombre: number }>();
+  for (const l of lignes) {
+    if (l.fait || !l.prisParId) continue;
+    const p = parId.get(l.prisParId) ?? { id: l.prisParId, nom: prenomDe(l.prisPar) || "Technicien", nombre: 0 };
+    p.nombre++;
+    parId.set(l.prisParId, p);
+  }
+  return [...parId.values()].sort((a, b) => a.nom.localeCompare(b.nom, "fr") || a.id.localeCompare(b.id));
+}
+
+export const FILTRE_TECH = "t:";
+
+/**
+ * Ce que montre la liste selon le filtre : « tout » (libres, puis pris regroupés par technicien — les miens d'abord —,
+ * puis les faits), « libres » (à prendre), « miens », ou « t:<id> » (un technicien). Les faits ne sont listés qu'en vue « tout ».
+ */
+export function vueListe<L extends Pick<LigneAFaire, "fait" | "faitLe" | "creeLe" | "prisParId" | "prisPar">>(
+  lignes: L[],
+  filtre: string,
+  moi: string,
+): { libres: L[]; groupes: { id: string; nom: string; lignes: L[] }[]; faites: L[] } {
+  const { aFaire, faites } = partagerAFaire(lignes);
+  const tech = filtre === "miens" ? moi : filtre.startsWith(FILTRE_TECH) ? filtre.slice(FILTRE_TECH.length) : null;
+  const groupes = preneursListe(aFaire)
+    .filter((p) => filtre !== "libres" && (tech === null || p.id === tech))
+    .sort((a, b) => Number(b.id === moi) - Number(a.id === moi))
+    .map((p) => ({ id: p.id, nom: p.nom, lignes: aFaire.filter((l) => l.prisParId === p.id) }));
+  const tout = filtre === "tout" || (filtre !== "libres" && tech === null);
+  return { libres: tout || filtre === "libres" ? aFaire.filter((l) => !l.prisParId) : [], groupes, faites: tout ? faites : [] };
 }
 
 // ---------------------------------------------------------------------------
@@ -2701,7 +2814,7 @@ export function partagerAFaire<L extends Pick<LigneAFaire, "fait" | "faitLe" | "
 export const ONGLETS_BARRE = [
   { id: "fermes", label: "Fermes", court: "Fermes" },
   { id: "preventifs", label: "Préventifs", court: "Prévent." },
-  { id: "a-faire", label: "À faire", court: "À faire" },
+  { id: "a-faire", label: "Liste dépannage", court: "Dépannage" },
   { id: "chronologie", label: "Chronologie", court: "Chrono." },
   { id: "messages", label: "Messages", court: "Messages" },
   { id: "astreinte", label: "Astreinte", court: "Astreinte" },

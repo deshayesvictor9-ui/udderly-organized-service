@@ -1,10 +1,10 @@
-// Liste de dépannage « À faire » côté serveur. Les comptes n'ont aucun accès direct aux tables `on_call_notes` et
+// Liste dépannage côté serveur. Les comptes n'ont aucun accès direct aux tables `on_call_notes` et
 // `on_call_note_items` : chaque lecture et chaque écriture passe par ici, après vérification de la concession visible
 // et du mode lecture seule du Super-Admin. Rien ici ne touche aux interventions.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
-import { lireEtatAcces, type LigneAFaire } from "./traite";
+import { couleurListeValide, lireEtatAcces, type LigneAFaire } from "./traite";
 
 type Client = SupabaseClient<Database>;
 /** `ecriture` est faux quand le Super-Admin consulte une concession cliente. */
@@ -48,15 +48,69 @@ async function noms(ids: (string | null)[]): Promise<Map<string, string>> {
   return new Map(profils.map((p) => [p.id, p.full_name]));
 }
 
-export async function lireListe(acces: AccesAFaire, userId: string): Promise<LigneAFaire[]> {
-  const noteId = await noteDeLaConcession(acces, userId);
-  if (!noteId) return [];
+export type MembreListe = { id: string; nom: string; /** Couleur choisie dans Paramètres, null : attribuée automatiquement. */ couleur: string | null };
+export type ContenuListe = { lignes: LigneAFaire[]; equipe: MembreListe[]; maCouleur: string | null };
+
+export async function lireListe(acces: AccesAFaire, userId: string): Promise<ContenuListe> {
+  // L'équipe (dans l'ordre d'arrivée) sert à attribuer une couleur à chacun ; le compte connecté peut ne pas en faire partie (visite Super-Admin).
+  const [profils, moi, noteId] = await Promise.all([
+    supabaseAdmin.from("profiles").select("id, full_name, list_color").eq("concession_id", acces.concessionId).order("created_at").order("id"),
+    supabaseAdmin.from("profiles").select("list_color").eq("id", userId).maybeSingle(),
+    noteDeLaConcession(acces, userId),
+  ]);
+  const equipe = verifier(profils, "équipe").map((p) => ({ id: p.id, nom: p.full_name, couleur: couleurListeValide(p.list_color) }));
+  const maCouleur = couleurListeValide(verifier(moi, "couleur")?.list_color);
+  if (!noteId) return { lignes: [], equipe, maCouleur };
   const lignes = verifier(
-    await supabaseAdmin.from("on_call_note_items").select("id, content, is_done, done_by, done_at, created_by, created_at").eq("note_id", noteId).eq("concession_id", acces.concessionId).order("created_at").order("id").limit(1000),
+    await supabaseAdmin
+      .from("on_call_note_items")
+      .select("id, content, is_done, done_by, done_at, created_by, created_at, assigned_to, assigned_name, assigned_at")
+      .eq("note_id", noteId)
+      .eq("concession_id", acces.concessionId)
+      .order("created_at")
+      .order("id")
+      .limit(1000),
     "lignes",
   );
-  const nom = await noms(lignes.flatMap((l) => [l.done_by, l.created_by]));
-  return lignes.map((l) => ({ id: l.id, contenu: l.content, fait: l.is_done, faitPar: nom.get(l.done_by ?? "") ?? "", faitLe: l.done_at, creePar: nom.get(l.created_by ?? "") ?? "", creeLe: l.created_at }));
+  const nom = await noms(lignes.flatMap((l) => [l.done_by, l.created_by, l.assigned_to]));
+  return {
+    equipe,
+    maCouleur,
+    lignes: lignes.map((l) => ({
+      id: l.id,
+      contenu: l.content,
+      fait: l.is_done,
+      faitPar: nom.get(l.done_by ?? "") ?? "",
+      faitParId: l.done_by,
+      faitLe: l.done_at,
+      creePar: nom.get(l.created_by ?? "") ?? "",
+      creeLe: l.created_at,
+      prisParId: l.assigned_to,
+      prisPar: l.assigned_to ? l.assigned_name || nom.get(l.assigned_to) || "" : "",
+      prisLe: l.assigned_at,
+    })),
+  };
+}
+
+/**
+ * « Je prends » / libérer. `attendu` est le preneur que l'appareil voyait (null : libre) : si un collègue a pris ou
+ * libéré la ligne entre-temps, rien n'est écrit et la réponse est fausse. On ne libère jamais que sa propre ligne.
+ */
+export async function prendre(acces: AccesAFaire, userId: string, ligneId: string, pris: boolean, attendu: string | null): Promise<boolean> {
+  const nom = pris ? ((await noms([userId])).get(userId) ?? "") : "";
+  const requete = supabaseAdmin
+    .from("on_call_note_items")
+    .update(pris ? { assigned_to: userId, assigned_name: nom, assigned_at: new Date().toISOString() } : { assigned_to: null, assigned_name: null, assigned_at: null })
+    .eq("id", ligneId)
+    .eq("concession_id", acces.concessionId)
+    .eq("is_done", false);
+  const visee = !pris ? requete.eq("assigned_to", userId) : attendu ? requete.eq("assigned_to", attendu) : requete.is("assigned_to", null);
+  return Boolean(verifier(await visee.select("id").maybeSingle(), "prise"));
+}
+
+/** Couleur personnelle dans la liste (null : retour à la couleur automatique) ; chacun ne règle que la sienne. */
+export async function changerCouleur(userId: string, couleur: string | null): Promise<void> {
+  verifier(await supabaseAdmin.from("profiles").update({ list_color: couleur }).eq("id", userId).select("id").maybeSingle(), "couleur");
 }
 
 export async function ajouter(acces: AccesAFaire, userId: string, contenu: string): Promise<boolean> {

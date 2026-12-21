@@ -52,7 +52,8 @@ export function OngletsBarre({ onglets, plus, nonLus = 0, apercu = false, onPlus
           <Icone className={icone} aria-hidden />
           {id === "messages" && <PastilleNonLus nombre={nonLus} className="absolute -right-3 -top-2 h-5 min-w-5 px-1 text-xs ring-2 ring-card" />}
         </span>
-        <span className="max-w-full truncate">{dense ? def.court : def.label}</span>
+        {/* Un libellé long (« Liste dépannage ») passe en version courte dès 5 cases, pour ne jamais être coupé. */}
+        <span className="max-w-full truncate">{dense || (cases >= 5 && def.label.length > 12) ? def.court : def.label}</span>
       </>
     );
     const classe = `${ONGLET} ${taille}`;

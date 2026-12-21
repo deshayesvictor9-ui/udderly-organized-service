@@ -1,6 +1,7 @@
-import { Check, ClipboardCopy, RotateCcw, ShoppingCart, Wrench } from "lucide-react";
+import { ClipboardCopy, ShoppingCart, Wrench } from "lucide-react";
 import { useRef } from "react";
 import { toast } from "sonner";
+import { ActionCodial } from "@/components/action-codial";
 import { BadgeAstreinte } from "@/components/astreinte";
 import { BoutonPdf } from "@/components/bouton-pdf";
 import { BadgeGarantie } from "@/components/garantie";
@@ -49,11 +50,14 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
               </SheetDescription>
             </SheetHeader>
             <div className="flex flex-1 flex-col gap-5 p-5">
+              {/* En tête du résumé : la saisie Codial (toujours confirmée par la page). */}
+              <div>
+                <ActionCodial saisi={i.saisiCodial} onDemander={() => onDemanderCodial(l)} lectureSeule={lectureSeule} />
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className={"rounded-full px-3 py-0.5 text-sm font-bold " + (depannage ? "bg-action text-action-foreground" : "bg-primary text-primary-foreground")}>{libelleIntervention(i)}</span>
                 <BadgeAstreinte intervention={i} />
                 {l.garantie && <BadgeGarantie />}
-                <span className={"rounded-full border-2 px-3 py-0.5 text-sm font-bold " + (i.saisiCodial ? "border-border text-muted-foreground" : "border-warning text-foreground")}>{i.saisiCodial ? "Saisi dans Codial" : "À saisir dans Codial"}</span>
               </div>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
                 <div>
@@ -149,19 +153,7 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
               )}
             </div>
             <div className="sticky bottom-0 flex flex-col gap-2 border-t border-border bg-card p-4">
-              <div className="grid gap-2 sm:grid-cols-2">
-                {!lectureSeule &&
-                  (i.saisiCodial ? (
-                    <button type="button" className="tap tap-outline w-full" onClick={() => onDemanderCodial(l)}>
-                      <RotateCcw className="size-6 shrink-0" aria-hidden />
-                      Rouvrir (non saisi)
-                    </button>
-                  ) : (
-                    <button type="button" className="tap tap-primary w-full" onClick={() => onDemanderCodial(l)}>
-                      <Check className="size-6 shrink-0" aria-hidden />
-                      Saisi dans Codial
-                    </button>
-                  ))}
+              <div className="grid gap-2">
                 <button type="button" className="tap tap-outline w-full" onClick={() => void copier()} disabled={aCommander.length === 0} title={aCommander.length === 0 ? "Aucune pièce à commander sur ce rapport" : undefined}>
                   <ClipboardCopy className="size-6 shrink-0" aria-hidden />
                   Copier les pièces à commander

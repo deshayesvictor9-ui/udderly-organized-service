@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 const LIENS = [
   { to: "/", label: "Fermes", icon: Tractor },
   { to: "/preventifs", label: "Préventifs", icon: CalendarClock },
-  { to: "/a-faire", label: "À faire", icon: ListChecks },
+  { to: "/a-faire", label: "Liste dépannage", icon: ListChecks },
   { to: "/compresseurs", label: "Compresseurs", icon: Fan, menu: true },
   { to: "/optitraite", label: "Optitraite", icon: Gauge },
   { to: "/chronologie", label: "Chronologie", icon: History },

@@ -1,5 +1,6 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
-import { Check, CheckCheck, ClipboardCopy, Eye, RotateCcw, Search, ShoppingCart, X } from "lucide-react";
+import { Check, CheckCheck, ClipboardCopy, Eye, Search, ShoppingCart, X } from "lucide-react";
+import { ActionCodial } from "@/components/action-codial";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -96,31 +97,6 @@ function BoutonCopier({ intervention, compact }: { intervention: Intervention; c
       <ClipboardCopy className={compact ? "size-5" : "size-6"} aria-hidden />
       Copier les pièces
     </button>
-  );
-}
-
-/** Étape 1 de la validation Codial : le bouton ouvre toujours une confirmation, jamais de bascule en un clic. */
-function ActionCodial({ saisi, onDemander, compact }: { saisi: boolean; onDemander: () => void; compact?: boolean }) {
-  if (!saisi) {
-    return (
-      <button type="button" onClick={onDemander} className={compact ? "tap tap-primary min-h-11 whitespace-nowrap px-3 text-base" : "tap tap-primary w-full"}>
-        <Check className={compact ? "size-5" : "size-6"} aria-hidden />
-        Valider Codial
-      </button>
-    );
-  }
-  return (
-    <span className={"flex items-center gap-2 " + (compact ? "justify-center" : "justify-between")}>
-      <span className="whitespace-nowrap text-sm font-semibold">Saisi ✓</span>
-      <button
-        type="button"
-        onClick={onDemander}
-        className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm underline underline-offset-4 hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring"
-      >
-        <RotateCcw className="size-4" aria-hidden />
-        Rouvrir
-      </button>
-    </span>
   );
 }
 
@@ -425,12 +401,15 @@ function Secretariat() {
           <table className="w-full border-collapse text-left text-base">
             <thead className="bg-primary text-primary-foreground">
               <tr>
+                <th scope="col" className="whitespace-nowrap px-3 py-3 font-display text-lg font-bold">
+                  Codial
+                </th>
                 {groupe && (
                   <th scope="col" className="px-3 py-3">
                     <span className="sr-only">Sélection</span>
                   </th>
                 )}
-                {["Date", "Ferme", "Équipement", "Type", "Temps", "Technicien", "Pièces", "Commande", "Actions", "Codial"].map((t) => (
+                {["Date", "Ferme", "Équipement", "Type", "Temps", "Technicien", "Pièces", "Commande", "Actions"].map((t) => (
                   <th key={t} scope="col" className="whitespace-nowrap px-3 py-3 font-display text-lg font-bold">
                     {t}
                   </th>
@@ -439,7 +418,10 @@ function Secretariat() {
             </thead>
             <tbody>
               {affichees.map(({ i, equipement, ferme, garantie }) => (
-                <tr key={i.id} className={"border-t border-border " + (i.saisiCodial ? "bg-muted text-muted-foreground opacity-40 focus-within:opacity-100" : coches.includes(i.id) && groupe ? "bg-secondary" : "hover:bg-secondary/60")}>
+                <tr key={i.id} className={"border-t border-border " + (i.saisiCodial ? "bg-muted text-muted-foreground [&>td:not(:first-child)]:opacity-40 focus-within:[&>td]:opacity-100" : coches.includes(i.id) && groupe ? "bg-secondary" : "hover:bg-secondary/60")}>
+                  <td className="px-3 py-3">
+                    <ActionCodial saisi={i.saisiCodial} onDemander={() => setDemande({ i, equipement, ferme, fermeId: "" })} compact lectureSeule={Boolean(profil.inspection)} />
+                  </td>
                   {groupe && <td className="px-3 py-3">{!i.saisiCodial && caseGroupe({ i, equipement, ferme, fermeId: "" })}</td>}
                   <td className="whitespace-nowrap px-3 py-3 font-semibold">
                     <button type="button" className="underline decoration-dotted underline-offset-4 hover:text-primary-text focus-visible:outline-3 focus-visible:outline-ring" onClick={() => setResumeId(i.id)} title="Voir le résumé">
@@ -485,9 +467,6 @@ function Secretariat() {
                       <BoutonPhotos chemins={i.photos} compact />
                     </div>
                   </td>
-                  <td className="px-3 py-3 text-center">
-                    <ActionCodial saisi={i.saisiCodial} onDemander={() => setDemande({ i, equipement, ferme, fermeId: "" })} compact />
-                  </td>
                 </tr>
               ))}
             </tbody>
@@ -498,7 +477,10 @@ function Secretariat() {
       {/* Cartes pour téléphone et tablette */}
       <ul className="mt-3 flex flex-col gap-3 lg:hidden">
         {affichees.map(({ i, equipement, ferme, garantie }) => (
-          <li key={i.id} className={"panel p-4 " + (i.saisiCodial ? "bg-muted text-muted-foreground opacity-40 focus-within:opacity-100" : "")}>
+          <li key={i.id} className={"panel p-4 " + (i.saisiCodial ? "bg-muted text-muted-foreground [&>*:not(:first-child)]:opacity-40 focus-within:[&>*]:opacity-100" : "")}>
+            <div className="mb-2">
+              <ActionCodial saisi={i.saisiCodial} onDemander={() => setDemande({ i, equipement, ferme, fermeId: "" })} lectureSeule={Boolean(profil.inspection)} />
+            </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {groupe && !i.saisiCodial && caseGroupe({ i, equipement, ferme, fermeId: "" })}
               <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
@@ -527,9 +509,6 @@ function Secretariat() {
               <BoutonMail intervention={i} />
               <BoutonCopier intervention={i} />
               <BoutonPhotos chemins={i.photos} />
-            </div>
-            <div className="mt-3 border-t border-border pt-3">
-              <ActionCodial saisi={i.saisiCodial} onDemander={() => setDemande({ i, equipement, ferme, fermeId: "" })} />
             </div>
           </li>
         ))}
