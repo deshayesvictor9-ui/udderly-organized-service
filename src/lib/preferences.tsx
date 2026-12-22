@@ -4,7 +4,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 /** `barre` : disposition choisie de la barre du bas (null = disposition d'origine) ; elle est filtrée par les droits du compte à l'affichage (`reglageBarre`). */
 export type Preferences = { sombre: boolean; texteAgrandi: boolean; recommanderParDefaut: boolean; barre: { onglets: string[]; plus: boolean } | null };
 
-const DEFAUT: Preferences = { sombre: false, texteAgrandi: false, recommanderParDefaut: false, barre: null };
+// « À commander » est coché d'office sur chaque nouvelle pièce (demandé le 22/12/2026) ; l'interrupteur des Paramètres permet de l'enlever.
+const DEFAUT: Preferences = { sombre: false, texteAgrandi: false, recommanderParDefaut: true, barre: null };
+/** Version des réglages gardés : avant la 2, « À commander » décoché n'était pas un choix, seulement l'ancienne valeur d'origine. */
+const VERSION = 2;
 const cle = (userId: string) => `laitsfix:preferences:${userId}`;
 
 export function lirePreferences(brut: string | null): Preferences {
@@ -16,7 +19,7 @@ export function lirePreferences(brut: string | null): Preferences {
     const barre = typeof b === "object" && b !== null && Array.isArray((b as Record<string, unknown>)["onglets"])
       ? { onglets: ((b as Record<string, unknown>)["onglets"] as unknown[]).filter((o): o is string => typeof o === "string").slice(0, 20), plus: (b as Record<string, unknown>)["plus"] !== false }
       : null;
-    return { sombre: r["sombre"] === true, texteAgrandi: r["texteAgrandi"] === true, recommanderParDefaut: r["recommanderParDefaut"] === true, barre };
+    return { sombre: r["sombre"] === true, texteAgrandi: r["texteAgrandi"] === true, recommanderParDefaut: r["v"] === VERSION ? r["recommanderParDefaut"] !== false : true, barre };
   } catch {
     return DEFAUT;
   }
@@ -50,7 +53,7 @@ export function PreferencesProvider({ userId, children }: { userId: string; chil
       setPreferences((avant) => {
         const apres = { ...avant, ...changement };
         try {
-          window.localStorage.setItem(cle(userId), JSON.stringify(apres));
+          window.localStorage.setItem(cle(userId), JSON.stringify({ ...apres, v: VERSION }));
         } catch {
           // Stockage indisponible : le réglage vaut pour cette session.
         }

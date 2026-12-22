@@ -24,32 +24,68 @@ function Essai({ robots }: { robots: typeof vms }) {
   return <SelecteurPieces pieces={pieces} onChange={setPieces} garantie={false} contexte={contexte} />;
 }
 
+const ouvrir = () => fireEvent.click(screen.getByRole("button", { name: "Modifier la pièce 1" }));
+const robotsPiece = () => within(screen.getByRole("group", { name: "Robots de la pièce 1" }));
+
 describe("Pièces d'une intervention", () => {
-  it("signale la pièce de moins d'un an sur son robot et met le badge à jour quand le robot change", () => {
+  it("affiche une pièce déjà saisie en petit, et « Valider la pièce » la replie de nouveau", () => {
     render(<Essai robots={vms} />);
+    expect(screen.queryByRole("button", { name: "Valider la pièce" })).not.toBeInTheDocument();
+    expect(screen.getByText("VMS 1")).toBeInTheDocument();
+
+    ouvrir();
+    fireEvent.click(screen.getByRole("button", { name: "Valider la pièce" }));
+    expect(screen.queryByRole("button", { name: "Valider la pièce" })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox")).toBeInTheDocument();
+  });
+
+  it("pose la même pièce sur plusieurs robots à la fois, la garantie étant jugée robot par robot", () => {
+    render(<Essai robots={vms} />);
+    ouvrir();
     expect(screen.getByText("Pièce < 1 an • Garantie")).toBeInTheDocument();
     expect(screen.getByText("Déjà posée le 12/04/2026 sur VMS 1")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Garantie" })).toBeChecked();
 
-    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Robot de la pièce 1" })).getByRole("radio", { name: "VMS 2" }));
+    fireEvent.click(robotsPiece().getByRole("checkbox", { name: "VMS 2" }));
+    expect(robotsPiece().getByRole("checkbox", { name: "VMS 1" })).toBeChecked();
+    expect(robotsPiece().getByRole("checkbox", { name: "VMS 2" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Garantie VMS 1" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Garantie VMS 2" })).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole("button", { name: "Valider la pièce" }));
+    expect(screen.getByText("VMS 1 + VMS 2")).toBeInTheDocument();
+
+    // Décocher le premier robot : la pièce ne reste que sur le second, sans pose récente.
+    ouvrir();
+    fireEvent.click(robotsPiece().getByRole("checkbox", { name: "VMS 1" }));
     expect(screen.queryByText("Pièce < 1 an • Garantie")).not.toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Garantie" })).not.toBeChecked();
+    // Le dernier robot ne se décoche pas.
+    fireEvent.click(robotsPiece().getByRole("checkbox", { name: "VMS 2" }));
+    expect(robotsPiece().getByRole("checkbox", { name: "VMS 2" })).toBeChecked();
   });
 
-  it("laisse décocher la garantie à la main, et ajoute la même référence sur l'autre robot", () => {
+  it("laisse décocher la garantie à la main", () => {
     render(<Essai robots={vms} />);
+    ouvrir();
     fireEvent.click(screen.getByRole("checkbox", { name: "Garantie" }));
     expect(screen.getByText("Pièce < 1 an (garantie décochée)")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Ajouter la pièce 1 sur un autre robot" }));
-    expect(within(screen.getByRole("radiogroup", { name: "Robot de la pièce 2" })).getByRole("radio", { name: "VMS 2" })).toBeChecked();
-    expect(screen.queryByRole("button", { name: /sur un autre robot/ })).not.toBeInTheDocument();
   });
 
   it("avec un seul robot coché, rattache la pièce à ce robot sans rien demander", () => {
     render(<Essai robots={[vms[0]!]} />);
-    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+    ouvrir();
+    expect(screen.queryByRole("group", { name: "Robots de la pièce 1" })).not.toBeInTheDocument();
     expect(screen.getByText("VMS 1")).toBeInTheDocument();
     expect(screen.getByText("Pièce < 1 an • Garantie")).toBeInTheDocument();
+  });
+
+  it("coche « À commander » d'office tant que le technicien ne l'a pas enlevé dans les Paramètres", async () => {
+    const { lirePreferences } = await vi.importActual<typeof import("@/lib/preferences")>("@/lib/preferences");
+    expect(lirePreferences(null).recommanderParDefaut).toBe(true);
+    // Un ancien réglage enregistré « décoché » n'était pas un choix : il passe à coché.
+    expect(lirePreferences(JSON.stringify({ sombre: true, recommanderParDefaut: false })).recommanderParDefaut).toBe(true);
+    // Décoché depuis les Paramètres après ce changement : respecté.
+    expect(lirePreferences(JSON.stringify({ v: 2, recommanderParDefaut: false })).recommanderParDefaut).toBe(false);
   });
 });

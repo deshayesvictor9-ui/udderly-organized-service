@@ -111,8 +111,8 @@ export function OngletAlertes() {
           onChange={(texteAgrandi) => regler({ texteAgrandi })}
         />
         <Interrupteur
-          libelle="Cocher « À recommander » par défaut"
-          aide="Pour chaque nouvelle pièce ajoutée à une intervention."
+          libelle="Cocher « À commander » par défaut"
+          aide="Pour chaque nouvelle pièce ajoutée à une intervention. Activé d'origine."
           actif={preferences.recommanderParDefaut}
           onChange={(recommanderParDefaut) => regler({ recommanderParDefaut })}
         />

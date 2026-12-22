@@ -729,6 +729,31 @@ export function etatPiece(p: Piece, c: ContextePieces): EtatPiece {
   };
 }
 
+/**
+ * Pièces affichées dans le formulaire : les lignes d'une même référence (une par robot) forment une seule pièce.
+ * Renvoie les numéros de ligne de chaque pièce. `isole` : lignes dont la référence est en cours de saisie,
+ * gardées ensemble et à part pour ne pas se mélanger à une autre pièce pendant la frappe.
+ */
+export function grouperPieces(pieces: readonly Pick<Piece, "reference">[], isole: readonly number[] = []): number[][] {
+  const groupes: number[][] = [];
+  const parRef = new Map<string, number[]>();
+  let aPart: number[] | undefined;
+  pieces.forEach((p, n) => {
+    if (isole.includes(n)) {
+      if (!aPart) groupes.push((aPart = []));
+      aPart.push(n);
+      return;
+    }
+    const ref = normaliserReference(p.reference);
+    const existant = ref ? parRef.get(ref) : undefined;
+    if (existant) return void existant.push(n);
+    const nouveau = [n];
+    if (ref) parRef.set(ref, nouveau);
+    groupes.push(nouveau);
+  });
+  return groupes;
+}
+
 /** Pièces prêtes à enregistrer : lignes sans référence écartées, robot, garantie et pose précédente fixés. */
 export function piecesAEnregistrer(pieces: readonly Piece[], c: ContextePieces): (Piece & { equipementId: string | null; sousGarantie: boolean; garantieAuto: boolean; posePrecedente: string | null })[] {
   return pieces

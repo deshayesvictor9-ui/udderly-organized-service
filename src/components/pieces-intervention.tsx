@@ -1,4 +1,4 @@
-import { ArrowRight, Barcode, Check, CopyPlus, Minus, Pencil, Plus, ScanBarcode, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowRight, Barcode, Check, Minus, Pencil, Plus, ScanBarcode, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ChampSuggere } from "@/components/champ-suggere";
@@ -13,7 +13,7 @@ import {
   BADGE_PIECE_MOINS_UN_AN,
   ciblePiece,
   etatPiece,
-  normaliserReference,
+  grouperPieces,
   preRemplissagePiece,
   quantiteAjustee,
   rappelPosePrecedente,
@@ -48,9 +48,10 @@ function AncienneReference({ reference, onAppliquer }: { reference: string; onAp
 
 /**
  * Sélecteur de pièces partagé par « Nouvelle intervention », la modification et « Marquer fait » (Préventifs) :
- * scan d'un sachet, recherche dans le catalogue, saisie à la main, quantité, plusieurs lignes compactes.
- * `contexte` (intervention) : robots cochés, date et historique ; chaque pièce est rattachée à un robot, et la garantie
- * « pièce de moins d'un an » est recalculée à chaque changement de robot ou de date.
+ * scan d'un sachet, recherche dans le catalogue, saisie à la main.
+ * Une pièce ajoutée s'ouvre en grand (robots, quantité, cases) ; « Valider la pièce » la replie sur une petite ligne,
+ * et la recherche sert à la suivante. Les lignes d'une même référence forment UNE pièce : une ligne par robot coché.
+ * `contexte` (intervention) : robots cochés, date et historique ; la garantie « pièce de moins d'un an » est jugée robot par robot.
  * `garantie` (sans contexte) : le robot est sous garantie constructeur ; chaque pièce la suit tant que sa case n'a pas été touchée.
  */
 export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece", contexte }: { pieces: Piece[]; onChange: (pieces: Piece[]) => void; garantie: boolean; prefixe?: string; contexte?: ContextePieces }) {
@@ -61,33 +62,62 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
   const [inconnu, setInconnu] = useState<{ code: string; ligne: number | null } | null>(null);
   // « Créer une nouvelle pièce » depuis la recherche : texte tapé, rangé en référence ou en nom.
   const [creation, setCreation] = useState<{ reference: string; designation: string } | null>(null);
-  // Lignes dont la référence et la désignation sont ouvertes à la saisie (crayon, ou saisie à la main).
-  const [ouvertes, setOuvertes] = useState<ReadonlySet<number>>(new Set());
+  // Pièces affichées en grand (repérées par leur première ligne) ; les autres sont validées, donc repliées.
+  const [ouverts, setOuverts] = useState<readonly number[]>([]);
+  // Lignes de la pièce dont la référence est en cours de saisie : gardées à part tant que la frappe n'est pas finie.
+  const [saisieRef, setSaisieRef] = useState<readonly number[] | null>(null);
 
   // Cibles possibles d'une pièce : les robots cochés, puis « Autre » s'il l'est.
   const cibles: { id: string | null; nom: string }[] = contexte ? [...contexte.robots.map((r) => ({ id: r.id as string | null, nom: r.nom })), ...(contexte.autre ? [{ id: null, nom: "Autre" }] : [])] : [];
+  const groupes = grouperPieces(pieces, saisieRef ?? []);
   const majPiece = (index: number, patch: Partial<Piece>) => onChange(pieces.map((x, n) => (n === index ? { ...x, ...patch } : x)));
-  /** Changer de robot relance la vérification « moins d'un an » : la case Garantie reprend la valeur automatique. */
-  const changerRobot = (index: number, equipementId: string | null) =>
-    onChange(
-      pieces.map((x, n) => {
-        if (n !== index) return x;
-        const { sousGarantie: _manuelle, ...reste } = x;
-        return { ...reste, equipementId };
-      }),
-    );
-  const basculer = (index: number, ouverte: boolean) =>
-    setOuvertes((avant) => {
-      const apres = new Set(avant);
-      if (ouverte) apres.add(index);
-      else apres.delete(index);
-      return apres;
-    });
+  const majGroupe = (g: readonly number[], patch: Partial<Piece>) => onChange(pieces.map((x, n) => (g.includes(n) ? { ...x, ...patch } : x)));
+
+  /** Retire des lignes en gardant le repère des pièces ouvertes (les numéros de ligne se décalent). */
+  function retirer(lignes: readonly number[]) {
+    const apres = (n: number) => n - lignes.filter((r) => r < n).length;
+    const gardees = (g: readonly number[]) => g.filter((n) => !lignes.includes(n)).map(apres);
+    setOuverts(ouverts.flatMap((o) => gardees(groupes.find((g) => g[0] === o) ?? []).slice(0, 1)));
+    const saisie = gardees(saisieRef ?? []);
+    setSaisieRef(saisie.length ? saisie : null);
+    onChange(pieces.filter((_, n) => !lignes.includes(n)));
+  }
+
+  /** Coche ou décoche un robot pour une pièce : une ligne par robot, même quantité. Il en reste toujours au moins un. */
+  function basculerRobot(g: readonly number[], cible: string | null) {
+    if (!contexte) return;
+    const dessus = g.filter((n) => ciblePiece(pieces[n]!, contexte) === cible);
+    if (dessus.length > 0) {
+      if (dessus.length === g.length) return void toast.info("Une pièce reste rattachée à au moins un robot.");
+      return retirer(dessus);
+    }
+    const modele = pieces[g[0] ?? 0];
+    if (!modele) return;
+    if (saisieRef?.includes(g[0] ?? -1)) setSaisieRef([...saisieRef, pieces.length]);
+    onChange([...pieces, { reference: modele.reference, designation: modele.designation, quantite: modele.quantite, aRecommander: modele.aRecommander, equipementId: cible }]);
+  }
+
+  /** « Valider la pièce » : elle se replie, et la recherche est prête pour la suivante. */
+  function valider(g: readonly number[]) {
+    if (!pieces[g[0] ?? -1]?.reference.trim()) return void toast.error("Indiquez la référence de la pièce, ou retirez-la.");
+    setOuverts(ouverts.filter((o) => o !== g[0]));
+    if (saisieRef?.includes(g[0] ?? -1)) setSaisieRef(null);
+  }
 
   /** Pièce reconnue : nouvelle ligne, ou +1 sur la ligne qui porte déjà cette référence (d'abord sur le robot qui ne l'a pas encore). */
   function ajouterPiece(piece: { reference: string; designation: string }, ligne: number | null) {
     const resultat = ajouterPieceScannee(pieces, piece, preferences.recommanderParDefaut, ligne ?? undefined, contexte);
-    onChange(resultat.pieces);
+    let apres = resultat.pieces;
+    // Scan depuis une pièce posée sur plusieurs robots : toutes ses lignes prennent la référence scannée.
+    const remplie = ligne !== null && resultat.quantite === null ? apres[ligne] : undefined;
+    const soeurs = remplie ? (groupes.find((g) => g.includes(ligne ?? -1)) ?? []) : [];
+    if (remplie && soeurs.length > 1) apres = apres.map((x, n) => (soeurs.includes(n) ? { ...x, reference: remplie.reference, designation: remplie.designation } : x));
+    // La pièce touchée s'ouvre seule ; les autres se replient.
+    const touchee = apres.length > pieces.length ? pieces.length : apres.findIndex((x, n) => x !== pieces[n]);
+    const groupe = grouperPieces(apres).find((g) => g.includes(touchee));
+    setSaisieRef(null);
+    setOuverts(groupe?.[0] !== undefined ? [groupe[0]] : []);
+    onChange(apres);
     if (resultat.quantite !== null) toast.success(`${piece.reference} : quantité passée à ${resultat.quantite}`);
     else if (resultat.cible !== undefined) toast.success(`${piece.reference} ajoutée — ${cibles.find((c) => c.id === resultat.cible)?.nom ?? ""}`);
     else toast.success(`${piece.reference} ajoutée`);
@@ -112,7 +142,8 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
           type="button"
           className="tap-sm tap-outline border-dashed"
           onClick={() => {
-            setOuvertes(new Set([...ouvertes, pieces.length]));
+            setOuverts([pieces.length]);
+            setSaisieRef([pieces.length]);
             onChange([...pieces, { ...PIECE_VIDE, aRecommander: preferences.recommanderParDefaut }]);
           }}
         >
@@ -123,150 +154,189 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
       <RecherchePieces pieces={pieces} prefixe={prefixe} onAjouter={(piece) => ajouterPiece(piece, null)} onCreer={(texte) => setCreation(preRemplissagePiece(texte))} />
       {pieces.length === 0 && <p className="mt-2 text-sm text-muted-foreground">Aucune pièce pour l'instant.</p>}
       <ul className="mt-2 flex flex-col gap-1.5">
-        {pieces.map((p, n) => {
-          const etat = contexte ? etatPiece(p, contexte) : null;
-          const sousGarantie = etat ? etat.sousGarantie : (p.sousGarantie ?? garantie);
-          const saisie = ouvertes.has(n) || !p.reference.trim();
-          const ref = normaliserReference(p.reference);
-          // « + Autre robot » : proposé tant qu'une cible cochée ne porte pas encore cette référence.
-          const prises = contexte ? new Set(pieces.filter((x) => normaliserReference(x.reference) === ref).map((x) => ciblePiece(x, contexte))) : new Set<string | null>();
-          const libre = cibles.length > 1 && ref ? cibles.find((c) => !prises.has(c.id)) : undefined;
-          return (
-            <li key={n} className="rounded-lg border border-border bg-background px-2 py-1.5">
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1">
-                <p className="min-w-0 py-1 text-sm leading-tight">
-                  <span className="sr-only">Pièce {n + 1} : </span>
-                  {p.reference.trim() ? <span className="break-all font-mono font-bold">{p.reference}</span> : <span className="font-semibold text-muted-foreground">Nouvelle pièce</span>}
+        {groupes.map((g, gi) => {
+          const premiere = g[0] ?? 0;
+          const p = pieces[premiere];
+          if (!p) return null;
+          const no = gi + 1;
+          const lignes = g.map((n) => {
+            const x = pieces[n] ?? p;
+            const etat = contexte ? etatPiece(x, contexte) : null;
+            return { n, etat, sousGarantie: etat ? etat.sousGarantie : (x.sousGarantie ?? garantie) };
+          });
+          const enSaisie = saisieRef?.includes(premiere) ?? false;
+          const ouverte = ouverts.includes(premiere) || enSaisie || !p.reference.trim();
+          const robots = [...new Set(lignes.flatMap((l) => (l.etat ? [l.etat.equipementId ? l.etat.robot : AUTRE_EQUIPEMENT] : [])))];
+          const garantieQuelquePart = lignes.some((l) => l.sousGarantie);
+
+          if (!ouverte) {
+            return (
+              <li key={premiere} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-lg border border-border bg-background py-0.5 pl-2">
+                <p className="min-w-0 text-xs leading-snug">
+                  <span className="sr-only">Pièce {no} : </span>
+                  <span className="break-all font-mono font-bold">{p.reference}</span>
                   {p.designation.trim() && <span className="text-muted-foreground"> · {p.designation}</span>}
-                  {etat && cibles.length === 1 && <span className="ml-1.5 inline-block rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold">{etat.equipementId ? etat.robot : AUTRE_EQUIPEMENT}</span>}
+                  <span className="font-bold"> · × {p.quantite || 1}</span>
+                  {robots.length > 0 && <span className="ml-1.5 inline-block rounded-full bg-secondary px-1.5 font-semibold">{robots.join(" + ")}</span>}
+                  {p.aRecommander && <span className="ml-1.5 inline-block rounded-full border border-destructive px-1.5 font-semibold text-destructive">À commander</span>}
+                  {garantieQuelquePart && <span className="ml-1.5 inline-block rounded-full bg-warranty px-1.5 font-semibold text-warranty-foreground">Garantie</span>}
                 </p>
                 <div className="flex">
-                  <button type="button" className={ICONE + " text-primary hover:bg-secondary"} aria-label={`Modifier la référence de la pièce ${n + 1}`} aria-expanded={saisie} onClick={() => basculer(n, !ouvertes.has(n))}>
-                    {saisie && p.reference.trim() ? <Check className="size-5" aria-hidden /> : <Pencil className="size-5" aria-hidden />}
-                  </button>
                   <button
                     type="button"
-                    className={ICONE + " text-destructive hover:bg-destructive/10"}
-                    aria-label={`Supprimer la pièce ${n + 1}`}
+                    className={ICONE + " text-primary hover:bg-secondary"}
+                    aria-label={`Modifier la pièce ${no}`}
                     onClick={() => {
-                      setOuvertes(new Set());
-                      onChange(pieces.filter((_, k) => k !== n));
+                      setSaisieRef(null);
+                      setOuverts([premiere]);
                     }}
                   >
+                    <Pencil className="size-4" aria-hidden />
+                  </button>
+                  <button type="button" className={ICONE + " text-destructive hover:bg-destructive/10"} aria-label={`Supprimer la pièce ${no}`} onClick={() => retirer(g)}>
+                    <Trash2 className="size-4" aria-hidden />
+                  </button>
+                </div>
+              </li>
+            );
+          }
+
+          const majReference = (patch: Partial<Piece>) => {
+            if (!enSaisie) setSaisieRef(g);
+            majGroupe(g, patch);
+          };
+          return (
+            <li key={premiere} className="rounded-lg border-2 border-primary bg-background px-2 py-1.5">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1">
+                <p className="min-w-0 py-1 text-sm leading-tight">
+                  <span className="sr-only">Pièce {no} : </span>
+                  {p.reference.trim() ? <span className="break-all font-mono font-bold">{p.reference}</span> : <span className="font-semibold text-muted-foreground">Nouvelle pièce</span>}
+                  {p.designation.trim() && <span className="text-muted-foreground"> · {p.designation}</span>}
+                  {cibles.length === 1 && robots[0] && <span className="ml-1.5 inline-block rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold">{robots[0]}</span>}
+                </p>
+                <div className="flex">
+                  {p.reference.trim() && (
+                    <button type="button" className={ICONE + " text-primary hover:bg-secondary"} aria-label={`Modifier la référence de la pièce ${no}`} aria-expanded={enSaisie} onClick={() => setSaisieRef(enSaisie ? null : g)}>
+                      <Pencil className="size-5" aria-hidden />
+                    </button>
+                  )}
+                  <button type="button" className={ICONE + " text-destructive hover:bg-destructive/10"} aria-label={`Supprimer la pièce ${no}`} onClick={() => retirer(g)}>
                     <Trash2 className="size-5" aria-hidden />
                   </button>
                 </div>
               </div>
 
-              {saisie && (
+              {(enSaisie || !p.reference.trim()) && (
                 <div className="mb-1.5 grid gap-1.5 sm:grid-cols-2">
                   <div className="flex flex-col gap-1">
                     <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-1.5">
                       <ChampSuggere
-                        id={`${prefixe}-ref-${n}`}
+                        id={`${prefixe}-ref-${premiere}`}
                         className="field-sm font-mono"
                         value={p.reference}
-                        onChange={(reference) => majPiece(n, { reference })}
+                        onChange={(reference) => majReference({ reference })}
                         catalogue={catalogue}
-                        onChoisir={(c) => majPiece(n, { reference: c.reference, designation: c.designation || p.designation })}
-                        aria-label={`Référence de la pièce ${n + 1}`}
+                        onChoisir={(c) => majReference({ reference: c.reference, designation: c.designation || p.designation })}
+                        aria-label={`Référence de la pièce ${no}`}
                         placeholder="Référence"
                       />
-                      <button type="button" className="tap-sm tap-outline aspect-square px-0" aria-label={`Scanner le code-barres de la pièce ${n + 1}`} onClick={() => setScan({ ligne: n })}>
+                      <button type="button" className="tap-sm tap-outline aspect-square px-0" aria-label={`Scanner le code-barres de la pièce ${no}`} onClick={() => setScan({ ligne: premiere })}>
                         <Barcode className="size-5" aria-hidden />
                       </button>
                     </div>
-                    <AncienneReference reference={p.reference} onAppliquer={(c) => majPiece(n, { reference: c.reference, designation: c.designation || p.designation })} />
+                    <AncienneReference reference={p.reference} onAppliquer={(c) => majReference({ reference: c.reference, designation: c.designation || p.designation })} />
                   </div>
                   <ChampSuggere
-                    id={`${prefixe}-designation-${n}`}
+                    id={`${prefixe}-designation-${premiere}`}
                     className="field-sm"
                     value={p.designation}
-                    onChange={(designation) => majPiece(n, { designation })}
+                    onChange={(designation) => majReference({ designation })}
                     catalogue={catalogue}
-                    onChoisir={(c) => majPiece(n, { reference: c.reference, designation: c.designation || p.designation })}
-                    aria-label={`Désignation de la pièce ${n + 1} (optionnelle)`}
+                    onChoisir={(c) => majReference({ reference: c.reference, designation: c.designation || p.designation })}
+                    aria-label={`Désignation de la pièce ${no} (optionnelle)`}
                     placeholder="Désignation (optionnelle)"
                   />
                 </div>
               )}
 
-              {etat?.posePrecedente && (
-                <p role="status" className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                  <span className={"inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-bold " + (sousGarantie ? "bg-warranty text-warranty-foreground" : "border border-warranty text-foreground")}>
-                    <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
-                    {sousGarantie ? `${BADGE_PIECE_MOINS_UN_AN} • Garantie` : `${BADGE_PIECE_MOINS_UN_AN} (garantie décochée)`}
-                  </span>
-                  <span className="text-muted-foreground">{rappelPosePrecedente(etat.posePrecedente, etat.robot)}</span>
-                </p>
+              {contexte && cibles.length > 1 && (
+                <div role="group" aria-label={`Robots de la pièce ${no}`} className="mb-1.5 flex flex-wrap items-center gap-1">
+                  <span className="mr-1 text-xs font-semibold text-muted-foreground">Posée sur :</span>
+                  {cibles.map((c) => {
+                    const choisie = lignes.some((l) => l.etat?.equipementId === c.id);
+                    return (
+                      <button
+                        key={c.id ?? "autre"}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={choisie}
+                        onClick={() => basculerRobot(g, c.id)}
+                        className={"flex min-h-9 items-center gap-1 rounded-full border-2 px-2.5 text-xs font-bold focus-visible:outline-3 focus-visible:outline-ring " + (choisie ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-secondary")}
+                      >
+                        {choisie && <Check className="size-3.5 shrink-0" aria-hidden />}
+                        {c.nom}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {lignes.map(
+                (l) =>
+                  l.etat?.posePrecedente && (
+                    <p key={l.n} role="status" className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                      <span className={"inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-bold " + (l.sousGarantie ? "bg-warranty text-warranty-foreground" : "border border-warranty text-foreground")}>
+                        <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
+                        {l.sousGarantie ? `${BADGE_PIECE_MOINS_UN_AN} • Garantie` : `${BADGE_PIECE_MOINS_UN_AN} (garantie décochée)`}
+                      </span>
+                      <span className="text-muted-foreground">{rappelPosePrecedente(l.etat.posePrecedente, l.etat.robot)}</span>
+                    </p>
+                  ),
               )}
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                {etat && cibles.length > 1 && (
-                  <div role="radiogroup" aria-label={`Robot de la pièce ${n + 1}`} className="flex flex-wrap gap-1">
-                    {cibles.map((c) => {
-                      const choisie = etat.equipementId === c.id;
-                      return (
-                        <button
-                          key={c.id ?? "autre"}
-                          type="button"
-                          role="radio"
-                          aria-checked={choisie}
-                          onClick={() => changerRobot(n, c.id)}
-                          className={"min-h-9 rounded-full border-2 px-2.5 text-xs font-bold focus-visible:outline-3 focus-visible:outline-ring " + (choisie ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-secondary")}
-                        >
-                          {c.nom}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
                 {/* − s'arrête à 1 : seule la corbeille retire la pièce. Le nombre reste saisissable au clavier. */}
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     className="tap-sm tap-outline aspect-square px-0 disabled:cursor-not-allowed disabled:opacity-40"
-                    aria-label={`Retirer 1 à la quantité de la pièce ${n + 1}`}
+                    aria-label={`Retirer 1 à la quantité de la pièce ${no}`}
                     disabled={!(p.quantite > 1)}
-                    onClick={() => majPiece(n, { quantite: quantiteAjustee(p.quantite, -1) })}
+                    onClick={() => majGroupe(g, { quantite: quantiteAjustee(p.quantite, -1) })}
                   >
                     <Minus className="size-5" aria-hidden />
                   </button>
                   <input
-                    id={`${prefixe}-quantite-${n}`}
+                    id={`${prefixe}-quantite-${premiere}`}
                     type="number"
                     inputMode="numeric"
                     min={1}
-                    aria-label={`Quantité de la pièce ${n + 1}`}
+                    aria-label={`Quantité de la pièce ${no}`}
                     className="field-sm w-14 px-1 text-center font-display text-lg font-bold"
                     value={p.quantite || ""}
-                    onChange={(e) => majPiece(n, { quantite: Math.max(0, Math.round(Number(e.target.value)) || 0) })}
-                    onBlur={() => !(p.quantite >= 1) && majPiece(n, { quantite: 1 })}
+                    onChange={(e) => majGroupe(g, { quantite: Math.max(0, Math.round(Number(e.target.value)) || 0) })}
+                    onBlur={() => !(p.quantite >= 1) && majGroupe(g, { quantite: 1 })}
                   />
-                  <button type="button" className="tap-sm tap-outline aspect-square px-0" aria-label={`Ajouter 1 à la quantité de la pièce ${n + 1}`} onClick={() => majPiece(n, { quantite: quantiteAjustee(p.quantite, 1) })}>
+                  <button type="button" className="tap-sm tap-outline aspect-square px-0" aria-label={`Ajouter 1 à la quantité de la pièce ${no}`} onClick={() => majGroupe(g, { quantite: quantiteAjustee(p.quantite, 1) })}>
                     <Plus className="size-5" aria-hidden />
                   </button>
+                  {lignes.length > 1 && <span className="text-xs font-semibold text-muted-foreground">par robot</span>}
                 </div>
                 <label className={CASE}>
-                  <input type="checkbox" className="size-5 shrink-0 cursor-pointer accent-primary" checked={sousGarantie} onChange={(e) => majPiece(n, { sousGarantie: e.target.checked })} />
-                  Garantie
-                </label>
-                <label className={CASE}>
-                  <input type="checkbox" className="size-5 shrink-0 cursor-pointer accent-primary" checked={p.aRecommander} onChange={(e) => majPiece(n, { aRecommander: e.target.checked })} />
+                  <input type="checkbox" className="size-5 shrink-0 cursor-pointer accent-primary" checked={p.aRecommander} onChange={(e) => majGroupe(g, { aRecommander: e.target.checked })} />
                   À commander
                 </label>
-                {libre && (
-                  <button
-                    type="button"
-                    className="flex min-h-9 items-center gap-1 rounded px-1 text-xs font-semibold text-primary underline underline-offset-2 focus-visible:outline-3 focus-visible:outline-ring"
-                    aria-label={`Ajouter la pièce ${n + 1} sur un autre robot`}
-                    onClick={() => onChange([...pieces, { reference: p.reference, designation: p.designation, quantite: 1, aRecommander: p.aRecommander, equipementId: libre.id }])}
-                  >
-                    <CopyPlus className="size-4 shrink-0" aria-hidden />
-                    Autre robot
-                  </button>
-                )}
+                {lignes.map((l) => (
+                  <label key={l.n} className={CASE}>
+                    <input type="checkbox" className="size-5 shrink-0 cursor-pointer accent-primary" checked={l.sousGarantie} onChange={(e) => majPiece(l.n, { sousGarantie: e.target.checked })} />
+                    {lignes.length > 1 && l.etat ? `Garantie ${l.etat.robot}` : "Garantie"}
+                  </label>
+                ))}
               </div>
+              <button type="button" className="tap-sm tap-primary mt-1.5 w-full" onClick={() => valider(g)}>
+                <Check className="size-5 shrink-0" aria-hidden />
+                Valider la pièce
+              </button>
             </li>
           );
         })}

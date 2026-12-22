@@ -3,7 +3,7 @@ import { barreParDefaut, basculerOngletBarre, deplacerOngletBarre, ongletsAutori
 import { ciblePiece, concerneRobot, etatPiece, interventionsDuRobot, nomEquipementDe, piecesAEnregistrer, posePrecedente, robotsDe, type Piece, ARRETS_MAX_TOURNEE, clesFermes, detecterFermes, fermeReconnue, lienTournee, ordonnerTournee, tourneeDe } from "@/lib/traite";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
 import { classerPieces, devinerColonnesCodial, motifRecherche, motsRecherche, preparerImportCodial, preRemplissagePiece, resumeImportCodial, surlignerRecherche, tableauCsv } from "@/lib/traite";
-import { compteRendu, libellePeriodicite, MENTION_ARCHIVE_EXCEL, peutModifierIntervention, texteCompteRendu, textePiecesACommander, confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
+import { compteRendu, libellePeriodicite, MENTION_ARCHIVE_EXCEL, peutModifierIntervention, texteCompteRendu, textePiecesACommander, confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, grouperPieces, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
   it("affiche la durée pour un dépannage", () => {
@@ -1830,5 +1830,13 @@ describe("plusieurs robots par intervention, robot par pièce, pièce de moins d
     expect(d.numeroSerie).toBe("VMS 1 : 111 · VMS 2 : 222");
     expect(d.pieces[0]).toMatchObject({ robot: "VMS 2", garantieAuto: true, posePrecedente: "2026-04-12" });
     expect(textePieces(i)).toContain("[PIÈCE < 1 AN - GARANTIE - déjà posée le 12/04/2026]");
+  });
+});
+
+describe("Pièces regroupées par référence", () => {
+  it("réunit les lignes d'une même référence, et garde à part la pièce dont la référence est en cours de saisie", () => {
+    const pieces = [{ reference: "AB12" }, { reference: "" }, { reference: "ab 12" }, { reference: "" }, { reference: "CD3" }];
+    expect(grouperPieces(pieces)).toEqual([[0, 2], [1], [3], [4]]);
+    expect(grouperPieces(pieces, [2])).toEqual([[0], [1], [2], [3], [4]]);
   });
 });
