@@ -163,7 +163,8 @@ async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteIn
           aRecommander: p.to_reorder,
           sousGarantie: p.under_warranty,
           // Robot de la pièce : absent des anciennes lignes d'une intervention sur un robot (il se déduit alors de l'intervention).
-          ...(p.equipement_id ? { equipementId: p.equipement_id } : {}),
+          // Sans robot sur une fiche « robot(s) + Autre » : la pièce a été posée hors robot, et le reste à la modification.
+          ...(p.equipement_id ? { equipementId: p.equipement_id } : i.equipement_id && i.other_equipment_label?.trim() ? { equipementId: null } : {}),
           ...(p.is_warranty_auto ? { garantieAuto: true, posePrecedente: p.warranty_previous_date } : {}),
         })),
         saisiCodial: i.processed_erp,
