@@ -4,10 +4,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
  * Question « Client présent durant l'intervention ? » : deux gros boutons Oui / Non, sans réponse par défaut
  * (la réponse figure sur le rapport PDF : elle doit être donnée exprès).
  */
-export function ChoixClientPresent({ id, valeur, onChange, invalide = false, optionnel = false }: { id: string; valeur: boolean | null; onChange: (present: boolean) => void; invalide?: boolean; optionnel?: boolean }) {
+export function ChoixClientPresent({ id, valeur, onChange, invalide = false, optionnel = false, compact = false }: { id: string; valeur: boolean | null; onChange: (present: boolean) => void; invalide?: boolean; optionnel?: boolean; /** Formulaire compact : boutons plus fins, sans note. */ compact?: boolean }) {
   return (
     <fieldset>
-      <legend className="font-semibold">
+      <legend className={compact ? "text-xs font-semibold text-muted-foreground" : "font-semibold"}>
         Client présent durant l'intervention ?{optionnel && <span className="font-normal text-muted-foreground"> (optionnel)</span>}
       </legend>
       <div
@@ -17,7 +17,7 @@ export function ChoixClientPresent({ id, valeur, onChange, invalide = false, opt
         aria-label="Client présent durant l'intervention"
         aria-required={!optionnel}
         aria-invalid={invalide}
-        className={"mt-1.5 grid grid-cols-2 gap-2 rounded-2xl border-2 bg-card p-1.5 focus-visible:outline-3 focus-visible:outline-ring " + (invalide ? "border-destructive bg-destructive/10" : "border-input")}
+        className={(compact ? "mt-0.5 grid grid-cols-2 gap-1 rounded-lg border-2 bg-card p-1 " : "mt-1.5 grid grid-cols-2 gap-2 rounded-2xl border-2 bg-card p-1.5 ") + "focus-visible:outline-3 focus-visible:outline-ring " + (invalide ? "border-destructive bg-destructive/10" : "border-input")}
       >
         {([true, false] as const).map((present) => (
           <button
@@ -26,13 +26,13 @@ export function ChoixClientPresent({ id, valeur, onChange, invalide = false, opt
             role="radio"
             aria-checked={valeur === present}
             onClick={() => onChange(present)}
-            className={"tap min-h-14 text-xl " + (valeur === present ? "tap-primary" : "text-primary-text hover:bg-secondary")}
+            className={(compact ? "tap-sm min-h-9 " : "tap min-h-14 text-xl ") + (valeur === present ? "tap-primary" : "text-primary-text hover:bg-secondary")}
           >
             {present ? "Oui" : "Non"}
           </button>
         ))}
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">La réponse est inscrite sur le rapport PDF.</p>
+      {!compact && <p className="mt-1 text-sm text-muted-foreground">La réponse est inscrite sur le rapport PDF.</p>}
     </fieldset>
   );
 }

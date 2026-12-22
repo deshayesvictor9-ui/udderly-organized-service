@@ -272,6 +272,53 @@ html.texte-agrandi {
     color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
   }
 }
+/* Variantes compactes du formulaire d'intervention : plus fines, mais encore faciles à toucher (40 px). */
+@utility tap-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: calc(var(--radius) - 2px);
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+  &:focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+@utility field-sm {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: calc(var(--radius) - 2px);
+  border: 2px solid var(--input);
+  background-color: var(--card);
+  color: var(--foreground);
+  /* 16 px : en dessous, l'iPhone zoome sur le champ. */
+  font-size: 1rem;
+  &:focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 1px;
+    border-color: var(--primary);
+  }
+  &[aria-invalid="true"] {
+    border-color: var(--destructive);
+    background-color: color-mix(in oklab, var(--destructive) 8%, var(--card));
+  }
+  &::placeholder {
+    color: color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+  }
+}
 @utility bigcheck {
   width: 1.75rem;
   height: 1.75rem;

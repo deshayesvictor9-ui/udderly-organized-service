@@ -473,7 +473,7 @@ export function csvInterventions(liste: readonly Inter[], equipements: readonly 
       .map((i) => [
         dateFr(i.date),
         i.type === "depannage" ? "Dépannage" : i.numeroVisite ? `Préventif (visite ${i.numeroVisite})` : "Préventif",
-        nomEquipementDe(i, i.equipementId ? noms.get(i.equipementId) : null),
+        nomEquipementDe(i, null, (id) => noms.get(id)?.nom),
         i.technicien,
         i.astreinte ? "Oui" : "Non",
         minutesDe(i) > 0 ? heuresFr(minutesDe(i)) : "",

@@ -14,7 +14,7 @@ export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: s
   const [visibles, setVisibles] = useState(PAS);
   useEffect(() => setVisibles(PAS), [fermeId]);
   const noms = new Map(equipements.map((e) => [e.id, e.nom]));
-  const nomDe = (i: Intervention) => (i.equipementId === null ? nomEquipementDe(i) : (noms.get(i.equipementId) ?? "l'équipement"));
+  const nomDe = (i: Intervention) => nomEquipementDe(i, null, (id) => noms.get(id)).replace(/^—$/, "l'équipement");
   const historique = trierParDateDesc(interventions);
 
   return (

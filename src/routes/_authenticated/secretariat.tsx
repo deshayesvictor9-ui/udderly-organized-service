@@ -33,6 +33,8 @@ import {
   type Intervention,
   type LigneSecretariat,
   situerIntervention,
+  aPieceMoinsUnAn,
+  BADGE_PIECE_MOINS_UN_AN,
 } from "@/lib/traite";
 
 const DESCRIPTION = "Toutes les interventions récentes à saisir dans Codial, avec les pièces à recommander.";
@@ -437,6 +439,7 @@ function Secretariat() {
                   <td className="px-3 py-3">
                     {equipement}
                     {garantie && <span className="mt-1 block">{i.saisiCodial ? <span className="text-sm">Garantie</span> : <BadgeGarantie />}</span>}
+                    {aPieceMoinsUnAn(i) && <span className="mt-1 block">{i.saisiCodial ? <span className="text-sm">{BADGE_PIECE_MOINS_UN_AN}</span> : <BadgeGarantie>{BADGE_PIECE_MOINS_UN_AN}</BadgeGarantie>}</span>}
                     {!i.saisiCodial && (
                       <span className="mt-1 block empty:hidden">
                         {i.equipementId && <BadgeRappels equipementId={i.equipementId} equipement={equipement} />}
@@ -490,6 +493,7 @@ function Secretariat() {
                   <BadgeAstreinte intervention={i} />
                   {aRecommander(i) && <BadgeRecommander />}
                   {garantie && <BadgeGarantie />}
+                  {aPieceMoinsUnAn(i) && <BadgeGarantie>{BADGE_PIECE_MOINS_UN_AN}</BadgeGarantie>}
                   {i.equipementId && <BadgeRappels equipementId={i.equipementId} equipement={equipement} />}
                 </>
               )}

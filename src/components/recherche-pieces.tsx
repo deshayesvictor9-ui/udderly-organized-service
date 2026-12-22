@@ -51,12 +51,12 @@ export function RecherchePieces({
   }
 
   return (
-    <div className="mt-3">
-      <label htmlFor={`${prefixe}-recherche`} className="font-semibold">
+    <div className="mt-2">
+      <label htmlFor={`${prefixe}-recherche`} className="sr-only">
         Rechercher une pièce
       </label>
-      <div className="relative mt-1.5">
-        <Search className="pointer-events-none absolute left-4 top-1/2 size-6 -translate-y-1/2 text-muted-foreground" aria-hidden />
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <input
           ref={champ}
           id={`${prefixe}-recherche`}
@@ -70,8 +70,8 @@ export function RecherchePieces({
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          className="field pl-13 pr-14 font-normal"
-          placeholder="Rechercher une pièce par nom ou référence (ex. gripper, 927...)"
+          className="field-sm pl-9 pr-11 font-normal"
+          placeholder="Rechercher une pièce (nom ou référence)"
           value={texte}
           onChange={(e) => setTexte(e.target.value)}
           onKeyDown={(e) => {
@@ -90,7 +90,7 @@ export function RecherchePieces({
         {texte && (
           <button
             type="button"
-            className="absolute right-1 top-1/2 flex size-12 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring"
+            className="absolute right-0 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring"
             aria-label="Effacer la recherche"
             onPointerDown={(e) => e.preventDefault()}
             onClick={() => {
@@ -98,20 +98,20 @@ export function RecherchePieces({
               champ.current?.focus();
             }}
           >
-            <X className="size-6" aria-hidden />
+            <X className="size-5" aria-hidden />
           </button>
         )}
       </div>
       {texte.trim().length > 0 && texte.trim().length < RECHERCHE_PIECES_MIN && <p className="mt-1 text-sm text-muted-foreground">Tapez au moins {RECHERCHE_PIECES_MIN} caractères.</p>}
       <div id={liste} hidden={!actif} className="mt-2 overflow-hidden rounded-xl border-2 border-primary bg-popover text-popover-foreground shadow-lg">
-        <ul role="listbox" aria-label="Pièces trouvées" aria-busy={chargement} className="max-h-96 overflow-y-auto overscroll-contain">
+        <ul role="listbox" aria-label="Pièces trouvées" aria-busy={chargement} className="max-h-80 overflow-y-auto overscroll-contain">
           {resultats.map((p) => {
             const quantite = dejaLa(p.reference);
             return (
               <li key={p.id} role="option" aria-selected={false} className="border-b border-border">
                 <button
                   type="button"
-                  className="grid min-h-14 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2 text-left font-normal hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none"
+                  className="grid min-h-12 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-2.5 py-1.5 text-left text-sm font-normal hover:bg-secondary focus-visible:bg-secondary focus-visible:outline-none"
                   // Le champ garde le curseur : le clavier du téléphone reste ouvert pour la pièce suivante.
                   onPointerDown={(e) => e.preventDefault()}
                   onClick={() => choisir(p)}

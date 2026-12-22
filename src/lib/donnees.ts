@@ -101,7 +101,7 @@ export async function chargerEquipements(): Promise<Equipement[]> {
   }));
 }
 
-const requeteInterventions = () => supabase.from("interventions").select("*, intervention_parts(part_ref, part_name, quantity, to_reorder, under_warranty)");
+const requeteInterventions = () => supabase.from("interventions").select("*, intervention_parts(part_ref, part_name, quantity, to_reorder, under_warranty, equipement_id, is_warranty_auto, warranty_previous_date)");
 type RequeteInterventions = ReturnType<typeof requeteInterventions>;
 
 /**
@@ -118,8 +118,10 @@ export function chargerInterventions(depuis: string | null = null): Promise<Inte
  */
 export function chargerInterventionsAnciennes(equipementIds: string[], avant: string, fermeId?: string): Promise<Intervention[]> {
   if (equipementIds.length === 0 && !fermeId) return Promise.resolve([]);
-  if (!fermeId) return lireInterventions((r) => r.in("equipement_id", equipementIds).lt("date", avant));
-  const duRobot = equipementIds.length > 0 ? `equipement_id.in.(${equipementIds.join(",")}),` : "";
+  // Un robot peut être le premier de l'intervention (`equipement_id`) ou l'un des suivants (`equipement_ids`).
+  const robots = `equipement_id.in.(${equipementIds.join(",")}),equipement_ids.ov.{${equipementIds.join(",")}}`;
+  if (!fermeId) return lireInterventions((r) => r.or(robots).lt("date", avant));
+  const duRobot = equipementIds.length > 0 ? `${robots},` : "";
   return lireInterventions((r) => r.or(`${duRobot}ferme_id.eq.${fermeId}`).lt("date", avant));
 }
 
@@ -142,6 +144,8 @@ async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteIn
         id: i.id,
         techId: i.tech_id,
         equipementId: i.equipement_id,
+        // Le premier robot reste `equipement_id` ; les anciennes lignes n'ont que lui.
+        equipementIds: [...new Set([...(i.equipement_id ? [i.equipement_id] : []), ...(i.equipement_ids ?? [])])],
         fermeId: i.ferme_id,
         autreLibelle: i.other_equipment_label ?? "",
         date: i.date,
@@ -158,6 +162,9 @@ async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteIn
           quantite: p.quantity,
           aRecommander: p.to_reorder,
           sousGarantie: p.under_warranty,
+          // Robot de la pièce : absent des anciennes lignes d'une intervention sur un robot (il se déduit alors de l'intervention).
+          ...(p.equipement_id ? { equipementId: p.equipement_id } : {}),
+          ...(p.is_warranty_auto ? { garantieAuto: true, posePrecedente: p.warranty_previous_date } : {}),
         })),
         saisiCodial: i.processed_erp,
         numeroVisite: i.preventive_visit_number,

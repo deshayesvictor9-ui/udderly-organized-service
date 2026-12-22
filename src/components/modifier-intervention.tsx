@@ -1,19 +1,22 @@
-import { Loader2, Pencil, X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { Loader2, Pencil, ShieldCheck, X } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { ChoixRobots } from "@/components/choix-robots";
 import { ChoixClientPresent } from "@/components/client-present";
-import { BandeauGarantie } from "@/components/garantie";
 import { PhotosIntervention, SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { SelecteurPieces } from "@/components/pieces-intervention";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useStore } from "@/lib/store";
+import { useHistoriqueDe, useStore } from "@/lib/store";
 import {
   AUTRE_EQUIPEMENT,
   AUTRE_LIBELLE_MAX,
   champsManquants,
   fermeIdDe,
   LIBELLE_CHAMP,
-  libelleModele,
+  avecAutre,
+  piecesAEnregistrer,
+  robotsDe,
+  tableRemplacements,
   nomEquipementDe,
   astreinteDetectee,
   dureeHoraire,
@@ -27,16 +30,20 @@ import {
   texteCompteRendu,
   VISITES_CYCLE,
   type ChampObligatoire,
+  type ContextePieces,
   type Intervention,
   type Piece,
   type TypeIntervention,
 } from "@/lib/traite";
 
-const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
+const LIBELLE = "flex min-w-0 flex-col gap-0.5 text-xs font-semibold text-muted-foreground";
+const SECTION = "text-xs font-bold uppercase tracking-wide text-muted-foreground";
 
 type Saisie = {
-  /** Robot de la ferme, ou "" pour « Autre (hors robot) ». */
-  equipementId: string;
+  /** Robots cochés de la ferme. */
+  equipementIds: string[];
+  /** « Autre (hors robot) » coché, seul ou en plus des robots. */
+  autre: boolean;
   autreLibelle: string;
   type: TypeIntervention;
   date: string;
@@ -57,9 +64,13 @@ type Saisie = {
 
 function depuis(i: Intervention): Saisie {
   const duree = i.dureeMinutes ?? 0;
+  const robots = robotsDe(i);
+  const precision = i.autreLibelle?.trim() ?? "";
   return {
-    equipementId: i.equipementId ?? "",
-    autreLibelle: i.autreLibelle ?? "",
+    equipementIds: robots,
+    autre: avecAutre(i),
+    // Le libellé par défaut enregistré quand « Autre » accompagne des robots n'est pas une précision saisie.
+    autreLibelle: robots.length > 0 && precision === AUTRE_EQUIPEMENT ? "" : precision,
     type: i.type,
     date: i.date,
     heures: duree > 0 ? String(Math.floor(duree / 60)) : "",
@@ -79,21 +90,26 @@ function depuis(i: Intervention): Saisie {
 /**
  * Bouton « Modifier » d'une intervention : affiché uniquement à son auteur (jamais en consultation Super-Admin),
  * et la règle est revérifiée par le serveur à l'enregistrement. La suppression reste réservée aux admins, à part.
+ * Même présentation compacte et mêmes règles (robots, robot par pièce, pièce de moins d'un an) qu'à la création.
  */
 export function BoutonModifierIntervention({ intervention: i, className = "" }: { intervention: Intervention; className?: string }) {
-  const { profil, equipements, modifierIntervention, envoyerPhoto } = useStore();
+  const { profil, equipements, catalogue, modifierIntervention, envoyerPhoto } = useStore();
   const [ouvert, setOuvert] = useState(false);
   const [s, setS] = useState<Saisie>(() => depuis(i));
   const [nouvelles, setNouvelles] = useState<PhotoChoisie[]>([]);
   const [preparation, setPreparation] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [signale, setSignale] = useState(false);
+  // Historique complet des robots cochés : il sert à repérer une pièce déjà posée il y a moins d'un an.
+  const { interventions: historique } = useHistoriqueDe(s.equipementIds, ouvert);
+  const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
   if (!peutModifierIntervention(profil, i)) return null;
 
   const origine = i.equipementId ? equipements.find((e) => e.id === i.equipementId) : undefined;
   const fermeId = fermeIdDe(i, origine);
   const eqsFerme = fermeId ? equipements.filter((e) => e.fermeId === fermeId) : [];
-  const eq = s.equipementId ? equipements.find((e) => e.id === s.equipementId) : undefined;
+  const robots = eqsFerme.filter((e) => s.equipementIds.includes(e.id));
+  const premier = robots[0] ?? null;
   const depannage = s.type === "depannage";
   const maj = <K extends keyof Saisie>(champ: K, valeur: Saisie[K]) => setS((p) => ({ ...p, [champ]: valeur }));
   const heureDebut = minutesDeHeure(s.heureDebut) !== null ? s.heureDebut : "";
@@ -102,7 +118,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   // Durée gardée pour les deux types : celle d'un préventif n'est jamais effacée par une simple correction.
   const duree = dureeSaisie || (dureeHoraire(heureDebut || null, heureFin || null) ?? 0) || (depannage ? 0 : null);
   const astreinte = s.astreinte ?? astreinteDetectee(s.date, heureDebut || null, heureFin || null);
-  const garantie = sousGarantie(eq?.miseEnRoute, s.date);
+  // L'intervention modifiée est exclue de la recherche d'une pose de moins d'un an.
+  const contexte: ContextePieces = { robots, autre: s.autre, date: s.date, historique, exclureId: i.id, remplacements };
+  const sousGarantieConstructeur = robots.filter((e) => sousGarantie(e.miseEnRoute, s.date));
 
   function ouvrir() {
     setS(depuis(i));
@@ -126,7 +144,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
     technicien: i.technicien || "-",
     date: s.date,
     ferme: true,
-    equipement: true,
+    equipement: robots.length > 0 || s.autre,
     dureeMinutes: sansTemps ? 1 : (duree ?? 0),
     heureDebut: heureDebut || null,
     heureFin: heureFin || null,
@@ -139,10 +157,10 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
     e.preventDefault();
     if (envoi) return;
     setSignale(true);
-    const premier = absents[0];
-    if (premier) {
+    const premierAbsent = absents[0];
+    if (premierAbsent) {
       toast.error(`Il manque : ${absents.map((c) => LIBELLE_CHAMP[c]).join(", ")}.`, { id: "champs-manquants" });
-      const champ = document.getElementById(`modif-${premier}`);
+      const champ = document.getElementById(`modif-${premierAbsent}`);
       champ?.scrollIntoView({ behavior: "smooth", block: "center" });
       champ?.focus({ preventScroll: true });
       return;
@@ -160,23 +178,22 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
       }
       await modifierIntervention({
         id: i.id,
-        equipementId: s.equipementId || null,
-        autreLibelle: s.equipementId ? "" : s.autreLibelle.trim(),
+        equipementIds: robots.map((r) => r.id),
+        autre: s.autre,
+        autreLibelle: s.autre ? s.autreLibelle.trim() : "",
         date: s.date,
         type: s.type,
         dureeMinutes: duree,
         compteRendu: s.compteRendu.trim(),
         clientPresent: s.clientPresent,
         remarques: depannage ? "" : s.remarques.trim(),
-        numeroVisite: depannage || !s.equipementId ? null : s.visite,
+        numeroVisite: depannage || !premier ? null : s.visite,
         astreinte,
         heureDebut,
         heureFin,
         motif: s.compteRendu.trim().slice(0, 200),
         photos: [...s.photosGardees, ...chemins],
-        pieces: s.pieces
-          .filter((p) => p.reference.trim())
-          .map((p) => ({ reference: p.reference.trim(), designation: p.designation.trim(), quantite: Math.max(1, Math.round(p.quantite) || 1), aRecommander: p.aRecommander, sousGarantie: p.sousGarantie ?? garantie })),
+        pieces: piecesAEnregistrer(s.pieces, contexte),
       });
       toast.success("Intervention modifiée");
       fermer();
@@ -195,100 +212,85 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
       </button>
       <Dialog open={ouvert} onOpenChange={(o) => (o ? setOuvert(true) : !envoi && fermer())}>
         <DialogContent className="flex max-h-[94vh] flex-col gap-0 p-0 sm:max-w-2xl">
-          <DialogHeader className="border-b border-border p-5 pr-12 text-left">
-            <DialogTitle className="font-display text-2xl">Modifier l'intervention</DialogTitle>
-            <DialogDescription className="text-base">
-              {nomEquipementDe(i, origine)} · intervention du {formatDate(i.date)}. Vous seul pouvez modifier ce rapport.
+          <DialogHeader className="border-b border-border px-4 py-3 pr-12 text-left">
+            <DialogTitle className="font-display text-xl">Modifier l'intervention</DialogTitle>
+            <DialogDescription className="text-sm">
+              {nomEquipementDe(i, origine, (id) => equipements.find((e) => e.id === id)?.nom)} · intervention du {formatDate(i.date)}. Vous seul pouvez modifier ce rapport.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={enregistrer} noValidate className="flex min-h-0 flex-1 flex-col">
-            <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
-              <div className="flex flex-col gap-3">
-                <label className={ETIQUETTE}>
-                  Équipement
-                  <select className="field font-normal" value={s.equipementId} onChange={(e) => maj("equipementId", e.target.value)}>
-                    {eqsFerme.map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {e.nom}
-                        {libelleModele(e) ? ` — ${libelleModele(e)}` : ""}
-                      </option>
-                    ))}
-                    <option value="">{AUTRE_EQUIPEMENT}</option>
-                  </select>
-                </label>
-                {!s.equipementId && (
-                  <label className={ETIQUETTE}>
-                    <span>
-                      Précision <span className="font-normal text-muted-foreground">(facultatif)</span>
-                    </span>
-                    <input
-                      className="field font-normal"
-                      value={s.autreLibelle}
-                      onChange={(e) => maj("autreLibelle", e.target.value)}
-                      maxLength={AUTRE_LIBELLE_MAX}
-                      placeholder="Préciser si besoin : compresseur, tank, lavage, extérieur..."
-                    />
-                  </label>
-                )}
-              </div>
+            <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+              <ChoixRobots
+                id="modif-equipement"
+                robots={eqsFerme}
+                coches={s.equipementIds}
+                autre={s.autre}
+                autreLibelle={s.autreLibelle}
+                onChange={({ coches, autre }) => setS((p) => ({ ...p, equipementIds: coches, autre }))}
+                onLibelle={(libelle) => maj("autreLibelle", libelle)}
+                invalide={invalide("equipement")}
+                disabled={envoi}
+              />
 
-              <div role="radiogroup" aria-label="Type d'intervention" className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-primary bg-card p-1.5">
+              <div role="radiogroup" aria-label="Type d'intervention" className="grid grid-cols-2 gap-1 rounded-lg border-2 border-primary bg-card p-1">
                 {(["depannage", "preventif"] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    role="radio"
-                    aria-checked={s.type === t}
-                    onClick={() => maj("type", t)}
-                    className={"tap min-h-14 px-2 text-center text-lg leading-tight " + (s.type === t ? (t === "depannage" ? "tap-action" : "tap-primary") : "text-primary-text hover:bg-secondary")}
-                  >
+                  <button key={t} type="button" role="radio" aria-checked={s.type === t} onClick={() => maj("type", t)} className={"tap-sm min-h-9 " + (s.type === t ? (t === "depannage" ? "tap-action" : "tap-primary") : "text-primary hover:bg-secondary")}>
                     {LIBELLE_TYPE[t]}
                   </button>
                 ))}
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className={ETIQUETTE}>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <label className={LIBELLE}>
                   Date
-                  <input id="modif-date" type="date" className="field font-normal" value={s.date} onChange={(e) => maj("date", e.target.value)} aria-invalid={invalide("date")} aria-required />
+                  <input id="modif-date" type="date" className="field-sm text-foreground" value={s.date} onChange={(e) => maj("date", e.target.value)} aria-invalid={invalide("date")} aria-required />
                 </label>
-                {!depannage && s.equipementId && (
-                  <label className={ETIQUETTE}>
-                    Numéro de visite (cycle 1 à {VISITES_CYCLE})
-                    <select className="field font-normal" value={s.visite} onChange={(e) => maj("visite", Number(e.target.value))}>
-                      {Array.from({ length: VISITES_CYCLE }, (_, n) => n + 1).map((n) => (
-                        <option key={n} value={n}>
-                          Visite {n}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
-
-              {(
-                <fieldset>
-                  <legend className="font-semibold">Temps passé{sansTemps && <span className="font-normal text-muted-foreground"> (optionnel)</span>}</legend>
-                  <div className="mt-1.5 grid grid-cols-2 gap-3">
-                    <label className="flex items-center gap-2">
-                      <input type="number" inputMode="numeric" min={0} max={24} className="field" value={s.heures} onChange={(e) => maj("heures", e.target.value)} placeholder="0" aria-label="Heures" id="modif-temps" aria-invalid={invalide("temps")} />
-                      <span className="font-semibold">heures</span>
-                    </label>
-                    <label className="flex items-center gap-2">
-                      <input type="number" inputMode="numeric" min={0} max={59} className="field" value={s.minutes} onChange={(e) => maj("minutes", e.target.value)} placeholder="0" aria-label="Minutes" aria-invalid={invalide("temps")} />
-                      <span className="font-semibold">minutes</span>
-                    </label>
+                <fieldset className={LIBELLE}>
+                  <legend className="contents">Temps passé{sansTemps ? " (optionnel)" : ""}</legend>
+                  <div className="grid grid-cols-2 gap-1">
+                    <span className="relative">
+                      <input type="number" inputMode="numeric" min={0} max={24} className="field-sm pr-6 text-foreground" value={s.heures} onChange={(e) => maj("heures", e.target.value)} placeholder="0" aria-label="Heures" id="modif-temps" aria-invalid={invalide("temps")} />
+                      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden>
+                        h
+                      </span>
+                    </span>
+                    <span className="relative">
+                      <input type="number" inputMode="numeric" min={0} max={59} className="field-sm pr-8 text-foreground" value={s.minutes} onChange={(e) => maj("minutes", e.target.value)} placeholder="0" aria-label="Minutes" aria-invalid={invalide("temps")} />
+                      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" aria-hidden>
+                        min
+                      </span>
+                    </span>
                   </div>
                 </fieldset>
+                <label className={LIBELLE}>
+                  Heure début
+                  <input type="time" className="field-sm text-foreground" value={s.heureDebut} onChange={(e) => setS((p) => ({ ...p, heureDebut: e.target.value, astreinte: null }))} />
+                </label>
+                <label className={LIBELLE}>
+                  Heure fin
+                  <input type="time" className="field-sm text-foreground" value={s.heureFin} onChange={(e) => setS((p) => ({ ...p, heureFin: e.target.value, astreinte: null }))} />
+                </label>
+              </div>
+              {!depannage && premier && (
+                <label className={LIBELLE}>
+                  Numéro de visite (cycle 1 à {VISITES_CYCLE})
+                  <select className="field-sm text-foreground" value={s.visite} onChange={(e) => maj("visite", Number(e.target.value))}>
+                    {Array.from({ length: VISITES_CYCLE }, (_, n) => n + 1).map((n) => (
+                      <option key={n} value={n}>
+                        Visite {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               )}
 
-              <label className={ETIQUETTE}>
+              <label className={LIBELLE}>
                 Compte-rendu / Travaux effectués
                 <textarea
-                  className="field min-h-40 font-normal"
+                  className="field-sm min-h-28 text-foreground"
                   value={s.compteRendu}
                   onChange={(e) => maj("compteRendu", e.target.value)}
-                  placeholder="Décris le problème constaté et les travaux effectués..."
+                  placeholder="Problème constaté et travaux effectués…"
                   maxLength={10000}
                   id="modif-compteRendu"
                   aria-invalid={invalide("compteRendu")}
@@ -296,65 +298,32 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                 />
               </label>
 
-              {!depannage && (
-                <label className={ETIQUETTE}>
-                  Remarques spéciales maintenance
-                  <textarea className="field min-h-24 font-normal" value={s.remarques} onChange={(e) => maj("remarques", e.target.value)} maxLength={5000} />
-                </label>
-              )}
+              <ChoixClientPresent id="modif-clientPresent" valeur={s.clientPresent} onChange={(present) => maj("clientPresent", present)} invalide={invalide("clientPresent")} optionnel={sansReponse} compact />
 
-              <ChoixClientPresent id="modif-clientPresent" valeur={s.clientPresent} onChange={(present) => maj("clientPresent", present)} invalide={invalide("clientPresent")} optionnel={sansReponse} />
-
-              <section className="panel flex flex-col gap-3 p-4" aria-label="Astreinte et horaires">
-                <h3 className="text-xl font-bold">Astreinte / Horaires</h3>
-                <div className="grid grid-cols-2 gap-3">
-                  <label className={ETIQUETTE}>
-                    Heure début
-                    <input
-                      type="time"
-                      className="field font-normal"
-                      value={s.heureDebut}
-                      onChange={(e) => setS((p) => ({ ...p, heureDebut: e.target.value, astreinte: null }))}
-                    />
-                  </label>
-                  <label className={ETIQUETTE}>
-                    Heure fin
-                    <input type="time" className="field font-normal" value={s.heureFin} onChange={(e) => setS((p) => ({ ...p, heureFin: e.target.value, astreinte: null }))} />
-                  </label>
-                </div>
-                <label className={"flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-xl border-2 px-3 py-2 font-display text-xl font-bold " + (astreinte ? "border-warning bg-warning-soft text-warning-soft-foreground" : "border-border")}>
-                  Passer en astreinte
-                  <input type="checkbox" role="switch" className="bigcheck" checked={astreinte} onChange={(e) => maj("astreinte", e.target.checked)} />
-                </label>
-                {astreinte && (
-                  <p className="font-semibold leading-snug" role="status">
-                    {explicationAstreinte(segmentsAstreinte(s.date, heureDebut || null, heureFin || null, duree), heureDebut || null, heureFin || null)}
+              <section className="panel p-3" aria-labelledby="modif-titre-pieces">
+                <h3 id="modif-titre-pieces" className={SECTION}>
+                  Pièces remplacées{s.pieces.length > 0 ? ` (${s.pieces.length})` : ""}
+                </h3>
+                {sousGarantieConstructeur.length > 0 && (
+                  <p role="status" className="mt-1.5 flex items-start gap-1.5 rounded-lg border border-warranty bg-warranty-soft px-2 py-1.5 text-xs font-semibold leading-snug text-warranty-soft-foreground">
+                    <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    <span>Sous garantie constructeur : {sousGarantieConstructeur.map((e) => e.nom).join(", ")}. Gardez les pièces démontées.</span>
                   </p>
                 )}
-                <p className="text-sm text-muted-foreground">Si vous changez l'astreinte, les horaires ou la date, les lignes de la feuille d'astreinte liées sont recalculées.</p>
-              </section>
-
-              <section className="panel p-4">
-                <h3 className="text-xl font-bold">Pièces changées</h3>
-                {garantie && <BandeauGarantie className="mt-3">{"Équipement sous garantie (< 1 an) — garder les pièces démontées pour retour constructeur éventuel."}</BandeauGarantie>}
-                <SelecteurPieces pieces={s.pieces} onChange={(pieces) => maj("pieces", pieces)} garantie={garantie} prefixe="modif-piece" />
+                <SelecteurPieces pieces={s.pieces} onChange={(pieces) => maj("pieces", pieces)} garantie={false} prefixe="modif-piece" contexte={contexte} />
               </section>
 
               {s.photosGardees.length > 0 && (
-                <section className="panel p-4">
-                  <h3 className="text-xl font-bold">Photos enregistrées ({s.photosGardees.length})</h3>
-                  <div className="mt-3">
+                <section className="panel p-3">
+                  <h3 className={SECTION}>Photos enregistrées ({s.photosGardees.length})</h3>
+                  <div className="mt-2">
                     <PhotosIntervention chemins={s.photosGardees} />
                   </div>
-                  <ul className="mt-3 flex flex-wrap gap-2">
+                  <ul className="mt-2 flex flex-wrap gap-1.5">
                     {s.photosGardees.map((chemin, n) => (
                       <li key={chemin}>
-                        <button
-                          type="button"
-                          className="tap min-h-12 border-2 border-destructive px-3 text-base text-destructive-text hover:bg-destructive/10"
-                          onClick={() => maj("photosGardees", s.photosGardees.filter((c) => c !== chemin))}
-                        >
-                          <X className="size-5 shrink-0" aria-hidden />
+                        <button type="button" className="tap-sm border-2 border-destructive text-destructive hover:bg-destructive/10" onClick={() => maj("photosGardees", s.photosGardees.filter((c) => c !== chemin))}>
+                          <X className="size-4 shrink-0" aria-hidden />
                           Retirer la photo {n + 1}
                         </button>
                       </li>
@@ -363,14 +332,34 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                 </section>
               )}
               <SelecteurPhotos photos={nouvelles} onChange={setNouvelles} onPreparation={setPreparation} disabled={envoi} dejaPrises={s.photosGardees.length} />
+
+              {!depannage && (
+                <label className={LIBELLE}>
+                  Remarques complémentaires (maintenance)
+                  <textarea className="field-sm min-h-16 text-foreground" value={s.remarques} onChange={(e) => maj("remarques", e.target.value)} maxLength={5000} />
+                </label>
+              )}
+
+              <div className="flex flex-col gap-1.5">
+                <label className={"flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-lg border-2 px-2.5 py-1 text-sm font-bold " + (astreinte ? "border-warning bg-warning-soft text-warning-soft-foreground" : "border-border")}>
+                  Passer en astreinte
+                  <input type="checkbox" role="switch" className="size-6 shrink-0 cursor-pointer accent-primary" checked={astreinte} onChange={(e) => maj("astreinte", e.target.checked)} />
+                </label>
+                {astreinte && (
+                  <p className="text-sm font-semibold leading-snug" role="status">
+                    {explicationAstreinte(segmentsAstreinte(s.date, heureDebut || null, heureFin || null, duree), heureDebut || null, heureFin || null)}
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground">Si vous changez l'astreinte, les horaires ou la date, les lignes de la feuille d'astreinte liées sont recalculées.</p>
+              </div>
             </div>
-            <div className="grid shrink-0 gap-2 border-t border-border bg-card p-4 sm:grid-cols-2">
+            <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-border bg-card p-3">
               <button type="button" className="tap tap-outline w-full" onClick={fermer} disabled={envoi}>
                 Annuler
               </button>
               <button type="submit" className="tap tap-primary w-full shadow-[0_6px_18px_rgb(0_49_102/0.4)] disabled:opacity-80" disabled={envoi || preparation} aria-busy={envoi}>
                 {envoi && <Loader2 className="size-6 shrink-0 animate-spin" aria-hidden />}
-                {envoi ? "Enregistrement…" : preparation ? "Préparation des photos…" : "Valider l'intervention"}
+                {envoi ? "Enregistrement…" : preparation ? "Préparation…" : "Valider"}
               </button>
             </div>
           </form>

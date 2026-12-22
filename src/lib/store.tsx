@@ -11,7 +11,7 @@ import { enregistrerSuiviFerme as enregistrerSuiviServeur } from "./preventifs.f
 import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
-import { classerPieces, motsRecherche, preparerImportCodial, RECHERCHE_PIECES_MIN, type ImportCodial, aujourdhui, debutHistoriqueRecent, estDeLaFerme, fusionnerInterventions, entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
+import { classerPieces, motsRecherche, preparerImportCodial, RECHERCHE_PIECES_MIN, type ImportCodial, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 type Store = {
@@ -406,7 +406,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       if (!resultat.ok) throw new Error(resultat.erreur);
       // Retrait immédiat de l'écran (équipement et son historique), puis relecture de la base.
       qc.setQueryData<Equipement[]>(CLES.equipements, (prev) => prev?.filter((e) => e.id !== id));
-      qc.setQueryData<Intervention[]>(CLES.interventions, (prev) => prev?.filter((i) => i.equipementId !== id));
+      // Une intervention sur plusieurs robots reste, rattachée aux autres.
+      qc.setQueryData<Intervention[]>(CLES.interventions, (prev) => prev?.filter((i) => i.equipementId !== id || robotsDe(i).length > 1));
       await qc.invalidateQueries();
     },
     [qc, CLES, supprimerEq],
@@ -488,7 +489,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             travaux: "",
             remarques: "",
             pieces,
-            numeroVisite: v.kit ?? prochaineVisite(toutes.filter((i) => i.equipementId === e.id)),
+            numeroVisite: v.kit ?? prochaineVisite(toutes.filter((i) => concerneRobot(i, e.id))),
             photos: [],
             aPrevoir: "",
             astreinte: false,
@@ -500,7 +501,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
           // Compte-rendu rangé à sa place, ferme et durée enregistrées ; en cas d'échec le rapport reste lisible tel quel.
           await finaliser({ data: { id, fermeId: v.fermeId, autreLibelle: "", dureeMinutes: plus?.dureeMinutes ?? null } }).catch(() => null);
           // Pièces "Garantie (à conserver)" : posées juste après, comme depuis le formulaire d'intervention.
-          const garanties = pieces.filter((p) => p.sousGarantie).map((p) => ({ reference: p.reference, quantite: p.quantite }));
+          // Chaque pièce est rattachée au robot du rapport.
+          const garanties = pieces.map((p) => ({ reference: p.reference, quantite: p.quantite, sousGarantie: p.sousGarantie, equipementId: e.id }));
           if (garanties.length > 0) {
             const resultat = await marquerGarantie({ data: { interventionId: id, pieces: garanties } }).catch(() => ({ ok: false as const }));
             if (!resultat.ok) garantieManquee = true;
@@ -527,15 +529,26 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       if (!i.equipementId && !i.fermeId) throw new Error("Ferme manquante");
       const id = await donnees.creerIntervention(i);
       // Juste après : ferme toujours enregistrée, précision « hors robot », compte-rendu et durée d'un préventif rangés à leur place.
-      const complete = await finaliser({ data: { id, fermeId: i.fermeId ?? null, autreLibelle: i.autreLibelle?.trim() ?? "", dureeMinutes: i.dureeMinutes } }).catch(() => ({ ok: false }));
-      // Hors robot, la ferme est le seul rattachement : sans elle le rapport serait introuvable. L'envoi est alors
-      // signalé en échec ; le rejouer retrouve la même intervention et la complète. Sur un robot, la ferme se retrouve par lui.
-      if (!complete.ok && !i.equipementId) throw new Error("Rattachement à la ferme impossible");
-      // Pièces "Garantie (à conserver)" : posées juste après ; rejouer l'envoi retrouve la même intervention et les repose.
-      const garanties = i.pieces.filter((p) => p.sousGarantie).map((p) => ({ reference: p.reference, quantite: p.quantite }));
-      if (garanties.length > 0) {
-        const resultat = await marquerGarantie({ data: { interventionId: id, pieces: garanties } });
+      const robots = robotsDe(i);
+      const autreEnPlus = robots.length > 0 && Boolean(i.autreLibelle?.trim());
+      const complete = await finaliser({ data: { id, fermeId: i.fermeId ?? null, autreLibelle: i.autreLibelle?.trim() ?? "", dureeMinutes: i.dureeMinutes, equipementIds: robots, autre: autreEnPlus } }).catch(() => ({ ok: false }));
+      // Hors robot, la ferme est le seul rattachement : sans elle le rapport serait introuvable. Sur plusieurs robots, les
+      // robots suivants ne sont enregistrés qu'ici. L'envoi est alors signalé en échec ; le rejouer retrouve la même
+      // intervention et la complète. Sur un seul robot, la ferme se retrouve par lui.
+      if (!complete.ok && (!i.equipementId || robots.length > 1 || autreEnPlus)) throw new Error(i.equipementId ? "Les robots de l'intervention n'ont pas pu être enregistrés" : "Rattachement à la ferme impossible");
+      // Robot de chaque pièce, "Garantie (à conserver)" et « pièce de moins d'un an » : posés juste après ; rejouer l'envoi
+      // retrouve la même intervention et les repose.
+      const details = i.pieces
+        .filter((p) => p.sousGarantie || p.equipementId)
+        .map((p) => ({ reference: p.reference, quantite: p.quantite, sousGarantie: p.sousGarantie === true, equipementId: p.equipementId ?? null, garantieAuto: p.garantieAuto === true, posePrecedente: p.posePrecedente ?? null }));
+      if (details.length > 0) {
+        const resultat = await marquerGarantie({ data: { interventionId: id, pieces: details } });
         if (!resultat.ok) throw new Error(resultat.erreur);
+      }
+      // Le rappel « à prévoir » est épinglé par la base sur le premier robot : il est recopié sur les autres robots cochés.
+      if (i.aPrevoir.trim()) {
+        const copies = await Promise.allSettled(robots.slice(1).map((robot) => donnees.ajouterRappel(robot, i.aPrevoir.trim())));
+        if (copies.some((c) => c.status === "rejected")) toast.warning("Intervention enregistrée, mais le rappel « À prévoir » n'a pas pu être épinglé sur tous les robots.");
       }
       // Préventif sur une station de traite : l'échéance et le kit de la ferme suivent, sauf si l'intervention est plus ancienne que son dernier entretien.
       if (i.type === "preventif") {
@@ -788,7 +801,13 @@ export function useHistoriqueDe(equipementIds: string[], actif = true, /** Fiche
   const anciennes = aLire ? q.data : undefined;
   const toutes = useMemo(() => {
     const voulus = new Set(ids);
-    return fusionnerInterventions(interventions.filter((i) => (i.equipementId !== null ? voulus.has(i.equipementId) : Boolean(fermeId) && i.fermeId === fermeId)), anciennes ?? []);
+    return fusionnerInterventions(
+      interventions.filter((i) => {
+        const robots = robotsDe(i);
+        return robots.length > 0 ? robots.some((id) => voulus.has(id)) : Boolean(fermeId) && i.fermeId === fermeId;
+      }),
+      anciennes ?? [],
+    );
   }, [interventions, anciennes, ids, fermeId]);
   return { interventions: toutes, chargement: aLire && q.isPending, erreur: aLire && q.isError };
 }

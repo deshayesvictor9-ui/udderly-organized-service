@@ -1,13 +1,14 @@
 import { ClipboardCopy, ShoppingCart, Wrench } from "lucide-react";
 import { useRef } from "react";
+import { useStore } from "@/lib/store";
 import { toast } from "sonner";
 import { ActionCodial } from "@/components/action-codial";
 import { BadgeAstreinte } from "@/components/astreinte";
 import { BoutonPdf } from "@/components/bouton-pdf";
-import { BadgeGarantie } from "@/components/garantie";
+import { BadgeGarantie, GarantiePiece } from "@/components/garantie";
 import { PhotosIntervention } from "@/components/photos";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { compteRendu, formatDate, formatDureeLisible, libelleIntervention, mentionPresenceClient, nombrePieces, textePiecesACommander, type LigneSecretariat } from "@/lib/traite";
+import { aPieceMoinsUnAn, AUTRE_EQUIPEMENT, BADGE_PIECE_MOINS_UN_AN, robotDePiece, compteRendu, formatDate, formatDureeLisible, libelleIntervention, mentionPresenceClient, nombrePieces, textePiecesACommander, type LigneSecretariat } from "@/lib/traite";
 
 const TITRE = "text-sm font-bold uppercase tracking-wide text-muted-foreground";
 
@@ -22,6 +23,13 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
   if (ligne) derniere.current = ligne;
   const l = ligne ?? derniere.current;
   const i = l?.i;
+  const { equipements } = useStore();
+  /** Robot sur lequel la pièce a été posée ("" pour une ancienne fiche sur plusieurs robots, où il n'est pas connu). */
+  const robotPiece = (p: LigneSecretariat["i"]["pieces"][number]) => {
+    if (!i) return "";
+    const id = robotDePiece(p, i);
+    return id === undefined ? "" : id === null ? i.autreLibelle?.trim() || AUTRE_EQUIPEMENT : (equipements.find((e) => e.id === id)?.nom ?? "");
+  };
   const depannage = i?.type === "depannage";
   const aCommander = i ? i.pieces.filter((p) => p.aRecommander) : [];
   const cr = i ? compteRendu(i) : { principal: "", complement: "" };
@@ -58,6 +66,7 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
                 <span className={"rounded-full px-3 py-0.5 text-sm font-bold " + (depannage ? "bg-action text-action-foreground" : "bg-primary text-primary-foreground")}>{libelleIntervention(i)}</span>
                 <BadgeAstreinte intervention={i} />
                 {l.garantie && <BadgeGarantie />}
+                {aPieceMoinsUnAn(i) && <BadgeGarantie>{BADGE_PIECE_MOINS_UN_AN}</BadgeGarantie>}
               </div>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
                 <div>
@@ -103,10 +112,11 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
                               <span className="font-mono">{p.reference}</span>
                               {p.designation && <span className="font-normal"> · {p.designation}</span>}
                             </p>
-                            {(p.aRecommander || p.sousGarantie) && (
-                              <p className="mt-1 flex flex-wrap gap-2">
+                            {(robotPiece(p) || p.aRecommander || p.sousGarantie || p.garantieAuto) && (
+                              <p className="mt-1 flex flex-wrap items-center gap-2">
+                                {robotPiece(p) && <span className="rounded-full border-2 border-primary px-2.5 py-0.5 text-sm font-bold">{robotPiece(p)}</span>}
                                 {p.aRecommander && <span className="rounded-full bg-destructive px-2.5 py-0.5 text-sm font-bold text-destructive-foreground">À commander</span>}
-                                {p.sousGarantie && <BadgeGarantie>Garantie</BadgeGarantie>}
+                                <GarantiePiece piece={p} robot={robotPiece(p)} />
                               </p>
                             )}
                           </div>

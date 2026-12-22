@@ -1,5 +1,5 @@
 import { ShieldCheck } from "lucide-react";
-import { finGarantie, formatDateCourte, sousGarantie } from "@/lib/traite";
+import { BADGE_PIECE_MOINS_UN_AN, finGarantie, formatDateCourte, rappelPosePrecedente, sousGarantie, type Piece } from "@/lib/traite";
 
 /** Petit badge vert émeraude : "GARANTIE", "Sous garantie (< 1 an)"... */
 export function BadgeGarantie({ children = "GARANTIE" }: { children?: string }) {
@@ -9,6 +9,21 @@ export function BadgeGarantie({ children = "GARANTIE" }: { children?: string }) 
       {children}
     </span>
   );
+}
+
+/**
+ * Mentions de garantie d'une pièce déjà enregistrée : « Pièce < 1 an — Garantie » avec la date de la pose précédente
+ * (le secrétariat monte le dossier garantie avec), sinon la mention de garantie habituelle.
+ */
+export function GarantiePiece({ piece, robot, libelle = "Garantie" }: { piece: Pick<Piece, "sousGarantie" | "garantieAuto" | "posePrecedente">; /** Robot de la pièce, rappelé après la date. */ robot?: string; libelle?: string }) {
+  if (piece.garantieAuto)
+    return (
+      <>
+        <BadgeGarantie>{`${BADGE_PIECE_MOINS_UN_AN} — Garantie`}</BadgeGarantie>
+        {piece.posePrecedente && <span className="text-sm font-semibold">{rappelPosePrecedente(piece.posePrecedente, robot)}</span>}
+      </>
+    );
+  return piece.sousGarantie ? <BadgeGarantie>{libelle}</BadgeGarantie> : null;
 }
 
 /** Bandeau vert émeraude de rappel (fiche équipement, formulaire d'intervention). */

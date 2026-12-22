@@ -18,7 +18,7 @@ function useDonneesRapport(intervention: Intervention): () => DonneesRapport {
     // Hors robot : la ferme est portée par l'intervention ; le rapport affiche « Autre (hors robot) » ou la précision saisie.
     const fermeId = fermeIdDe(intervention, eq);
     const ferme = fermeId ? fermes.find((f) => f.id === fermeId) : undefined;
-    return donneesRapport(concession, intervention, eq, ferme);
+    return donneesRapport(concession, intervention, eq, ferme, equipements);
   };
 }
 

@@ -376,7 +376,7 @@ export function VueClient({ contexte, fermeId, onFerme }: { contexte: ContexteSt
                         {libelleIntervention(i)}
                         {i.astreinte && <span className="ml-1.5 rounded-full bg-warning px-2 py-0.5 text-xs font-bold text-warning-foreground">Astreinte</span>}
                       </td>
-                      <td className={TD}>{nomEquipementDe(i, i.equipementId ? eqs.find((e) => e.id === i.equipementId) : null)}</td>
+                      <td className={TD}>{nomEquipementDe(i, null, (id) => eqs.find((e) => e.id === id)?.nom)}</td>
                       <td className={TD}>{i.technicien}</td>
                       <td className={TD + " whitespace-nowrap tabular-nums"}>{i.dureeMinutes ? formatDuree(i.dureeMinutes) : "—"}</td>
                       <td className={TD + " min-w-56"}>

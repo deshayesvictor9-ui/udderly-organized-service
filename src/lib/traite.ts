@@ -341,6 +341,12 @@ export type Piece = {
   aRecommander: boolean;
   /** Pièce sous garantie constructeur, à conserver. Absent dans un brouillon : suit la garantie du robot à la date de l'intervention. */
   sousGarantie?: boolean;
+  /** Robot sur lequel la pièce a été posée ; null : « Autre (hors robot) » ; absent : pas encore précisé (anciennes fiches, brouillon). */
+  equipementId?: string | null;
+  /** Garantie posée automatiquement : la même pièce avait été posée sur ce robot il y a moins d'un an. */
+  garantieAuto?: boolean;
+  /** Date (AAAA-MM-JJ) de la pose précédente qui a déclenché la garantie automatique. */
+  posePrecedente?: string | null;
 };
 
 export type Intervention = {
@@ -348,6 +354,8 @@ export type Intervention = {
   techId?: string | null;
   /** null : intervention « Autre (hors robot) », rattachée directement à la ferme. */
   equipementId: string | null;
+  /** Tous les robots concernés (le premier est `equipementId`) ; absent ou vide : seulement `equipementId`. */
+  equipementIds?: string[];
   /** Ferme de l'intervention ; absente des anciennes lignes, où elle se retrouve par l'équipement. */
   fermeId?: string | null;
   /** Précision facultative d'une intervention hors robot (compresseur, tank, lavage…). */
@@ -386,27 +394,56 @@ export function fermeIdDe(i: Pick<Intervention, "fermeId">, equipement?: Pick<Eq
   return i.fermeId ?? equipement?.fermeId ?? null;
 }
 
-/** Nom affiché à la place de l'équipement : le robot, sinon la précision saisie, sinon « Autre (hors robot) ». */
-export function nomEquipementDe(i: Pick<Intervention, "equipementId" | "autreLibelle">, equipement?: Pick<Equipement, "nom"> | null): string {
-  if (equipement) return equipement.nom;
-  return i.equipementId === null ? i.autreLibelle?.trim() || AUTRE_EQUIPEMENT : "—";
+type Robots = Pick<Intervention, "equipementId"> & { equipementIds?: readonly string[] | undefined };
+
+/** Tous les robots d'une intervention, sans doublon, le premier étant celui de `equipementId`. Vide : hors robot. */
+export function robotsDe(i: Robots): string[] {
+  return [...new Set([...(i.equipementId ? [i.equipementId] : []), ...(i.equipementIds ?? [])])];
+}
+
+/** L'intervention concerne-t-elle ce robot (seul ou parmi plusieurs) ? */
+export function concerneRobot(i: Robots, equipementId: string): boolean {
+  return i.equipementId === equipementId || (i.equipementIds ?? []).includes(equipementId);
+}
+
+/** « Autre (hors robot) » fait-il partie de l'intervention ? Seul (aucun robot), ou coché en plus des robots (précision enregistrée). */
+export function avecAutre(i: Robots & Pick<Intervention, "autreLibelle">): boolean {
+  return robotsDe(i).length === 0 || Boolean(i.autreLibelle?.trim());
+}
+
+/**
+ * Nom affiché à la place de l'équipement : tous les robots concernés (« VMS 1, VMS 2 »), suivis de la précision
+ * « hors robot » si elle est cochée en plus ; sans robot, la précision saisie, sinon « Autre (hors robot) ».
+ * `nomDe` retrouve le nom des autres robots ; sans lui, seul `equipement` (le premier robot) est nommé.
+ */
+export function nomEquipementDe(i: Robots & Pick<Intervention, "autreLibelle">, equipement?: Pick<Equipement, "nom"> | null, nomDe?: (equipementId: string) => string | undefined): string {
+  const ids = robotsDe(i);
+  const autre = i.autreLibelle?.trim() ?? "";
+  if (ids.length === 0) return autre || AUTRE_EQUIPEMENT;
+  const noms = ids.flatMap((id) => {
+    const nom = id === i.equipementId && equipement ? equipement.nom : nomDe?.(id);
+    return nom ? [nom] : [];
+  });
+  if (noms.length === 0) return "—";
+  return [...noms, ...(autre ? [autre] : [])].join(", ");
 }
 
 /** L'intervention concerne-t-elle cette ferme ? Par un de ses équipements, ou directement (hors robot). */
-export function estDeLaFerme(i: Pick<Intervention, "equipementId" | "fermeId">, fermeId: string, idsEquipements: ReadonlySet<string>): boolean {
-  return i.equipementId !== null ? idsEquipements.has(i.equipementId) : i.fermeId === fermeId;
+export function estDeLaFerme(i: Robots & Pick<Intervention, "fermeId">, fermeId: string, idsEquipements: ReadonlySet<string>): boolean {
+  const ids = robotsDe(i);
+  return ids.length > 0 ? ids.some((id) => idsEquipements.has(id)) : i.fermeId === fermeId;
 }
 
 /** Équipement, ferme et libellés d'une intervention, sans jamais échouer quand elle n'a pas d'équipement. */
 export function situerIntervention<E extends Pick<Equipement, "id" | "nom" | "fermeId">, F extends Pick<Ferme, "id" | "nom">>(
-  i: Pick<Intervention, "equipementId" | "fermeId" | "autreLibelle">,
+  i: Pick<Intervention, "equipementId" | "equipementIds" | "fermeId" | "autreLibelle">,
   equipements: ReadonlyMap<string, E>,
   fermes: ReadonlyMap<string, F>,
 ): { eq: E | undefined; ferme: F | undefined; equipement: string; fermeNom: string; fermeId: string } {
   const eq = i.equipementId ? equipements.get(i.equipementId) : undefined;
   const fermeId = fermeIdDe(i, eq);
   const ferme = fermeId ? fermes.get(fermeId) : undefined;
-  return { eq, ferme, equipement: nomEquipementDe(i, eq), fermeNom: ferme?.nom ?? "—", fermeId: ferme?.id ?? "" };
+  return { eq, ferme, equipement: nomEquipementDe(i, eq, (id) => equipements.get(id)?.nom), fermeNom: ferme?.nom ?? "—", fermeId: ferme?.id ?? "" };
 }
 
 /** Boutons − / + d'une pièce : jamais sous 1 (la corbeille seule retire la pièce). */
@@ -585,6 +622,143 @@ export function interventionSousGarantie(i: Pick<Intervention, "date" | "pieces"
   return sousGarantie(equipement?.miseEnRoute, i.date) || i.pieces.some((p) => p.sousGarantie === true);
 }
 
+// ---------------------------------------------------------------------------
+// Pièces par robot et garantie « pièce de moins d'un an »
+// ---------------------------------------------------------------------------
+
+/** Une même pièce reposée sur le même robot strictement moins de 365 jours après la pose précédente passe en garantie. */
+export const JOURS_GARANTIE_PIECE = 365;
+export const BADGE_PIECE_MOINS_UN_AN = "Pièce < 1 an";
+
+type Pose = Pick<Intervention, "id" | "date" | "equipementId" | "pieces"> & { equipementIds?: readonly string[] | undefined; autreLibelle?: string | undefined };
+
+/** Robot d'une pièce déjà enregistrée : celui de la ligne, sinon (anciennes fiches) le seul robot de l'intervention ; undefined : inconnu. */
+export function robotDePiece(p: Pick<Piece, "equipementId">, i: Robots & Pick<Intervention, "autreLibelle">): string | null | undefined {
+  if (p.equipementId !== undefined) return p.equipementId;
+  const ids = robotsDe(i);
+  if (ids.length === 0) return null;
+  return ids.length === 1 && !i.autreLibelle?.trim() ? ids[0] : undefined;
+}
+
+const joursEntre = (avant: string, apres: string) => Math.round((Date.parse(`${apres}T00:00:00Z`) - Date.parse(`${avant}T00:00:00Z`)) / 86_400_000);
+
+/**
+ * Date de la dernière pose de cette même pièce (référence normalisée, anciennes références comprises) sur CE robot,
+ * strictement moins de 365 jours avant `date` (jamais après) ; null s'il n'y en a pas. `exclureId` : l'intervention en cours de modification.
+ */
+export function posePrecedente(
+  historique: readonly Pose[],
+  reference: string,
+  equipementId: string,
+  date: string,
+  exclureId?: string | null,
+  remplacements?: ReadonlyMap<string, string>,
+): string | null {
+  const cle = (r: string) => {
+    const ref = normaliserReference(r);
+    return remplacements?.get(ref) ?? ref;
+  };
+  const ref = cle(reference);
+  if (!ref || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  let trouvee: string | null = null;
+  for (const i of historique) {
+    if (i.id === exclureId || i.date > date) continue;
+    const ecart = joursEntre(i.date, date);
+    if (!(ecart >= 0 && ecart < JOURS_GARANTIE_PIECE)) continue;
+    if (!i.pieces.some((p) => cle(p.reference) === ref && robotDePiece(p, i) === equipementId)) continue;
+    if (trouvee === null || i.date > trouvee) trouvee = i.date;
+  }
+  return trouvee;
+}
+
+/** Ce qu'il faut pour situer et juger les pièces d'une intervention en cours de saisie. */
+export type ContextePieces = {
+  /** Robots cochés sur l'intervention, dans l'ordre affiché. */
+  robots: readonly Pick<Equipement, "id" | "nom" | "miseEnRoute">[];
+  /** « Autre (hors robot) » est coché. */
+  autre: boolean;
+  date: string;
+  /** Historique complet des robots cochés. */
+  historique: readonly Pose[];
+  exclureId?: string | null;
+  remplacements?: ReadonlyMap<string, string>;
+};
+
+export type EtatPiece = {
+  /** Robot retenu pour la pièce ; null : « Autre (hors robot) ». */
+  equipementId: string | null;
+  robot: string;
+  /** Pose de moins d'un an sur ce robot, null sinon. */
+  posePrecedente: string | null;
+  /** Case « Garantie » : le choix fait à la main, sinon pose de moins d'un an ou robot sous garantie constructeur. */
+  sousGarantie: boolean;
+};
+
+/** Cible d'une pièce parmi celles cochées : son robot s'il l'est encore, sinon « Autre » s'il a été choisi, sinon le premier robot coché. */
+export function ciblePiece(p: Pick<Piece, "equipementId">, c: Pick<ContextePieces, "robots" | "autre">): string | null {
+  if (typeof p.equipementId === "string" && c.robots.some((r) => r.id === p.equipementId)) return p.equipementId;
+  if (p.equipementId === null && c.autre) return null;
+  return c.robots[0]?.id ?? null;
+}
+
+export function etatPiece(p: Piece, c: ContextePieces): EtatPiece {
+  const equipementId = ciblePiece(p, c);
+  const robot = equipementId ? c.robots.find((r) => r.id === equipementId) : undefined;
+  const precedente = equipementId && p.reference.trim() ? posePrecedente(c.historique, p.reference, equipementId, c.date, c.exclureId, c.remplacements) : null;
+  return {
+    equipementId,
+    robot: robot?.nom ?? AUTRE_EQUIPEMENT,
+    posePrecedente: precedente,
+    sousGarantie: p.sousGarantie ?? (precedente !== null || sousGarantie(robot?.miseEnRoute, c.date)),
+  };
+}
+
+/** Pièces prêtes à enregistrer : lignes sans référence écartées, robot, garantie et pose précédente fixés. */
+export function piecesAEnregistrer(pieces: readonly Piece[], c: ContextePieces): (Piece & { equipementId: string | null; sousGarantie: boolean; garantieAuto: boolean; posePrecedente: string | null })[] {
+  return pieces
+    .filter((p) => p.reference.trim())
+    .map((p) => {
+      const e = etatPiece(p, c);
+      const auto = e.posePrecedente !== null && e.sousGarantie;
+      return {
+        reference: p.reference.trim(),
+        designation: p.designation.trim(),
+        quantite: Math.max(1, Math.round(p.quantite) || 1),
+        aRecommander: p.aRecommander,
+        equipementId: e.equipementId,
+        sousGarantie: e.sousGarantie,
+        garantieAuto: auto,
+        posePrecedente: auto ? e.posePrecedente : null,
+      };
+    });
+}
+
+/** Au moins une pièce passée en garantie parce qu'elle avait moins d'un an sur son robot. */
+export function aPieceMoinsUnAn(i: Pick<Intervention, "pieces">): boolean {
+  return i.pieces.some((p) => p.garantieAuto === true);
+}
+
+/** « Déjà posée le 12/04/2026 sur VMS 1 » ; "" sans pose précédente. */
+export function rappelPosePrecedente(date: string | null | undefined, robot?: string): string {
+  return date ? `Déjà posée le ${formatDateCourte(date)}${robot ? ` sur ${robot}` : ""}` : "";
+}
+
+/**
+ * Interventions concernant ce robot, avec seulement les pièces posées sur lui (ou dont le robot n'est pas précisé) :
+ * une pièce posée sur le robot voisin lors de la même intervention ne compte pas dans ses pannes récurrentes.
+ */
+export function interventionsDuRobot<T extends Robots & Pick<Intervention, "pieces" | "autreLibelle">>(interventions: readonly T[], equipementId: string): T[] {
+  return interventions
+    .filter((i) => concerneRobot(i, equipementId))
+    .map((i) => {
+      const pieces = i.pieces.filter((p) => {
+        const robot = robotDePiece(p, i);
+        return robot === undefined || robot === equipementId;
+      });
+      return pieces.length === i.pieces.length ? i : { ...i, pieces };
+    });
+}
+
 export function nombrePieces(i: Pick<Intervention, "pieces">): number {
   return i.pieces.reduce((n, p) => n + p.quantite, 0);
 }
@@ -701,7 +875,8 @@ export type DonneesRapport = {
   probleme: string;
   travaux: string;
   remarques: string;
-  pieces: Piece[];
+  /** `robot` : nom du robot de la pièce (ou « Autre (hors robot) »), présent seulement s'il est connu. */
+  pieces: (Piece & { robot?: string })[];
   /** Date de mise en route, présente seulement si le robot est sous garantie à la date de l'intervention. */
   garantieMiseEnRoute?: string;
   /** Réponse à « Client présent durant l'intervention ? » ; absente des anciens rapports. */
@@ -725,8 +900,22 @@ export function donneesRapport(
   i: Intervention,
   equipement: (Pick<Equipement, "nom" | "numeroSerie"> & Partial<Pick<Equipement, "miseEnRoute">>) | undefined,
   ferme: (Pick<Ferme, "nom" | "commune"> & Partial<Pick<Ferme, "adresse" | "telephone" | "telephone2">>) | undefined,
+  /** Équipements de la concession : nomme les autres robots d'une intervention sur plusieurs robots, et le robot de chaque pièce. */
+  tous: readonly Pick<Equipement, "id" | "nom" | "numeroSerie">[] = [],
 ): DonneesRapport {
   const miseEnRoute = equipement?.miseEnRoute;
+  const parId = new Map(tous.map((e) => [e.id, e]));
+  const ids = robotsDe(i);
+  const plusieurs = ids.length > 1 || (ids.length === 1 && Boolean(i.autreLibelle?.trim()));
+  const series = ids.flatMap((id) => {
+    const e = id === i.equipementId && equipement ? equipement : parId.get(id);
+    return e?.numeroSerie ? [ids.length > 1 ? `${e.nom} : ${e.numeroSerie}` : e.numeroSerie] : [];
+  });
+  const robotPiece = (p: Piece): string | undefined => {
+    const id = robotDePiece(p, i);
+    if (id === undefined || !plusieurs) return undefined;
+    return id === null ? i.autreLibelle?.trim() || AUTRE_EQUIPEMENT : ((id === i.equipementId && equipement ? equipement.nom : parId.get(id)?.nom) ?? undefined);
+  };
   const depannage = i.type === "depannage";
   const c = typeof concession === "string" ? { nom: concession, adresse: "", telephone: "" } : concession;
   return {
@@ -739,14 +928,25 @@ export function donneesRapport(
     technicien: i.technicien,
     ferme: ferme?.nom ?? "",
     ville: ferme?.commune ?? "",
-    equipement: equipement?.nom ?? (i.equipementId === null ? nomEquipementDe(i) : ""),
-    numeroSerie: equipement?.numeroSerie ?? "",
+    equipement: ids.length === 0 || equipement || parId.size > 0 ? nomEquipementDe(i, equipement, (id) => parId.get(id)?.nom).replace(/^—$/, "") : "",
+    numeroSerie: series.join(" · "),
     dureeMinutes: depannage ? i.dureeMinutes : null,
     // Compte-rendu unique ; `travaux` ne porte plus que le complément des anciennes interventions saisies en deux champs.
     probleme: compteRendu(i).principal,
     travaux: compteRendu(i).complement,
     remarques: depannage ? "" : i.remarques,
-    pieces: i.pieces.map((p) => ({ reference: p.reference, designation: p.designation, quantite: p.quantite, aRecommander: p.aRecommander, ...(p.sousGarantie ? { sousGarantie: true } : {}) })),
+    pieces: i.pieces.map((p) => {
+      const robot = robotPiece(p);
+      return {
+        reference: p.reference,
+        designation: p.designation,
+        quantite: p.quantite,
+        aRecommander: p.aRecommander,
+        ...(p.sousGarantie ? { sousGarantie: true } : {}),
+        ...(p.garantieAuto ? { garantieAuto: true, posePrecedente: p.posePrecedente ?? null } : {}),
+        ...(robot ? { robot } : {}),
+      };
+    }),
     ...(miseEnRoute && sousGarantie(miseEnRoute, i.date) ? { garantieMiseEnRoute: miseEnRoute } : {}),
     ...(typeof i.clientPresent === "boolean" ? { clientPresent: i.clientPresent } : {}),
     ...(i.id ? { reference: i.id.replace(/-/g, "").slice(0, 8).toUpperCase() } : {}),
@@ -755,14 +955,20 @@ export function donneesRapport(
     ...(i.heureDebut ? { heureDebut: i.heureDebut } : {}),
     ...(i.heureFin ? { heureFin: i.heureFin } : {}),
     ...(i.astreinte ? { astreinte: true } : {}),
-    ...(i.equipementId === null ? { horsRobot: true } : {}),
+    ...(ids.length === 0 ? { horsRobot: true } : {}),
   };
+}
+
+/** Mention de garantie d'une pièce, en clair : « PIÈCE < 1 AN - GARANTIE (déjà posée le …) », sinon « GARANTIE - À CONSERVER ». */
+function mentionGarantiePiece(p: Pick<Piece, "sousGarantie" | "garantieAuto" | "posePrecedente">): string {
+  if (p.garantieAuto) return ` [PIÈCE < 1 AN - GARANTIE${p.posePrecedente ? ` - déjà posée le ${formatDateCourte(p.posePrecedente)}` : ""}]`;
+  return p.sousGarantie ? " [GARANTIE - À CONSERVER]" : "";
 }
 
 /** Liste des pièces à coller dans un mail ou un bon de commande : une pièce par ligne. */
 export function textePieces(i: Pick<Intervention, "pieces">): string {
   return i.pieces
-    .map((p) => `${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}${p.aRecommander ? " [À RECOMMANDER]" : ""}${p.sousGarantie ? " [GARANTIE - À CONSERVER]" : ""}`)
+    .map((p) => `${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}${p.aRecommander ? " [À RECOMMANDER]" : ""}${mentionGarantiePiece(p)}`)
     .join("\n");
 }
 
@@ -902,9 +1108,20 @@ export function ajouterPieceScannee(
   piece: { reference: string; designation: string },
   aRecommanderParDefaut: boolean,
   ligne?: number,
-): { pieces: Piece[]; quantite: number | null } {
+  /** Plusieurs cibles cochées (robots, « Autre ») : une référence déjà présente va d'abord sur la cible qui ne l'a pas encore. */
+  cibles?: Pick<ContextePieces, "robots" | "autre">,
+): { pieces: Piece[]; quantite: number | null; /** Cible de la nouvelle ligne quand plusieurs sont cochées. */ cible?: string | null } {
   const ref = normaliserReference(piece.reference);
   const deja = ref ? pieces.findIndex((p) => normaliserReference(p.reference) === ref) : -1;
+  const toutes: (string | null)[] = cibles ? [...cibles.robots.map((r) => r.id), ...(cibles.autre ? [null] : [])] : [];
+  if (cibles && toutes.length > 1 && ligne === undefined) {
+    const prises = new Set(pieces.filter((p) => normaliserReference(p.reference) === ref).map((p) => ciblePiece(p, cibles)));
+    const libre = toutes.find((c) => !prises.has(c));
+    if (deja < 0 || libre !== undefined) {
+      const cible = libre ?? toutes[0] ?? null;
+      return { pieces: [...pieces, { reference: piece.reference, designation: piece.designation, quantite: 1, aRecommander: aRecommanderParDefaut, equipementId: cible }], quantite: null, cible };
+    }
+  }
   if (deja >= 0) {
     const quantite = Math.max(1, pieces[deja]?.quantite || 1) + 1;
     return { pieces: pieces.map((p, n) => (n === deja ? { ...p, quantite } : p)), quantite };
@@ -1036,7 +1253,7 @@ export function exporterCsvCatalogue(catalogue: LigneCatalogue[]): string {
 // Mail au secrétariat
 // ---------------------------------------------------------------------------
 
-const lignePiece = (p: Piece) => `- ${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}${p.sousGarantie ? " [GARANTIE - à conserver]" : ""}`;
+const lignePiece = (p: Piece & { robot?: string }) => `- ${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}${p.robot ? ` (${p.robot})` : ""}${p.garantieAuto ? mentionGarantiePiece(p) : p.sousGarantie ? " [GARANTIE - à conserver]" : ""}`;
 
 /** Lien mailto: pré-rempli avec le récapitulatif de l'intervention (jamais les notes entre techs). */
 export function lienMailSecretariat(email: string, d: DonneesRapport): string {
@@ -1197,16 +1414,17 @@ export const KIT_A_DEFINIR = "Kit à définir (voir dernier carnet)";
 /** Stations de traite ayant un préventif saisi ou une date d'entretien sur leur fiche, de l'échéance la plus proche à la plus lointaine. */
 export function echeancierPreventifs<E extends Pick<Equipement, "id" | "nom" | "categorie"> & DatesEntretien>(
   equipements: E[],
-  interventions: (Visite & Pick<Intervention, "equipementId">)[],
+  interventions: (Visite & Pick<Intervention, "equipementId" | "equipementIds">)[],
   jour: string,
 ): { equipement: E; echeance: EcheanceEntretien }[] {
   const parEquipement = new Map<string, Visite[]>();
   for (const i of interventions) {
     // Les interventions hors robot ne comptent pour l'échéance d'aucune station.
-    if (i.equipementId === null) continue;
-    const liste = parEquipement.get(i.equipementId) ?? [];
-    liste.push(i);
-    parEquipement.set(i.equipementId, liste);
+    for (const id of robotsDe(i)) {
+      const liste = parEquipement.get(id) ?? [];
+      liste.push(i);
+      parEquipement.set(id, liste);
+    }
   }
   const lignes: { equipement: E; echeance: EcheanceEntretien }[] = [];
   for (const equipement of equipements) {
@@ -1656,7 +1874,7 @@ export type FiltresChronologie = { q: string; ferme: string; equipement: string;
 
 export function filtrerChronologie(lignes: LigneSecretariat[], f: FiltresChronologie): LigneSecretariat[] {
   return filtrerLignes(lignes, { q: f.q, ferme: f.ferme, tech: f.tech, nonSaisis: false, aCommander: false }).filter(
-    ({ i }) => (!f.equipement || i.equipementId === f.equipement) && (!f.type || i.type === f.type) && (!f.astreinte || i.astreinte),
+    ({ i }) => (!f.equipement || concerneRobot(i, f.equipement)) && (!f.type || i.type === f.type) && (!f.astreinte || i.astreinte),
   );
 }
 
@@ -1732,7 +1950,7 @@ export function donneesBilan(
     minutesDepannage: depannages.reduce((n, i) => n + Math.max(0, i.dureeMinutes ?? 0), 0),
     lignes: liste.map((i) => ({
       date: i.date,
-      equipement: i.equipementId === null ? nomEquipementDe(i) : (noms.get(i.equipementId) ?? ""),
+      equipement: nomEquipementDe(i, null, (id) => noms.get(id)).replace(/^—$/, ""),
       libelle: i.type === "depannage" ? "Dépannage" : i.numeroVisite ? `Préventif — Visite ${i.numeroVisite}` : "Préventif",
       technicien: i.technicien,
       temps: i.type === "depannage" ? formatTemps(i) : "",
@@ -1791,11 +2009,15 @@ export function statistiques(
   const parEquipement = new Map<string, { depannages: number; minutes: number }>();
   for (const i of depannages) {
     // Hors robot : regroupé par ferme sous « Autre (hors robot) ».
-    const cle = i.equipementId ?? `${HORS_ROBOT}${i.fermeId ?? ""}`;
-    const cumul = parEquipement.get(cle) ?? { depannages: 0, minutes: 0 };
-    cumul.depannages++;
-    cumul.minutes += Math.max(0, i.dureeMinutes ?? 0);
-    parEquipement.set(cle, cumul);
+    // Dépannage sur plusieurs robots : compté pour chacun, le temps partagé à parts égales.
+    const ids = robotsDe(i);
+    const cles = ids.length > 0 ? ids : [`${HORS_ROBOT}${i.fermeId ?? ""}`];
+    for (const cle of cles) {
+      const cumul = parEquipement.get(cle) ?? { depannages: 0, minutes: 0 };
+      cumul.depannages++;
+      cumul.minutes += Math.round(Math.max(0, i.dureeMinutes ?? 0) / cles.length);
+      parEquipement.set(cle, cumul);
+    }
   }
   const parTech = new Map<string, number>();
   for (const i of liste) parTech.set(i.technicien, (parTech.get(i.technicien) ?? 0) + 1);
@@ -2525,7 +2747,7 @@ export function peutModifierIntervention(profil: Pick<Profil, "id" | "inspection
 export function textePiecesACommander(i: Pick<Intervention, "pieces">): string {
   return i.pieces
     .filter((p) => p.aRecommander)
-    .map((p) => `${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}${p.sousGarantie ? " [GARANTIE - À CONSERVER]" : ""}`)
+    .map((p) => `${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}${mentionGarantiePiece(p)}`)
     .join("\n");
 }
 

@@ -19,7 +19,7 @@ import { EncartRappels } from "@/components/rappels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { useHistoriqueDe, useStore } from "@/lib/store";
-import { aujourdhui, compteRendu, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
+import { aujourdhui, interventionsDuRobot, nomEquipementDe, robotDePiece, robotsDe, compteRendu, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
   // `dupliquer` : intervention dont la copie vers un autre robot est proposée.
@@ -122,7 +122,7 @@ function FicheEquipement() {
   const suivi = suiviPreventif(historique);
   const docsEquipement = docsPourEquipement(docs, eq, ferme);
   const jour = aujourdhui();
-  const recurrences = pannesRecurrentes(historique, jour, { min: concession.alerteMin, jours: concession.alerteJours }, remplacements);
+  const recurrences = pannesRecurrentes(interventionsDuRobot(historique, equipementId), jour, { min: concession.alerteMin, jours: concession.alerteJours }, remplacements);
   const echeance = eq.categorie === "Station de traite" ? echeanceEntretien(eq, historique, jour) : null;
   const autresRobots = equipements.some((e) => e.fermeId === eq.fermeId && e.id !== eq.id);
   const aDupliquer = historique.find((i) => i.id === dupliquer) ?? null;
@@ -290,6 +290,7 @@ function FicheEquipement() {
                     </p>
                   )}
                   {i.remarques && <p className="mt-1 italic text-muted-foreground">Remarque : {i.remarques}</p>}
+                  {robotsDe(i).length > 1 && <p className="mt-1 text-sm font-semibold text-muted-foreground">Intervention commune : {nomEquipementDe(i, null, (id) => equipements.find((e) => e.id === id)?.nom)}</p>}
                   {i.pieces.length > 0 && (
                     <ul className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
                       {i.pieces.map((p, n) => (
@@ -297,12 +298,15 @@ function FicheEquipement() {
                           <span className="font-mono font-semibold">{p.reference}</span>
                           {p.designation && <span>· {p.designation}</span>}
                           <span className="text-muted-foreground">× {p.quantite}</span>
+                          {robotsDe(i).length > 1 && typeof robotDePiece(p, i) === "string" && robotDePiece(p, i) !== eq.id && (
+                            <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-bold">{equipements.find((e) => e.id === robotDePiece(p, i))?.nom ?? "Autre robot"}</span>
+                          )}
                           {p.aRecommander && (
                             <span className="rounded-full bg-destructive px-2 py-0.5 text-xs font-bold text-destructive-foreground">
                               À recommander
                             </span>
                           )}
-                          {p.sousGarantie && <BadgeGarantie>Garantie — à conserver</BadgeGarantie>}
+                          <GarantiePiece piece={p} libelle="Garantie — à conserver" />
                         </li>
                       ))}
                     </ul>

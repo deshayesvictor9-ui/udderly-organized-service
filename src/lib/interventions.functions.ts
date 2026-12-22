@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { nommerFermeAstreinte } from "./interventions.server";
 import { retirerPhotos } from "./suppressions.server";
-import { AUTRE_LIBELLE_MAX, avecPresenceClient, lireEtatAcces, PHOTOS_MAX, segmentsAstreinte } from "./traite";
+import { AUTRE_EQUIPEMENT, AUTRE_LIBELLE_MAX, avecPresenceClient, lireEtatAcces, PHOTOS_MAX, segmentsAstreinte } from "./traite";
 
 export type ResultatModification = { ok: true } | { ok: false; erreur: string };
 const ECHEC = "La modification n'a pas pu être enregistrée. Réessayez.";
@@ -11,8 +11,10 @@ const HEURE = z.string().regex(/^$|^([01][0-9]|2[0-3]):[0-5][0-9]$/);
 
 const saisie = z.object({
   id: z.string().uuid(),
-  /** Robot de la ferme de l'intervention, ou null pour « Autre (hors robot) ». */
-  equipementId: z.string().uuid().nullable(),
+  /** Robots de la ferme de l'intervention, le premier en tête ; vide pour « Autre (hors robot) » seul. */
+  equipementIds: z.array(z.string().uuid()).max(50),
+  /** « Autre (hors robot) » coché (seul, ou en plus des robots). */
+  autre: z.boolean(),
   autreLibelle: z.string().trim().max(AUTRE_LIBELLE_MAX),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   type: z.enum(["depannage", "preventif"]),
@@ -35,13 +37,18 @@ const saisie = z.object({
         quantite: z.number().int().min(1).max(100000),
         aRecommander: z.boolean(),
         sousGarantie: z.boolean(),
+        /** Robot de la pièce ; null : « Autre (hors robot) ». */
+        equipementId: z.string().uuid().nullable(),
+        garantieAuto: z.boolean(),
+        posePrecedente: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
       }),
     )
     .max(200),
 });
 export type SaisieModification = z.infer<typeof saisie>;
 
-const clePiece = (p: { part_ref: string; part_name: string; quantity: number; to_reorder: boolean; under_warranty: boolean }) => JSON.stringify([p.part_ref, p.part_name, p.quantity, p.to_reorder, p.under_warranty]);
+const clePiece = (p: { part_ref: string; part_name: string; quantity: number; to_reorder: boolean; under_warranty: boolean; equipement_id: string | null; is_warranty_auto: boolean; warranty_previous_date: string | null }) =>
+  JSON.stringify([p.part_ref, p.part_name, p.quantity, p.to_reorder, p.under_warranty, p.equipement_id, p.is_warranty_auto, p.warranty_previous_date]);
 
 /**
  * Modification d'une intervention, réservée à son auteur (`tech_id`) : compte-rendu, remarques, date, durée, type,
@@ -63,15 +70,19 @@ export const modifierIntervention = createServerFn({ method: "POST" })
     if (!etat || etat.suspendue || etat.inspection) return { ok: false, erreur: "Modification impossible pendant la consultation d'une concession." };
 
     const concessionId = avant.concession_id;
-    // Équipement : un robot de la MÊME ferme, ou « Autre (hors robot) ». La ferme ne vient jamais du navigateur.
+    // Équipements : des robots de la MÊME ferme, et / ou « Autre (hors robot) ». La ferme ne vient jamais du navigateur.
+    const ids = [...new Set(data.equipementIds)];
+    if (ids.length === 0 && !data.autre) return { ok: false, erreur: "Cochez au moins un robot ou « Autre (hors robot) »." };
     let fermeId = avant.ferme_id;
     if (!fermeId && avant.equipement_id) fermeId = (await context.supabase.from("equipements").select("ferme_id").eq("id", avant.equipement_id).maybeSingle()).data?.ferme_id ?? null;
-    if (data.equipementId && data.equipementId !== avant.equipement_id) {
-      const cible = await context.supabase.from("equipements").select("id, ferme_id").eq("id", data.equipementId).maybeSingle();
-      if (cible.error || !cible.data || (fermeId && cible.data.ferme_id !== fermeId)) return { ok: false, erreur: "Cet équipement n'appartient pas à la ferme de l'intervention." };
-      fermeId = cible.data.ferme_id;
+    if (ids.length > 0) {
+      const cibles = await context.supabase.from("equipements").select("id, ferme_id").in("id", ids);
+      const fermes = new Set((cibles.data ?? []).map((c) => c.ferme_id));
+      if (cibles.error || cibles.data.length !== ids.length || fermes.size !== 1 || (fermeId && !fermes.has(fermeId))) return { ok: false, erreur: "Cet équipement n'appartient pas à la ferme de l'intervention." };
+      fermeId = cibles.data[0]?.ferme_id ?? fermeId;
     }
     if (!fermeId) return { ok: false, erreur: "La ferme de cette intervention est introuvable." };
+    const premier = ids[0] ?? null;
     const anciennesPhotos = avant.photo_urls ?? [];
     // Une photo ajoutée doit se trouver dans le dossier de la concession.
     if (data.photos.some((c) => !anciennesPhotos.includes(c) && (!c.startsWith(`${concessionId}/`) || c.includes("..")))) return { ok: false, erreur: "Photo refusée." };
@@ -82,9 +93,13 @@ export const modifierIntervention = createServerFn({ method: "POST" })
     const duree = data.dureeMinutes;
 
     // 1. Pièces : les nouvelles lignes sont posées avant de retirer les anciennes, pour ne jamais en perdre.
-    const existantes = await supabaseAdmin.from("intervention_parts").select("id, part_ref, part_name, quantity, to_reorder, under_warranty").eq("intervention_id", data.id).eq("concession_id", concessionId);
+    const existantes = await supabaseAdmin.from("intervention_parts").select("id, part_ref, part_name, quantity, to_reorder, under_warranty, equipement_id, is_warranty_auto, warranty_previous_date").eq("intervention_id", data.id).eq("concession_id", concessionId);
     if (existantes.error) return { ok: false, erreur: ECHEC };
-    const voulues = data.pieces.map((p) => ({ part_ref: p.reference, part_name: p.designation, quantity: p.quantite, to_reorder: p.aRecommander, under_warranty: p.sousGarantie }));
+    const voulues = data.pieces.map((p) => {
+      const auto = p.garantieAuto && p.sousGarantie;
+      // Une pièce ne peut être rattachée qu'à un robot coché sur cette intervention.
+      return { part_ref: p.reference, part_name: p.designation, quantity: p.quantite, to_reorder: p.aRecommander, under_warranty: p.sousGarantie, equipement_id: p.equipementId && ids.includes(p.equipementId) ? p.equipementId : null, is_warranty_auto: auto, warranty_previous_date: auto ? p.posePrecedente : null };
+    });
     if (existantes.data.map(clePiece).sort().join("|") !== voulues.map(clePiece).sort().join("|")) {
       const ajout = voulues.length > 0 ? await supabaseAdmin.from("intervention_parts").insert(voulues.map((p) => ({ ...p, intervention_id: data.id, concession_id: concessionId }))).select("id") : null;
       if (ajout?.error) {
@@ -107,16 +122,18 @@ export const modifierIntervention = createServerFn({ method: "POST" })
     const maj = await supabaseAdmin
       .from("interventions")
       .update({
-        equipement_id: data.equipementId,
+        equipement_id: premier,
+        equipement_ids: ids,
         ferme_id: fermeId,
-        other_equipment_label: data.equipementId ? null : data.autreLibelle || null,
+        // « Autre » coché en plus des robots : la précision (ou le libellé par défaut) en garde la trace.
+        other_equipment_label: data.autre ? data.autreLibelle || (premier ? AUTRE_EQUIPEMENT : null) : null,
         date: data.date,
         type: data.type,
         duration_minutes: duree,
         problem_description: avecPresenceClient(data.compteRendu, data.clientPresent),
         work_done: "",
         maintenance_remarks: depannage ? "" : data.remarques,
-        preventive_visit_number: depannage ? null : data.numeroVisite,
+        preventive_visit_number: depannage || !premier ? null : data.numeroVisite,
         photo_urls: data.photos,
       })
       .eq("id", data.id)
@@ -138,7 +155,7 @@ export const modifierIntervention = createServerFn({ method: "POST" })
         return { ok: false, erreur: "Le rapport est modifié, mais l'astreinte et les horaires n'ont pas pu l'être. Réessayez." };
       }
     }
-    if (data.astreinte && !data.equipementId) await nommerFermeAstreinte(supabaseAdmin, data.id, concessionId, fermeId);
+    if (data.astreinte && !premier) await nommerFermeAstreinte(supabaseAdmin, data.id, concessionId, fermeId);
 
     await retirerPhotos(supabaseAdmin, anciennesPhotos.filter((c) => !data.photos.includes(c)), concessionId);
     return { ok: true };
@@ -149,25 +166,34 @@ export const modifierIntervention = createServerFn({ method: "POST" })
  * - range le compte-rendu d'un préventif (déposé dans `work_done`) dans `problem_description` ;
  * - enregistre toujours la ferme : celle de l'équipement, ou pour « Autre (hors robot) » la ferme demandée, relue
  *   avec le client de l'appelant (donc dans sa concession) ; une ferme déjà enregistrée n'est jamais changée ;
- * - la précision facultative d'une intervention hors robot, et la durée d'un préventif (la création l'ignore).
+ * - la précision facultative d'une intervention hors robot, et la durée d'un préventif (la création l'ignore) ;
+ * - tous les robots cochés (`equipement_ids`), le premier restant `equipement_id` : uniquement des robots de la même
+ *   ferme, relus avec le client de l'appelant ; « Autre » coché en plus des robots est gardé dans la précision.
  * Seul l'auteur peut le demander.
  */
 export const finaliserIntervention = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
     z
-      .object({ id: z.string().uuid(), fermeId: z.string().uuid().nullable(), autreLibelle: z.string().trim().max(AUTRE_LIBELLE_MAX), dureeMinutes: z.number().int().min(0).max(2880).nullable() })
+      .object({
+        id: z.string().uuid(),
+        fermeId: z.string().uuid().nullable(),
+        autreLibelle: z.string().trim().max(AUTRE_LIBELLE_MAX),
+        dureeMinutes: z.number().int().min(0).max(2880).nullable(),
+        equipementIds: z.array(z.string().uuid()).max(50).default([]),
+        autre: z.boolean().default(false),
+      })
       .parse(d),
   )
   .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
     const lue = await context.supabase
       .from("interventions")
-      .select("id, tech_id, concession_id, type, equipement_id, ferme_id, other_equipment_label, duration_minutes, is_on_call, problem_description, work_done")
+      .select("id, tech_id, concession_id, type, equipement_id, equipement_ids, ferme_id, other_equipment_label, duration_minutes, is_on_call, problem_description, work_done")
       .eq("id", data.id)
       .maybeSingle();
     if (lue.error || !lue.data || lue.data.tech_id !== context.userId) return { ok: false };
     const i = lue.data;
-    const maj: { problem_description?: string; work_done?: string; ferme_id?: string; other_equipment_label?: string; duration_minutes?: number } = {};
+    const maj: { problem_description?: string; work_done?: string; ferme_id?: string; other_equipment_label?: string; duration_minutes?: number; equipement_ids?: string[] } = {};
     if (i.type === "preventif" && i.problem_description === "" && i.work_done !== "") {
       maj.problem_description = i.work_done;
       maj.work_done = "";
@@ -183,6 +209,17 @@ export const finaliserIntervention = createServerFn({ method: "POST" })
       maj.ferme_id = fermeId;
     }
     if (!i.equipement_id && data.autreLibelle && !i.other_equipment_label) maj.other_equipment_label = data.autreLibelle;
+    if (i.equipement_id) {
+      // Robots cochés en plus du premier : seulement ceux de la même ferme, visibles par l'appelant.
+      const autres = [...new Set(data.equipementIds)].filter((id) => id !== i.equipement_id);
+      const lus = autres.length > 0 ? await context.supabase.from("equipements").select("id, ferme_id").in("id", autres) : null;
+      if (lus?.error) return { ok: false };
+      const valides = new Set((lus?.data ?? []).filter((e) => e.ferme_id === fermeId).map((e) => e.id));
+      if (autres.some((id) => !valides.has(id))) return { ok: false };
+      const voulus = [i.equipement_id, ...autres];
+      if (JSON.stringify(i.equipement_ids ?? []) !== JSON.stringify(voulus)) maj.equipement_ids = voulus;
+      if (data.autre && !i.other_equipment_label) maj.other_equipment_label = data.autreLibelle || AUTRE_EQUIPEMENT;
+    }
     if (i.type === "preventif" && i.duration_minutes === null && data.dureeMinutes) maj.duration_minutes = data.dureeMinutes;
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

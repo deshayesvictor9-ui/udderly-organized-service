@@ -22,6 +22,23 @@ export const supprimerEquipement = createServerFn({ method: "POST" })
     if (!confirmationSuppression(data.confirmation, cible.data.name, true)) return { ok: false, erreur: "La confirmation saisie ne correspond pas." };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // Interventions sur plusieurs robots : elles restent, rattachées aux robots qui ne sont pas supprimés
+    // (la base supprimerait sinon en cascade celles dont ce robot est le premier).
+    const partagees = await supabaseAdmin.from("interventions").select("id, equipement_id, equipement_ids").eq("concession_id", cible.data.concession_id).overlaps("equipement_ids", [data.id]).limit(10000);
+    if (partagees.error) {
+      console.error("supprimerEquipement (interventions partagées):", partagees.error.message);
+      return { ok: false, erreur: "La suppression a échoué. Réessayez." };
+    }
+    for (const i of partagees.data) {
+      const restants = (i.equipement_ids ?? []).filter((id) => id !== data.id);
+      const premier = i.equipement_id === data.id ? restants[0] : i.equipement_id;
+      if (!premier) continue;
+      const detache = await supabaseAdmin.from("interventions").update({ equipement_id: premier, equipement_ids: restants.includes(premier) ? restants : [premier, ...restants] }).eq("id", i.id).eq("concession_id", cible.data.concession_id);
+      if (detache.error) {
+        console.error("supprimerEquipement (interventions partagées):", detache.error.message);
+        return { ok: false, erreur: "La suppression a échoué. Réessayez." };
+      }
+    }
     const photos = await photosDesEquipements(supabaseAdmin, [data.id], cible.data.concession_id);
     const suppression = await supabaseAdmin.from("equipements").delete().eq("id", data.id).eq("concession_id", cible.data.concession_id);
     if (suppression.error) {

@@ -105,21 +105,33 @@ function dessiner(d: DonneesRapport, quand?: Date): jsPDF {
   if (d.pieces.length === 0) {
     y = mention(doc, y, "Aucune pièce remplacée lors de cette intervention");
   } else {
+    // Intervention sur plusieurs robots : une colonne dit sur lequel chaque pièce a été posée.
+    const parRobot = d.pieces.some((p) => p.robot);
+    const statut = (p: (typeof d.pieces)[number]) =>
+      [
+        p.garantieAuto ? `Pièce < 1 an — Garantie${p.posePrecedente ? `\nDéjà posée le ${formatDateCourte(p.posePrecedente)}` : ""}` : p.sousGarantie ? "Sous garantie — À conserver" : "",
+        p.aRecommander ? "À RECOMMANDER" : "",
+      ]
+        .filter(Boolean)
+        .join("\n") || "Posée";
+    const iQte = parRobot ? 3 : 2;
     autoTable(doc, {
       ...optionsTable(),
       startY: y,
-      head: [["Référence", "Désignation", "Qté", "Statut"]],
-      body: d.pieces.map((p) => [p.reference, p.designation || "-", String(p.quantite), [p.sousGarantie ? "Sous garantie — À conserver" : "", p.aRecommander ? "À RECOMMANDER" : ""].filter(Boolean).join("\n") || "Posée"]),
-      columnStyles: { 0: { cellWidth: 40, fontStyle: "bold" }, 2: { cellWidth: 16, halign: "center" }, 3: { cellWidth: 46 } },
+      head: [parRobot ? ["Référence", "Désignation", "Robot", "Qté", "Statut"] : ["Référence", "Désignation", "Qté", "Statut"]],
+      body: d.pieces.map((p) => [p.reference, p.designation || "-", ...(parRobot ? [p.robot ?? "-"] : []), String(p.quantite), statut(p)]),
+      columnStyles: parRobot
+        ? { 0: { cellWidth: 34, fontStyle: "bold" }, 2: { cellWidth: 28 }, 3: { cellWidth: 14, halign: "center" }, 4: { cellWidth: 46 } }
+        : { 0: { cellWidth: 40, fontStyle: "bold" }, 2: { cellWidth: 16, halign: "center" }, 3: { cellWidth: 46 } },
       didParseCell: (cellule) => {
         cellule.cell.text = cellule.cell.text.map(net);
-        if (cellule.section === "head" && cellule.column.index === 2) cellule.cell.styles.halign = "center";
-        if (cellule.section !== "body" || cellule.column.index !== 3 || typeof cellule.cell.raw !== "string") return;
+        if (cellule.section === "head" && cellule.column.index === iQte) cellule.cell.styles.halign = "center";
+        if (cellule.section !== "body" || cellule.column.index !== iQte + 1 || typeof cellule.cell.raw !== "string") return;
         // « À RECOMMANDER » reste en rouge gras ; une pièce seulement sous garantie est en vert gras.
         if (cellule.cell.raw.includes("À RECOMMANDER")) {
           cellule.cell.styles.textColor = ROUGE;
           cellule.cell.styles.fontStyle = "bold";
-        } else if (cellule.cell.raw.includes("garantie")) {
+        } else if (/garantie/i.test(cellule.cell.raw)) {
           cellule.cell.styles.textColor = VERT;
           cellule.cell.styles.fontStyle = "bold";
         }

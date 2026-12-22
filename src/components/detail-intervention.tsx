@@ -4,14 +4,14 @@ import { useRef, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { DupliquerDialog } from "@/components/dupliquer-dialog";
-import { BadgeGarantie } from "@/components/garantie";
+import { GarantiePiece } from "@/components/garantie";
 import { HorairesIntervention } from "@/components/horaires-intervention";
 import { BoutonModifierIntervention } from "@/components/modifier-intervention";
 import { PhotosIntervention } from "@/components/photos";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useStore } from "@/lib/store";
-import { compteRendu, mentionPresenceClient, fermeIdDe, nomEquipementDe, formatDate, formatTemps, libelleIntervention, type Intervention } from "@/lib/traite";
+import { AUTRE_EQUIPEMENT, compteRendu, mentionPresenceClient, fermeIdDe, nomEquipementDe, robotDePiece, robotsDe, formatDate, formatTemps, libelleIntervention, type Intervention } from "@/lib/traite";
 
 function Bloc({ titre, children }: { titre: string; children: React.ReactNode }) {
   return (
@@ -38,7 +38,16 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
   // Hors robot : la ferme est portée par l'intervention.
   const fermeId = i ? fermeIdDe(i, eq) : null;
   const ferme = fermeId ? fermes.find((f) => f.id === fermeId) : undefined;
-  const nomEq = i ? nomEquipementDe(i, eq) : "—";
+  const nomDe = (id: string) => equipements.find((e) => e.id === id)?.nom;
+  const nomEq = i ? nomEquipementDe(i, eq, nomDe) : "—";
+  // Tous les robots de l'intervention, pour ouvrir la fiche de chacun.
+  const robots = i ? robotsDe(i).flatMap((id) => equipements.filter((e) => e.id === id)) : [];
+  /** Nom du robot d'une pièce, affiché seulement quand l'intervention en concerne plusieurs. */
+  const robotPiece = (p: Intervention["pieces"][number]) => {
+    if (!i || (robots.length < 2 && !(robots.length === 1 && i.autreLibelle?.trim()))) return "";
+    const id = robotDePiece(p, i);
+    return id === undefined ? "" : id === null ? AUTRE_EQUIPEMENT : (nomDe(id) ?? "");
+  };
   const autresRobots = fermeId ? equipements.some((e) => e.fermeId === fermeId && e.id !== eq?.id) : false;
   const depannage = i?.type === "depannage";
 
@@ -101,8 +110,9 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                           <span className="font-mono font-semibold">{p.reference}</span>
                           {p.designation && <span>· {p.designation}</span>}
                           <span className="text-muted-foreground">× {p.quantite}</span>
+                          {robotPiece(p) && <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-bold">{robotPiece(p)}</span>}
                           {p.aRecommander && <span className="rounded-full bg-destructive px-2 py-0.5 text-xs font-bold text-destructive-foreground">À recommander</span>}
-                          {p.sousGarantie && <BadgeGarantie>Garantie — à conserver</BadgeGarantie>}
+                          <GarantiePiece piece={p} robot={robotPiece(p)} libelle="Garantie — à conserver" />
                         </li>
                       ))}
                     </ul>
@@ -124,16 +134,17 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                     </button>
                   )}
                   <BoutonSupprimerIntervention intervention={i} onSupprimee={onFermer} equipementNom={nomEq} />
-                  {eq && (
+                  {robots.map((robot) => (
                     <Link
+                      key={robot.id}
                       to="/equipements/$equipementId"
-                      params={{ equipementId: eq.id }}
+                      params={{ equipementId: robot.id }}
                       className="flex min-h-12 items-center justify-center gap-1 font-semibold text-primary-text underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-ring"
                     >
-                      Ouvrir la fiche du robot
+                      {robots.length > 1 ? `Ouvrir la fiche de ${robot.nom}` : "Ouvrir la fiche du robot"}
                       <ChevronRight className="size-5" aria-hidden />
                     </Link>
-                  )}
+                  ))}
                 </div>
               </div>
               <div className="sticky bottom-0 border-t border-border bg-card p-4">
