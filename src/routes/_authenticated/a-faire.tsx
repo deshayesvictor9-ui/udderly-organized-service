@@ -193,9 +193,10 @@ function ListeDepannage() {
               <label className="min-w-0">
                 <span className="sr-only">Dépannage à faire</span>
                 <input
+                  id="ajout-depannage"
                   type="text"
                   className="field"
-                  placeholder="Ajouter un dépannage à faire... ex. Ferme Martin — bras bloqué"
+                  placeholder="Ajouter une ligne de dépannage…"
                   value={texte}
                   maxLength={LONGUEUR_MAX_A_FAIRE}
                   enterKeyHint="done"

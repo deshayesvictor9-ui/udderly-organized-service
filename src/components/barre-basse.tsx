@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, BarChart3, CalendarClock, ChevronRight, ClipboardList, Fan, Gauge, History, ListChecks, MessagesSquare, MoonStar, Plus, ScanBarcode, Search, Tractor, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PastilleNonLus } from "@/components/chat";
@@ -33,7 +33,7 @@ const COLONNES: Record<number, string> = { 3: "grid-cols-3", 4: "grid-cols-4", 5
  * Les onglets et, au milieu, le « + ». De 3 à 7 cases : au-delà de 5, les libellés passent en version courte et
  * les icônes rétrécissent pour rester lisibles. `apercu` : même rendu, sans rien de cliquable (page Paramètres).
  */
-export function OngletsBarre({ onglets, plus, nonLus = 0, apercu = false, onPlus }: { onglets: OngletBarre[]; plus: boolean; nonLus?: number; apercu?: boolean; onPlus?: () => void }) {
+export function OngletsBarre({ onglets, plus, nonLus = 0, apercu = false, onPlus, libellePlus = "Nouvelle intervention" }: { onglets: OngletBarre[]; plus: boolean; nonLus?: number; apercu?: boolean; onPlus?: () => void; libellePlus?: string }) {
   const cases = onglets.length + (plus ? 1 : 0);
   const dense = cases >= 6;
   const taille = dense ? "text-[0.62rem]" : "text-[0.7rem]";
@@ -80,7 +80,7 @@ export function OngletsBarre({ onglets, plus, nonLus = 0, apercu = false, onPlus
             <Plus className={dense ? "size-7" : "size-9"} aria-hidden />
           </span>
         ) : (
-          <button type="button" aria-label="Nouvelle intervention" title="Nouvelle intervention" onClick={onPlus} className={rond + " hover:bg-primary-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"}>
+          <button type="button" aria-label={libellePlus} title={libellePlus} onClick={onPlus} className={rond + " hover:bg-primary-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"}>
             <Plus className={dense ? "size-7" : "size-9"} aria-hidden />
           </button>
         ))}
@@ -100,19 +100,28 @@ export function useBarre() {
 
 /**
  * Barre de navigation basse (téléphone et tablette, sous 1024 px) : les onglets choisis par l'utilisateur dans Paramètres
- * (3 à 6) et, au centre, le « + » qui ouvre « Nouvelle intervention » depuis n'importe quel écran. Les autres pages restent dans le menu.
+ * (3 à 6) et, au centre, le « + » : saisie d'un dépannage sur la liste, nouvelle intervention ailleurs.
  */
 export function BarreBasse() {
   const { onglets, plusAffiche } = useBarre();
   const { totalNonLus } = useChat();
+  const listeDepannage = useLocation({ select: (location) => location.pathname }) === "/a-faire";
   const [nouvelle, setNouvelle] = useState(false);
+
+  const ouvrirAjout = () => {
+    if (!listeDepannage) return setNouvelle(true);
+    const champ = document.getElementById("ajout-depannage");
+    // Focus dans le geste du clic : le clavier du téléphone s'ouvre directement.
+    champ?.focus({ preventScroll: true });
+    champ?.scrollIntoView({ block: "center", behavior: "instant" });
+  };
 
   return (
     <>
       <nav aria-label="Navigation rapide" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgb(0_49_102/0.14)] lg:hidden print:hidden">
-        <OngletsBarre onglets={onglets} plus={plusAffiche} nonLus={totalNonLus} onPlus={() => setNouvelle(true)} />
+        <OngletsBarre onglets={onglets} plus={plusAffiche} nonLus={totalNonLus} onPlus={ouvrirAjout} libellePlus={listeDepannage ? "Ajouter un dépannage" : "Nouvelle intervention"} />
       </nav>
-      {plusAffiche && <NouvelleInterventionDialog open={nouvelle} onOpenChange={setNouvelle} />}
+      {plusAffiche && !listeDepannage && <NouvelleInterventionDialog open={nouvelle} onOpenChange={setNouvelle} />}
     </>
   );
 }

@@ -2,21 +2,64 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const etat = vi.hoisted(() => ({ supprimer: vi.fn(), ecriture: true, fait: false }));
+const etat = vi.hoisted(() => ({ supprimer: vi.fn(), ajouter: vi.fn(), ecriture: true, fait: false, pathname: "/a-faire", inspection: false }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: { component: ComponentType }) => ({ options, useSearch: () => ({}), useNavigate: () => vi.fn() }),
+  Link: () => null,
+  useLocation: () => etat.pathname,
+  useParams: () => ({}),
+  useNavigate: () => vi.fn(),
 }));
-vi.mock("@/lib/store", () => ({ useStore: () => ({ profil: { id: "victor" } }) }));
+vi.mock("@/lib/store", () => ({ useStore: () => ({ profil: { id: "victor", role: "tech", inspection: etat.inspection }, fermes: [], equipements: [] }) }));
+vi.mock("@/lib/preferences", () => ({ usePreferences: () => ({ preferences: {} }) }));
+vi.mock("@/lib/chat", () => ({ useChat: () => ({ totalNonLus: 0 }) }));
+vi.mock("@/components/chat", () => ({ PastilleNonLus: () => null }));
 vi.mock("@/lib/a-faire", () => ({ useAFaire: () => ({
   charge: true, disponible: true, ecriture: etat.ecriture, couleurs: {},
   lignes: [{ id: "depannage-1", contenu: "Ferme Martin — bras bloqué", fait: etat.fait, faitPar: "Victor", faitParId: "victor", faitLe: null, creePar: "Victor", creeLe: "2026-12-22", prisParId: null, prisPar: "", prisLe: null }],
-  ajouter: vi.fn(), cocher: vi.fn(), prendre: vi.fn(), supprimer: etat.supprimer, effacerCochees: vi.fn(),
+  ajouter: etat.ajouter, cocher: vi.fn(), prendre: vi.fn(), supprimer: etat.supprimer, effacerCochees: vi.fn(),
 }) }));
+import { BarreBasse } from "@/components/barre-basse";
 import { Route } from "@/routes/_authenticated/a-faire";
 const Liste = Route.options.component as ComponentType;
 
-beforeEach(() => { etat.ecriture = true; etat.fait = false; etat.supprimer.mockReset().mockResolvedValue(undefined); });
+beforeEach(() => {
+  etat.ecriture = true; etat.fait = false; etat.pathname = "/a-faire"; etat.inspection = false;
+  etat.supprimer.mockReset().mockResolvedValue(undefined);
+  etat.ajouter.mockReset().mockResolvedValue(undefined);
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+});
 afterEach(cleanup);
+
+describe("Plus de la barre basse", () => {
+  it("donne directement la saisie d'une ligne sans demander de ferme", () => {
+    render(<><Liste /><BarreBasse /></>);
+    const champ = screen.getByRole("textbox", { name: "Dépannage à faire" });
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter un dépannage" }));
+    expect(champ).toHaveFocus();
+    expect(champ.scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "instant" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.change(champ, { target: { value: "Vérifier le bras" } });
+    fireEvent.submit(champ.closest("form")!);
+    expect(etat.ajouter).toHaveBeenCalledExactlyOnceWith("Vérifier le bras");
+  });
+
+  it("garde la nouvelle intervention sur les autres écrans", () => {
+    etat.pathname = "/chronologie";
+    render(<BarreBasse />);
+    fireEvent.click(screen.getByRole("button", { name: "Nouvelle intervention" }));
+    expect(screen.getByRole("dialog", { name: "Nouvelle intervention" })).toBeInTheDocument();
+    expect(screen.getByText("Sur quelle ferme ?")).toBeInTheDocument();
+  });
+
+  it("ne propose pas le plus en inspection Super-Admin", () => {
+    etat.inspection = true;
+    etat.ecriture = false;
+    render(<><Liste /><BarreBasse /></>);
+    expect(screen.queryByRole("button", { name: "Ajouter un dépannage" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Dépannage à faire" })).not.toBeInTheDocument();
+  });
+});
 
 describe("Confirmation de suppression d'un dépannage", () => {
   it("la croix ouvre une confirmation, Annuler ne supprime rien", () => {
