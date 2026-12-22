@@ -8,7 +8,7 @@ import { BandeauGarantie } from "@/components/garantie";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { SelecteurPieces } from "@/components/pieces-intervention";
-import { brouillonRempli, cibleFerme, cleBrouillon as cle } from "@/lib/brouillon";
+import { cibleFerme, cleBrouillon as cle } from "@/lib/brouillon";
 import { garderPhotosBrouillon, lirePhotosBrouillon } from "@/lib/photos-brouillon";
 import { useHistoriqueDe, useStore } from "@/lib/store";
 import {
@@ -28,6 +28,7 @@ import {
   texteCompteRendu,
   LIBELLE_TYPE,
   prochaineVisite,
+  robotsDuRapportPreventif,
   VISITES_CYCLE,
   type ChampObligatoire,
   type Piece,
@@ -57,6 +58,12 @@ type Brouillon = {
   motifAstreinte: string;
   /** Précision facultative d'une intervention « Autre (hors robot) ». */
   autreLibelle: string;
+  /** Robots cochés : une fiche identique est créée pour chacun. */
+  equipementIds: string[];
+  /** « Autre (hors robot) » est exclusif : il ne se combine pas avec les robots. */
+  autre: boolean;
+  /** Un identifiant d'envoi stable par cible : une reprise ne duplique jamais les fiches déjà créées. */
+  demandes: Record<string, string>;
   /** Client présent durant l'intervention ? null tant que la question n'a pas de réponse. */
   clientPresent: boolean | null;
   /** Identifiant d'envoi : le même tant que le brouillon n'est pas enregistré, pour ne jamais doubler. */
@@ -84,6 +91,9 @@ const VIDE: Brouillon = {
   astreinte: null,
   motifAstreinte: "",
   autreLibelle: "",
+  equipementIds: [],
+  autre: false,
+  demandes: {},
   clientPresent: null,
   demande: "",
 };
@@ -91,19 +101,19 @@ const VIDE: Brouillon = {
 const ID_CHAMP: Record<ChampObligatoire, string> = { clientPresent: "champ-client-present", ferme: "champ-equipement", equipement: "champ-equipement", date: "champ-date", technicien: "champ-technicien", temps: "champ-heures", compteRendu: "champ-compte-rendu" };
 
 /**
- * Formulaire « Nouvelle intervention » : sur un robot de la ferme (`equipementId`) ou « Autre (hors robot) » (null),
- * rattachée alors directement à la ferme. Un brouillon par cible est gardé sur l'appareil.
+ * Formulaire « Nouvelle intervention » : un ou plusieurs robots de la ferme, ou « Autre (hors robot) » seul.
+ * Le brouillon reste rattaché à la cible d'ouverture et conserve toute la sélection sur l'appareil.
  */
 export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: string; equipementId: string | null }) {
   const { equipements, fermes, ajouterIntervention, envoyerPhoto, profil, catalogue } = useStore();
-  /** Cible du brouillon : l'équipement, ou la ferme pour « Autre (hors robot) ». */
+  /** Cible du brouillon : l'équipement d'ouverture, ou la ferme pour « Autre (hors robot) ». */
   const cible = equipementId ?? cibleFerme(fermeId);
-  // Numéro de visite proposé : calculé sur tout l'historique du robot, pas seulement les 12 derniers mois.
-  const { interventions } = useHistoriqueDe(equipementId ? [equipementId] : []);
   // Champs obligatoires signalés en rouge après une tentative de validation.
   const [manquants, setManquants] = useState<ChampObligatoire[]>([]);
   const navigate = useNavigate();
   const [b, setB] = useState<Brouillon>(VIDE);
+  // Le cycle préventif consulte tout l'historique des robots cochés, pas seulement les 12 derniers mois.
+  const { interventions } = useHistoriqueDe(b.equipementIds);
   const [charge, setCharge] = useState(false);
   const [repris, setRepris] = useState(false);
   const [envoi, setEnvoi] = useState(false);
@@ -132,7 +142,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   }, [photos, photosChargees, charge, cible]);
   // Reprise du brouillon enregistré sur l'appareil.
   useEffect(() => {
-    let depart: Brouillon = { ...VIDE, date: aujourdhui(), technicien: profil.nomComplet };
+    let depart: Brouillon = { ...VIDE, date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId };
     try {
       const brut = window.localStorage.getItem(cle(cible));
       if (brut) {
@@ -142,6 +152,11 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         if (!depart.technicien) depart.technicien = profil.nomComplet;
         if (typeof depart.demande !== "string") depart.demande = "";
         if (typeof depart.autreLibelle !== "string") depart.autreLibelle = "";
+        const ids = Array.isArray(depart.equipementIds) ? depart.equipementIds.filter((id): id is string => typeof id === "string") : equipementId ? [equipementId] : [];
+        depart.equipementIds = [...new Set(ids)];
+        depart.autre = typeof depart.autre === "boolean" ? depart.autre : !equipementId;
+        if (depart.autre) depart.equipementIds = [];
+        depart.demandes = typeof depart.demandes === "object" && depart.demandes !== null ? depart.demandes : {};
         if (typeof depart.clientPresent !== "boolean") depart.clientPresent = null;
         // Brouillons, copies et dictées d'avant le champ unique : problème et travaux sont réunis dans le compte-rendu.
         depart.probleme = texteCompteRendu({ probleme: String(depart.probleme ?? ""), travaux: String(depart.travaux ?? "") });
@@ -171,6 +186,9 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const ferme = fermes.find((f) => f.id === fermeId);
   if (!ferme || (equipementId && !eq)) return <Introuvable quoi={equipementId ? "Équipement" : "Ferme"} />;
   const eqsFerme = equipements.filter((e) => e.fermeId === fermeId);
+  const robotsSelectionnes = robotsDuRapportPreventif(eqsFerme, b.equipementIds);
+  const horsRobot = b.autre;
+  const cibles: (string | null)[] = horsRobot ? [null] : robotsSelectionnes.map((e) => e.id);
   const depannage = b.type === "depannage";
   // Cycle préventif : le prochain kit de la ferme s'il est connu, sinon dernière visite + 1 ; le technicien peut choisir un autre numéro.
   // Entretien de la ferme déjà enregistré ce jour-là (autre robot de la même ferme) : même kit, le cycle n'avance pas deux fois.
@@ -188,8 +206,9 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const astreinte = b.astreinte ?? astreinteAuto;
   const portions = astreinte ? segmentsAstreinte(b.date || aujourdhui(), heureDebut, heureFin, dureeRetenue) : [];
 
-  // Garantie constructeur : jugée à la date de l'intervention ; chaque pièce la suit tant que sa case n'a pas été touchée.
-  const garantie = sousGarantie(eq?.miseEnRoute, b.date || aujourdhui());
+  // Garantie constructeur : jugée robot par robot à la date de l'intervention ; une case touchée à la main l'emporte.
+  const garantie = robotsSelectionnes.length > 0 && robotsSelectionnes.every((e) => sousGarantie(e.miseEnRoute, b.date || aujourdhui()));
+  const garantiesDifferentes = !garantie && robotsSelectionnes.some((e) => sousGarantie(e.miseEnRoute, b.date || aujourdhui()));
 
   const maj = <K extends keyof Brouillon>(champ: K, valeur: Brouillon[K]) => setB((p) => ({ ...p, [champ]: valeur }));
   function effacer() {
@@ -200,28 +219,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     }
   }
 
-  /** Changement d'équipement : la saisie en cours suit le nouveau choix (robot ou « Autre (hors robot) »). */
-  async function changerEquipement(valeur: string) {
-    const nouvelle = valeur || cibleFerme(fermeId);
-    if (nouvelle === cible) return;
-    if (brouillonRempli(nouvelle)) toast.info("Un brouillon existait déjà pour ce choix : il est rouvert. Votre saisie précédente reste gardée de son côté.");
-    else {
-      try {
-        // Le numéro de visite et le rappel « à prévoir » sont propres à un robot : ils ne suivent pas.
-        window.localStorage.setItem(cle(nouvelle), JSON.stringify({ ...b, visite: null, aPrevoir: valeur ? b.aPrevoir : "", pieces: b.pieces.map(({ sousGarantie: _garantie, ...p }) => p) }));
-        window.localStorage.removeItem(cle(cible));
-      } catch {
-        // Stockage indisponible : le formulaire du nouveau choix s'ouvre vide.
-      }
-      await garderPhotosBrouillon(cle(nouvelle), photos);
-      await garderPhotosBrouillon(cle(cible), []);
-    }
-    setCharge(false);
-    if (valeur) void navigate({ to: "/equipements/$equipementId/intervention", params: { equipementId: valeur }, replace: true });
-    else void navigate({ to: "/fermes/$fermeId/intervention", params: { fermeId }, replace: true });
-  }
-
-  const saisieObligatoire = { type: b.type, technicien: b.technicien, date: b.date, ferme: true, equipement: true, dureeMinutes: dureeRetenue ?? 0, heureDebut, heureFin, compteRendu: b.probleme, clientPresent: true };
+  const saisieObligatoire = { type: b.type, technicien: b.technicien, date: b.date, ferme: true, equipement: cibles.length > 0, dureeMinutes: dureeRetenue ?? 0, heureDebut, heureFin, compteRendu: b.probleme, clientPresent: true };
   // « Client présent » n'est pas un champ du formulaire : la question est posée après l'appui sur « Valider l'intervention ».
   // Le rouge disparaît dès que le champ est rempli, sans attendre une nouvelle validation.
   const invalide = (champ: ChampObligatoire) => manquants.includes(champ) && champsManquants(saisieObligatoire).includes(champ);
@@ -243,15 +241,32 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     setQuestion(true);
   }
 
-  /** Dernière étape : la réponse « Client présent » vient d'être donnée, le rapport part. */
+  /** Dernière étape : la réponse « Client présent » vient d'être donnée, une fiche part pour chaque cible cochée. */
   async function envoyer(clientPresent: boolean) {
-    if (envoi) return;
+    if (envoi || cibles.length === 0) return;
     setQuestion(false);
-    setB((p) => ({ ...p, clientPresent }));
     setEnvoi(true);
-    let enregistree = "";
+
+    // Chaque robot possède son identifiant d'envoi UUID, conservé dans le brouillon avant le premier appel réseau.
+    // En cas de coupure puis de nouvel essai, la base retrouve la fiche déjà créée au lieu d'en ajouter une seconde.
+    const demandes = { ...b.demandes };
+    for (const cibleRobot of cibles) {
+      const cleCible = cibleRobot ?? cibleFerme(fermeId);
+      if (cleCible === cible) demandes[cleCible] = b.demande;
+      else if (!demandes[cleCible]) demandes[cleCible] = crypto.randomUUID();
+    }
+    const brouillonEnvoi: Brouillon = { ...b, clientPresent, demandes, nonEnvoye: false };
+    setB(brouillonEnvoi);
     try {
-      // Une photo déjà envoyée lors d'un essai précédent n'est pas renvoyée.
+      window.localStorage.setItem(cle(cible), JSON.stringify(brouillonEnvoi));
+    } catch {
+      // Même sans stockage, l'envoi reste possible ; les effets habituels gardent le brouillon si le stockage revient.
+    }
+
+    const enregistrees: string[] = [];
+    let index = 0;
+    try {
+      // Les photos partent une seule fois et les mêmes emplacements sont joints à chaque fiche.
       const chemins: string[] = [];
       let envoyees = photos;
       for (const p of photos) {
@@ -260,38 +275,60 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         envoyees = envoyees.map((x) => (x.id === p.id ? { ...x, chemin } : x));
         setPhotos(envoyees);
       }
-      enregistree = await ajouterIntervention({
-        equipementId,
-        // La ferme est toujours enregistrée ; hors robot, c'est le seul rattachement.
-        fermeId,
-        autreLibelle: equipementId ? "" : b.autreLibelle.trim().slice(0, AUTRE_LIBELLE_MAX),
-        clientPresent,
-        date: b.date || aujourdhui(),
-        type: b.type,
-        technicien: b.technicien.trim(),
-        // Sans temps passé saisi, les heures de début et de fin donnent la durée.
-        dureeMinutes: dureeRetenue,
-        // Un seul compte-rendu, rangé dans le champ principal ; les « travaux » séparés restent vides.
-        probleme: b.probleme.trim(),
-        travaux: "",
-        remarques: depannage ? "" : b.remarques.trim(),
-        pieces: b.pieces
-          .filter((p) => p.reference.trim())
-          .map((p) => ({ ...p, reference: p.reference.trim(), designation: p.designation.trim(), quantite: Math.max(1, p.quantite || 1), sousGarantie: p.sousGarantie ?? garantie })),
-        // Hors robot, un préventif n'entre dans aucun cycle de visites.
-        numeroVisite: depannage || !equipementId ? null : visite,
-        photos: chemins,
-        aPrevoir: equipementId ? b.aPrevoir.trim() : "",
-        astreinte,
-        heureDebut,
-        heureFin,
-        motifAstreinte: (b.motifAstreinte.trim() || b.probleme.trim()).slice(0, 200),
-        demande: b.demande,
-      });
+      for (; index < cibles.length; index++) {
+        const equipementCible = cibles[index] ?? null;
+        const robot = equipementCible ? eqsFerme.find((e) => e.id === equipementCible) : undefined;
+        const garantieRobot = robot ? sousGarantie(robot.miseEnRoute, b.date || aujourdhui()) : false;
+        const cleCible = equipementCible ?? cibleFerme(fermeId);
+        const id = await ajouterIntervention({
+          equipementId: equipementCible,
+          // La ferme est toujours enregistrée ; hors robot, c'est le seul rattachement.
+          fermeId,
+          autreLibelle: equipementCible ? "" : b.autreLibelle.trim().slice(0, AUTRE_LIBELLE_MAX),
+          clientPresent,
+          date: b.date || aujourdhui(),
+          type: b.type,
+          technicien: b.technicien.trim(),
+          // Sans temps passé saisi, les heures de début et de fin donnent la durée.
+          dureeMinutes: dureeRetenue,
+          probleme: b.probleme.trim(),
+          travaux: "",
+          remarques: depannage ? "" : b.remarques.trim(),
+          pieces: b.pieces
+            .filter((p) => p.reference.trim())
+            .map((p) => ({ ...p, reference: p.reference.trim(), designation: p.designation.trim(), quantite: Math.max(1, p.quantite || 1), sousGarantie: p.sousGarantie ?? garantieRobot })),
+          // Hors robot, un préventif n'entre dans aucun cycle de visites.
+          numeroVisite: depannage || !equipementCible ? null : visite,
+          photos: chemins,
+          aPrevoir: equipementCible ? b.aPrevoir.trim() : "",
+          astreinte,
+          heureDebut,
+          heureFin,
+          motifAstreinte: (b.motifAstreinte.trim() || b.probleme.trim()).slice(0, 200),
+          demande: demandes[cleCible] ?? b.demande,
+        });
+        enregistrees.push(id);
+      }
     } catch {
-      // Le brouillon reste sur l'appareil : rien n'est perdu.
-      toast.error("Pas de réseau ? L'intervention n'a pas été envoyée. Votre brouillon est conservé, réessayez plus tard.");
-      setB((p) => ({ ...p, nonEnvoye: true }));
+      // Seules les cibles pas encore confirmées restent cochées : réessayer ne duplique pas les fiches déjà faites.
+      const restantes = cibles.slice(index);
+      const reprise: Brouillon = {
+        ...brouillonEnvoi,
+        equipementIds: restantes.filter((id): id is string => id !== null),
+        autre: restantes.includes(null),
+        nonEnvoye: true,
+      };
+      setB(reprise);
+      try {
+        window.localStorage.setItem(cle(cible), JSON.stringify(reprise));
+      } catch {
+        // Le formulaire reste à l'écran même si le stockage local est indisponible.
+      }
+      toast.error(
+        enregistrees.length > 0
+          ? `${enregistrees.length} fiche${enregistrees.length > 1 ? "s sont" : " est"} déjà enregistrée${enregistrees.length > 1 ? "s" : ""}. Le reste du brouillon est conservé : réessayez sans risque de doublon.`
+          : "Pas de réseau ? L'intervention n'a pas été envoyée. Votre brouillon est conservé, réessayez plus tard.",
+      );
       setEnvoi(false);
       return;
     }
@@ -299,21 +336,23 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     void garderPhotosBrouillon(cle(cible), []);
     for (const p of photos) URL.revokeObjectURL(p.apercu);
     setCharge(false);
-    if (!equipementId) {
-      toast.success("Intervention enregistrée");
+
+    const seuleCible = cibles.length === 1 ? cibles[0] : undefined;
+    if (!seuleCible) {
+      toast.success(cibles.length > 1 ? `${cibles.length} interventions enregistrées` : "Intervention enregistrée");
       void navigate({ to: "/fermes/$fermeId", params: { fermeId } });
       return;
     }
-    // Même travail sur le robot voisin : la copie se propose tout de suite.
-    const autres = eqsFerme.some((x) => x.id !== equipementId);
-    if (autres && enregistree) {
-      const id = enregistree;
+    // Une seule fiche : la duplication vers un robot voisin reste proposée comme avant.
+    const autres = eqsFerme.some((x) => x.id !== seuleCible);
+    const id = enregistrees[0] ?? "";
+    if (autres && id) {
       toast.success("Intervention enregistrée", {
         duration: 15000,
-        action: { label: "Dupliquer sur un autre robot", onClick: () => void navigate({ to: "/equipements/$equipementId", params: { equipementId }, search: { dupliquer: id } }) },
+        action: { label: "Dupliquer sur un autre robot", onClick: () => void navigate({ to: "/equipements/$equipementId", params: { equipementId: seuleCible }, search: { dupliquer: id } }) },
       });
     } else toast.success("Intervention enregistrée");
-    void navigate({ to: "/equipements/$equipementId", params: { equipementId } });
+    void navigate({ to: "/equipements/$equipementId", params: { equipementId: seuleCible } });
   }
 
   const etiquette = "flex flex-col gap-1.5 font-semibold";
@@ -323,12 +362,12 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       {equipementId && eq ? <Retour to="/equipements/$equipementId" params={{ equipementId }} label={eq.nom} /> : <Retour to="/fermes/$fermeId" params={{ fermeId }} label={ferme.nom} />}
       <h1 className="text-4xl font-bold leading-tight">Nouvelle intervention</h1>
       <p className="text-lg text-muted-foreground">
-        {ferme.nom} · {eq?.nom ?? AUTRE_EQUIPEMENT}
+        {ferme.nom} · {horsRobot ? AUTRE_EQUIPEMENT : robotsSelectionnes.length > 0 ? robotsSelectionnes.map((e) => e.nom).join(", ") : "Aucun robot sélectionné"}
       </p>
 
       <p className="mt-3 flex items-center gap-2 rounded-lg bg-secondary px-3 py-2 text-sm font-medium" aria-live="polite">
         <CloudOff className="size-5 shrink-0" aria-hidden />
-        {b.nonEnvoye ? "Ce rapport n'a pas encore été envoyé : relisez-le puis appuyez sur « Valider l'intervention ». " : b.depuisListe ? "Pré-rempli depuis la Liste dépannage : complétez puis validez. " : repris ? "Brouillon repris. " : ""}Brouillon enregistré automatiquement sur cet appareil, même sans réseau.
+        {b.nonEnvoye ? "Ce brouillon n'a pas encore été entièrement envoyé : relisez-le puis appuyez sur « Valider l'intervention ». " : b.depuisListe ? "Pré-rempli depuis la Liste dépannage : complétez puis validez. " : repris ? "Brouillon repris. " : ""}Brouillon enregistré automatiquement sur cet appareil, même sans réseau.
       </p>
 
       <DicteeVocale
@@ -347,19 +386,63 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
             <span className="font-display text-2xl font-bold">{ferme.nom}</span>
             {ferme.commune && <span className="text-muted-foreground"> · {ferme.commune}</span>}
           </p>
-          <label className={etiquette}>
-            Équipement
-            <select id="champ-equipement" className="field font-normal" value={equipementId ?? ""} onChange={(e) => void changerEquipement(e.target.value)} disabled={envoi}>
-              {eqsFerme.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.nom}
-                  {libelleModele(e) ? ` — ${libelleModele(e)}` : ""}
-                </option>
-              ))}
-              <option value="">{AUTRE_EQUIPEMENT}</option>
-            </select>
-          </label>
-          {!equipementId && (
+          <fieldset
+            id="champ-equipement"
+            tabIndex={-1}
+            aria-invalid={invalide("equipement")}
+            aria-describedby="aide-equipements"
+            className={"flex flex-col gap-1 rounded-xl border-2 p-3 focus-visible:outline-3 focus-visible:outline-ring " + (invalide("equipement") ? "border-destructive" : "border-border")}
+          >
+            <legend className="px-1 font-semibold">Robots concernés</legend>
+            {eqsFerme.length > 1 && (
+              <label className="flex min-h-12 cursor-pointer items-center gap-3 border-b border-border pb-2 font-semibold leading-snug">
+                <input
+                  type="checkbox"
+                  className="bigcheck"
+                  checked={!horsRobot && robotsSelectionnes.length === eqsFerme.length}
+                  disabled={envoi}
+                  onChange={(e) => setB((p) => ({ ...p, autre: false, equipementIds: e.target.checked ? eqsFerme.map((robot) => robot.id) : [] }))}
+                />
+                Tous les robots ({eqsFerme.length})
+              </label>
+            )}
+            {eqsFerme.map((robot) => (
+              <label key={robot.id} className="flex min-h-12 cursor-pointer items-center gap-3 leading-snug">
+                <input
+                  type="checkbox"
+                  className="bigcheck shrink-0"
+                  checked={!horsRobot && b.equipementIds.includes(robot.id)}
+                  disabled={envoi}
+                  onChange={(e) =>
+                    setB((p) => ({
+                      ...p,
+                      autre: false,
+                      equipementIds: e.target.checked ? [...new Set([...p.equipementIds, robot.id])] : p.equipementIds.filter((id) => id !== robot.id),
+                    }))
+                  }
+                />
+                <span className="min-w-0">
+                  <span className="block font-semibold">{robot.nom}</span>
+                  {libelleModele(robot) && <span className="block text-sm font-normal text-muted-foreground">{libelleModele(robot)}</span>}
+                </span>
+              </label>
+            ))}
+            <label className="mt-1 flex min-h-12 cursor-pointer items-center gap-3 border-t border-dashed border-border pt-2 font-semibold leading-snug">
+              <input
+                type="checkbox"
+                className="bigcheck"
+                checked={horsRobot}
+                disabled={envoi}
+                onChange={(e) => setB((p) => ({ ...p, autre: e.target.checked, equipementIds: e.target.checked ? [] : p.equipementIds }))}
+              />
+              {AUTRE_EQUIPEMENT}
+            </label>
+          </fieldset>
+          <p id="aide-equipements" className="text-sm text-muted-foreground" role="status">
+            {cibles.length > 1 ? `${cibles.length} robots cochés : une fiche identique sera créée pour chacun.` : "Vous pouvez cocher plusieurs robots. « Autre (hors robot) » se choisit seul."}
+          </p>
+          {invalide("equipement") && <p className="text-sm font-semibold text-destructive">Cochez au moins un robot ou « Autre (hors robot) ».</p>}
+          {horsRobot && (
             <label className={etiquette}>
               <span>
                 Précision <span className="font-normal text-muted-foreground">(facultatif)</span>
@@ -394,7 +477,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         </div>
 
         <section className="panel flex flex-col gap-4 p-4">
-          {!depannage && equipementId && (
+          {!depannage && robotsSelectionnes.length > 0 && (
             <label className={etiquette}>
               Numéro de visite (cycle 1 à {VISITES_CYCLE})
               <select className="field font-normal" value={visite} onChange={(e) => maj("visite", Number(e.target.value))}>
@@ -541,12 +624,13 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         <section className="panel p-4">
           <h2 className="text-2xl font-bold">Pièces changées</h2>
           {garantie && <BandeauGarantie className="mt-3">{"Équipement sous garantie (< 1 an) — garder les pièces démontées pour retour constructeur éventuel."}</BandeauGarantie>}
+          {garantiesDifferentes && <p className="mt-3 text-sm font-medium text-muted-foreground">Les robots cochés n'ont pas tous la même garantie : elle est appliquée automatiquement robot par robot, sauf si vous modifiez la case d'une pièce.</p>}
           <SelecteurPieces pieces={b.pieces} onChange={(pieces) => setB((p) => ({ ...p, pieces }))} garantie={garantie} />
         </section>
 
         <SelecteurPhotos photos={photos} onChange={setPhotos} onPreparation={setPreparation} disabled={envoi || !photosChargees} />
 
-        {equipementId && <section className="panel p-4">
+        {robotsSelectionnes.length > 0 && <section className="panel p-4">
           <label className={etiquette}>
             <span>
               À prévoir à la prochaine visite <span className="font-normal text-muted-foreground">(optionnel)</span>
@@ -582,7 +666,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
           type="button"
           className="tap w-full text-muted-foreground underline underline-offset-4"
           onClick={() => {
-            setB({ ...VIDE, date: aujourdhui(), technicien: profil.nomComplet, demande: crypto.randomUUID() });
+            setB({ ...VIDE, date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId, demande: crypto.randomUUID() });
             for (const p of photos) URL.revokeObjectURL(p.apercu);
             setPhotos([]);
             setRepris(false);
