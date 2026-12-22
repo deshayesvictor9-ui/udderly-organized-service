@@ -7,7 +7,7 @@ import { BadgeAstreinte } from "@/components/astreinte";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { DupliquerDialog } from "@/components/dupliquer-dialog";
 import { EquipementDialog } from "@/components/fiche-dialogs";
-import { BadgeGarantie, BandeauGarantie, texteGarantie } from "@/components/garantie";
+import { BadgeGarantie, BandeauGarantie, GarantiePiece, texteGarantie } from "@/components/garantie";
 import { BadgesIdentite } from "@/components/identite-technique";
 import { BadgeStatut, BoutonKit } from "@/components/kit-preventif";
 import { ListeDocs } from "@/components/lien-doc";

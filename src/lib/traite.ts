@@ -395,6 +395,7 @@ export function fermeIdDe(i: Pick<Intervention, "fermeId">, equipement?: Pick<Eq
 }
 
 type Robots = Pick<Intervention, "equipementId"> & { equipementIds?: readonly string[] | undefined };
+type Precision = { autreLibelle?: string | undefined };
 
 /** Tous les robots d'une intervention, sans doublon, le premier étant celui de `equipementId`. Vide : hors robot. */
 export function robotsDe(i: Robots): string[] {
@@ -407,7 +408,7 @@ export function concerneRobot(i: Robots, equipementId: string): boolean {
 }
 
 /** « Autre (hors robot) » fait-il partie de l'intervention ? Seul (aucun robot), ou coché en plus des robots (précision enregistrée). */
-export function avecAutre(i: Robots & Pick<Intervention, "autreLibelle">): boolean {
+export function avecAutre(i: Robots & Precision): boolean {
   return robotsDe(i).length === 0 || Boolean(i.autreLibelle?.trim());
 }
 
@@ -416,7 +417,7 @@ export function avecAutre(i: Robots & Pick<Intervention, "autreLibelle">): boole
  * « hors robot » si elle est cochée en plus ; sans robot, la précision saisie, sinon « Autre (hors robot) ».
  * `nomDe` retrouve le nom des autres robots ; sans lui, seul `equipement` (le premier robot) est nommé.
  */
-export function nomEquipementDe(i: Robots & Pick<Intervention, "autreLibelle">, equipement?: Pick<Equipement, "nom"> | null, nomDe?: (equipementId: string) => string | undefined): string {
+export function nomEquipementDe(i: Robots & Precision, equipement?: Pick<Equipement, "nom"> | null, nomDe?: (equipementId: string) => string | undefined): string {
   const ids = robotsDe(i);
   const autre = i.autreLibelle?.trim() ?? "";
   if (ids.length === 0) return autre || AUTRE_EQUIPEMENT;
@@ -633,7 +634,7 @@ export const BADGE_PIECE_MOINS_UN_AN = "Pièce < 1 an";
 type Pose = Pick<Intervention, "id" | "date" | "equipementId" | "pieces"> & { equipementIds?: readonly string[] | undefined; autreLibelle?: string | undefined };
 
 /** Robot d'une pièce déjà enregistrée : celui de la ligne, sinon (anciennes fiches) le seul robot de l'intervention ; undefined : inconnu. */
-export function robotDePiece(p: Pick<Piece, "equipementId">, i: Robots & Pick<Intervention, "autreLibelle">): string | null | undefined {
+export function robotDePiece(p: Pick<Piece, "equipementId">, i: Robots & Precision): string | null | undefined {
   if (p.equipementId !== undefined) return p.equipementId;
   const ids = robotsDe(i);
   if (ids.length === 0) return null;
@@ -747,7 +748,7 @@ export function rappelPosePrecedente(date: string | null | undefined, robot?: st
  * Interventions concernant ce robot, avec seulement les pièces posées sur lui (ou dont le robot n'est pas précisé) :
  * une pièce posée sur le robot voisin lors de la même intervention ne compte pas dans ses pannes récurrentes.
  */
-export function interventionsDuRobot<T extends Robots & Pick<Intervention, "pieces" | "autreLibelle">>(interventions: readonly T[], equipementId: string): T[] {
+export function interventionsDuRobot<T extends Robots & Pick<Intervention, "pieces"> & Precision>(interventions: readonly T[], equipementId: string): T[] {
   return interventions
     .filter((i) => concerneRobot(i, equipementId))
     .map((i) => {

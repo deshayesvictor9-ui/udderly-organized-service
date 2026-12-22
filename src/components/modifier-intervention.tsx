@@ -9,7 +9,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useHistoriqueDe, useStore } from "@/lib/store";
 import {
   AUTRE_EQUIPEMENT,
-  AUTRE_LIBELLE_MAX,
   champsManquants,
   fermeIdDe,
   LIBELLE_CHAMP,

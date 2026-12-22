@@ -60,38 +60,44 @@ function completer(valider: HTMLElement) {
 }
 
 describe("Nouvelle intervention sur plusieurs robots", () => {
-  it("crée une fiche identique par robot coché, avec un identifiant d'envoi différent", async () => {
+  it("enregistre une seule fiche portant tous les robots cochés, le premier en robot principal", async () => {
     const { valider } = await formulairePret();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Robot 2" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Robot 3" }));
-    expect(screen.getByText("3 robots cochés : une fiche identique sera créée pour chacun.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Robot 2" }));
 
     completer(valider);
     const question = await screen.findByRole("dialog", { name: "Client présent durant l'intervention ?" });
     fireEvent.click(within(question).getByRole("button", { name: "Oui" }));
 
-    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(3));
-    const saisies = etat.ajouter.mock.calls.map((appel) => appel[0] as { equipementId: string | null; demande: string; probleme: string; clientPresent: boolean });
-    expect(saisies.map((saisie) => saisie.equipementId)).toEqual(["robot-1", "robot-2", "robot-3"]);
-    expect(saisies.map((saisie) => saisie.probleme)).toEqual(["Contrôle commun des robots", "Contrôle commun des robots", "Contrôle commun des robots"]);
-    expect(saisies.every((saisie) => saisie.clientPresent)).toBe(true);
-    expect(new Set(saisies.map((saisie) => saisie.demande)).size).toBe(3);
+    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(1));
+    expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ equipementId: "robot-1", equipementIds: ["robot-1", "robot-2", "robot-3"], autreLibelle: "", probleme: "Contrôle commun des robots", clientPresent: true });
     expect(etat.naviguer).toHaveBeenCalledWith({ to: "/fermes/$fermeId", params: { fermeId: "ferme-1" } });
   });
 
-  it("rend « Autre (hors robot) » exclusif, puis revient à un robot dès qu'il est coché", async () => {
-    const { robot1 } = await formulairePret();
+  it("ouvert depuis un robot : il est pré-coché, peut être décoché, et « Autre » se combine avec des robots", async () => {
+    const { robot1, valider } = await formulairePret();
     const autre = screen.getByRole("checkbox", { name: "Autre (hors robot)" });
     fireEvent.click(autre);
     expect(autre).toBeChecked();
-    expect(robot1).not.toBeChecked();
-    expect(screen.getByRole("textbox", { name: /Précision/ })).toBeInTheDocument();
+    expect(robot1).toBeChecked();
+    fireEvent.click(robot1);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Robot 2" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /Précision hors robot/ }), { target: { value: "compresseur" } });
 
-    const robot2 = screen.getByRole("checkbox", { name: "Robot 2" });
-    fireEvent.click(robot2);
-    expect(robot2).toBeChecked();
-    expect(autre).not.toBeChecked();
-    expect(screen.queryByRole("textbox", { name: /Précision/ })).not.toBeInTheDocument();
+    completer(valider);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Non" }));
+    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(1));
+    expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ equipementId: "robot-2", equipementIds: ["robot-2"], autreLibelle: "compresseur", clientPresent: false });
+  });
+
+  it("« Autre » seul : aucune liste de robots, la ferme reste le rattachement", async () => {
+    const { robot1, valider } = await formulairePret();
+    fireEvent.click(robot1);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Autre (hors robot)" }));
+    completer(valider);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Oui" }));
+    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(1));
+    expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ equipementId: null, equipementIds: [], fermeId: "ferme-1", autreLibelle: "" });
   });
 
   it("exige au moins un robot ou « Autre » avant la question client", async () => {
@@ -103,31 +109,32 @@ describe("Nouvelle intervention sur plusieurs robots", () => {
     expect(etat.ajouter).not.toHaveBeenCalled();
   });
 
-  it("conserve l'enregistrement unique et le retour au robot quand un seul est coché", async () => {
+  it("conserve le retour à la fiche du robot quand un seul est coché", async () => {
     const { valider } = await formulairePret();
     completer(valider);
-    const question = await screen.findByRole("dialog", { name: "Client présent durant l'intervention ?" });
-    fireEvent.click(within(question).getByRole("button", { name: "Oui" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Client présent durant l'intervention ?" })).getByRole("button", { name: "Oui" }));
 
     await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(1));
-    expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ equipementId: "robot-1", probleme: "Contrôle commun des robots" });
+    expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ equipementId: "robot-1", equipementIds: ["robot-1"], probleme: "Contrôle commun des robots" });
     await waitFor(() => expect(etat.naviguer).toHaveBeenCalledWith({ to: "/equipements/$equipementId", params: { equipementId: "robot-1" } }));
   });
 
-  it("après une coupure, ne laisse dans le brouillon que les fiches non confirmées", async () => {
-    etat.ajouter.mockResolvedValueOnce("intervention-robot-1").mockRejectedValueOnce(new Error("Réseau coupé"));
+  it("après une coupure, garde le brouillon et renvoie la même fiche avec le même identifiant d'envoi", async () => {
+    etat.ajouter.mockRejectedValueOnce(new Error("Réseau coupé"));
     const { valider } = await formulairePret();
     fireEvent.click(screen.getByRole("checkbox", { name: "Robot 2" }));
     completer(valider);
-    const question = await screen.findByRole("dialog", { name: "Client présent durant l'intervention ?" });
-    fireEvent.click(within(question).getByRole("button", { name: "Non" }));
-
-    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Robot 2" })).toBeChecked());
-    expect(screen.getByRole("checkbox", { name: "Robot 1" })).not.toBeChecked();
-    const brouillon = JSON.parse(window.localStorage.getItem("traitetrack:brouillon:robot-1") ?? "{}") as { equipementIds: string[]; demandes: Record<string, string> };
-    expect(brouillon.equipementIds).toEqual(["robot-2"]);
-    expect(Object.keys(brouillon.demandes).sort()).toEqual(["robot-1", "robot-2"]);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Oui" }));
+    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(valider).toBeEnabled());
     expect(etat.naviguer).not.toHaveBeenCalled();
+    expect(screen.getByRole("checkbox", { name: "Robot 2" })).toBeChecked();
+
+    fireEvent.click(valider);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Oui" }));
+    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(2));
+    const [premier, second] = etat.ajouter.mock.calls.map((appel) => appel[0] as { demande: string; equipementIds: string[] });
+    expect(second?.demande).toBe(premier?.demande);
+    expect(second?.equipementIds).toEqual(["robot-1", "robot-2"]);
   });
 });

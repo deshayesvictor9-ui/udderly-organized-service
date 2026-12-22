@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { barreParDefaut, basculerOngletBarre, deplacerOngletBarre, ongletsAutorises, partagerAFaire, positionPlus, reglageBarre } from "@/lib/traite";
-import { ARRETS_MAX_TOURNEE, clesFermes, detecterFermes, fermeReconnue, lienTournee, ordonnerTournee, tourneeDe } from "@/lib/traite";
+import { ciblePiece, concerneRobot, etatPiece, interventionsDuRobot, nomEquipementDe, piecesAEnregistrer, posePrecedente, robotsDe, type Piece, ARRETS_MAX_TOURNEE, clesFermes, detecterFermes, fermeReconnue, lienTournee, ordonnerTournee, tourneeDe } from "@/lib/traite";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
 import { classerPieces, devinerColonnesCodial, motifRecherche, motsRecherche, preparerImportCodial, preRemplissagePiece, resumeImportCodial, surlignerRecherche, tableauCsv } from "@/lib/traite";
 import { compteRendu, libellePeriodicite, MENTION_ARCHIVE_EXCEL, peutModifierIntervention, texteCompteRendu, textePiecesACommander, confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
@@ -1676,5 +1676,102 @@ describe("Liste dépannage : reconnaissance des fermes et tournée GPS", () => {
     const long = new URL(lienTournee(Array.from({ length: 14 }, (_, n) => `F${n}`)) ?? "");
     expect(long.searchParams.get("destination")).toBe("F9");
     expect(long.searchParams.get("waypoints")?.split("|")).toHaveLength(ARRETS_MAX_TOURNEE - 1);
+  });
+});
+
+describe("plusieurs robots par intervention, robot par pièce, pièce de moins d'un an", () => {
+  const piece = (reference: string, plus: Partial<Piece> = {}): Piece => ({ reference, designation: "", quantite: 1, aRecommander: false, ...plus });
+  const pose = (id: string, date: string, equipementId: string | null, pieces: Piece[], plus: { equipementIds?: string[]; autreLibelle?: string } = {}) => ({ id, date, equipementId, pieces, ...plus });
+  const vms = [
+    { id: "vms1", nom: "VMS 1", miseEnRoute: null },
+    { id: "vms2", nom: "VMS 2", miseEnRoute: null },
+  ];
+
+  it("nomme tous les robots cochés, puis « Autre » s'il est coché en plus", () => {
+    const nomDe = (id: string) => vms.find((r) => r.id === id)?.nom;
+    expect(nomEquipementDe({ equipementId: "vms1", equipementIds: ["vms1", "vms2"] }, null, nomDe)).toBe("VMS 1, VMS 2");
+    expect(nomEquipementDe({ equipementId: "vms1", equipementIds: ["vms1"], autreLibelle: "compresseur" }, null, nomDe)).toBe("VMS 1, compresseur");
+    expect(nomEquipementDe({ equipementId: null, equipementIds: [] })).toBe("Autre (hors robot)");
+    // Anciennes fiches : seul `equipementId` est connu.
+    expect(robotsDe({ equipementId: "vms1" })).toEqual(["vms1"]);
+    expect(concerneRobot({ equipementId: "vms1", equipementIds: ["vms1", "vms2"] }, "vms2")).toBe(true);
+    expect(concerneRobot({ equipementId: "vms1", equipementIds: ["vms1"] }, "vms2")).toBe(false);
+  });
+
+  it("détecte la même pièce posée sur le même robot strictement moins de 365 jours avant", () => {
+    const historique = [pose("a", "2026-04-12", "vms1", [piece("AB 12")])];
+    expect(posePrecedente(historique, "ab12", "vms1", "2026-12-22")).toBe("2026-04-12");
+    // 364 jours : sous garantie ; 365 jours : plus de garantie.
+    expect(posePrecedente(historique, "AB12", "vms1", "2027-04-11")).toBe("2026-04-12");
+    expect(posePrecedente(historique, "AB12", "vms1", "2027-04-12")).toBeNull();
+    // Autre robot, autre référence, pose postérieure, intervention en cours de modification : rien.
+    expect(posePrecedente(historique, "AB12", "vms2", "2026-12-22")).toBeNull();
+    expect(posePrecedente(historique, "ZZ99", "vms1", "2026-12-22")).toBeNull();
+    expect(posePrecedente(historique, "AB12", "vms1", "2026-01-01")).toBeNull();
+    expect(posePrecedente(historique, "AB12", "vms1", "2026-12-22", "a")).toBeNull();
+  });
+
+  it("suit le robot de la pièce, et en secours le robot unique des anciennes fiches", () => {
+    const historique = [
+      pose("multi", "2026-06-01", "vms1", [piece("P1", { equipementId: "vms2" }), piece("P2")], { equipementIds: ["vms1", "vms2"] }),
+      pose("ancienne", "2026-05-01", "vms1", [piece("P3")]),
+    ];
+    expect(posePrecedente(historique, "P1", "vms2", "2026-12-01")).toBe("2026-06-01");
+    expect(posePrecedente(historique, "P1", "vms1", "2026-12-01")).toBeNull();
+    // Robot non précisé sur une fiche à plusieurs robots : aucune garantie automatique.
+    expect(posePrecedente(historique, "P2", "vms1", "2026-12-01")).toBeNull();
+    expect(posePrecedente(historique, "P3", "vms1", "2026-12-01")).toBe("2026-05-01");
+  });
+
+  it("passe la pièce en garantie automatique, recalculée quand son robot change, et laisse la main au technicien", () => {
+    const c = { robots: vms, autre: false, date: "2026-12-22", historique: [pose("a", "2026-04-12", "vms1", [piece("AB12")])] };
+    expect(etatPiece(piece("AB12"), c)).toMatchObject({ equipementId: "vms1", robot: "VMS 1", posePrecedente: "2026-04-12", sousGarantie: true });
+    expect(etatPiece(piece("AB12", { equipementId: "vms2" }), c)).toMatchObject({ equipementId: "vms2", posePrecedente: null, sousGarantie: false });
+    expect(piecesAEnregistrer([piece(" AB12 "), piece("AB12", { equipementId: "vms2" }), piece("AB12", { sousGarantie: false }), piece("  ")], c)).toEqual([
+      { reference: "AB12", designation: "", quantite: 1, aRecommander: false, equipementId: "vms1", sousGarantie: true, garantieAuto: true, posePrecedente: "2026-04-12" },
+      { reference: "AB12", designation: "", quantite: 1, aRecommander: false, equipementId: "vms2", sousGarantie: false, garantieAuto: false, posePrecedente: null },
+      // Garantie décochée à la main : ni garantie, ni mention automatique.
+      { reference: "AB12", designation: "", quantite: 1, aRecommander: false, equipementId: "vms1", sousGarantie: false, garantieAuto: false, posePrecedente: null },
+    ]);
+  });
+
+  it("rattache la pièce au robot coché : un robot décoché cède sa pièce au premier, « Autre » reste possible", () => {
+    expect(ciblePiece({ equipementId: "vms2" }, { robots: vms, autre: false })).toBe("vms2");
+    expect(ciblePiece({ equipementId: "vms2" }, { robots: [vms[0]!], autre: false })).toBe("vms1");
+    expect(ciblePiece({ equipementId: null }, { robots: vms, autre: true })).toBeNull();
+    expect(ciblePiece({ equipementId: null }, { robots: vms, autre: false })).toBe("vms1");
+    expect(ciblePiece({}, { robots: [], autre: true })).toBeNull();
+  });
+
+  it("avec plusieurs robots cochés, une référence déjà présente va sur le robot qui ne l'a pas encore, puis +1", () => {
+    const cibles = { robots: vms, autre: false };
+    const un = ajouterPieceScannee([], { reference: "AB12", designation: "Joint" }, false, undefined, cibles);
+    expect(un.pieces).toEqual([{ reference: "AB12", designation: "Joint", quantite: 1, aRecommander: false, equipementId: "vms1" }]);
+    const deux = ajouterPieceScannee(un.pieces, { reference: "ab 12", designation: "Joint" }, false, undefined, cibles);
+    expect(deux.pieces.map((p) => p.equipementId)).toEqual(["vms1", "vms2"]);
+    expect(deux.cible).toBe("vms2");
+    const trois = ajouterPieceScannee(deux.pieces, { reference: "AB12", designation: "Joint" }, false, undefined, cibles);
+    expect(trois.pieces.map((p) => p.quantite)).toEqual([2, 1]);
+    // Un seul robot : comportement inchangé (+1 sur la ligne existante).
+    expect(ajouterPieceScannee(un.pieces, { reference: "AB12", designation: "" }, false, undefined, { robots: [vms[0]!], autre: false }).quantite).toBe(2);
+  });
+
+  it("ne compte dans les pannes d'un robot que les pièces posées sur lui", () => {
+    const liste = [pose("m", "2026-06-01", "vms1", [piece("P1", { equipementId: "vms2" }), piece("P2", { equipementId: "vms1" })], { equipementIds: ["vms1", "vms2"] }), pose("s", "2026-06-02", "vms2", [piece("P9")])];
+    expect(interventionsDuRobot(liste, "vms1").map((i) => i.pieces.map((p) => p.reference))).toEqual([["P2"]]);
+    expect(interventionsDuRobot(liste, "vms2").map((i) => i.pieces.map((p) => p.reference))).toEqual([["P1"], ["P9"]]);
+  });
+
+  it("porte sur le rapport tous les robots, le robot de chaque pièce et la pose précédente", () => {
+    const i = { ...pose("id", "2026-12-22", "vms1", [piece("AB12", { equipementId: "vms2", sousGarantie: true, garantieAuto: true, posePrecedente: "2026-04-12" })], { equipementIds: ["vms1", "vms2"] }), type: "depannage", technicien: "Victor", dureeMinutes: 60, probleme: "x", travaux: "", remarques: "", saisiCodial: false, numeroVisite: null, photos: [], astreinte: false, heureDebut: null, heureFin: null } as Intervention;
+    const tous = [
+      { id: "vms1", nom: "VMS 1", numeroSerie: "111" },
+      { id: "vms2", nom: "VMS 2", numeroSerie: "222" },
+    ];
+    const d = donneesRapport("Concession", i, tous[0], { nom: "Ferme", commune: "Vire" }, tous);
+    expect(d.equipement).toBe("VMS 1, VMS 2");
+    expect(d.numeroSerie).toBe("VMS 1 : 111 · VMS 2 : 222");
+    expect(d.pieces[0]).toMatchObject({ robot: "VMS 2", garantieAuto: true, posePrecedente: "2026-04-12" });
+    expect(textePieces(i)).toContain("[PIÈCE < 1 AN - GARANTIE - déjà posée le 12/04/2026]");
   });
 });
