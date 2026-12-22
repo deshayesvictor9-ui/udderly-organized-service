@@ -135,8 +135,11 @@ export async function lierFerme(acces: AccesAFaire, ligneId: string, fermeId: st
   return Boolean(verifier(await supabaseAdmin.from("on_call_note_items").update({ ferme_id: ferme }).eq("id", ligneId).eq("concession_id", acces.concessionId).select("id").maybeSingle(), "ferme de la ligne"));
 }
 
-/** Coche (qui et quand) ou décoche une ligne de la concession ; faux si elle n'existe plus. */
-export async function cocher(acces: AccesAFaire, userId: string, ligneId: string, fait: boolean): Promise<boolean> {
+/**
+ * Coche (qui et quand) ou décoche une ligne de la concession ; faux si elle n'existe plus.
+ * `attribuer` (fiche d'intervention créée dans la foulée) : une ligne que personne n'avait prise passe au nom de celui qui la coche.
+ */
+export async function cocher(acces: AccesAFaire, userId: string, ligneId: string, fait: boolean, attribuer = false): Promise<boolean> {
   const maj = verifier(
     await supabaseAdmin
       .from("on_call_note_items")
@@ -147,6 +150,20 @@ export async function cocher(acces: AccesAFaire, userId: string, ligneId: string
       .maybeSingle(),
     "case",
   );
+  if (maj && fait && attribuer) {
+    const nom = (await noms([userId])).get(userId) ?? "";
+    verifier(
+      await supabaseAdmin
+        .from("on_call_note_items")
+        .update({ assigned_to: userId, assigned_name: nom, assigned_at: new Date().toISOString() })
+        .eq("id", ligneId)
+        .eq("concession_id", acces.concessionId)
+        .is("assigned_to", null)
+        .select("id")
+        .maybeSingle(),
+      "attribution",
+    );
+  }
   return Boolean(maj);
 }
 

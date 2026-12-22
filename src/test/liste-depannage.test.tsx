@@ -6,22 +6,22 @@ const FERMES = [
   { id: "f-breton", nom: "GAEC LE BRETON", commune: "Vire", adresse: "1 rue du Lait, 14500 Vire", secteur: "" },
   { id: "f-vesquerie", nom: "DE LA VESQUERIE", commune: "Sartilly", adresse: "La Vesquerie, 50530 Sartilly", secteur: "" },
 ];
-const etat = vi.hoisted(() => ({ supprimer: vi.fn(), ajouter: vi.fn(), lierFerme: vi.fn(), prisParId: null as string | null, fermeId: null as string | null, contenu: "Ferme Martin — bras bloqué", ecriture: true, fait: false, pathname: "/a-faire", inspection: false }));
+const etat = vi.hoisted(() => ({ supprimer: vi.fn(), ajouter: vi.fn(), lierFerme: vi.fn(), cocher: vi.fn(), naviguer: vi.fn(), equipements: [] as { id: string; nom: string; fermeId: string }[], prisParId: null as string | null, fermeId: null as string | null, contenu: "Ferme Martin — bras bloqué", ecriture: true, fait: false, pathname: "/a-faire", inspection: false }));
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: { component: ComponentType }) => ({ options, useSearch: () => ({}), useNavigate: () => vi.fn() }),
+  createFileRoute: () => (options: { component: ComponentType }) => ({ options, useSearch: () => ({}), useNavigate: () => etat.naviguer }),
   Link: () => null,
   useLocation: () => etat.pathname,
   useParams: () => ({}),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => etat.naviguer,
 }));
-vi.mock("@/lib/store", () => ({ useStore: () => ({ profil: { id: "victor", role: "tech", inspection: etat.inspection }, fermes: FERMES, equipements: [] }) }));
+vi.mock("@/lib/store", () => ({ useStore: () => ({ profil: { id: "victor", nomComplet: "Victor Deshayes", role: "tech", inspection: etat.inspection }, fermes: FERMES, equipements: etat.equipements }) }));
 vi.mock("@/lib/preferences", () => ({ usePreferences: () => ({ preferences: {} }) }));
 vi.mock("@/lib/chat", () => ({ useChat: () => ({ totalNonLus: 0 }) }));
 vi.mock("@/components/chat", () => ({ PastilleNonLus: () => null }));
 vi.mock("@/lib/a-faire", () => ({ useAFaire: () => ({
   charge: true, disponible: true, ecriture: etat.ecriture, couleurs: {},
   lignes: [{ id: "depannage-1", contenu: etat.contenu, fait: etat.fait, faitPar: "Victor", faitParId: "victor", faitLe: null, creePar: "Victor", creeLe: "2026-12-22", prisParId: etat.prisParId, prisPar: etat.prisParId ? "Victor" : "", prisLe: null, fermeId: etat.fermeId }],
-  ajouter: etat.ajouter, lierFerme: etat.lierFerme, cocher: vi.fn(), prendre: vi.fn(), supprimer: etat.supprimer, effacerCochees: vi.fn(),
+  ajouter: etat.ajouter, lierFerme: etat.lierFerme, cocher: etat.cocher, prendre: vi.fn(), supprimer: etat.supprimer, effacerCochees: vi.fn(),
 }) }));
 import { BarreBasse } from "@/components/barre-basse";
 import { Route } from "@/routes/_authenticated/a-faire";
@@ -32,6 +32,10 @@ beforeEach(() => {
   etat.supprimer.mockReset().mockResolvedValue(undefined);
   etat.ajouter.mockReset().mockResolvedValue(undefined);
   etat.lierFerme.mockReset().mockResolvedValue(undefined);
+  etat.cocher.mockReset().mockResolvedValue(undefined);
+  etat.naviguer.mockReset();
+  etat.equipements = [];
+  window.localStorage.clear();
   etat.prisParId = null; etat.fermeId = null; etat.contenu = "Ferme Martin — bras bloqué";
   HTMLElement.prototype.scrollIntoView = vi.fn();
 });
@@ -134,5 +138,69 @@ describe("Reconnaissance de la ferme dans la Liste dépannage", () => {
     etat.fermeId = "f-vesquerie";
     render(<Liste />);
     expect(screen.queryByText(/Ma tournée/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Case Fait : passerelle vers la fiche d'intervention", () => {
+  const CASE = "Marquer fait « Ferme Martin — bras bloqué »";
+  const QUESTION = "Voulez-vous créer une fiche d'intervention ?";
+  it("pose la question sans rien cocher ; Annuler laisse la ligne à faire", () => {
+    render(<Liste />);
+    fireEvent.click(screen.getByRole("checkbox", { name: CASE }));
+    const dialogue = screen.getByRole("dialog", { name: QUESTION });
+    expect(within(dialogue).getByText("« Ferme Martin — bras bloqué »")).toBeInTheDocument();
+    expect(etat.cocher).not.toHaveBeenCalled();
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Annuler" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(etat.cocher).not.toHaveBeenCalled();
+  });
+  it("« Non, juste marquer fait » coche la ligne sans ouvrir de formulaire", () => {
+    render(<Liste />);
+    fireEvent.click(screen.getByRole("checkbox", { name: CASE }));
+    fireEvent.click(screen.getByRole("button", { name: "Non, juste marquer fait" }));
+    expect(etat.cocher).toHaveBeenCalledExactlyOnceWith("depannage-1", true);
+    expect(etat.naviguer).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+  it("« Oui » sur une ferme à un seul robot : coche, attribue et ouvre le formulaire pré-rempli", () => {
+    etat.fermeId = "f-breton";
+    etat.equipements = [{ id: "robot-1", nom: "Robot 1", fermeId: "f-breton" }];
+    window.localStorage.setItem("traitetrack:brouillon:robot-1", JSON.stringify({ type: "preventif", probleme: "Ancien brouillon", date: "2026-11-02" }));
+    render(<Liste />);
+    fireEvent.click(screen.getByRole("checkbox", { name: CASE }));
+    expect(within(screen.getByRole("dialog", { name: QUESTION })).getByText("GAEC LE BRETON")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Oui, créer la fiche" }));
+    expect(etat.cocher).toHaveBeenCalledExactlyOnceWith("depannage-1", true, true);
+    expect(etat.naviguer).toHaveBeenCalledExactlyOnceWith({ to: "/equipements/$equipementId/intervention", params: { equipementId: "robot-1" } });
+    const brouillon = JSON.parse(window.localStorage.getItem("traitetrack:brouillon:robot-1") ?? "{}");
+    expect(brouillon).toMatchObject({ type: "depannage", technicien: "Victor Deshayes", probleme: "Ferme Martin — bras bloqué\n\nAncien brouillon" });
+    expect(brouillon.date).not.toBe("2026-11-02");
+  });
+  it("« Oui » sur une ferme à plusieurs robots : laisse choisir le robot ou Autre (hors robot)", () => {
+    etat.fermeId = "f-breton";
+    etat.equipements = [{ id: "robot-1", nom: "Robot 1", fermeId: "f-breton" }, { id: "robot-2", nom: "Robot 2", fermeId: "f-breton" }];
+    render(<Liste />);
+    fireEvent.click(screen.getByRole("checkbox", { name: CASE }));
+    fireEvent.click(screen.getByRole("button", { name: "Oui, créer la fiche" }));
+    expect(etat.cocher).toHaveBeenCalledExactlyOnceWith("depannage-1", true, true);
+    const choix = screen.getByRole("dialog", { name: "Nouvelle intervention" });
+    expect(within(choix).getByRole("button", { name: /Autre \(hors robot\)/ })).toBeInTheDocument();
+    fireEvent.click(within(choix).getByRole("button", { name: /Robot 2/ }));
+    expect(etat.naviguer).toHaveBeenCalledExactlyOnceWith({ to: "/equipements/$equipementId/intervention", params: { equipementId: "robot-2" } });
+    expect(JSON.parse(window.localStorage.getItem("traitetrack:brouillon:robot-2") ?? "{}")).toMatchObject({ type: "depannage", probleme: "Ferme Martin — bras bloqué" });
+  });
+  it("« Oui » sans ferme reconnue : demande la ferme", () => {
+    render(<Liste />);
+    fireEvent.click(screen.getByRole("checkbox", { name: CASE }));
+    fireEvent.click(screen.getByRole("button", { name: "Oui, créer la fiche" }));
+    expect(within(screen.getByRole("dialog", { name: "Nouvelle intervention" })).getByText(/Sur quelle ferme \?/)).toBeInTheDocument();
+  });
+  it("décocher garde la confirmation « Remettre à faire »", () => {
+    etat.fait = true;
+    render(<Liste />);
+    fireEvent.click(screen.getByRole("button", { name: "Faits (1)" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Remettre à faire « Ferme Martin — bras bloqué »" }));
+    expect(screen.getByRole("alertdialog", { name: "Remettre ce dépannage dans la liste ?" })).toBeInTheDocument();
+    expect(etat.cocher).not.toHaveBeenCalled();
   });
 });

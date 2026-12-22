@@ -2448,6 +2448,20 @@ export function brouillonEnAttente(equipementId: string, brut: unknown): Brouill
   return { equipementId, date: rempli(b["date"]) ? String(b["date"]) : "", type: b["type"] === "depannage" ? "depannage" : "preventif", nonEnvoye };
 }
 
+/**
+ * Brouillon « Nouvelle intervention » ouvert depuis la Liste dépannage : dépannage du jour, au nom du technicien connecté,
+ * compte-rendu = texte de la ligne. Un ancien brouillon rempli sur la même cible n'est jamais perdu : ses pièces et ses
+ * horaires restent, et son texte passe sous celui du dépannage. L'identifiant d'envoi repart de zéro (nouveau rapport).
+ */
+export function brouillonDepuisDepannage(ancien: unknown, texte: string, jour: string, technicien: string): Record<string, unknown> {
+  const garde = brouillonEnAttente("", ancien) ? { ...(ancien as Record<string, unknown>) } : {};
+  const chaine = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const avant = [chaine(garde["probleme"]), chaine(garde["travaux"]), chaine(garde["remarques"])].filter(Boolean).join("\n\n");
+  const ligne = texte.trim();
+  delete garde["nonEnvoye"];
+  return { ...garde, type: "depannage", date: jour, technicien, probleme: avant.includes(ligne) ? avant : [ligne, avant].filter(Boolean).join("\n\n"), travaux: "", remarques: "", visite: null, clientPresent: null, demande: "", depuisListe: true };
+}
+
 /** Validation Codial groupée : parmi les rapports cochés, ceux encore affichés et pas encore saisis, dans l'ordre de la liste. */
 export function aValiderCodial<L extends { i: Pick<Intervention, "id" | "saisiCodial"> }>(coches: readonly string[], lignes: readonly L[]): L[] {
   const choisis = new Set(coches);

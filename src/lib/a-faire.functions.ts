@@ -50,8 +50,8 @@ export const lierFermeAFaire = createServerFn({ method: "POST" })
 
 export const cocherAFaire = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ ligneId: z.string().uuid(), fait: z.boolean() }).parse(d))
-  .handler(({ data, context }) => ecrire(context, (acces) => cocher(acces, context.userId, data.ligneId, data.fait), "Cette ligne a déjà été supprimée par un collègue."));
+  .inputValidator((d) => z.object({ ligneId: z.string().uuid(), fait: z.boolean(), attribuer: z.boolean().default(false) }).parse(d))
+  .handler(({ data, context }) => ecrire(context, (acces) => cocher(acces, context.userId, data.ligneId, data.fait, data.attribuer), "Cette ligne a déjà été supprimée par un collègue."));
 
 export const supprimerAFaire = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

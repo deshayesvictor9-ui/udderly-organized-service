@@ -63,6 +63,8 @@ type Brouillon = {
   demande: string;
   /** Un envoi a échoué (pas de réseau) : le rapport est signalé « en attente » sur l'accueil. */
   nonEnvoye?: boolean;
+  /** Formulaire ouvert depuis la Liste dépannage : le compte-rendu vient du texte de la ligne. */
+  depuisListe?: boolean;
 };
 
 const VIDE: Brouillon = {
@@ -326,7 +328,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
 
       <p className="mt-3 flex items-center gap-2 rounded-lg bg-secondary px-3 py-2 text-sm font-medium" aria-live="polite">
         <CloudOff className="size-5 shrink-0" aria-hidden />
-        {b.nonEnvoye ? "Ce rapport n'a pas encore été envoyé : relisez-le puis appuyez sur « Valider l'intervention ». " : repris ? "Brouillon repris. " : ""}Brouillon enregistré automatiquement sur cet appareil, même sans réseau.
+        {b.nonEnvoye ? "Ce rapport n'a pas encore été envoyé : relisez-le puis appuyez sur « Valider l'intervention ». " : b.depuisListe ? "Pré-rempli depuis la Liste dépannage : complétez puis validez. " : repris ? "Brouillon repris. " : ""}Brouillon enregistré automatiquement sur cet appareil, même sans réseau.
       </p>
 
       <DicteeVocale

@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { Check, ChevronDown, Hand, Link2, Lock, MapPin, Plus, Trash2, X } from "lucide-react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Check, ChevronDown, ClipboardPlus, Hand, Link2, Lock, MapPin, Plus, Trash2, X } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { NouvelleInterventionDialog } from "@/components/barre-basse";
 import { styleTeinte } from "@/components/couleur-liste";
 import { Page } from "@/components/page";
 import { BoutonTournee } from "@/components/tournee";
@@ -18,6 +19,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useAFaire } from "@/lib/a-faire";
+import { deposerDepannage } from "@/lib/brouillon";
 import { useStore } from "@/lib/store";
 import { actionPrise, clesFermes, detecterFermes, fermeCorrespond, fermeReconnue, FILTRE_TECH, LONGUEUR_MAX_A_FAIRE, preneursListe, prenomDe, teinteDe, tourneeDe, vueListe, type LigneAFaire } from "@/lib/traite";
 
@@ -47,10 +49,11 @@ const ZONE = "focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visi
 const PASTILLE = "inline-flex min-h-9 max-w-full items-center gap-1 rounded-full border-2 px-2.5 text-xs font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring ";
 
 function ListeDepannage() {
-  const { profil, fermes } = useStore();
+  const { profil, fermes, equipements } = useStore();
   const { charge, disponible, ecriture, lignes, couleurs, ajouter, cocher, prendre, lierFerme, supprimer, effacerCochees } = useAFaire();
   const { vue = "tout" } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const allerVers = useNavigate();
   const [texte, setTexte] = useState("");
   const [menage, setMenage] = useState(false);
   const [faitsOuverts, setFaitsOuverts] = useState(false);
@@ -58,6 +61,9 @@ function ListeDepannage() {
   const [aRemettre, setARemettre] = useState<LigneAFaire | null>(null);
   const [aReprendre, setAReprendre] = useState<LigneAFaire | null>(null);
   const [aSupprimer, setASupprimer] = useState<LigneAFaire | null>(null);
+  // Case « Fait » : question « créer une fiche d'intervention ? », puis choix de la ferme / de l'équipement si besoin.
+  const [aValider, setAValider] = useState<LigneAFaire | null>(null);
+  const [fiche, setFiche] = useState<{ texte: string; fermeId: string | undefined } | null>(null);
   // Ferme reconnue dans le texte tapé : `ignorees` = écartées avec la croix, `choisie` = pastille cliquée parmi plusieurs.
   const [ignorees, setIgnorees] = useState<string[]>([]);
   const [choisie, setChoisie] = useState<string | null>(null);
@@ -106,6 +112,22 @@ function ListeDepannage() {
 
   const lier = (l: LigneAFaire, fermeId: string | null) => void lierFerme(l.id, fermeId).catch(signaler);
 
+  /** Ferme d'une ligne : celle qui est liée, sinon celle reconnue dans son texte. */
+  const fermeDeLigne = (l: LigneAFaire) => fermeParId.get(l.fermeId ?? suggestions.get(l.id)?.id ?? "");
+
+  /** « Oui, créer la fiche » : la ligne est cochée (et prise à mon nom si elle était libre), puis le formulaire s'ouvre pré-rempli. */
+  function creerFiche(l: LigneAFaire) {
+    setAValider(null);
+    void cocher(l.id, true, true).catch(signaler);
+    const ferme = fermeDeLigne(l);
+    const robots = ferme ? equipements.filter((e) => e.fermeId === ferme.id) : [];
+    const seul = robots.length === 1 ? robots[0] : undefined;
+    // Un seul robot sur la ferme : le formulaire s'ouvre directement dessus. Sinon, choix de la ferme ou de l'équipement.
+    if (!seul) return setFiche({ texte: l.contenu, fermeId: ferme?.id });
+    deposerDepannage(seul.id, l.contenu, profil.nomComplet);
+    void allerVers({ to: "/equipements/$equipementId/intervention", params: { equipementId: seul.id } });
+  }
+
   function clicPrise(l: LigneAFaire) {
     const action = actionPrise(l, profil.id);
     if (action === "reprendre") return setAReprendre(l);
@@ -150,7 +172,7 @@ function ListeDepannage() {
           aria-checked={l.fait}
           aria-label={l.fait ? `Remettre à faire « ${l.contenu} »` : `Marquer fait « ${l.contenu} »`}
           disabled={fige}
-          onClick={() => (l.fait ? setARemettre(l) : void cocher(l.id, true).catch(signaler))}
+          onClick={() => (l.fait ? setARemettre(l) : setAValider(l))}
           className={"flex min-h-14 w-14 items-center justify-center hover:bg-secondary/60 disabled:cursor-default disabled:hover:bg-transparent " + ZONE}
         >
           <span aria-hidden className={"flex size-7 items-center justify-center rounded-md border-2 " + (l.fait ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background")}>
@@ -451,6 +473,46 @@ function ListeDepannage() {
           )}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={aValider !== null} onOpenChange={(o) => !o && setAValider(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">Voulez-vous créer une fiche d'intervention ?</DialogTitle>
+            <DialogDescription asChild>
+              <div className="text-left text-base text-foreground">
+                {aValider && fermeDeLigne(aValider) && (
+                  <span className="mb-1 flex min-w-0 items-center gap-1.5 font-display font-bold text-primary-text">
+                    <MapPin className="size-5 shrink-0" aria-hidden />
+                    <span className="truncate">{fermeDeLigne(aValider)?.nom}</span>
+                  </span>
+                )}
+                <span className="line-clamp-4 break-words">« {aValider?.contenu} »</span>
+              </div>
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            <button type="button" className="tap tap-primary w-full text-lg" onClick={() => aValider && ecriture && creerFiche(aValider)}>
+              <ClipboardPlus className="size-6" aria-hidden />
+              Oui, créer la fiche
+            </button>
+            <button
+              type="button"
+              className="tap tap-outline w-full text-lg"
+              onClick={() => {
+                if (aValider && ecriture) void cocher(aValider.id, true).catch(signaler);
+                setAValider(null);
+              }}
+            >
+              Non, juste marquer fait
+            </button>
+            <button type="button" className="tap min-h-12 w-full text-muted-foreground underline-offset-4 hover:underline" onClick={() => setAValider(null)}>
+              Annuler
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {fiche && <NouvelleInterventionDialog open onOpenChange={(o) => !o && setFiche(null)} prerempli={fiche.texte} {...(fiche.fermeId ? { fermeDepart: fiche.fermeId } : {})} />}
 
       <AlertDialog open={aSupprimer !== null} onOpenChange={(o) => !o && setASupprimer(null)}>
         <AlertDialogContent>

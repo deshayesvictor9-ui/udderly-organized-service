@@ -1,5 +1,5 @@
 // Brouillon d'intervention gardé sur l'appareil : un par équipement, et un par ferme pour « Autre (hors robot) ».
-import { brouillonEnAttente, type BrouillonEnAttente, type CopieIntervention } from "./traite";
+import { aujourdhui, brouillonDepuisDepannage, brouillonEnAttente, type BrouillonEnAttente, type CopieIntervention } from "./traite";
 
 export const cleBrouillon = (equipementId: string) => `traitetrack:brouillon:${equipementId}`;
 
@@ -34,6 +34,25 @@ export function brouillonExiste(equipementId: string): boolean {
 export function deposerCopie(equipementId: string, copie: CopieIntervention): boolean {
   try {
     window.localStorage.setItem(cleBrouillon(equipementId), JSON.stringify({ ...copie, heures: "", minutes: "", aPrevoir: "" }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Passerelle Liste dépannage → Nouvelle intervention : dépose le texte du dépannage comme brouillon de la cible
+ * (équipement ou « ferme:… »), affiché dès l'ouverture du formulaire. Un ancien brouillon rempli est conservé dessous.
+ */
+export function deposerDepannage(cible: string, texte: string, technicien: string): boolean {
+  try {
+    let ancien: unknown = null;
+    try {
+      ancien = JSON.parse(window.localStorage.getItem(cleBrouillon(cible)) ?? "null");
+    } catch {
+      // Ancien brouillon illisible : remplacé.
+    }
+    window.localStorage.setItem(cleBrouillon(cible), JSON.stringify(brouillonDepuisDepannage(ancien, texte, aujourdhui(), technicien)));
     return true;
   } catch {
     return false;

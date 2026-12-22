@@ -5,6 +5,7 @@ import { PastilleNonLus } from "@/components/chat";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useChat } from "@/lib/chat";
 import { usePreferences } from "@/lib/preferences";
+import { cibleFerme, deposerDepannage } from "@/lib/brouillon";
 import { useStore } from "@/lib/store";
 import { AUTRE_EQUIPEMENT, libelleModele, ONGLETS_BARRE, positionPlus, reglageBarre, sansAccents, type OngletBarre } from "@/lib/traite";
 
@@ -126,16 +127,19 @@ export function BarreBasse() {
   );
 }
 
-/** Choix rapide ferme → équipement ; la ferme de l'écran en cours est proposée d'office, puis un robot ou « Autre (hors robot) ». */
-function NouvelleInterventionDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const { fermes, equipements } = useStore();
+/**
+ * Choix rapide ferme → équipement ; la ferme de l'écran en cours est proposée d'office, puis un robot ou « Autre (hors robot) ».
+ * Depuis la Liste dépannage : `fermeDepart` est la ferme du dépannage et `prerempli` son texte, repris comme compte-rendu.
+ */
+export function NouvelleInterventionDialog({ open, onOpenChange, fermeDepart, prerempli }: { open: boolean; onOpenChange: (o: boolean) => void; fermeDepart?: string; prerempli?: string }) {
+  const { fermes, equipements, profil } = useStore();
   const navigate = useNavigate();
   const params = useParams({ strict: false });
   const [fermeId, setFermeId] = useState("");
   const [recherche, setRecherche] = useState("");
 
   // À l'ouverture : on part de la ferme affichée (fiche ferme ou fiche d'un de ses équipements), sinon de la liste.
-  const fermeEcran = params.fermeId ?? equipements.find((e) => e.id === params.equipementId)?.fermeId ?? "";
+  const fermeEcran = fermeDepart ?? params.fermeId ?? equipements.find((e) => e.id === params.equipementId)?.fermeId ?? "";
   useEffect(() => {
     if (!open) return;
     setRecherche("");
@@ -143,11 +147,13 @@ function NouvelleInterventionDialog({ open, onOpenChange }: { open: boolean; onO
   }, [open, fermeEcran]);
 
   const ouvrir = (equipementId: string) => {
+    if (prerempli) deposerDepannage(equipementId, prerempli, profil.nomComplet);
     onOpenChange(false);
     void navigate({ to: "/equipements/$equipementId/intervention", params: { equipementId } });
   };
   // Hors robot (tank, compresseur, lavage…) : l'intervention est rattachée à la ferme.
   const ouvrirAutre = (id: string) => {
+    if (prerempli) deposerDepannage(cibleFerme(id), prerempli, profil.nomComplet);
     onOpenChange(false);
     void navigate({ to: "/fermes/$fermeId/intervention", params: { fermeId: id } });
   };
@@ -164,7 +170,7 @@ function NouvelleInterventionDialog({ open, onOpenChange }: { open: boolean; onO
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">Nouvelle intervention</DialogTitle>
-          <DialogDescription className="text-base">{ferme ? `${ferme.nom} — sur quel équipement ?` : "Sur quelle ferme ?"}</DialogDescription>
+          <DialogDescription className="break-words text-base">{prerempli ? `« ${prerempli} » — ` : ""}{ferme ? `${ferme.nom} — sur quel équipement ?` : "Sur quelle ferme ?"}</DialogDescription>
         </DialogHeader>
         {ferme ? (
           <div className="flex flex-col gap-3">

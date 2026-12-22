@@ -59,11 +59,18 @@ export function useAFaire() {
     },
     [executer, ajouterServeur, profil.nomComplet],
   );
+  /** `attribuer` : en cochant, une ligne que personne n'avait prise passe à mon nom (fiche d'intervention créée dans la foulée). */
   const cocher = useCallback(
-    (ligneId: string, fait: boolean) =>
+    (ligneId: string, fait: boolean, attribuer = false) =>
       executer(
-        (lignes) => lignes.map((l) => (l.id === ligneId ? { ...l, fait, faitPar: fait ? profil.nomComplet : "", faitParId: fait ? profil.id : null, faitLe: fait ? new Date().toISOString() : null } : l)),
-        () => cocherServeur({ data: { ligneId, fait } }),
+        (lignes) =>
+          lignes.map((l) => {
+            if (l.id !== ligneId) return l;
+            const maintenant = new Date().toISOString();
+            const coche = { ...l, fait, faitPar: fait ? profil.nomComplet : "", faitParId: fait ? profil.id : null, faitLe: fait ? maintenant : null };
+            return fait && attribuer && !l.prisParId ? { ...coche, prisParId: profil.id, prisPar: profil.nomComplet, prisLe: maintenant } : coche;
+          }),
+        () => cocherServeur({ data: { ligneId, fait, attribuer } }),
       ),
     [executer, cocherServeur, profil.nomComplet, profil.id],
   );
