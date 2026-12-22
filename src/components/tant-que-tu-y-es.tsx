@@ -1,7 +1,7 @@
 import { Check, ClipboardList } from "lucide-react";
 import { resumeRappels, type EcheanceFerme, type RappelRobot, type TantQueTuYEs } from "@/lib/traite";
 
-const BADGE = "inline-flex items-center whitespace-nowrap rounded-full border border-primary bg-card px-1.5 py-px text-[0.6875rem] font-bold leading-tight text-primary-text";
+const BADGE = "inline-flex items-center whitespace-nowrap rounded-full border border-primary bg-card px-1.5 py-px text-[0.6875rem] font-bold leading-tight text-primary";
 
 function Echeances({ echeances }: { echeances: readonly EcheanceFerme[] }) {
   if (echeances.length === 0) return null;
@@ -96,7 +96,7 @@ export function BandeauTantQueTuYEs({ rappels, faits, onBasculer, disabled }: Pr
                 aria-label={`Fait lors de cette visite : ${r.robot}, ${r.description}`}
                 disabled={disabled}
                 onClick={() => onBasculer(r, !fait)}
-                className={"tap-sm min-h-10 border-2 px-2 text-xs leading-tight " + (fait ? "border-primary bg-primary text-primary-foreground" : "border-primary bg-card text-primary-text hover:bg-secondary")}
+                className={"tap-sm min-h-10 border-2 px-2 text-xs leading-tight " + (fait ? "border-primary bg-primary text-primary-foreground" : "border-primary bg-card text-primary hover:bg-secondary")}
               >
                 <span aria-hidden className={"flex size-5 shrink-0 items-center justify-center rounded border-2 " + (fait ? "border-primary-foreground" : "border-primary")}>
                   {fait && <Check className="size-4" strokeWidth={3} />}

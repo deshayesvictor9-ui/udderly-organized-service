@@ -64,7 +64,7 @@ export function DicteeVocale({ onChamps }: { onChamps: (champs: ChampsDictes) =>
     <section className="flex flex-col gap-1.5" aria-label="Dictée vocale">
       {etat === "ecoute" ? (
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-          <p className="flex min-w-0 items-center gap-2 text-sm font-bold text-destructive-text" role="status">
+          <p className="flex min-w-0 items-center gap-2 text-sm font-bold text-destructive" role="status">
             <span className="relative flex size-3 shrink-0" aria-hidden>
               <span className="absolute inline-flex size-full rounded-full bg-destructive opacity-75 motion-safe:animate-ping" />
               <span className="relative inline-flex size-3 rounded-full bg-destructive" />
@@ -80,7 +80,7 @@ export function DicteeVocale({ onChamps }: { onChamps: (champs: ChampsDictes) =>
       ) : (
         <button
           type="button"
-          className="tap-sm w-full border-2 border-primary bg-card text-primary-text hover:bg-secondary"
+          className="tap-sm w-full border-2 border-primary bg-card text-primary hover:bg-secondary"
           title="Dites le type d'intervention, le temps passé, le problème, les travaux et les pièces changées. Vous relisez avant d'enregistrer."
           onClick={() => void demarrer()}
           disabled={etat !== "repos"}
@@ -90,7 +90,7 @@ export function DicteeVocale({ onChamps }: { onChamps: (champs: ChampsDictes) =>
         </button>
       )}
       {erreur && (
-        <p role="alert" className="flex items-start gap-1.5 rounded-lg border-2 border-destructive bg-destructive/10 px-2 py-1.5 text-sm font-semibold text-destructive-text">
+        <p role="alert" className="flex items-start gap-1.5 rounded-lg border-2 border-destructive bg-destructive/10 px-2 py-1.5 text-sm font-semibold text-destructive">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           {erreur}
         </p>
