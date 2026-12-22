@@ -470,34 +470,43 @@ export type Database = {
       intervention_parts: {
         Row: {
           concession_id: string
+          equipement_id: string | null
           id: string
           intervention_id: string
+          is_warranty_auto: boolean
           part_name: string
           part_ref: string
           quantity: number
           to_reorder: boolean
           under_warranty: boolean
+          warranty_previous_date: string | null
         }
         ComputedFields: never
         Insert: {
           concession_id?: string
+          equipement_id?: string | null
           id?: string
           intervention_id: string
+          is_warranty_auto?: boolean
           part_name?: string
           part_ref: string
           quantity?: number
           to_reorder?: boolean
           under_warranty?: boolean
+          warranty_previous_date?: string | null
         }
         Update: {
           concession_id?: string
+          equipement_id?: string | null
           id?: string
           intervention_id?: string
+          is_warranty_auto?: boolean
           part_name?: string
           part_ref?: string
           quantity?: number
           to_reorder?: boolean
           under_warranty?: boolean
+          warranty_previous_date?: string | null
         }
         Relationships: [
           {
@@ -505,6 +514,13 @@ export type Database = {
             columns: ["concession_id"]
             isOneToOne: false
             referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "intervention_parts_equipement_id_fkey"
+            columns: ["equipement_id"]
+            isOneToOne: false
+            referencedRelation: "equipements"
             referencedColumns: ["id"]
           },
           {
@@ -524,6 +540,7 @@ export type Database = {
           duration_minutes: number | null
           end_time: string | null
           equipement_id: string | null
+          equipement_ids: string[]
           ferme_id: string | null
           id: string
           is_on_call: boolean
@@ -548,6 +565,7 @@ export type Database = {
           duration_minutes?: number | null
           end_time?: string | null
           equipement_id?: string | null
+          equipement_ids?: string[]
           ferme_id?: string | null
           id?: string
           is_on_call?: boolean
@@ -571,6 +589,7 @@ export type Database = {
           duration_minutes?: number | null
           end_time?: string | null
           equipement_id?: string | null
+          equipement_ids?: string[]
           ferme_id?: string | null
           id?: string
           is_on_call?: boolean
