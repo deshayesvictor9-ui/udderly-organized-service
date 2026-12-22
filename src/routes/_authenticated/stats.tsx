@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Loader2, RefreshCw } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Interrupteur } from "@/components/parametres/onglet-alertes";
 import { Page } from "@/components/page";
 import type { ContexteStats } from "@/components/stats/commun";
@@ -67,9 +67,15 @@ function Stats() {
   // plus loin, tout l'historique est chargé par lots, puis gardé en mémoire pour la session.
   const besoin = precedente && precedente.debut < bornes.debut ? precedente.debut : bornes.debut;
   const manque = admin && debutHistorique !== null && (periode === "tout" || besoin < debutHistorique);
+  // `tente` : un chargement s'est terminé ; si l'historique manque encore, c'est qu'il a échoué (bouton Réessayer).
+  const [tente, setTente] = useState(false);
+  const chargerTout = useCallback(() => {
+    setTente(false);
+    void chargerHistoriqueComplet().then(() => setTente(true));
+  }, [chargerHistoriqueComplet]);
   useEffect(() => {
-    if (manque) void chargerHistoriqueComplet();
-  }, [manque, chargerHistoriqueComplet]);
+    if (manque) chargerTout();
+  }, [manque, chargerTout]);
 
   const contexte = useMemo<ContexteStats>(() => {
     const situees = selectionner(interventions, equipements, bornes, archives);
@@ -174,7 +180,7 @@ function Stats() {
 
       {manque ? (
         <div className="panel mt-4 flex flex-col items-center gap-3 p-8 text-center" role="status" aria-live="polite">
-          {chargementHistorique ? (
+          {chargementHistorique || !tente ? (
             <>
               <Loader2 className="size-10 animate-spin text-primary-text" aria-hidden />
               <p className="text-xl font-semibold">Chargement de tout l'historique…</p>
@@ -184,7 +190,7 @@ function Stats() {
             <>
               <p className="text-xl font-semibold">Cette période demande tout l'historique.</p>
               <p className="text-muted-foreground">Il n'a pas pu être chargé. Vérifiez le réseau.</p>
-              <button type="button" className="tap tap-primary" onClick={() => void chargerHistoriqueComplet()}>
+              <button type="button" className="tap tap-primary" onClick={chargerTout}>
                 <RefreshCw className="size-6" aria-hidden />
                 Réessayer
               </button>

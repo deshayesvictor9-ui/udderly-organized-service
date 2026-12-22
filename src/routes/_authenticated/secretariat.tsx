@@ -1,5 +1,5 @@
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
-import { Check, CheckCheck, ClipboardCopy, Eye, Search, ShoppingCart, X } from "lucide-react";
+import { CheckCheck, ClipboardCopy, Eye, Search, ShoppingCart, X } from "lucide-react";
 import { ActionCodial } from "@/components/action-codial";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
