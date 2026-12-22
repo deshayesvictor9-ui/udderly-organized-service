@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { NouvelleInterventionDialog } from "@/components/barre-basse";
 import { styleTeinte } from "@/components/couleur-liste";
 import { Page } from "@/components/page";
+import { ApercuRappels, EncartTantQueTuYEs } from "@/components/tant-que-tu-y-es";
 import { BoutonTournee } from "@/components/tournee";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BoutonYAller } from "@/components/y-aller";
@@ -21,7 +22,7 @@ import {
 import { useAFaire } from "@/lib/a-faire";
 import { deposerDepannage } from "@/lib/brouillon";
 import { useStore } from "@/lib/store";
-import { actionPrise, clesFermes, detecterFermes, fermeCorrespond, fermeReconnue, FILTRE_TECH, LONGUEUR_MAX_A_FAIRE, preneursListe, prenomDe, teinteDe, tourneeDe, vueListe, type LigneAFaire } from "@/lib/traite";
+import { actionPrise, clesFermes, detecterFermes, fermeCorrespond, fermeReconnue, FILTRE_TECH, LONGUEUR_MAX_A_FAIRE, preneursListe, prenomDe, tantQueTuYEs, teinteDe, tourneeDe, vueListe, aujourdhui, type LigneAFaire, type TantQueTuYEs } from "@/lib/traite";
 
 const DESCRIPTION = "Liste dépannage partagée par toute l'équipe : ajouter, prendre, cocher, faire le ménage.";
 
@@ -49,7 +50,7 @@ const ZONE = "focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visi
 const PASTILLE = "inline-flex min-h-9 max-w-full items-center gap-1 rounded-full border-2 px-2.5 text-xs font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring ";
 
 function ListeDepannage() {
-  const { profil, fermes, equipements } = useStore();
+  const { profil, fermes, equipements, rappels } = useStore();
   const { charge, disponible, ecriture, lignes, couleurs, ajouter, cocher, prendre, lierFerme, supprimer, effacerCochees } = useAFaire();
   const { vue = "tout" } = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -86,6 +87,22 @@ function ListeDepannage() {
     }
     return parLigne;
   }, [lignes, cles]);
+  // « Tant que tu y es » : lu en direct sur les robots de chaque ferme de la liste (liée ou reconnue), jamais recopié dans les lignes.
+  const aPenser = useMemo(() => {
+    const jour = aujourdhui();
+    const parFerme = new Map<string, TantQueTuYEs>();
+    const ids = new Set<string>();
+    for (const l of lignes) {
+      const id = l.fait ? null : (l.fermeId ?? suggestions.get(l.id)?.id);
+      if (id) ids.add(id);
+    }
+    if (retenue) ids.add(retenue.id);
+    for (const id of ids) {
+      const ferme = fermeParId.get(id);
+      if (ferme) parFerme.set(id, tantQueTuYEs(ferme, equipements, rappels, jour));
+    }
+    return parFerme;
+  }, [lignes, suggestions, retenue, fermeParId, equipements, rappels]);
   const tournee = useMemo(() => tourneeDe(lignes, profil.id, fermes), [lignes, profil.id, fermes]);
 
   const preneurs = preneursListe(lignes);
@@ -229,6 +246,7 @@ function ListeDepannage() {
               </div>
             )
           )}
+          <EncartTantQueTuYEs infos={aPenser.get(ferme?.id ?? suggeree?.id ?? "")} className="mb-1.5 mr-1" />
           </div>
         )}
         {repere && (
@@ -339,6 +357,7 @@ function ListeDepannage() {
                   </button>
                 </div>
               )}
+              {retenue && <ApercuRappels infos={aPenser.get(retenue.id)} />}
             </form>
           )}
 

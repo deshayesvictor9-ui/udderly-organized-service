@@ -239,7 +239,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                 ))}
               </div>
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2">
                 <label className={LIBELLE}>
                   Date
                   <input id="modif-date" type="date" className="field-sm text-foreground" value={s.date} onChange={(e) => maj("date", e.target.value)} aria-invalid={invalide("date")} aria-required />
@@ -261,14 +261,6 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                     </span>
                   </div>
                 </fieldset>
-                <label className={LIBELLE}>
-                  Heure début
-                  <input type="time" className="field-sm text-foreground" value={s.heureDebut} onChange={(e) => setS((p) => ({ ...p, heureDebut: e.target.value, astreinte: null }))} />
-                </label>
-                <label className={LIBELLE}>
-                  Heure fin
-                  <input type="time" className="field-sm text-foreground" value={s.heureFin} onChange={(e) => setS((p) => ({ ...p, heureFin: e.target.value, astreinte: null }))} />
-                </label>
               </div>
               {!depannage && premier && (
                 <label className={LIBELLE}>
@@ -341,9 +333,22 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
 
               <div className="flex flex-col gap-1.5">
                 <label className={"flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-lg border-2 px-2.5 py-1 text-sm font-bold " + (astreinte ? "border-warning bg-warning-soft text-warning-soft-foreground" : "border-border")}>
-                  Passer en astreinte
+                  Intervention en astreinte
                   <input type="checkbox" role="switch" className="size-6 shrink-0 cursor-pointer accent-primary" checked={astreinte} onChange={(e) => maj("astreinte", e.target.checked)} />
                 </label>
+                {/* Les heures ne servent qu'à l'astreinte ; celles d'un ancien rapport restent visibles pour ne rien perdre. */}
+                {(astreinte || s.heureDebut || s.heureFin) && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className={LIBELLE}>
+                      Heure début
+                      <input type="time" className="field-sm text-foreground" value={s.heureDebut} onChange={(e) => maj("heureDebut", e.target.value)} />
+                    </label>
+                    <label className={LIBELLE}>
+                      Heure fin
+                      <input type="time" className="field-sm text-foreground" value={s.heureFin} onChange={(e) => maj("heureFin", e.target.value)} />
+                    </label>
+                  </div>
+                )}
                 {astreinte && (
                   <p className="text-sm font-semibold leading-snug" role="status">
                     {explicationAstreinte(segmentsAstreinte(s.date, heureDebut || null, heureFin || null, duree), heureDebut || null, heureFin || null)}

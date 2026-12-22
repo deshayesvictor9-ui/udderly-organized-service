@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const etat = vi.hoisted(() => ({ ajouter: vi.fn(), naviguer: vi.fn(), historique: vi.fn() }));
+const etat = vi.hoisted(() => ({ ajouter: vi.fn(), naviguer: vi.fn(), historique: vi.fn(), clore: vi.fn(), rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[] }));
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => etat.naviguer }));
 vi.mock("@/lib/store", () => ({
@@ -17,6 +17,8 @@ vi.mock("@/lib/store", () => ({
     catalogue: [],
     ajouterIntervention: etat.ajouter,
     envoyerPhoto: vi.fn(),
+    rappels: etat.rappels,
+    marquerRappelFait: etat.clore,
   }),
   useHistoriqueDe: (ids: string[]) => {
     etat.historique(ids);
@@ -40,6 +42,8 @@ beforeEach(() => {
   etat.ajouter.mockReset().mockResolvedValue("intervention-1");
   etat.naviguer.mockReset();
   etat.historique.mockReset();
+  etat.clore.mockReset().mockResolvedValue(undefined);
+  etat.rappels = [];
   HTMLElement.prototype.scrollIntoView = vi.fn();
 });
 afterEach(cleanup);
@@ -136,5 +140,76 @@ describe("Nouvelle intervention sur plusieurs robots", () => {
     const [premier, second] = etat.ajouter.mock.calls.map((appel) => appel[0] as { demande: string; equipementIds: string[] });
     expect(second?.demande).toBe(premier?.demande);
     expect(second?.equipementIds).toEqual(["robot-1", "robot-2"]);
+  });
+});
+
+describe("« Tant que tu y es » dans la nouvelle intervention", () => {
+  it("coché « Fait lors de cette visite » : ligne ajoutée au compte-rendu, robot coché, rappel clôturé seulement après l'enregistrement", async () => {
+    etat.rappels = [{ id: "rappel-2", equipementId: "robot-2", description: "Changer le joint vérin bras", auteur: "Paul", date: "2026-12-01" }];
+    const { valider } = await formulairePret();
+    const bandeau = screen.getByRole("region", { name: /Tant que tu y es/ });
+    expect(within(bandeau).getByText("Changer le joint vérin bras")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Robot 2" })).not.toBeChecked();
+
+    const fait = within(bandeau).getByRole("checkbox", { name: /Fait lors de cette visite/ });
+    fireEvent.click(fait);
+    expect(fait).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Robot 2" })).toBeChecked();
+    const compteRendu = screen.getByRole("textbox", { name: "Compte-rendu / Travaux effectués" });
+    expect(compteRendu).toHaveValue("Robot 2 : Changer le joint vérin bras — fait.");
+    expect(etat.clore).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Heures" }), { target: { value: "1" } });
+    fireEvent.click(valider);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Oui" }));
+    await waitFor(() => expect(etat.clore).toHaveBeenCalledExactlyOnceWith("rappel-2"));
+    expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ equipementIds: ["robot-1", "robot-2"], probleme: "Robot 2 : Changer le joint vérin bras — fait." });
+    expect(etat.ajouter.mock.invocationCallOrder[0]).toBeLessThan(etat.clore.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it("décoché : la ligne quitte le compte-rendu et le rappel reste sur le robot ; un envoi échoué ne clôt rien", async () => {
+    etat.rappels = [{ id: "rappel-1", equipementId: "robot-1", description: "Graisser le bras", auteur: "Paul", date: "2026-12-01" }];
+    etat.ajouter.mockRejectedValueOnce(new Error("Réseau coupé"));
+    const { valider } = await formulairePret();
+    const fait = screen.getByRole("checkbox", { name: /Fait lors de cette visite/ });
+    fireEvent.click(fait);
+    completer(valider);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Oui" }));
+    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(valider).toBeEnabled());
+    expect(etat.clore).not.toHaveBeenCalled();
+
+    fireEvent.click(fait);
+    expect(fait).not.toBeChecked();
+    fireEvent.click(valider);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Oui" }));
+    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(2));
+    expect(etat.clore).not.toHaveBeenCalled();
+  });
+
+  it("sans rappel sur la ferme, aucun bandeau", async () => {
+    await formulairePret();
+    expect(screen.queryByRole("region", { name: /Tant que tu y es/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("Heures de début et de fin : seulement pour l'astreinte", () => {
+  it("ne les montre qu'une fois l'astreinte activée, sans champ de motif, et n'enregistre aucune heure hors astreinte", async () => {
+    const { valider } = await formulairePret();
+    // Un mardi : pas d'astreinte détectée.
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-22" } });
+    expect(screen.queryByLabelText("Heure début")).not.toBeInTheDocument();
+    const astreinte = screen.getByRole("switch", { name: "Intervention en astreinte" });
+    fireEvent.click(astreinte);
+    fireEvent.change(screen.getByLabelText("Heure début"), { target: { value: "19:00" } });
+    fireEvent.change(screen.getByLabelText("Heure fin"), { target: { value: "20:30" } });
+    expect(screen.queryByLabelText(/Motif/)).not.toBeInTheDocument();
+    fireEvent.click(astreinte);
+    expect(screen.queryByLabelText("Heure début")).not.toBeInTheDocument();
+
+    completer(valider);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Oui" }));
+    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(1));
+    expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ astreinte: false, heureDebut: null, heureFin: null, dureeMinutes: 60, motifAstreinte: "Contrôle commun des robots" });
   });
 });

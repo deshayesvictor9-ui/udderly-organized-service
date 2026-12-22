@@ -1,11 +1,11 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Camera, ImagePlus, X } from "lucide-react";
+import { Camera, ImagePlus, Loader2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { compresserPhoto } from "@/lib/images";
+import { preparerPhoto } from "@/lib/images";
 import { useLiensPhotos } from "@/lib/store";
-import { PHOTOS_MAX } from "@/lib/traite";
+import { libelleCompression, PHOTO_POIDS_MAX, PHOTOS_MAX } from "@/lib/traite";
 
 /** Photo en plein écran, avec un gros bouton fermer. */
 function PleinEcran({ image, titre, onFermer }: { image: string | null; titre: string; onFermer: () => void }) {
@@ -102,26 +102,33 @@ type Props = {
 
 export function SelecteurPhotos({ photos, onChange, onPreparation, disabled, dejaPrises = 0 }: Props) {
   const fichier = useRef<HTMLInputElement>(null);
-  const [enCours, setEnCours] = useState(false);
+  // Avancement de l'allègement : rang de la photo en cours sur le nombre choisi, null au repos.
+  const [avancement, setAvancement] = useState<{ rang: number; total: number } | null>(null);
+  const enCours = avancement !== null;
   const [ouverte, setOuverte] = useState<string | null>(null);
   const places = PHOTOS_MAX - photos.length - dejaPrises;
 
   async function ajouter(choisis: File[]) {
     if (choisis.length > places) toast.error(`${PHOTOS_MAX} photos au plus par intervention.`);
-    setEnCours(true);
+    const retenus = choisis.slice(0, places);
     onPreparation?.(true);
     const ajoutees: PhotoChoisie[] = [];
-    for (const f of choisis.slice(0, places)) {
-      try {
-        const image = await compresserPhoto(f);
+    try {
+      for (const [n, f] of retenus.entries()) {
+        setAvancement({ rang: n + 1, total: retenus.length });
+        // Allégée avant d'entrer dans le brouillon de l'appareil, donc aussi avant l'envoi.
+        const image = await preparerPhoto(f);
+        if (image.size > PHOTO_POIDS_MAX) {
+          toast.error("Cette photo est trop lourde et n'a pas pu être allégée sur cet appareil : elle n'est pas ajoutée.");
+          continue;
+        }
         ajoutees.push({ id: crypto.randomUUID(), image, apercu: URL.createObjectURL(image) });
-      } catch {
-        toast.error("Cette image n'a pas pu être lue. Essayez une autre photo.");
       }
+    } finally {
+      if (ajoutees.length > 0) onChange((avant) => [...avant, ...ajoutees].slice(0, Math.max(0, PHOTOS_MAX - dejaPrises)));
+      setAvancement(null);
+      onPreparation?.(false);
     }
-    if (ajoutees.length > 0) onChange((avant) => [...avant, ...ajoutees].slice(0, Math.max(0, PHOTOS_MAX - dejaPrises)));
-    setEnCours(false);
-    onPreparation?.(false);
   }
 
   return (
@@ -153,8 +160,8 @@ export function SelecteurPhotos({ photos, onChange, onPreparation, disabled, dej
         </ul>
       )}
       <button type="button" className="tap tap-outline mt-3 w-full" onClick={() => fichier.current?.click()} disabled={disabled || enCours || places <= 0}>
-        <ImagePlus className="size-7 shrink-0" aria-hidden />
-        {enCours ? "Préparation…" : places <= 0 ? `${PHOTOS_MAX} photos au plus` : "Prendre / Ajouter une photo"}
+        {enCours ? <Loader2 className="size-6 shrink-0 animate-spin" aria-hidden /> : <ImagePlus className="size-7 shrink-0" aria-hidden />}
+        <span aria-live="polite">{avancement ? libelleCompression(avancement.rang, avancement.total) : places <= 0 ? `${PHOTOS_MAX} photos au plus` : "Prendre / Ajouter une photo"}</span>
       </button>
       <p className="mt-2 text-sm text-muted-foreground">{dejaPrises > 0 ? "Les photos sont allégées avant l'envoi." : "Les photos sont allégées avant l'envoi et gardées dans le brouillon sur cet appareil."}</p>
       <input

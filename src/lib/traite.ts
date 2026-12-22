@@ -517,8 +517,23 @@ export type Rappel = { id: string; equipementId: string; description: string; au
 
 export const VISITES_CYCLE = 12;
 export const PHOTOS_MAX = 3;
-export const PHOTO_LARGEUR_MAX = 1200;
+/** Plus grande dimension d'une photo après allègement (largeur d'un paysage, hauteur d'un portrait). */
+export const PHOTO_COTE_MAX = 1280;
 export const PHOTO_QUALITE = 0.75;
+/** En dessous de 200 Ko, une photo JPEG est déjà légère : elle est gardée telle quelle. */
+export const PHOTO_POIDS_INTACT = 200 * 1024;
+/** Limite du dossier de photos : au-delà, l'envoi serait refusé. */
+export const PHOTO_POIDS_MAX = 3 * 1024 * 1024;
+
+/** Photo à garder sans la retravailler : JPEG (seul format accepté par le dossier de photos) de moins de 200 Ko. */
+export function photoIntacte(octets: number, type: string): boolean {
+  return octets > 0 && octets < PHOTO_POIDS_INTACT && type === "image/jpeg";
+}
+
+/** Texte de l'indicateur pendant l'allègement : « Compression 2 / 3… » dès qu'il y a plusieurs photos. */
+export function libelleCompression(rang: number, total: number): string {
+  return total > 1 ? `Compression ${Math.min(rang, total)} / ${total}…` : "Préparation…";
+}
 
 export const LIBELLE_TYPE: Record<TypeIntervention, string> = {
   depannage: "Dépannage",
@@ -586,9 +601,9 @@ export function libelleIntervention(i: Pick<Intervention, "type" | "numeroVisite
   return LIBELLE_TYPE[i.type];
 }
 
-/** Taille d'une photo avant envoi : jamais plus de 1200 px de large, proportions gardées, jamais agrandie. */
-export function dimensionsPhoto(largeur: number, hauteur: number, max = PHOTO_LARGEUR_MAX): { largeur: number; hauteur: number } {
-  const echelle = Math.min(1, max / Math.max(largeur, 1));
+/** Taille d'une photo avant envoi : plus grande dimension à 1280 px au plus, proportions gardées, jamais agrandie. */
+export function dimensionsPhoto(largeur: number, hauteur: number, max = PHOTO_COTE_MAX): { largeur: number; hauteur: number } {
+  const echelle = Math.min(1, max / Math.max(largeur, hauteur, 1));
   return { largeur: Math.max(1, Math.round(largeur * echelle)), hauteur: Math.max(1, Math.round(hauteur * echelle)) };
 }
 
@@ -3241,4 +3256,76 @@ export function deplacerOngletBarre(onglets: OngletBarre[], id: OngletBarre, sen
 /** Le « + » se place au milieu : nombre d'onglets à sa gauche. */
 export function positionPlus(nombre: number): number {
   return Math.ceil(nombre / 2);
+}
+
+// ---------------------------------------------------------------------------
+// « Tant que tu y es » : rappels « À prévoir à la prochaine visite » des robots d'une ferme, et échéances en retard
+// ---------------------------------------------------------------------------
+
+/** Un préventif dû dans moins de 15 jours est signalé avec ceux en retard. */
+export const JOURS_ALERTE_PREVENTIF = 15;
+
+export type RappelRobot = { id: string; equipementId: string; robot: string; description: string };
+export type EcheanceFerme = { type: "preventif" | "compresseur" | "optitraite"; libelle: string };
+export type TantQueTuYEs = { rappels: RappelRobot[]; echeances: EcheanceFerme[] };
+
+/**
+ * Ce qu'il y a à faire en passant sur une ferme : les rappels ouverts de ses robots (dans l'ordre des robots),
+ * puis, en second plan, le préventif dû sous 15 jours ou en retard, le compresseur et l'Optitraite en retard.
+ * Rien n'est recopié : la lecture se fait toujours sur les rappels en cours.
+ */
+export function tantQueTuYEs(
+  ferme: Pick<Ferme, "id"> & Partial<Pick<Ferme, "prochainEntretien" | "dernierCompresseur" | "intervalleCompresseur">>,
+  equipements: readonly (Pick<Equipement, "id" | "fermeId" | "nom"> & Partial<Pick<Equipement, "categorie" | "dernierOptitraite">>)[],
+  rappels: readonly Rappel[],
+  jour: string,
+): TantQueTuYEs {
+  const robots = equipements.filter((e) => e.fermeId === ferme.id);
+  const ouverts: RappelRobot[] = robots.flatMap((e) =>
+    rappels.filter((r) => r.equipementId === e.id && r.description.trim()).map((r) => ({ id: r.id, equipementId: e.id, robot: e.nom, description: r.description.trim() })),
+  );
+  const echeances: EcheanceFerme[] = [];
+  const prochain = ferme.prochainEntretien ?? null;
+  if (prochain && preventifEnRetard(prochain, jour)) echeances.push({ type: "preventif", libelle: "Préventif en retard" });
+  else if (prochain && prochain <= ajouterJours(jour, JOURS_ALERTE_PREVENTIF)) echeances.push({ type: "preventif", libelle: "Préventif à prévoir" });
+  if (echeanceCompresseur(ferme.dernierCompresseur, ferme.intervalleCompresseur, jour).statut === "retard") echeances.push({ type: "compresseur", libelle: "Compresseur en retard" });
+  if (robots.some((e) => e.categorie === "Station de traite" && echeanceOptitraite(e.dernierOptitraite, jour).statut === "retard")) echeances.push({ type: "optitraite", libelle: "Optitraite en retard" });
+  return { rappels: ouverts, echeances };
+}
+
+/** Aperçu pendant la frappe : « 1 rappel prochaine visite sur VMS 1 » ; vide sans rappel. */
+export function resumeRappels(rappels: readonly RappelRobot[]): string {
+  if (rappels.length === 0) return "";
+  const robots = [...new Set(rappels.map((r) => r.robot))];
+  return `${rappels.length} rappel${rappels.length > 1 ? "s" : ""} prochaine visite sur ${robots.join(", ")}`;
+}
+
+/** Ligne ajoutée au compte-rendu quand un rappel est coché « Fait lors de cette visite ». */
+export function ligneRappelFait(r: Pick<RappelRobot, "robot" | "description">): string {
+  return `${r.robot} : ${r.description.replace(/\s+/g, " ").trim()} — fait.`;
+}
+
+const lignesDe = (texte: string) => texte.split("\n").map((l) => l.trim());
+
+/** Ajoute la ligne à la fin du compte-rendu, sauf si elle y est déjà. */
+export function avecLigne(texte: string, ligne: string): string {
+  if (lignesDe(texte).includes(ligne.trim())) return texte;
+  const avant = texte.trimEnd();
+  return avant ? `${avant}\n${ligne.trim()}` : ligne.trim();
+}
+
+/** Retire la ligne du compte-rendu (case décochée) ; le reste du texte n'est pas touché. */
+export function sansLigne(texte: string, ligne: string): string {
+  if (!lignesDe(texte).includes(ligne.trim())) return texte;
+  return texte
+    .split("\n")
+    .filter((l) => l.trim() !== ligne.trim())
+    .join("\n")
+    .trimEnd();
+}
+
+/** Rappels à clôturer une fois l'intervention enregistrée : ceux cochés qui sont encore ouverts sur la ferme. */
+export function rappelsAClore(coches: readonly string[], ouverts: readonly Pick<RappelRobot, "id">[]): string[] {
+  const encore = new Set(ouverts.map((r) => r.id));
+  return [...new Set(coches)].filter((id) => encore.has(id));
 }

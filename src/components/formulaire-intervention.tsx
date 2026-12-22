@@ -8,6 +8,7 @@ import { ChoixRobots } from "@/components/choix-robots";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { SelecteurPieces } from "@/components/pieces-intervention";
+import { BandeauTantQueTuYEs } from "@/components/tant-que-tu-y-es";
 import { cibleFerme, cleBrouillon as cle } from "@/lib/brouillon";
 import { garderPhotosBrouillon, lirePhotosBrouillon } from "@/lib/photos-brouillon";
 import { useHistoriqueDe, useStore } from "@/lib/store";
@@ -25,6 +26,11 @@ import {
   finGarantie,
   piecesAEnregistrer,
   tableRemplacements,
+  tantQueTuYEs,
+  ligneRappelFait,
+  avecLigne,
+  sansLigne,
+  rappelsAClore,
   minutesDeHeure,
   segmentsAstreinte,
   completerDesignations,
@@ -35,6 +41,7 @@ import {
   type ChampObligatoire,
   type ContextePieces,
   type Piece,
+  type RappelRobot,
   type TypeIntervention,
 } from "@/lib/traite";
 
@@ -58,7 +65,6 @@ type Brouillon = {
   heureFin: string;
   /** Interrupteur "Passer en astreinte" réglé à la main ; null = suit la détection automatique. */
   astreinte: boolean | null;
-  motifAstreinte: string;
   /** Précision facultative d'une intervention « Autre (hors robot) ». */
   autreLibelle: string;
   /** Robots cochés : une seule fiche les porte tous. */
@@ -71,6 +77,8 @@ type Brouillon = {
   demande: string;
   /** Un envoi a échoué (pas de réseau) : le rapport est signalé « en attente » sur l'accueil. */
   nonEnvoye?: boolean;
+  /** Rappels « À prévoir » cochés « Fait lors de cette visite » : clôturés sur leur robot une fois la fiche enregistrée. */
+  rappelsFaits: string[];
   /** Formulaire ouvert depuis la Liste dépannage : le compte-rendu vient du texte de la ligne. */
   depuisListe?: boolean;
 };
@@ -90,12 +98,12 @@ const VIDE: Brouillon = {
   heureDebut: "",
   heureFin: "",
   astreinte: null,
-  motifAstreinte: "",
   autreLibelle: "",
   equipementIds: [],
   autre: false,
   clientPresent: null,
   demande: "",
+  rappelsFaits: [],
 };
 
 const ID_CHAMP: Record<ChampObligatoire, string> = { clientPresent: "champ-client-present", ferme: "champ-equipement", equipement: "champ-equipement", date: "champ-date", technicien: "champ-technicien", temps: "champ-heures", compteRendu: "champ-compte-rendu" };
@@ -105,12 +113,13 @@ const SECTION = "text-xs font-bold uppercase tracking-wide text-muted-foreground
 
 /**
  * Formulaire « Nouvelle intervention », compact et rangé du plus important au moins important : ferme, robots
- * (un ou plusieurs, et / ou « Autre (hors robot) »), date / temps / type, compte-rendu, puis pièces, photos et options.
+ * (un ou plusieurs, et / ou « Autre (hors robot) »), type / date / temps, « Tant que tu y es », compte-rendu, puis pièces,
+ * photos, compléments et astreinte (les heures de début et de fin n'existent que pour l'astreinte).
  * Une seule fiche est enregistrée pour tous les robots cochés ; chaque pièce est rattachée à l'un d'eux.
  * Le brouillon reste rattaché à la cible d'ouverture (robot ou ferme) et conserve toute la sélection sur l'appareil.
  */
 export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: string; equipementId: string | null }) {
-  const { equipements, fermes, ajouterIntervention, envoyerPhoto, profil, catalogue } = useStore();
+  const { equipements, fermes, ajouterIntervention, envoyerPhoto, profil, catalogue, rappels, marquerRappelFait } = useStore();
   /** Cible du brouillon : l'équipement d'ouverture, ou la ferme pour « Autre (hors robot) ». */
   const cible = equipementId ?? cibleFerme(fermeId);
   // Champs obligatoires signalés en rouge après une tentative de validation.
@@ -163,6 +172,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         depart.autre = typeof depart.autre === "boolean" ? depart.autre : !equipementId;
         if (!Array.isArray(depart.pieces)) depart.pieces = [];
         if (typeof depart.clientPresent !== "boolean") depart.clientPresent = null;
+        depart.rappelsFaits = Array.isArray(depart.rappelsFaits) ? depart.rappelsFaits.filter((id): id is string => typeof id === "string") : [];
         // Brouillons, copies et dictées d'avant le champ unique : problème et travaux sont réunis dans le compte-rendu.
         depart.probleme = texteCompteRendu({ probleme: String(depart.probleme ?? ""), travaux: String(depart.travaux ?? "") });
         depart.travaux = "";
@@ -203,19 +213,35 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const visiteProposee = memeEntretien ?? ferme.prochainKit ?? prochaineVisite(interventions);
   const visite = b.visite && b.visite >= 1 && b.visite <= VISITES_CYCLE ? b.visite : visiteProposee;
 
-  // Astreinte : détectée d'après le jour et les heures, mais le technicien garde la main sur l'interrupteur.
-  const heureDebut = minutesDeHeure(b.heureDebut) !== null ? b.heureDebut : null;
-  const heureFin = minutesDeHeure(b.heureFin) !== null ? b.heureFin : null;
+  // Astreinte : détectée d'après le jour (et les heures déjà saisies), mais le technicien garde la main sur l'interrupteur.
+  const debutSaisi = minutesDeHeure(b.heureDebut) !== null ? b.heureDebut : null;
+  const finSaisie = minutesDeHeure(b.heureFin) !== null ? b.heureFin : null;
+  const astreinteAuto = astreinteDetectee(jour, debutSaisi, finSaisie);
+  const astreinte = b.astreinte ?? astreinteAuto;
+  // Les heures de début et de fin ne servent qu'à l'astreinte : hors astreinte, elles ne sont ni affichées ni enregistrées.
+  const heureDebut = astreinte ? debutSaisi : null;
+  const heureFin = astreinte ? finSaisie : null;
   const dureeSaisie = (Number(b.heures) || 0) * 60 + (Number(b.minutes) || 0);
   // Dépannage : la durée saisie, sinon celle que donnent les heures de début et de fin. Préventif : jamais de temps passé (on y reste la journée).
   const dureeRetenue = depannage ? dureeSaisie || (dureeHoraire(heureDebut, heureFin) ?? 0) : null;
-  const astreinteAuto = astreinteDetectee(jour, heureDebut, heureFin);
-  const astreinte = b.astreinte ?? astreinteAuto;
   const portions = astreinte ? segmentsAstreinte(jour, heureDebut, heureFin, dureeRetenue) : [];
 
   // Pièces : rattachées à un robot coché ; la garantie (constructeur, ou pièce de moins d'un an sur ce robot) suit le robot et la date.
   const contexte: ContextePieces = { robots: robotsSelectionnes, autre: b.autre, date: jour, historique: interventions, remplacements };
   const sousGarantieConstructeur = robotsSelectionnes.filter((e) => sousGarantie(e.miseEnRoute, jour));
+
+  // « Tant que tu y es » : rappels ouverts sur les robots de la ferme, lus en direct.
+  const aPenser = tantQueTuYEs(ferme, equipements, rappels, jour).rappels;
+  function basculerRappel(r: RappelRobot, fait: boolean) {
+    const ligne = ligneRappelFait(r);
+    setB((p) => ({
+      ...p,
+      rappelsFaits: fait ? [...new Set([...p.rappelsFaits, r.id])] : p.rappelsFaits.filter((id) => id !== r.id),
+      probleme: fait ? avecLigne(p.probleme, ligne) : sansLigne(p.probleme, ligne),
+      // Le robot du rappel fait partie de l'intervention.
+      equipementIds: fait && !p.equipementIds.includes(r.equipementId) ? [...p.equipementIds, r.equipementId] : p.equipementIds,
+    }));
+  }
 
   const maj = <K extends keyof Brouillon>(champ: K, valeur: Brouillon[K]) => setB((p) => ({ ...p, [champ]: valeur }));
   function effacer() {
@@ -291,7 +317,8 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         astreinte,
         heureDebut,
         heureFin,
-        motifAstreinte: (b.motifAstreinte.trim() || b.probleme.trim()).slice(0, 200),
+        // Le motif de la feuille d'astreinte est le compte-rendu : rien à ressaisir.
+        motifAstreinte: b.probleme.trim().slice(0, 200),
         demande: b.demande,
       });
     } catch {
@@ -299,6 +326,12 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       toast.error("Pas de réseau ? L'intervention n'a pas été envoyée. Votre brouillon est conservé, réessayez plus tard.");
       setEnvoi(false);
       return;
+    }
+    // L'intervention est enregistrée : les rappels cochés « Fait lors de cette visite » et encore ouverts sont clôturés sur leur robot.
+    const aClore = profil.inspection ? [] : rappelsAClore(b.rappelsFaits, aPenser);
+    if (aClore.length > 0) {
+      const clotures = await Promise.allSettled(aClore.map((rappel) => marquerRappelFait(rappel)));
+      if (clotures.some((c) => c.status === "rejected")) toast.warning("Intervention enregistrée, mais un rappel « À prévoir » n'a pas pu être retiré : marquez-le fait sur la fiche du robot.", { duration: 12000 });
     }
     effacer();
     void garderPhotosBrouillon(cle(cible), []);
@@ -333,8 +366,8 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       </p>
 
       <form onSubmit={enregistrer} noValidate className="mt-2 flex flex-col gap-3 pb-8">
-        {/* 1. L'essentiel, sans défiler : ferme, robots, date / temps / type, compte-rendu. */}
-        <section className="panel flex flex-col gap-2.5 p-3" aria-label="Ferme, robots et compte-rendu">
+        {/* 1. Où, quoi, quand. */}
+        <section className="panel flex flex-col gap-2.5 p-3" aria-label="Ferme, robots, type et date">
           <p className="text-sm leading-snug">
             <span className={SECTION}>Ferme </span>
             <span className="font-display text-lg font-bold">{ferme.nom}</span>
@@ -361,7 +394,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
             ))}
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2">
             <label className={LIBELLE}>
               Date
               <input id="champ-date" type="date" className="field-sm text-foreground" value={b.date} onChange={(e) => maj("date", e.target.value)} aria-invalid={invalide("date")} aria-required />
@@ -384,32 +417,29 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
                   </span>
                 </div>
               </fieldset>
-            ) : premier ? (
-              <label className={LIBELLE}>
-                Visite (1 à {VISITES_CYCLE})
-                <select className="field-sm text-foreground" value={visite} onChange={(e) => maj("visite", Number(e.target.value))}>
-                  {Array.from({ length: VISITES_CYCLE }, (_, n) => n + 1).map((n) => (
-                    <option key={n} value={n}>
-                      Visite {n}
-                      {n === visiteProposee ? " (suite)" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
             ) : (
-              <span />
+              premier && (
+                <label className={LIBELLE}>
+                  Visite (1 à {VISITES_CYCLE})
+                  <select className="field-sm text-foreground" value={visite} onChange={(e) => maj("visite", Number(e.target.value))}>
+                    {Array.from({ length: VISITES_CYCLE }, (_, n) => n + 1).map((n) => (
+                      <option key={n} value={n}>
+                        Visite {n}
+                        {n === visiteProposee ? " (suite)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )
             )}
-            <label className={LIBELLE}>
-              Heure début
-              <input type="time" className="field-sm text-foreground" value={b.heureDebut} onChange={(e) => maj("heureDebut", e.target.value)} />
-            </label>
-            <label className={LIBELLE}>
-              Heure fin
-              <input type="time" className="field-sm text-foreground" value={b.heureFin} onChange={(e) => maj("heureFin", e.target.value)} />
-            </label>
           </div>
-          {depannage && <p className="-mt-1 text-xs text-muted-foreground">Temps passé, ou heures de début et de fin.</p>}
+        </section>
 
+        {/* 2. Ce qui était déjà à prévoir sur les robots de cette ferme. */}
+        <BandeauTantQueTuYEs rappels={aPenser} faits={b.rappelsFaits} onBasculer={basculerRappel} disabled={envoi || Boolean(profil.inspection)} />
+
+        {/* 3. Le rapport. */}
+        <section className="panel flex flex-col gap-2 p-3" aria-label="Compte-rendu">
           <label className={LIBELLE}>
             Compte-rendu / Travaux effectués
             <textarea
@@ -423,6 +453,12 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
               aria-required
             />
           </label>
+          {!depannage && (
+            <label className={LIBELLE}>
+              Remarques complémentaires (optionnel)
+              <textarea className="field-sm min-h-16 text-foreground" value={b.remarques} onChange={(e) => maj("remarques", e.target.value)} />
+            </label>
+          )}
         </section>
 
         <DicteeVocale
@@ -434,7 +470,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
           }}
         />
 
-        {/* 2. Fréquent, facultatif : les pièces, chacune rattachée à son robot. */}
+        {/* 4. Les pièces, chacune rattachée à son robot. */}
         <section className="panel p-3" aria-labelledby="titre-pieces">
           <h2 id="titre-pieces" className={SECTION}>
             Pièces remplacées{b.pieces.length > 0 ? ` (${b.pieces.length})` : ""}
@@ -450,17 +486,12 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
           <SelecteurPieces pieces={b.pieces} onChange={(pieces) => setB((p) => ({ ...p, pieces }))} garantie={false} contexte={contexte} />
         </section>
 
-        {/* 3. Optionnel : photos, remarques, rappel, astreinte, technicien. */}
+        {/* 5. Les photos. */}
         <SelecteurPhotos photos={photos} onChange={setPhotos} onPreparation={setPreparation} disabled={envoi || !photosChargees} />
 
-        <section className="panel flex flex-col gap-2.5 p-3" aria-label="Compléments">
-          {!depannage && (
-            <label className={LIBELLE}>
-              Remarques complémentaires (maintenance)
-              <textarea className="field-sm min-h-16 text-foreground" value={b.remarques} onChange={(e) => maj("remarques", e.target.value)} />
-            </label>
-          )}
-          {premier && (
+        {/* 6. Pour la suite : ce qu'il restera à faire sur le robot. */}
+        {premier && (
+          <section className="panel p-3" aria-label="À prévoir à la prochaine visite">
             <label className={LIBELLE}>
               À prévoir à la prochaine visite (optionnel)
               <textarea
@@ -472,26 +503,36 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
               />
               <span className="font-normal">Épinglé sur la fiche {robotsSelectionnes.length > 1 ? "de chaque robot coché" : "du robot"} jusqu'à ce qu'il soit marqué fait.</span>
             </label>
-          )}
+          </section>
+        )}
 
+        {/* 7. Astreinte : le seul cas où les heures de début et de fin comptent. */}
+        <section className="panel flex flex-col gap-2 p-3" aria-label="Astreinte">
           <label className={"flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-lg border-2 px-2.5 py-1 text-sm font-bold " + (astreinte ? "border-warning bg-warning-soft text-warning-soft-foreground" : "border-border")}>
-            Passer en astreinte
+            Intervention en astreinte
             <input type="checkbox" role="switch" className="size-6 shrink-0 cursor-pointer accent-primary" checked={astreinte} onChange={(e) => maj("astreinte", e.target.checked)} />
           </label>
-          {b.astreinte === null && astreinteAuto && <p className="-mt-1 text-xs text-muted-foreground">Coché automatiquement : samedi, dimanche, ou horaires hors 8h–17h. Vous pouvez le décocher.</p>}
           {astreinte && (
             <>
-              <p className="text-sm font-semibold leading-snug" role="status">
+              <div className="grid grid-cols-2 gap-2">
+                <label className={LIBELLE}>
+                  Heure début
+                  <input type="time" className="field-sm text-foreground" value={b.heureDebut} onChange={(e) => maj("heureDebut", e.target.value)} />
+                </label>
+                <label className={LIBELLE}>
+                  Heure fin
+                  <input type="time" className="field-sm text-foreground" value={b.heureFin} onChange={(e) => maj("heureFin", e.target.value)} />
+                </label>
+              </div>
+              <p className="text-xs leading-snug text-muted-foreground" role="status">
+                {b.astreinte === null && astreinteAuto ? "Coché automatiquement (week-end ou hors 8h–17h). " : ""}
                 {explicationAstreinte(portions, heureDebut, heureFin)}
               </p>
-              <label className={LIBELLE}>
-                Motif sur la feuille d'astreinte (optionnel)
-                <input className="field-sm text-foreground" value={b.motifAstreinte} onChange={(e) => maj("motifAstreinte", e.target.value)} maxLength={200} placeholder="Par défaut : le compte-rendu" />
-                <span className="font-normal">La ligne reste modifiable ensuite dans « Astreinte ».</span>
-              </label>
             </>
           )}
+        </section>
 
+        <section className="panel p-3" aria-label="Technicien">
           <label className={LIBELLE}>
             Technicien
             <input className="field-sm text-foreground" value={b.technicien} onChange={(e) => maj("technicien", e.target.value)} autoComplete="name" id="champ-technicien" aria-invalid={invalide("technicien")} aria-required />

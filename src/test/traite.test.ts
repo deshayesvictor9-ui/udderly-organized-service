@@ -584,13 +584,70 @@ describe("cycle des 12 visites de maintenance préventive", () => {
 });
 
 describe("photos d'intervention", () => {
-  it("réduit à 1200 px de large au plus, sans déformer ni agrandir", async () => {
+  it("ramène la plus grande dimension à 1280 px au plus, sans déformer, tourner ni agrandir", async () => {
     const { dimensionsPhoto, PHOTOS_MAX, PHOTO_QUALITE } = await import("@/lib/traite");
-    expect(dimensionsPhoto(4000, 3000)).toEqual({ largeur: 1200, hauteur: 900 });
-    expect(dimensionsPhoto(3000, 4000)).toEqual({ largeur: 1200, hauteur: 1600 });
+    expect(dimensionsPhoto(4000, 3000)).toEqual({ largeur: 1280, hauteur: 960 });
+    expect(dimensionsPhoto(3000, 4000)).toEqual({ largeur: 960, hauteur: 1280 });
+    expect(dimensionsPhoto(1280, 720)).toEqual({ largeur: 1280, hauteur: 720 });
     expect(dimensionsPhoto(800, 600)).toEqual({ largeur: 800, hauteur: 600 });
     expect(PHOTOS_MAX).toBe(3);
     expect(PHOTO_QUALITE).toBe(0.75);
+  });
+
+  it("garde telle quelle une photo de moins de 200 Ko, et annonce l'avancement quand il y en a plusieurs", async () => {
+    const { photoIntacte, libelleCompression } = await import("@/lib/traite");
+    expect(photoIntacte(150 * 1024, "image/jpeg")).toBe(true);
+    expect(photoIntacte(200 * 1024, "image/jpeg")).toBe(false);
+    expect(photoIntacte(5 * 1024 * 1024, "image/jpeg")).toBe(false);
+    expect(libelleCompression(2, 3)).toBe("Compression 2 / 3…");
+    expect(libelleCompression(1, 1)).toBe("Préparation…");
+  });
+});
+
+describe("« Tant que tu y es »", () => {
+  const FERME: { id: string; prochainEntretien: string | null; dernierCompresseur: string | null; intervalleCompresseur: number } = { id: "f1", prochainEntretien: null, dernierCompresseur: null, intervalleCompresseur: 1 };
+  const ROBOTS = [
+    { id: "r1", fermeId: "f1", nom: "VMS 1", categorie: "Station de traite" as const, dernierOptitraite: null },
+    { id: "r2", fermeId: "f1", nom: "VMS 2", categorie: "Station de traite" as const, dernierOptitraite: null },
+    { id: "r9", fermeId: "f2", nom: "VMS 9", categorie: "Station de traite" as const, dernierOptitraite: null },
+  ];
+  const rappel = (id: string, equipementId: string, description: string) => ({ id, equipementId, description, auteur: "Victor", date: "2026-12-01" });
+
+  it("liste les rappels ouverts des robots de la ferme, avec le nom du robot, et ignore les autres fermes et les rappels vides", async () => {
+    const { tantQueTuYEs, resumeRappels } = await import("@/lib/traite");
+    const infos = tantQueTuYEs(FERME, ROBOTS, [rappel("a", "r2", "Graisser le bras"), rappel("b", "r1", "Changer le joint vérin bras"), rappel("c", "r9", "Autre ferme"), rappel("d", "r1", "  ")], "2026-12-22");
+    expect(infos.rappels).toEqual([
+      { id: "b", equipementId: "r1", robot: "VMS 1", description: "Changer le joint vérin bras" },
+      { id: "a", equipementId: "r2", robot: "VMS 2", description: "Graisser le bras" },
+    ]);
+    expect(infos.echeances).toEqual([]);
+    expect(resumeRappels(infos.rappels.slice(0, 1))).toBe("1 rappel prochaine visite sur VMS 1");
+    expect(resumeRappels(infos.rappels)).toBe("2 rappels prochaine visite sur VMS 1, VMS 2");
+    expect(resumeRappels([])).toBe("");
+  });
+
+  it("signale le préventif dû dans moins de 15 jours ou en retard, le compresseur et l'Optitraite en retard", async () => {
+    const { tantQueTuYEs } = await import("@/lib/traite");
+    const libelles = (ferme: Partial<typeof FERME>, robots: { id: string; fermeId: string; nom: string; categorie: "Station de traite"; dernierOptitraite: string | null }[] = ROBOTS) => tantQueTuYEs({ ...FERME, ...ferme }, robots, [], "2026-12-22").echeances.map((e) => e.libelle);
+    expect(libelles({ prochainEntretien: "2027-01-05" })).toEqual(["Préventif à prévoir"]);
+    expect(libelles({ prochainEntretien: "2027-01-20" })).toEqual([]);
+    expect(libelles({ prochainEntretien: "2026-10-10" })).toEqual(["Préventif en retard"]);
+    expect(libelles({ dernierCompresseur: "2025-06-01" })).toEqual(["Compresseur en retard"]);
+    expect(libelles({ dernierCompresseur: "2026-06-01" })).toEqual([]);
+    expect(libelles({}, [{ ...ROBOTS[0]!, dernierOptitraite: "2025-01-10" }])).toEqual(["Optitraite en retard"]);
+  });
+
+  it("ajoute une seule fois la ligne du rappel fait au compte-rendu, la retire si on décoche, et ne clôt que les rappels encore ouverts", async () => {
+    const { ligneRappelFait, avecLigne, sansLigne, rappelsAClore } = await import("@/lib/traite");
+    const ligne = ligneRappelFait({ robot: "VMS 1", description: "Changer le joint\nvérin bras" });
+    expect(ligne).toBe("VMS 1 : Changer le joint vérin bras — fait.");
+    const texte = avecLigne("Capteur remplacé.", ligne);
+    expect(texte).toBe("Capteur remplacé.\nVMS 1 : Changer le joint vérin bras — fait.");
+    expect(avecLigne(texte, ligne)).toBe(texte);
+    expect(avecLigne("", ligne)).toBe(ligne);
+    expect(sansLigne(texte, ligne)).toBe("Capteur remplacé.");
+    expect(sansLigne("Autre texte", ligne)).toBe("Autre texte");
+    expect(rappelsAClore(["a", "a", "z"], [{ id: "a" }, { id: "b" }])).toEqual(["a"]);
   });
 });
 

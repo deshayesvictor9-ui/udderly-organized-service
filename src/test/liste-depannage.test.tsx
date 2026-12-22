@@ -6,7 +6,7 @@ const FERMES = [
   { id: "f-breton", nom: "GAEC LE BRETON", commune: "Vire", adresse: "1 rue du Lait, 14500 Vire", secteur: "" },
   { id: "f-vesquerie", nom: "DE LA VESQUERIE", commune: "Sartilly", adresse: "La Vesquerie, 50530 Sartilly", secteur: "" },
 ];
-const etat = vi.hoisted(() => ({ supprimer: vi.fn(), ajouter: vi.fn(), lierFerme: vi.fn(), cocher: vi.fn(), naviguer: vi.fn(), equipements: [] as { id: string; nom: string; fermeId: string }[], prisParId: null as string | null, fermeId: null as string | null, contenu: "Ferme Martin — bras bloqué", ecriture: true, fait: false, pathname: "/a-faire", inspection: false }));
+const etat = vi.hoisted(() => ({ supprimer: vi.fn(), ajouter: vi.fn(), lierFerme: vi.fn(), cocher: vi.fn(), naviguer: vi.fn(), equipements: [] as { id: string; nom: string; fermeId: string }[], rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[], prisParId: null as string | null, fermeId: null as string | null, contenu: "Ferme Martin — bras bloqué", ecriture: true, fait: false, pathname: "/a-faire", inspection: false }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: { component: ComponentType }) => ({ options, useSearch: () => ({}), useNavigate: () => etat.naviguer }),
   Link: () => null,
@@ -14,7 +14,7 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({}),
   useNavigate: () => etat.naviguer,
 }));
-vi.mock("@/lib/store", () => ({ useStore: () => ({ profil: { id: "victor", nomComplet: "Victor Deshayes", role: "tech", inspection: etat.inspection }, fermes: FERMES, equipements: etat.equipements }) }));
+vi.mock("@/lib/store", () => ({ useStore: () => ({ profil: { id: "victor", nomComplet: "Victor Deshayes", role: "tech", inspection: etat.inspection }, fermes: FERMES, equipements: etat.equipements, rappels: etat.rappels }) }));
 vi.mock("@/lib/preferences", () => ({ usePreferences: () => ({ preferences: {} }) }));
 vi.mock("@/lib/chat", () => ({ useChat: () => ({ totalNonLus: 0 }) }));
 vi.mock("@/components/chat", () => ({ PastilleNonLus: () => null }));
@@ -35,6 +35,7 @@ beforeEach(() => {
   etat.cocher.mockReset().mockResolvedValue(undefined);
   etat.naviguer.mockReset();
   etat.equipements = [];
+  etat.rappels = [];
   window.localStorage.clear();
   etat.prisParId = null; etat.fermeId = null; etat.contenu = "Ferme Martin — bras bloqué";
   HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -202,5 +203,46 @@ describe("Case Fait : passerelle vers la fiche d'intervention", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Remettre à faire « Ferme Martin — bras bloqué »" }));
     expect(screen.getByRole("alertdialog", { name: "Remettre ce dépannage dans la liste ?" })).toBeInTheDocument();
     expect(etat.cocher).not.toHaveBeenCalled();
+  });
+});
+
+describe("« Tant que tu y es » dans la Liste dépannage", () => {
+  const ROBOT = { id: "vms-1", nom: "VMS 1", fermeId: "f-breton" };
+  const RAPPEL = { id: "rappel-1", equipementId: "vms-1", description: "Changer le joint vérin bras", auteur: "Paul", date: "2026-12-01" };
+
+  it("affiche sous le dépannage les rappels des robots de la ferme liée, lus en direct", () => {
+    etat.fermeId = "f-breton";
+    etat.equipements = [ROBOT];
+    etat.rappels = [RAPPEL];
+    const { rerender } = render(<Liste />);
+    const encart = screen.getByRole("note", { name: "Tant que tu y es" });
+    expect(encart).toHaveTextContent("Tant que tu y es :");
+    expect(encart).toHaveTextContent("VMS 1 : Changer le joint vérin bras");
+
+    // Un collègue termine le rappel : l'encart disparaît, sans rien toucher à la ligne.
+    etat.rappels = [];
+    rerender(<Liste />);
+    expect(screen.queryByRole("note", { name: "Tant que tu y es" })).not.toBeInTheDocument();
+    expect(etat.ajouter).not.toHaveBeenCalled();
+  });
+
+  it("vaut aussi pour une ferme seulement reconnue dans le texte, et prévient pendant la frappe", () => {
+    etat.contenu = "Le Breton : bras bloqué";
+    etat.equipements = [ROBOT];
+    etat.rappels = [RAPPEL];
+    render(<Liste />);
+    expect(screen.getByRole("note", { name: "Tant que tu y es" })).toHaveTextContent("VMS 1 : Changer le joint vérin bras");
+    fireEvent.change(screen.getByRole("textbox", { name: "Dépannage à faire" }), { target: { value: "Vesquerie alarme" } });
+    expect(screen.queryByText(/rappel prochaine visite/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "Dépannage à faire" }), { target: { value: "Le Breton alarme vide" } });
+    expect(screen.getByText("1 rappel prochaine visite sur VMS 1")).toBeInTheDocument();
+  });
+
+  it("ne montre rien pour une ferme sans rappel ni échéance", () => {
+    etat.fermeId = "f-vesquerie";
+    etat.equipements = [ROBOT];
+    etat.rappels = [RAPPEL];
+    render(<Liste />);
+    expect(screen.queryByRole("note", { name: "Tant que tu y es" })).not.toBeInTheDocument();
   });
 });

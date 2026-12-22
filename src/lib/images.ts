@@ -1,4 +1,4 @@
-import { dimensionsPhoto, PHOTO_QUALITE } from "./traite";
+import { dimensionsPhoto, PHOTO_QUALITE, photoIntacte } from "./traite";
 
 // Outils image du navigateur : préparation du logo avant envoi et lecture pour le PDF.
 
@@ -27,7 +27,7 @@ export async function imageEnPng(fichier: Blob, cote = 600): Promise<Blob> {
   }
 }
 
-/** Compresse une photo avant envoi : 1200 px de large au plus, JPEG qualité 0,75 (orientation du téléphone respectée). */
+/** Redessine une photo en JPEG qualité 0,75, plus grande dimension à 1280 px au plus (proportions et orientation du téléphone respectées). */
 export async function compresserPhoto(fichier: Blob): Promise<Blob> {
   const url = URL.createObjectURL(fichier);
   try {
@@ -52,6 +52,21 @@ export async function compresserPhoto(fichier: Blob): Promise<Blob> {
     );
   } finally {
     URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * Allège une photo avant le brouillon hors ligne et avant l'envoi : une photo JPEG déjà légère est gardée telle quelle,
+ * les autres sont redessinées ; un format illisible par le navigateur rend le fichier d'origine, sans jamais bloquer.
+ */
+export async function preparerPhoto(fichier: Blob): Promise<Blob> {
+  if (photoIntacte(fichier.size, fichier.type)) return fichier;
+  try {
+    const allegee = await compresserPhoto(fichier);
+    // Un JPEG déjà bien compressé peut ressortir plus lourd : l'original est alors le meilleur choix.
+    return fichier.type === "image/jpeg" && allegee.size >= fichier.size ? fichier : allegee;
+  } catch {
+    return fichier;
   }
 }
 
