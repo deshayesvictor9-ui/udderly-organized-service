@@ -39,7 +39,7 @@ export const Route = createFileRoute("/_authenticated/a-faire")({
 
 const ECHEC = "Action impossible. Vérifiez le réseau et réessayez.";
 const signaler = (e: unknown) => void toast.error(e instanceof Error && e.message ? e.message : ECHEC, { id: "a-faire" });
-const PUCE = "flex min-h-12 items-center gap-2 rounded-full border-2 px-4 py-1.5 font-display text-lg font-bold leading-tight focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring ";
+const PUCE = "flex min-h-11 items-center gap-1.5 rounded-full border-2 px-3 py-1 font-display text-sm font-bold leading-tight focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring ";
 const ZONE = "focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring";
 
 function ListeDepannage() {
@@ -53,6 +53,7 @@ function ListeDepannage() {
   // Confirmations : remettre à faire une ligne cochée, reprendre le dépannage d'un collègue.
   const [aRemettre, setARemettre] = useState<LigneAFaire | null>(null);
   const [aReprendre, setAReprendre] = useState<LigneAFaire | null>(null);
+  const [aSupprimer, setASupprimer] = useState<LigneAFaire | null>(null);
 
   const preneurs = preneursListe(lignes);
   // Un filtre sur un technicien qui n'a plus rien de pris retombe sur « Tout ».
@@ -80,7 +81,7 @@ function ListeDepannage() {
   }
 
   const badge = (id: string | null, nom: string, prefixe = "") => (
-    <span style={styleTeinte(teinteDe(id, couleurs))} className="teinte teinte-badge inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-bold">
+    <span style={styleTeinte(teinteDe(id, couleurs))} className="teinte teinte-badge inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-bold">
       <span aria-hidden className="teinte-point size-2.5 shrink-0 rounded-full" />
       <span className="truncate">
         {prefixe}
@@ -97,8 +98,8 @@ function ListeDepannage() {
     const action = actionPrise(l, profil.id);
     const texteLigne = (
       <span className="min-w-0">
-        <span className={"block break-words text-lg leading-snug " + (l.fait ? "text-muted-foreground line-through" : "font-semibold")}>{l.contenu}</span>
-        {!l.fait && l.creePar && <span className="block truncate text-sm text-muted-foreground">Ajouté par {l.creePar}</span>}
+        <span className={"block break-words text-base leading-tight " + (l.fait ? "text-muted-foreground line-through" : "font-semibold")}>{l.contenu}</span>
+        {!l.fait && l.creePar && <span className="block truncate text-xs text-muted-foreground">Ajouté par {l.creePar}</span>}
       </span>
     );
     return (
@@ -115,14 +116,14 @@ function ListeDepannage() {
           aria-label={l.fait ? `Remettre à faire « ${l.contenu} »` : `Marquer fait « ${l.contenu} »`}
           disabled={fige}
           onClick={() => (l.fait ? setARemettre(l) : void cocher(l.id, true).catch(signaler))}
-          className={"flex min-h-16 w-16 items-center justify-center hover:bg-secondary/60 disabled:cursor-default disabled:hover:bg-transparent " + ZONE}
+          className={"flex min-h-14 w-14 items-center justify-center hover:bg-secondary/60 disabled:cursor-default disabled:hover:bg-transparent " + ZONE}
         >
-          <span aria-hidden className={"flex size-9 items-center justify-center rounded-lg border-2 " + (l.fait ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background")}>
-            {l.fait && <Check className="size-6" strokeWidth={3} />}
+          <span aria-hidden className={"flex size-7 items-center justify-center rounded-md border-2 " + (l.fait ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background")}>
+            {l.fait && <Check className="size-5" strokeWidth={3} />}
           </span>
         </button>
         {l.fait ? (
-          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2 pr-3">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 py-1 pr-2">
             {texteLigne}
             {l.faitPar && badge(l.faitParId, l.faitPar, "Fait · ")}
           </div>
@@ -133,16 +134,16 @@ function ListeDepannage() {
             disabled={fige}
             onClick={() => clicPrise(l)}
             aria-label={action === "prendre" ? `Je prends « ${l.contenu} »` : action === "liberer" ? `Libérer « ${l.contenu} » (pris par vous)` : `Reprendre « ${l.contenu} », pris par ${l.prisPar}`}
-            className={"grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2 pr-2 text-left hover:bg-secondary/40 disabled:cursor-default disabled:hover:bg-transparent " + ZONE}
+            className={"grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 py-1 pr-1 text-left hover:bg-secondary/40 disabled:cursor-default disabled:hover:bg-transparent " + ZONE}
           >
             {texteLigne}
             {prise ? (
               badge(l.prisParId, l.prisPar)
             ) : (
               !fige && (
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-primary px-2.5 py-0.5 text-sm font-bold text-primary-text">
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-primary px-2 py-0.5 text-xs font-bold text-primary-text">
                   <Hand className="size-4" aria-hidden />
-                  Je prends
+                  <span className="max-sm:sr-only">Je prends</span>
                 </span>
               )
             )}
@@ -154,7 +155,7 @@ function ListeDepannage() {
             aria-label={`Supprimer « ${l.contenu} »`}
             title="Supprimer"
             disabled={provisoire}
-            onClick={() => void supprimer(l.id).catch(signaler)}
+            onClick={() => setASupprimer(l)}
             className={"flex w-11 items-center justify-center text-muted-foreground hover:bg-destructive/10 hover:text-destructive-text disabled:opacity-40 " + ZONE}
           >
             <X className="size-5" aria-hidden />
@@ -167,14 +168,14 @@ function ListeDepannage() {
   const puce = (id: string, libelle: string, nombre: number) => (
     <button key={id} type="button" aria-pressed={filtre === id} onClick={() => choisir(id)} className={PUCE + (filtre === id ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card text-foreground hover:bg-secondary")}>
       {libelle}
-      <span className="font-sans text-base font-semibold tabular-nums opacity-80">{nombre}</span>
+      <span className="font-sans text-xs font-semibold tabular-nums opacity-80">{nombre}</span>
     </button>
   );
   const rienAffiche = libres.length === 0 && groupes.length === 0;
 
   return (
     <Page>
-      <h1 className="text-4xl font-bold">Liste dépannage</h1>
+      <h1 className="text-2xl font-bold lg:text-3xl">Liste dépannage</h1>
 
       {charge && !disponible ? (
         <p className="panel mt-4 p-5 text-center text-lg" role="alert">
@@ -188,7 +189,7 @@ function ListeDepannage() {
               Mode Super-Admin : lecture seule. La liste se modifie depuis un compte de la concession.
             </p>
           ) : (
-            <form onSubmit={valider} className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+            <form onSubmit={valider} className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
               <label className="min-w-0">
                 <span className="sr-only">Dépannage à faire</span>
                 <input
@@ -214,7 +215,7 @@ function ListeDepannage() {
             <p className="mt-5 text-muted-foreground">Chargement de la liste…</p>
           ) : (
             <>
-              <div role="group" aria-label="Filtrer la liste" className="mt-4 flex flex-wrap gap-2">
+              <div role="group" aria-label="Filtrer la liste" className="mt-3 flex flex-wrap gap-1.5">
                 {puce("tout", "Tout", restantes.length)}
                 {puce("libres", "À prendre", restantes.filter((l) => !l.prisParId).length)}
                 {puce("miens", "Mes dépannages", restantes.filter((l) => l.prisParId === profil.id).length)}
@@ -237,18 +238,18 @@ function ListeDepannage() {
               ) : (
                 <>
                   {libres.length > 0 && (
-                    <section aria-label="À prendre" className="mt-5">
-                      {groupes.length > 0 && <h2 className="mb-2 text-lg font-semibold text-muted-foreground">À prendre ({libres.length})</h2>}
-                      <ul className="flex flex-col gap-2">{libres.map(ligne)}</ul>
+                    <section aria-label="À prendre" className="mt-3">
+                      {groupes.length > 0 && <h2 className="mb-1 text-sm font-semibold text-muted-foreground">À prendre ({libres.length})</h2>}
+                      <ul className="flex flex-col gap-1">{libres.map(ligne)}</ul>
                     </section>
                   )}
                   {groupes.map((g) => (
-                    <section key={g.id} aria-label={`Pris par ${g.nom}`} className="mt-5">
-                      <h2 style={styleTeinte(teinteDe(g.id, couleurs))} className="teinte mb-2 flex items-center gap-2 text-lg font-semibold">
+                    <section key={g.id} aria-label={`Pris par ${g.nom}`} className="mt-3">
+                      <h2 style={styleTeinte(teinteDe(g.id, couleurs))} className="teinte mb-1 flex items-center gap-1.5 text-sm font-semibold">
                         <span aria-hidden className="teinte-point size-3.5 shrink-0 rounded-full" />
                         {g.id === profil.id ? "Mes dépannages" : g.nom} ({g.lignes.length})
                       </h2>
-                      <ul className="flex flex-col gap-2">{g.lignes.map(ligne)}</ul>
+                      <ul className="flex flex-col gap-1">{g.lignes.map(ligne)}</ul>
                     </section>
                   ))}
                 </>
@@ -279,7 +280,7 @@ function ListeDepannage() {
                     )}
                   </div>
                   {faitsOuverts && (
-                    <ul id="liste-faits" className="mt-2 flex flex-col gap-2 opacity-80">
+                    <ul id="liste-faits" className="mt-2 flex flex-col gap-1 opacity-80">
                       {faites.map(ligne)}
                     </ul>
                   )}
@@ -289,6 +290,23 @@ function ListeDepannage() {
           )}
         </>
       )}
+
+      <AlertDialog open={aSupprimer !== null} onOpenChange={(o) => !o && setASupprimer(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-display text-2xl">Supprimer ce dépannage ?</AlertDialogTitle>
+            <AlertDialogDescription className="break-words text-base">
+              « {aSupprimer?.contenu} » sera supprimé pour toute l’équipe. Cette action est définitive.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="tap tap-outline">Annuler</AlertDialogCancel>
+            <AlertDialogAction className="tap bg-destructive text-white hover:bg-destructive/90" onClick={() => aSupprimer && ecriture && void supprimer(aSupprimer.id).catch(signaler)}>
+              Supprimer
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={menage} onOpenChange={setMenage}>
         <AlertDialogContent>
