@@ -3296,26 +3296,20 @@ export type TantQueTuYEs = { rappels: RappelRobot[]; echeances: EcheanceFerme[] 
 
 /**
  * Ce qu'il y a à faire en passant sur une ferme : les rappels ouverts de ses robots (dans l'ordre des robots),
- * puis, en second plan, le préventif dû sous 15 jours ou en retard, le compresseur et l'Optitraite en retard.
+ * uniquement. Préventif, compresseur et Optitraite se planifient séparément.
  * Rien n'est recopié : la lecture se fait toujours sur les rappels en cours.
  */
 export function tantQueTuYEs(
   ferme: Pick<Ferme, "id"> & Partial<Pick<Ferme, "prochainEntretien" | "dernierCompresseur" | "intervalleCompresseur">>,
   equipements: readonly (Pick<Equipement, "id" | "fermeId" | "nom"> & Partial<Pick<Equipement, "categorie" | "dernierOptitraite">>)[],
   rappels: readonly Rappel[],
-  jour: string,
+  _jour: string,
 ): TantQueTuYEs {
   const robots = equipements.filter((e) => e.fermeId === ferme.id);
   const ouverts: RappelRobot[] = robots.flatMap((e) =>
     rappels.filter((r) => r.equipementId === e.id && r.description.trim()).map((r) => ({ id: r.id, equipementId: e.id, robot: e.nom, description: r.description.trim() })),
   );
-  const echeances: EcheanceFerme[] = [];
-  const prochain = ferme.prochainEntretien ?? null;
-  if (prochain && preventifEnRetard(prochain, jour)) echeances.push({ type: "preventif", libelle: "Préventif en retard" });
-  else if (prochain && prochain <= ajouterJours(jour, JOURS_ALERTE_PREVENTIF)) echeances.push({ type: "preventif", libelle: "Préventif à prévoir" });
-  if (echeanceCompresseur(ferme.dernierCompresseur, ferme.intervalleCompresseur, jour).statut === "retard") echeances.push({ type: "compresseur", libelle: "Compresseur en retard" });
-  if (robots.some((e) => e.categorie === "Station de traite" && echeanceOptitraite(e.dernierOptitraite, jour).statut === "retard")) echeances.push({ type: "optitraite", libelle: "Optitraite en retard" });
-  return { rappels: ouverts, echeances };
+  return { rappels: ouverts, echeances: [] };
 }
 
 /** Aperçu pendant la frappe : « 1 rappel prochaine visite sur VMS 1 » ; vide sans rappel. */

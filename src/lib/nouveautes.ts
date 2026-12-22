@@ -3,15 +3,11 @@
 // mettre la date du jour et REMPLACER `points` par les nouveautés de cette mise à jour, en phrases courtes pour le terrain.
 // Seule la dernière mise à jour est gardée : quelqu'un qui en a manqué plusieurs ne voit que celle-ci.
 export const MISE_A_JOUR = {
-  version: "2.8.9",
+  version: "2.8.10",
   date: "2026-12-22",
   points: [
-    "Pièces : bouton « Valider la pièce », qui la replie sur une petite ligne ; la recherche sert à la suivante.",
-    "Une même pièce peut être posée sur plusieurs robots à la fois (VMS 1 + VMS 2).",
-    "« À commander » est coché d'office sur chaque nouvelle pièce.",
-    "« Dicter le rapport » : petit bouton tout en haut de la fiche.",
-    "Photos allégées automatiquement sur le téléphone avant l'envoi.",
-    "Encart « Tant que tu y es » : rappels des robots dans la Liste dépannage et la fiche d'intervention.",
+    "« Tant que tu y es » affiche uniquement les rappels des robots et les tâches spéciales à faire.",
+    "Les échéances Préventif, Optitraite et Compresseur restent dans leurs onglets dédiés.",
   ],
 } as const;
 

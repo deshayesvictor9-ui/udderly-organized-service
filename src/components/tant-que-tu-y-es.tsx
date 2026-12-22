@@ -1,27 +1,12 @@
 import { Check, ClipboardList } from "lucide-react";
-import { resumeRappels, type EcheanceFerme, type RappelRobot, type TantQueTuYEs } from "@/lib/traite";
-
-const BADGE = "inline-flex items-center whitespace-nowrap rounded-full border border-primary bg-card px-1.5 py-px text-[0.6875rem] font-bold leading-tight text-primary";
-
-function Echeances({ echeances }: { echeances: readonly EcheanceFerme[] }) {
-  if (echeances.length === 0) return null;
-  return (
-    <ul className="flex flex-wrap gap-1" aria-label="Échéances de la ferme">
-      {echeances.map((e) => (
-        <li key={e.type} className={BADGE}>
-          {e.libelle}
-        </li>
-      ))}
-    </ul>
-  );
-}
+import { resumeRappels, type RappelRobot, type TantQueTuYEs } from "@/lib/traite";
 
 /**
  * Encart compact « Tant que tu y es » d'une ligne de la Liste dépannage : rappels « À prévoir » des robots de la ferme,
- * puis échéances en retard en petits badges. Lu en direct sur les robots : rien n'est recopié dans la liste.
+ * uniquement. Les entretiens se planifient séparément. Rien n'est recopié dans la liste.
  */
 export function EncartTantQueTuYEs({ infos, className = "" }: { infos: TantQueTuYEs | undefined; className?: string }) {
-  if (!infos || (infos.rappels.length === 0 && infos.echeances.length === 0)) return null;
+  if (!infos || infos.rappels.length === 0) return null;
   return (
     <div role="note" aria-label="Tant que tu y es" className={"rounded-md border border-warning bg-warning-soft px-2 py-1 text-warning-soft-foreground " + className}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -29,7 +14,6 @@ export function EncartTantQueTuYEs({ infos, className = "" }: { infos: TantQueTu
           <ClipboardList className="size-3.5 shrink-0" aria-hidden />
           Tant que tu y es :
         </p>
-        <Echeances echeances={infos.echeances} />
       </div>
       {infos.rappels.length > 0 && (
         <ul className="mt-0.5 flex flex-col gap-0.5">

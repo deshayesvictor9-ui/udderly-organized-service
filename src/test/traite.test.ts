@@ -626,15 +626,15 @@ describe("« Tant que tu y es »", () => {
     expect(resumeRappels([])).toBe("");
   });
 
-  it("signale le préventif dû dans moins de 15 jours ou en retard, le compresseur et l'Optitraite en retard", async () => {
+  it("exclut les échéances d'entretien, même imminentes ou en retard", async () => {
     const { tantQueTuYEs } = await import("@/lib/traite");
     const libelles = (ferme: Partial<typeof FERME>, robots: { id: string; fermeId: string; nom: string; categorie: "Station de traite"; dernierOptitraite: string | null }[] = ROBOTS) => tantQueTuYEs({ ...FERME, ...ferme }, robots, [], "2026-12-22").echeances.map((e) => e.libelle);
-    expect(libelles({ prochainEntretien: "2027-01-05" })).toEqual(["Préventif à prévoir"]);
+    expect(libelles({ prochainEntretien: "2027-01-05" })).toEqual([]);
     expect(libelles({ prochainEntretien: "2027-01-20" })).toEqual([]);
-    expect(libelles({ prochainEntretien: "2026-10-10" })).toEqual(["Préventif en retard"]);
-    expect(libelles({ dernierCompresseur: "2025-06-01" })).toEqual(["Compresseur en retard"]);
+    expect(libelles({ prochainEntretien: "2026-10-10" })).toEqual([]);
+    expect(libelles({ dernierCompresseur: "2025-06-01" })).toEqual([]);
     expect(libelles({ dernierCompresseur: "2026-06-01" })).toEqual([]);
-    expect(libelles({}, [{ ...ROBOTS[0]!, dernierOptitraite: "2025-01-10" }])).toEqual(["Optitraite en retard"]);
+    expect(libelles({}, [{ ...ROBOTS[0]!, dernierOptitraite: "2025-01-10" }])).toEqual([]);
   });
 
   it("ajoute une seule fois la ligne du rappel fait au compte-rendu, la retire si on décoche, et ne clôt que les rappels encore ouverts", async () => {
