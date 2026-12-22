@@ -177,18 +177,31 @@ describe("Case Fait : passerelle vers la fiche d'intervention", () => {
     expect(brouillon).toMatchObject({ type: "depannage", technicien: "Victor Deshayes", probleme: "Ferme Martin — bras bloqué\n\nAncien brouillon" });
     expect(brouillon.date).not.toBe("2026-11-02");
   });
-  it("« Oui » sur une ferme à plusieurs robots : laisse choisir le robot ou Autre (hors robot)", () => {
+  it("« Oui » sur une ferme à plusieurs robots : ouvre directement le formulaire sur le robot 1, sans demander le robot", () => {
     etat.fermeId = "f-breton";
-    etat.equipements = [{ id: "robot-1", nom: "Robot 1", fermeId: "f-breton" }, { id: "robot-2", nom: "Robot 2", fermeId: "f-breton" }];
+    etat.equipements = [{ id: "robot-2", nom: "Robot 2", fermeId: "f-breton" }, { id: "robot-1", nom: "Robot 1", fermeId: "f-breton" }];
     render(<Liste />);
     fireEvent.click(screen.getByRole("checkbox", { name: CASE }));
     fireEvent.click(screen.getByRole("button", { name: "Oui, créer la fiche" }));
     expect(etat.cocher).toHaveBeenCalledExactlyOnceWith("depannage-1", true, true);
-    const choix = screen.getByRole("dialog", { name: "Nouvelle intervention" });
-    expect(within(choix).getByRole("button", { name: /Autre \(hors robot\)/ })).toBeInTheDocument();
-    fireEvent.click(within(choix).getByRole("button", { name: /Robot 2/ }));
-    expect(etat.naviguer).toHaveBeenCalledExactlyOnceWith({ to: "/equipements/$equipementId/intervention", params: { equipementId: "robot-2" } });
-    expect(JSON.parse(window.localStorage.getItem("traitetrack:brouillon:robot-2") ?? "{}")).toMatchObject({ type: "depannage", probleme: "Ferme Martin — bras bloqué" });
+    expect(screen.queryByRole("dialog", { name: "Nouvelle intervention" })).not.toBeInTheDocument();
+    expect(etat.naviguer).toHaveBeenCalledExactlyOnceWith({ to: "/equipements/$equipementId/intervention", params: { equipementId: "robot-1" } });
+    expect(JSON.parse(window.localStorage.getItem("traitetrack:brouillon:robot-1") ?? "{}")).toMatchObject({ type: "depannage", probleme: "Ferme Martin — bras bloqué" });
+  });
+  it("« Oui » sur une ferme sans équipement : ouvre la fiche hors robot", () => {
+    etat.fermeId = "f-breton";
+    render(<Liste />);
+    fireEvent.click(screen.getByRole("checkbox", { name: CASE }));
+    fireEvent.click(screen.getByRole("button", { name: "Oui, créer la fiche" }));
+    expect(etat.naviguer).toHaveBeenCalledExactlyOnceWith({ to: "/fermes/$fermeId/intervention", params: { fermeId: "f-breton" } });
+  });
+  it("« + » ailleurs : après le choix de la ferme, le formulaire s'ouvre sans demander le robot", () => {
+    etat.pathname = "/chronologie";
+    etat.equipements = [{ id: "robot-1", nom: "Robot 1", fermeId: "f-breton" }, { id: "robot-2", nom: "Robot 2", fermeId: "f-breton" }];
+    render(<BarreBasse />);
+    fireEvent.click(screen.getByRole("button", { name: "Nouvelle intervention" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Nouvelle intervention" })).getByRole("button", { name: /GAEC LE BRETON/ }));
+    expect(etat.naviguer).toHaveBeenCalledExactlyOnceWith({ to: "/equipements/$equipementId/intervention", params: { equipementId: "robot-1" } });
   });
   it("« Oui » sans ferme reconnue : demande la ferme", () => {
     render(<Liste />);

@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, FileText, KeyRound, LockKeyhole, MapPin, Pencil, Phone, Plus, Settings2, Trash2, TriangleAlert, Wind } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useOuvrirIntervention } from "@/components/barre-basse";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
 import { BadgeCompresseur, BoutonSecteur } from "@/components/compresseurs";
 import { BilanAnnuel } from "@/components/bilan-annuel";
@@ -17,7 +18,7 @@ import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useHistoriqueDe, useStore } from "@/lib/store";
-import { AUTRE_EQUIPEMENT, interventionsDuRobot, aujourdhui, echeanceCompresseur, libellePeriodicite, formatDateCourte, docsPourFerme, libelleModele, pannesRecurrentes, lienTelephone, parcRobots, resumeFerme, tableRemplacements } from "@/lib/traite";
+import { interventionsDuRobot, aujourdhui, echeanceCompresseur, libellePeriodicite, formatDateCourte, docsPourFerme, libelleModele, pannesRecurrentes, lienTelephone, parcRobots, resumeFerme, tableRemplacements } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
   head: () => ({
@@ -46,7 +47,7 @@ function FicheFerme() {
   const [modif, setModif] = useState(false);
   const [docsOuverts, setDocsOuverts] = useState(false);
   const [suppression, setSuppression] = useState(false);
-  const [choixRobot, setChoixRobot] = useState(false);
+  const ouvrirIntervention = useOuvrirIntervention();
   const [detail, setDetail] = useState<string | null>(null);
   const droits = useDroitsSuppression();
   const navigate = useNavigate();
@@ -210,12 +211,12 @@ function FicheFerme() {
       <HistoriqueFerme fermeId={ferme.id} equipements={eqs} onOuvrir={setDetail} />
       <DetailIntervention interventionId={detail} parmi={historique.interventions} onFermer={() => setDetail(null)} />
 
-      {/* Ajout rapide d'intervention : jamais pendant la consultation d'une concession cliente. */}
+      {/* Ajout rapide d'intervention, directement sur le premier robot (les autres se cochent dans le formulaire) : jamais pendant la consultation d'une concession cliente. */}
       {!profil.inspection && (
         <TooltipProvider delayDuration={200}>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button type="button" aria-label="Nouvelle intervention" className={FAB} onClick={() => setChoixRobot(true)}>
+              <button type="button" aria-label="Nouvelle intervention" className={FAB} onClick={() => ouvrirIntervention(ferme.id)}>
                 <Plus className="size-9" aria-hidden />
               </button>
             </TooltipTrigger>
@@ -225,27 +226,6 @@ function FicheFerme() {
           </Tooltip>
         </TooltipProvider>
       )}
-      <Dialog open={choixRobot} onOpenChange={setChoixRobot}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="font-display text-2xl">Nouvelle intervention</DialogTitle>
-            <DialogDescription className="text-base">{ferme.nom} — sur quel équipement ?</DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-3">
-            {eqs.map((e) => (
-              <Link key={e.id} to="/equipements/$equipementId/intervention" params={{ equipementId: e.id }} className="tap tap-outline min-h-16 w-full justify-between text-xl">
-                <span className="min-w-0 truncate">{e.nom}</span>
-                <span className="shrink-0 text-base font-normal text-muted-foreground">{libelleModele(e) || e.categorie}</span>
-              </Link>
-            ))}
-            {/* Compresseur, tank, lavage… : rattaché à la ferme, sans créer d'équipement. */}
-            <Link to="/fermes/$fermeId/intervention" params={{ fermeId: ferme.id }} className="tap tap-outline min-h-16 w-full justify-between border-dashed text-xl">
-              <span className="min-w-0 truncate">{AUTRE_EQUIPEMENT}</span>
-              <span className="shrink-0 text-base font-normal text-muted-foreground">Tank, compresseur…</span>
-            </Link>
-          </div>
-        </DialogContent>
-      </Dialog>
       <SupprimerFermeDialog open={suppression} onOpenChange={setSuppression} ferme={ferme} onSupprimee={() => void navigate({ to: "/" })} />
 
       <EquipementDialog open={ajout} onOpenChange={setAjout} fermeId={ferme.id} fermeNom={ferme.nom} />

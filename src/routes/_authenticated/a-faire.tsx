@@ -1,8 +1,8 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { Check, ChevronDown, ClipboardPlus, Hand, Link2, Lock, MapPin, Plus, Trash2, X } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { NouvelleInterventionDialog } from "@/components/barre-basse";
+import { NouvelleInterventionDialog, useOuvrirIntervention } from "@/components/barre-basse";
 import { styleTeinte } from "@/components/couleur-liste";
 import { Page } from "@/components/page";
 import { ApercuRappels, EncartTantQueTuYEs } from "@/components/tant-que-tu-y-es";
@@ -20,7 +20,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useAFaire } from "@/lib/a-faire";
-import { deposerDepannage } from "@/lib/brouillon";
 import { useStore } from "@/lib/store";
 import { actionPrise, clesFermes, detecterFermes, fermeCorrespond, fermeReconnue, FILTRE_TECH, LONGUEUR_MAX_A_FAIRE, preneursListe, prenomDe, tantQueTuYEs, teinteDe, tourneeDe, vueListe, aujourdhui, type LigneAFaire, type TantQueTuYEs } from "@/lib/traite";
 
@@ -54,7 +53,6 @@ function ListeDepannage() {
   const { charge, disponible, ecriture, lignes, couleurs, ajouter, cocher, prendre, lierFerme, supprimer, effacerCochees } = useAFaire();
   const { vue = "tout" } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const allerVers = useNavigate();
   const [texte, setTexte] = useState("");
   const [menage, setMenage] = useState(false);
   const [faitsOuverts, setFaitsOuverts] = useState(false);
@@ -64,7 +62,8 @@ function ListeDepannage() {
   const [aSupprimer, setASupprimer] = useState<LigneAFaire | null>(null);
   // Case « Fait » : question « créer une fiche d'intervention ? », puis choix de la ferme / de l'équipement si besoin.
   const [aValider, setAValider] = useState<LigneAFaire | null>(null);
-  const [fiche, setFiche] = useState<{ texte: string; fermeId: string | undefined } | null>(null);
+  const [fiche, setFiche] = useState<{ texte: string } | null>(null);
+  const ouvrirIntervention = useOuvrirIntervention();
   // Ferme reconnue dans le texte tapé : `ignorees` = écartées avec la croix, `choisie` = pastille cliquée parmi plusieurs.
   const [ignorees, setIgnorees] = useState<string[]>([]);
   const [choisie, setChoisie] = useState<string | null>(null);
@@ -137,12 +136,9 @@ function ListeDepannage() {
     setAValider(null);
     void cocher(l.id, true, true).catch(signaler);
     const ferme = fermeDeLigne(l);
-    const robots = ferme ? equipements.filter((e) => e.fermeId === ferme.id) : [];
-    const seul = robots.length === 1 ? robots[0] : undefined;
-    // Un seul robot sur la ferme : le formulaire s'ouvre directement dessus. Sinon, choix de la ferme ou de l'équipement.
-    if (!seul) return setFiche({ texte: l.contenu, fermeId: ferme?.id });
-    deposerDepannage(seul.id, l.contenu, profil.nomComplet);
-    void allerVers({ to: "/equipements/$equipementId/intervention", params: { equipementId: seul.id } });
+    // Ferme connue : le formulaire s'ouvre directement sur son premier robot (les autres s'y cochent). Sinon, choix de la ferme.
+    if (!ferme) return setFiche({ texte: l.contenu });
+    ouvrirIntervention(ferme.id, l.contenu);
   }
 
   function clicPrise(l: LigneAFaire) {
@@ -531,7 +527,7 @@ function ListeDepannage() {
         </DialogContent>
       </Dialog>
 
-      {fiche && <NouvelleInterventionDialog open onOpenChange={(o) => !o && setFiche(null)} prerempli={fiche.texte} {...(fiche.fermeId ? { fermeDepart: fiche.fermeId } : {})} />}
+      {fiche && <NouvelleInterventionDialog open onOpenChange={(o) => !o && setFiche(null)} prerempli={fiche.texte} />}
 
       <AlertDialog open={aSupprimer !== null} onOpenChange={(o) => !o && setASupprimer(null)}>
         <AlertDialogContent>

@@ -3428,3 +3428,14 @@ export const nomAppliGps = (appli: AppliGps): string => APPLIS_GPS.find((a) => a
 export function lienGps(appli: AppliGps, f: Pick<Ferme, "nom" | "commune" | "adresse">): string {
   return appli === "waze" ? lienWaze(f) : appli === "plans" ? lienPlans(f) : lienGoogleMaps(f);
 }
+
+/**
+ * Robot sur lequel « Nouvelle intervention » s'ouvre pour une ferme, sans rien demander (22/12/2026) : le premier robot
+ * de traite (« Robot 1 »), sinon le premier équipement ; null si la ferme n'en a aucun (fiche « hors robot »).
+ * Les autres robots et « Autre » se cochent ensuite dans le formulaire.
+ */
+export function robotParDefaut<T extends Pick<Equipement, "id" | "nom" | "fermeId" | "categorie">>(equipements: readonly T[], fermeId: string): T | null {
+  const tri = (liste: T[]) => liste.sort((a, b) => a.nom.localeCompare(b.nom, "fr", { numeric: true }))[0] ?? null;
+  const deLaFerme = equipements.filter((e) => e.fermeId === fermeId);
+  return tri(deLaFerme.filter((e) => e.categorie === "Station de traite")) ?? tri(deLaFerme);
+}
