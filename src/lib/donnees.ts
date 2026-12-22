@@ -2,8 +2,8 @@
 // imposé par la base (RLS) : aucun filtre de concession n'est nécessaire ici.
 import { supabase } from "@/integrations/supabase/client";
 import { enDataUrl } from "./images";
-import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
-import { classerPieces, motifRecherche, motsRecherche, ALERTE_DEFAUT, avecPresenceClient, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase, segmentsAstreinte } from "./traite";
+import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
+import { classerPieces, motifRecherche, motsRecherche, ALERTE_DEFAUT, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (res.error) throw new Error(res.error.message);
@@ -258,56 +258,7 @@ export async function enregistrerNote(equipementId: string, texte: string): Prom
   verifier(await supabase.from("equipements").update({ tech_notes: texte }).eq("id", equipementId).select("id").single());
 }
 
-/** `aPrevoir` : texte "À prévoir à la prochaine visite", "" s'il n'y en a pas. */
-export type SaisieIntervention = Omit<Intervention, "id" | "saisiCodial"> & {
-  aPrevoir: string;
-  /** Motif court porté sur la feuille d'astreinte (intervention en astreinte uniquement). */
-  motifAstreinte: string;
-  /** Identifiant d'envoi du brouillon : rejouer le même envoi ne crée jamais de doublon. */
-  demande: string;
-};
-
-/** L'intervention, ses pièces, ses photos, son éventuel rappel et ses lignes d'astreinte sont enregistrés ensemble : tout ou rien. */
-export async function creerIntervention(i: SaisieIntervention): Promise<string> {
-  const pieces = i.pieces.map((p: Piece) => ({
-    part_ref: p.reference,
-    part_name: p.designation,
-    quantity: p.quantite,
-    to_reorder: p.aRecommander,
-  }));
-  // Astreinte : seule la partie hors 8h–17h d'un jour de semaine est portée sur la feuille (une ligne par portion).
-  const lignes = i.astreinte
-    ? segmentsAstreinte(i.date, i.heureDebut, i.heureFin, i.dureeMinutes).map((s) => ({ entry_date: s.date, start_time: s.debut, end_time: s.fin, duration_minutes: s.minutes, period_type: s.periode }))
-    : [];
-  // La réponse « client présent » voyage en dernière ligne du compte-rendu (aucun champ pour elle en base).
-  const compteRendu = avecPresenceClient(i.probleme, i.clientPresent);
-  return verifier(
-    await supabase.rpc("creer_intervention_astreinte", {
-      p_request_id: i.demande,
-      // « Autre (hors robot) » : aucun équipement ; la base l'accepte, le type généré ne le sait pas encore.
-      p_equipement_id: i.equipementId as string,
-      p_date: i.date,
-      p_type: i.type,
-      p_tech_name: i.technicien,
-      p_duration_minutes: i.dureeMinutes ?? 0,
-      p_problem_description: compteRendu,
-      // La base vide le compte-rendu d'un préventif à la création : il voyage dans les travaux, puis est rangé à sa place juste après (store).
-      p_work_done: i.travaux || (i.type === "preventif" ? compteRendu : ""),
-      p_maintenance_remarks: i.remarques,
-      p_parts: pieces,
-      // Ignoré par la base pour un dépannage ; un préventif hors robot n'entre dans aucun cycle de visites.
-      p_visit_number: i.numeroVisite ?? (i.equipementId ? 1 : (null as unknown as number)),
-      p_photo_urls: i.photos,
-      // Un rappel « à prévoir » s'épingle sur un équipement : aucun pour une intervention hors robot.
-      p_followup: i.equipementId ? i.aPrevoir.trim() : "",
-      p_is_on_call: i.astreinte,
-      p_start_time: i.heureDebut ?? "",
-      p_end_time: i.heureFin ?? "",
-      p_on_call_entries: lignes,
-      p_on_call_reason: i.motifAstreinte.trim(),
-    }),
-  );
-}
+export type { SaisieIntervention } from "./traite";
 
 export async function marquerCodial(interventionId: string, saisi: boolean): Promise<void> {
   verifier(await supabase.from("interventions").update({ processed_erp: saisi }).eq("id", interventionId).select("id").single());

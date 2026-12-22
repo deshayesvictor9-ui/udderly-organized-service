@@ -1851,3 +1851,66 @@ describe("Fenêtre « Dernière mise à jour »", () => {
     expect(MISE_A_JOUR.points.length).toBeGreaterThan(0);
   });
 });
+
+describe("enregistrement en un envoi, recherche fusionnée et application GPS", async () => {
+  const { appliGps, argumentsCreation, classerPieces, fusionnerRecherche, lienGps } = await import("@/lib/traite");
+  const saisie = {
+    equipementId: null,
+    fermeId: "f1",
+    date: "2026-12-22",
+    type: "depannage" as const,
+    technicien: "Victor",
+    dureeMinutes: 45,
+    probleme: "Pompe à vide bruyante",
+    travaux: "",
+    remarques: "",
+    pieces: [{ reference: "AB12", designation: "Joint", quantite: 2, aRecommander: true }],
+    numeroVisite: null,
+    photos: [],
+    aPrevoir: "À revoir",
+    astreinte: false,
+    heureDebut: null,
+    heureFin: null,
+    motifAstreinte: "",
+    demande: "d1",
+    clientPresent: true,
+  };
+
+  it("prépare la création d'une intervention hors robot : ni équipement, ni rappel, ni cycle de visites", () => {
+    const a = argumentsCreation(saisie);
+    expect(a.p_equipement_id).toBeNull();
+    expect(a.p_visit_number).toBeNull();
+    expect(a.p_followup).toBe("");
+    expect(a.p_request_id).toBe("d1");
+    expect(a.p_parts).toEqual([{ part_ref: "AB12", part_name: "Joint", quantity: 2, to_reorder: true }]);
+    expect(a.p_problem_description.startsWith("Pompe à vide bruyante")).toBe(true);
+    expect(a.p_problem_description).not.toBe("Pompe à vide bruyante");
+  });
+
+  it("fait voyager le compte-rendu d'un préventif dans les travaux, et garde le rappel sur un robot", () => {
+    const a = argumentsCreation({ ...saisie, equipementId: "e1", type: "preventif", numeroVisite: 4 });
+    expect(a.p_work_done).toBe(a.p_problem_description);
+    expect(a.p_visit_number).toBe(4);
+    expect(a.p_followup).toBe("À revoir");
+  });
+
+  it("ne fait jamais disparaître une pièce trouvée sur l'appareil quand la base répond", () => {
+    const piece = (reference: string, designation: string) => ({ codeBarres: "", reference, designation, anciennesRefs: "" });
+    const catalogue = [piece("927-123/45", "Joint de vanne"), piece("555", "Vanne pilote")];
+    const local = classerPieces(catalogue, "vanne");
+    // La base n'a renvoyé qu'une des deux, plus une pièce que l'appareil ne connaissait pas encore.
+    const serveur = [piece("555", "Vanne pilote"), piece("777", "Vanne trois voies")];
+    expect(fusionnerRecherche(local, serveur, "vanne").map((p) => p.reference)).toEqual(["555", "777", "927-123/45"]);
+    expect(fusionnerRecherche(local, [], "vanne")).toEqual(local);
+  });
+
+  it("ouvre l'itinéraire dans l'application choisie, et ignore un choix illisible", () => {
+    const ferme = { nom: "GAEC du Pré", commune: "Vitré", adresse: "" };
+    expect(lienGps("waze", ferme)).toBe("https://waze.com/ul?q=GAEC%20du%20Pr%C3%A9%20Vitr%C3%A9&navigate=yes");
+    expect(lienGps("plans", ferme)).toBe("https://maps.apple.com/?daddr=GAEC%20du%20Pr%C3%A9%20Vitr%C3%A9");
+    expect(lienGps("google", ferme)).toContain("https://www.google.com/maps/dir/");
+    expect(appliGps("waze")).toBe("waze");
+    expect(appliGps("tomtom")).toBeNull();
+    expect(appliGps(undefined)).toBeNull();
+  });
+});

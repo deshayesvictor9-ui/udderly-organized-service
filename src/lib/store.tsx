@@ -2,8 +2,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { corrigerHoraires, marquerFeuilleEnvoyee } from "./astreinte.functions";
 import { supprimerEquipement as supprimerEquipementServeur } from "./equipements.functions";
 import { supprimerFerme as supprimerFermeServeur, supprimerIntervention as supprimerInterventionServeur } from "./suppressions.functions";
-import { marquerPiecesGarantie } from "./garantie.functions";
-import { modifierIntervention as modifierInterventionServeur, finaliserIntervention, type SaisieModification } from "./interventions.functions";
+import { modifierIntervention as modifierInterventionServeur, enregistrerIntervention, type SaisieModification } from "./interventions.functions";
 import { listerOptitraite, supprimerControleOptitraite as supprimerControleServeur, validerOptitraite as validerOptitraiteServeur } from "./optitraite.functions";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -11,7 +10,7 @@ import { enregistrerSuiviFerme as enregistrerSuiviServeur } from "./preventifs.f
 import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
-import { classerPieces, motsRecherche, preparerImportCodial, RECHERCHE_PIECES_MIN, type ImportCodial, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
+import { argumentsCreation, fusionnerRecherche, classerPieces, motsRecherche, preparerImportCodial, RECHERCHE_PIECES_MIN, type ImportCodial, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 type Store = {
@@ -131,9 +130,23 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const supprimerEq = useServerFn(supprimerEquipementServeur);
   const supprimerInter = useServerFn(supprimerInterventionServeur);
   const supprimerFe = useServerFn(supprimerFermeServeur);
-  const marquerGarantie = useServerFn(marquerPiecesGarantie);
   const modifierInter = useServerFn(modifierInterventionServeur);
-  const finaliser = useServerFn(finaliserIntervention);
+  const enregistrerServeur = useServerFn(enregistrerIntervention);
+  /**
+   * Création d'une intervention et sa suite (ferme, robots, compte-rendu rangé, détail des pièces) en UN SEUL envoi :
+   * une coupure réseau ne peut plus tomber entre les deux. Partagé par le formulaire et « Marquer fait ».
+   */
+  const creerEtCompleter = useCallback(
+    async (i: SaisieIntervention, suite: { fermeId: string | null; autreLibelle: string; dureeMinutes: number | null; equipementIds: string[]; autre: boolean }) => {
+      const pieces = i.pieces
+        .filter((p) => p.reference.trim() && (p.sousGarantie || p.equipementId))
+        .map((p) => ({ reference: p.reference, quantite: p.quantite, sousGarantie: p.sousGarantie === true, equipementId: p.equipementId ?? null, garantieAuto: p.garantieAuto === true, posePrecedente: p.posePrecedente ?? null }));
+      const resultat = await enregistrerServeur({ data: { creation: argumentsCreation(i), suite, pieces } });
+      if (!resultat.ok) throw new Error(resultat.erreur);
+      return resultat;
+    },
+    [enregistrerServeur],
+  );
   const lireOptitraite = useServerFn(listerOptitraite);
   const validerOpti = useServerFn(validerOptitraiteServeur);
   const supprimerOpti = useServerFn(supprimerControleServeur);
@@ -479,34 +492,31 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
           const pieces = (plus?.pieces ?? [])
             .filter((p) => p.reference.trim())
             .map((p) => ({ ...p, reference: p.reference.trim(), designation: p.designation.trim(), quantite: Math.max(1, p.quantite || 1), sousGarantie: p.sousGarantie ?? sousGarantie(e.miseEnRoute, v.date) }));
-          const id = await donnees.creerIntervention({
-            equipementId: e.id,
-            date: v.date,
-            type: "preventif",
-            technicien: profil.data?.nomComplet ?? "",
-            dureeMinutes: plus?.dureeMinutes ?? null,
-            probleme: travauxPreventif(v.kit, plus?.travaux ?? ""),
-            travaux: "",
-            remarques: "",
-            pieces,
-            numeroVisite: v.kit ?? prochaineVisite(toutes.filter((i) => concerneRobot(i, e.id))),
-            photos: [],
-            aPrevoir: "",
-            astreinte: false,
-            heureDebut: null,
-            heureFin: null,
-            motifAstreinte: "",
-            demande: crypto.randomUUID(),
-          });
-          // Compte-rendu rangé à sa place, ferme et durée enregistrées ; en cas d'échec le rapport reste lisible tel quel.
-          await finaliser({ data: { id, fermeId: v.fermeId, autreLibelle: "", dureeMinutes: plus?.dureeMinutes ?? null } }).catch(() => null);
-          // Pièces "Garantie (à conserver)" : posées juste après, comme depuis le formulaire d'intervention.
-          // Chaque pièce est rattachée au robot du rapport.
-          const garanties = pieces.map((p) => ({ reference: p.reference, quantite: p.quantite, sousGarantie: p.sousGarantie, equipementId: e.id }));
-          if (garanties.length > 0) {
-            const resultat = await marquerGarantie({ data: { interventionId: id, pieces: garanties } }).catch(() => ({ ok: false as const }));
-            if (!resultat.ok) garantieManquee = true;
-          }
+          // Chaque pièce est rattachée au robot du rapport ; "Garantie (à conserver)" est posée dans le même envoi.
+          const resultat = await creerEtCompleter(
+            {
+              equipementId: e.id,
+              date: v.date,
+              type: "preventif",
+              technicien: profil.data?.nomComplet ?? "",
+              dureeMinutes: plus?.dureeMinutes ?? null,
+              probleme: travauxPreventif(v.kit, plus?.travaux ?? ""),
+              travaux: "",
+              remarques: "",
+              pieces: pieces.map((p) => ({ ...p, equipementId: e.id })),
+              numeroVisite: v.kit ?? prochaineVisite(toutes.filter((i) => concerneRobot(i, e.id))),
+              photos: [],
+              aPrevoir: "",
+              astreinte: false,
+              heureDebut: null,
+              heureFin: null,
+              motifAstreinte: "",
+              demande: crypto.randomUUID(),
+            },
+            // Compte-rendu rangé à sa place, ferme et durée enregistrées ; en cas d'échec le rapport reste lisible tel quel.
+            { fermeId: v.fermeId, autreLibelle: "", dureeMinutes: plus?.dureeMinutes ?? null, equipementIds: [], autre: false },
+          );
+          if (!resultat.pieces.ok) garantieManquee = true;
         }
         // Bien visible et durable : sans cette mention, des pièces à renvoyer au constructeur pourraient être jetées.
         if (garantieManquee)
@@ -517,7 +527,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         await qc.invalidateQueries({ queryKey: CLES.interventions });
       }
     },
-    [qc, CLES, enInspection, ecrireSuivi, profil.data?.nomComplet, marquerGarantie, debutRecent, finaliser],
+    [qc, CLES, enInspection, ecrireSuivi, profil.data?.nomComplet, debutRecent, creerEtCompleter],
   );
   const ajouterIntervention = useCallback(
     async (i: SaisieIntervention) => {
@@ -527,24 +537,18 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         throw new Error(SAISIE_EN_VISITE);
       }
       if (!i.equipementId && !i.fermeId) throw new Error("Ferme manquante");
-      const id = await donnees.creerIntervention(i);
-      // Juste après : ferme toujours enregistrée, précision « hors robot », compte-rendu et durée d'un préventif rangés à leur place.
+      // Création et suite en un seul envoi : ferme toujours enregistrée, précision « hors robot », robots cochés,
+      // compte-rendu et durée d'un préventif rangés à leur place, robot et garantie de chaque pièce.
       const robots = robotsDe(i);
       const autreEnPlus = robots.length > 0 && Boolean(i.autreLibelle?.trim());
-      const complete = await finaliser({ data: { id, fermeId: i.fermeId ?? null, autreLibelle: i.autreLibelle?.trim() ?? "", dureeMinutes: i.dureeMinutes, equipementIds: robots, autre: autreEnPlus } }).catch(() => ({ ok: false }));
+      const resultat = await creerEtCompleter(i, { fermeId: i.fermeId ?? null, autreLibelle: i.autreLibelle?.trim() ?? "", dureeMinutes: i.dureeMinutes, equipementIds: robots, autre: autreEnPlus });
+      const id = resultat.id;
       // Hors robot, la ferme est le seul rattachement : sans elle le rapport serait introuvable. Sur plusieurs robots, les
-      // robots suivants ne sont enregistrés qu'ici. L'envoi est alors signalé en échec ; le rejouer retrouve la même
+      // robots suivants ne sont enregistrés que par la suite. L'envoi est alors signalé en échec ; le rejouer retrouve la même
       // intervention et la complète. Sur un seul robot, la ferme se retrouve par lui.
-      if (!complete.ok && (!i.equipementId || robots.length > 1 || autreEnPlus)) throw new Error(i.equipementId ? "Les robots de l'intervention n'ont pas pu être enregistrés" : "Rattachement à la ferme impossible");
-      // Robot de chaque pièce, "Garantie (à conserver)" et « pièce de moins d'un an » : posés juste après ; rejouer l'envoi
-      // retrouve la même intervention et les repose.
-      const details = i.pieces
-        .filter((p) => p.sousGarantie || p.equipementId)
-        .map((p) => ({ reference: p.reference, quantite: p.quantite, sousGarantie: p.sousGarantie === true, equipementId: p.equipementId ?? null, garantieAuto: p.garantieAuto === true, posePrecedente: p.posePrecedente ?? null }));
-      if (details.length > 0) {
-        const resultat = await marquerGarantie({ data: { interventionId: id, pieces: details } });
-        if (!resultat.ok) throw new Error(resultat.erreur);
-      }
+      if (!resultat.complete && (!i.equipementId || robots.length > 1 || autreEnPlus)) throw new Error(i.equipementId ? "Les robots de l'intervention n'ont pas pu être enregistrés" : "Rattachement à la ferme impossible");
+      // Robot de chaque pièce, "Garantie (à conserver)" et « pièce de moins d'un an » : rejouer l'envoi les repose.
+      if (!resultat.pieces.ok) throw new Error(resultat.pieces.erreur);
       // Le rappel « à prévoir » est épinglé par la base sur le premier robot : il est recopié sur les autres robots cochés.
       if (i.aPrevoir.trim()) {
         const copies = await Promise.allSettled(robots.slice(1).map((robot) => donnees.ajouterRappel(robot, i.aPrevoir.trim())));
@@ -568,7 +572,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       await qc.invalidateQueries({ queryKey: CLES.interventions });
       return id;
     },
-    [qc, CLES, enInspection, marquerGarantie, ecrireSuivi, finaliser],
+    [qc, CLES, enInspection, ecrireSuivi, creerEtCompleter],
   );
   const modifierIntervention = useCallback(
     async (m: SaisieModification) => {
@@ -836,5 +840,7 @@ export function useRecherchePieces(texte: string): { resultats: PieceCatalogue[]
   });
   const local = useMemo(() => (actif ? classerPieces(catalogue, texte) : []), [catalogue, texte, actif]);
   const aJour = aLire && q.isSuccess && cle === motsRecherche(texte).join(" ");
-  return { resultats: !actif ? [] : aJour ? q.data : local, actif, chargement: actif && !aJour && !q.isError };
+  // La réponse de la base complète les résultats de l'appareil sans jamais en retirer : même règle, même classement.
+  const resultats = useMemo(() => (aJour && q.data ? fusionnerRecherche(local, q.data, texte) : local), [aJour, local, q.data, texte]);
+  return { resultats, actif, chargement: actif && !aJour && !q.isError };
 }

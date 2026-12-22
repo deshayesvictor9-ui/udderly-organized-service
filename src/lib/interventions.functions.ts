@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { nommerFermeAstreinte } from "./interventions.server";
+import { completerIntervention, nommerFermeAstreinte, poserDetailsPieces, type ResultatGarantie } from "./interventions.server";
 import { retirerPhotos } from "./suppressions.server";
 import { AUTRE_EQUIPEMENT, AUTRE_LIBELLE_MAX, avecPresenceClient, lireEtatAcces, PHOTOS_MAX, segmentsAstreinte } from "./traite";
 
@@ -185,51 +185,87 @@ export const finaliserIntervention = createServerFn({ method: "POST" })
       })
       .parse(d),
   )
-  .handler(async ({ data, context }): Promise<{ ok: boolean }> => {
-    const lue = await context.supabase
-      .from("interventions")
-      .select("id, tech_id, concession_id, type, equipement_id, equipement_ids, ferme_id, other_equipment_label, duration_minutes, is_on_call, problem_description, work_done")
-      .eq("id", data.id)
-      .maybeSingle();
-    if (lue.error || !lue.data || lue.data.tech_id !== context.userId) return { ok: false };
-    const i = lue.data;
-    const maj: { problem_description?: string; work_done?: string; ferme_id?: string; other_equipment_label?: string; duration_minutes?: number; equipement_ids?: string[] } = {};
-    if (i.type === "preventif" && i.problem_description === "" && i.work_done !== "") {
-      maj.problem_description = i.work_done;
-      maj.work_done = "";
-    }
-    let fermeId = i.ferme_id;
-    if (!fermeId) {
-      if (i.equipement_id) fermeId = (await context.supabase.from("equipements").select("ferme_id").eq("id", i.equipement_id).maybeSingle()).data?.ferme_id ?? null;
-      else if (data.fermeId) {
-        const ferme = await context.supabase.from("fermes").select("id, concession_id").eq("id", data.fermeId).maybeSingle();
-        if (ferme.data && ferme.data.concession_id === i.concession_id) fermeId = ferme.data.id;
-      }
-      if (!fermeId) return { ok: false };
-      maj.ferme_id = fermeId;
-    }
-    if (!i.equipement_id && data.autreLibelle && !i.other_equipment_label) maj.other_equipment_label = data.autreLibelle;
-    if (i.equipement_id) {
-      // Robots cochés en plus du premier : seulement ceux de la même ferme, visibles par l'appelant.
-      const autres = [...new Set(data.equipementIds)].filter((id) => id !== i.equipement_id);
-      const lus = autres.length > 0 ? await context.supabase.from("equipements").select("id, ferme_id").in("id", autres) : null;
-      if (lus?.error) return { ok: false };
-      const valides = new Set((lus?.data ?? []).filter((e) => e.ferme_id === fermeId).map((e) => e.id));
-      if (autres.some((id) => !valides.has(id))) return { ok: false };
-      const voulus = [i.equipement_id, ...autres];
-      if (JSON.stringify(i.equipement_ids ?? []) !== JSON.stringify(voulus)) maj.equipement_ids = voulus;
-      if (data.autre && !i.other_equipment_label) maj.other_equipment_label = data.autreLibelle || AUTRE_EQUIPEMENT;
-    }
-    if (i.type === "preventif" && i.duration_minutes === null && data.dureeMinutes) maj.duration_minutes = data.dureeMinutes;
+  .handler(async ({ data, context }): Promise<{ ok: boolean }> => completerIntervention(context.supabase, context.userId, data));
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    if (Object.keys(maj).length > 0) {
-      const ecriture = await supabaseAdmin.from("interventions").update(maj).eq("id", i.id).eq("concession_id", i.concession_id);
-      if (ecriture.error) {
-        console.error("finaliserIntervention:", ecriture.error.message);
-        return { ok: false };
+const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** Ce que la création en base reçoit, tel que le prépare `argumentsCreation()` (bornes larges : rien de ce qui passait avant n'est refusé). */
+const creation = z.object({
+  p_request_id: z.string().uuid(),
+  p_equipement_id: z.string().uuid().nullable(),
+  p_date: DATE,
+  p_type: z.enum(["depannage", "preventif"]),
+  p_tech_name: z.string().max(500),
+  p_duration_minutes: z.number().int().min(0).max(100000),
+  p_problem_description: z.string().max(50000),
+  p_work_done: z.string().max(50000),
+  p_maintenance_remarks: z.string().max(50000),
+  p_parts: z.array(z.object({ part_ref: z.string().max(500), part_name: z.string().max(1000), quantity: z.number().int().min(0).max(1000000), to_reorder: z.boolean() })).max(500),
+  p_visit_number: z.number().int().nullable(),
+  p_photo_urls: z.array(z.string().max(1000)).max(50),
+  p_followup: z.string().max(20000),
+  p_is_on_call: z.boolean(),
+  p_start_time: z.string().max(8),
+  p_end_time: z.string().max(8),
+  p_on_call_entries: z.array(z.object({ entry_date: DATE, start_time: z.string().max(8), end_time: z.string().max(8), duration_minutes: z.number().int().min(0).max(100000), period_type: z.string().max(40) })).max(50),
+  p_on_call_reason: z.string().max(2000),
+});
+
+export type ResultatEnregistrement =
+  | { ok: true; id: string; /** Ferme, robots cochés et compte-rendu rangés. */ complete: boolean; /** Robot et garantie posés sur les pièces. */ pieces: ResultatGarantie }
+  | { ok: false; erreur: string };
+
+/**
+ * Enregistre une intervention EN UN SEUL ENVOI depuis le téléphone : création en base (avec le client de l'appelant,
+ * donc ses droits et sa concession), puis tout de suite, sur le serveur, la ferme, les robots cochés, le compte-rendu
+ * rangé et le détail des pièces. Une coupure réseau ne peut donc plus tomber entre la création et la suite.
+ * L'identifiant d'envoi rend l'ensemble rejouable : le même envoi retrouve la même intervention et la complète.
+ */
+export const enregistrerIntervention = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        creation,
+        suite: z.object({
+          fermeId: z.string().uuid().nullable(),
+          autreLibelle: z.string().trim().max(AUTRE_LIBELLE_MAX),
+          dureeMinutes: z.number().int().min(0).max(100000).nullable(),
+          equipementIds: z.array(z.string().uuid()).max(50),
+          autre: z.boolean(),
+        }),
+        pieces: z
+          .array(
+            z.object({
+              reference: z.string().trim().min(1).max(500),
+              quantite: z.number().int().min(1).max(1000000),
+              sousGarantie: z.boolean(),
+              equipementId: z.string().uuid().nullable(),
+              garantieAuto: z.boolean(),
+              posePrecedente: DATE.nullable(),
+            }),
+          )
+          .max(500),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }): Promise<ResultatEnregistrement> => {
+    // « Autre (hors robot) » : aucun équipement ; la base l'accepte, le type généré ne le sait pas encore.
+    const cree = await context.supabase.rpc("creer_intervention_astreinte", { ...data.creation, p_equipement_id: data.creation.p_equipement_id as string, p_visit_number: data.creation.p_visit_number as number });
+    if (cree.error || !cree.data) {
+      console.error("enregistrerIntervention:", cree.error?.message ?? "aucun identifiant reçu");
+      return { ok: false, erreur: cree.error?.message ?? "Aucune donnée reçue" };
+    }
+    const id = cree.data;
+    // La suite se joue de serveur à base : un second essai couvre un incident passager.
+    let complete = false;
+    for (let essai = 0; essai < 2 && !complete; essai++) complete = (await completerIntervention(context.supabase, context.userId, { id, ...data.suite }).catch(() => ({ ok: false }))).ok;
+    let pieces: ResultatGarantie = { ok: true };
+    if (data.pieces.length > 0) {
+      const echec: ResultatGarantie = { ok: false, erreur: "Le robot et la mention « Garantie » n'ont pas pu être enregistrés sur les pièces." };
+      for (let essai = 0; essai < 2; essai++) {
+        pieces = await poserDetailsPieces(context.supabase, context.userId, { interventionId: id, pieces: data.pieces }).catch(() => echec);
+        if (pieces.ok) break;
       }
     }
-    if (!i.equipement_id && i.is_on_call) await nommerFermeAstreinte(supabaseAdmin, i.id, i.concession_id, fermeId);
-    return { ok: true };
+    return { ok: true, id, complete, pieces };
   });

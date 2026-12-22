@@ -2,7 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Navigation, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ARRETS_MAX_TOURNEE, destinationFerme, lienGoogleMaps, lienTournee, lienWaze, ordonnerTournee, type Tournee } from "@/lib/traite";
+import { usePreferences } from "@/lib/preferences";
+import { ARRETS_MAX_TOURNEE, destinationFerme, lienGoogleMaps, lienGps, lienTournee, lienWaze, ordonnerTournee, type Tournee } from "@/lib/traite";
 
 const PETIT = "inline-flex min-h-11 items-center rounded-lg border-2 border-input px-3 text-sm font-bold text-primary-text hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring";
 const FLECHE = "flex size-11 items-center justify-center rounded-lg border-2 border-input hover:bg-secondary disabled:opacity-30 focus-visible:outline-3 focus-visible:outline-ring";
@@ -12,6 +13,7 @@ const FLECHE = "flex size-11 items-center justify-center rounded-lg border-2 bor
  * permet d'ordonner les étapes, d'en écarter et de lancer le trajet complet dans Google Maps.
  */
 export function BoutonTournee({ tournee, couleur }: { tournee: Tournee; /** Couleur du technicien (pastille). */ couleur: string }) {
+  const { preferences } = usePreferences();
   const [ouvert, setOuvert] = useState(false);
   const [ordre, setOrdre] = useState<string[]>([]);
   const [ecartees, setEcartees] = useState<string[]>([]);
@@ -27,8 +29,9 @@ export function BoutonTournee({ tournee, couleur }: { tournee: Tournee; /** Coul
   const classe = "tap tap-primary mt-3 w-full text-xl";
   const seule = tournee.etapes.length === 1 ? tournee.etapes[0] : undefined;
   if (seule) {
+    // Une seule ferme : l'application GPS préférée du technicien ; le trajet à plusieurs étapes reste dans Google Maps.
     return (
-      <a href={lienTournee([destinationFerme(seule.ferme)]) ?? lienGoogleMaps(seule.ferme)} target="_blank" rel="noopener noreferrer" className={classe}>
+      <a href={preferences.gps && preferences.gps !== "google" ? lienGps(preferences.gps, seule.ferme) : (lienTournee([destinationFerme(seule.ferme)]) ?? lienGoogleMaps(seule.ferme))} target="_blank" rel="noopener noreferrer" className={classe}>
         {libelle}
       </a>
     );

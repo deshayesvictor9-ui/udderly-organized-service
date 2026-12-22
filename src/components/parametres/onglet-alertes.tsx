@@ -1,4 +1,4 @@
-import { estAdminConcession } from "@/lib/traite";
+import { APPLIS_GPS, estAdminConcession } from "@/lib/traite";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ReglageNotifications } from "@/components/chat";
@@ -116,6 +116,22 @@ export function OngletAlertes() {
           actif={preferences.recommanderParDefaut}
           onChange={(recommanderParDefaut) => regler({ recommanderParDefaut })}
         />
+        <div role="radiogroup" aria-labelledby="choix-gps" className="rounded-xl border-2 border-border bg-background p-3">
+          <p id="choix-gps" className="text-lg font-semibold">Application GPS pour « Y aller »</p>
+          <p className="text-sm text-muted-foreground">
+            {preferences.gps ? "« Y aller » ouvre directement cette application." : "Pas encore choisie : la question sera posée au premier « Y aller »."}
+          </p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {APPLIS_GPS.map((a) => {
+              const choisie = preferences.gps === a.id;
+              return (
+                <button key={a.id} type="button" role="radio" aria-checked={choisie} className={"tap " + (choisie ? "tap-primary" : "tap-outline")} onClick={() => regler({ gps: a.id })}>
+                  {a.nom}
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <ReglageNotifications />
       </div>
 

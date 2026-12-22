@@ -97,6 +97,12 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
     onChange([...pieces, { reference: modele.reference, designation: modele.designation, quantite: modele.quantite, aRecommander: modele.aRecommander, equipementId: cible }]);
   }
 
+  /** Rouvre une pièce validée (appui sur sa ligne ou sur le crayon) ; les autres se replient. */
+  function rouvrir(premiere: number) {
+    setSaisieRef(null);
+    setOuverts([premiere]);
+  }
+
   /** « Valider la pièce » : elle se replie, et la recherche est prête pour la suivante. */
   function valider(g: readonly number[]) {
     if (!pieces[g[0] ?? -1]?.reference.trim()) return void toast.error("Indiquez la référence de la pièce, ou retirez-la.");
@@ -172,7 +178,8 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
           if (!ouverte) {
             return (
               <li key={premiere} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-lg border border-border bg-background py-0.5 pl-2">
-                <p className="min-w-0 text-xs leading-snug">
+                {/* Un appui sur la ligne rouvre la pièce, comme le crayon. */}
+                <button type="button" className="min-h-10 min-w-0 rounded-md text-left text-xs leading-snug hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring" title="Modifier cette pièce" onClick={() => rouvrir(premiere)}>
                   <span className="sr-only">Pièce {no} : </span>
                   <span className="break-all font-mono font-bold">{p.reference}</span>
                   {p.designation.trim() && <span className="text-muted-foreground"> · {p.designation}</span>}
@@ -180,16 +187,13 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
                   {robots.length > 0 && <span className="ml-1.5 inline-block rounded-full bg-secondary px-1.5 font-semibold">{robots.join(" + ")}</span>}
                   {p.aRecommander && <span className="ml-1.5 inline-block rounded-full border border-destructive px-1.5 font-semibold text-destructive">À commander</span>}
                   {garantieQuelquePart && <span className="ml-1.5 inline-block rounded-full bg-warranty px-1.5 font-semibold text-warranty-foreground">Garantie</span>}
-                </p>
+                </button>
                 <div className="flex">
                   <button
                     type="button"
                     className={ICONE + " text-primary hover:bg-secondary"}
                     aria-label={`Modifier la pièce ${no}`}
-                    onClick={() => {
-                      setSaisieRef(null);
-                      setOuverts([premiere]);
-                    }}
+                    onClick={() => rouvrir(premiere)}
                   >
                     <Pencil className="size-4" aria-hidden />
                   </button>

@@ -3348,3 +3348,83 @@ export function rappelsAClore(coches: readonly string[], ouverts: readonly Pick<
   const encore = new Set(ouverts.map((r) => r.id));
   return [...new Set(coches)].filter((id) => encore.has(id));
 }
+
+// ---------------------------------------------------------------------------
+// Enregistrement d'une intervention : ce que la création en base reçoit
+// ---------------------------------------------------------------------------
+
+/** `aPrevoir` : texte "À prévoir à la prochaine visite", "" s'il n'y en a pas. */
+export type SaisieIntervention = Omit<Intervention, "id" | "saisiCodial"> & {
+  aPrevoir: string;
+  /** Motif court porté sur la feuille d'astreinte (intervention en astreinte uniquement). */
+  motifAstreinte: string;
+  /** Identifiant d'envoi du brouillon : rejouer le même envoi ne crée jamais de doublon. */
+  demande: string;
+};
+
+/**
+ * Arguments de la création en base (`creer_intervention_astreinte`) : l'intervention, ses pièces, ses photos, son
+ * éventuel rappel et ses lignes d'astreinte y sont enregistrés ensemble, tout ou rien.
+ */
+export function argumentsCreation(i: SaisieIntervention) {
+  // Astreinte : seule la partie hors 8h–17h d'un jour de semaine est portée sur la feuille (une ligne par portion).
+  const lignes = i.astreinte
+    ? segmentsAstreinte(i.date, i.heureDebut, i.heureFin, i.dureeMinutes).map((s) => ({ entry_date: s.date, start_time: s.debut, end_time: s.fin, duration_minutes: s.minutes, period_type: s.periode }))
+    : [];
+  // La réponse « client présent » voyage en dernière ligne du compte-rendu (aucun champ pour elle en base).
+  const compteRendu = avecPresenceClient(i.probleme, i.clientPresent);
+  return {
+    p_request_id: i.demande,
+    p_equipement_id: i.equipementId,
+    p_date: i.date,
+    p_type: i.type,
+    p_tech_name: i.technicien,
+    p_duration_minutes: i.dureeMinutes ?? 0,
+    p_problem_description: compteRendu,
+    // La base vide le compte-rendu d'un préventif à la création : il voyage dans les travaux, puis est rangé à sa place juste après.
+    p_work_done: i.travaux || (i.type === "preventif" ? compteRendu : ""),
+    p_maintenance_remarks: i.remarques,
+    p_parts: i.pieces.map((p) => ({ part_ref: p.reference, part_name: p.designation, quantity: p.quantite, to_reorder: p.aRecommander })),
+    // Ignoré par la base pour un dépannage ; un préventif hors robot n'entre dans aucun cycle de visites.
+    p_visit_number: i.numeroVisite ?? (i.equipementId ? 1 : null),
+    p_photo_urls: i.photos,
+    // Un rappel « à prévoir » s'épingle sur un équipement : aucun pour une intervention hors robot.
+    p_followup: i.equipementId ? i.aPrevoir.trim() : "",
+    p_is_on_call: i.astreinte,
+    p_start_time: i.heureDebut ?? "",
+    p_end_time: i.heureFin ?? "",
+    p_on_call_entries: lignes,
+    p_on_call_reason: i.motifAstreinte.trim(),
+  };
+}
+
+/**
+ * Résultats d'une recherche de pièces : ceux du catalogue gardé sur l'appareil et ceux de la base, classés ENSEMBLE
+ * par la même règle. Une pièce affichée tout de suite ne disparaît donc pas à l'arrivée de la réponse de la base,
+ * qui ne peut qu'en ajouter (catalogue de l'appareil pas encore à jour).
+ */
+export function fusionnerRecherche<T extends LigneCatalogue>(local: readonly T[], serveur: readonly T[], texte: string): T[] {
+  return classerPieces([...local, ...serveur], texte);
+}
+
+// ---------------------------------------------------------------------------
+// Application GPS préférée
+// ---------------------------------------------------------------------------
+
+export const APPLIS_GPS = [
+  { id: "google", nom: "Google Maps" },
+  { id: "waze", nom: "Waze" },
+  { id: "plans", nom: "Plans (iPhone)" },
+] as const;
+export type AppliGps = (typeof APPLIS_GPS)[number]["id"];
+
+/** Le choix gardé sur l'appareil, ou null s'il n'a pas encore été fait (ou s'il est illisible). */
+export function appliGps(brut: unknown): AppliGps | null {
+  return APPLIS_GPS.find((a) => a.id === brut)?.id ?? null;
+}
+export const nomAppliGps = (appli: AppliGps): string => APPLIS_GPS.find((a) => a.id === appli)?.nom ?? "";
+
+/** Itinéraire vers la ferme dans l'application choisie. */
+export function lienGps(appli: AppliGps, f: Pick<Ferme, "nom" | "commune" | "adresse">): string {
+  return appli === "waze" ? lienWaze(f) : appli === "plans" ? lienPlans(f) : lienGoogleMaps(f);
+}

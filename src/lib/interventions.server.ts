@@ -1,6 +1,7 @@
 // Aides serveur des interventions (jamais importées par un composant).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { AUTRE_EQUIPEMENT } from "./traite";
 
 type Client = SupabaseClient<Database>;
 
@@ -13,4 +14,112 @@ export async function nommerFermeAstreinte(admin: Client, interventionId: string
   if (ferme.error || !ferme.data) return;
   const maj = await admin.from("on_call_entries").update({ ferme_name: ferme.data.name }).eq("intervention_id", interventionId).eq("concession_id", concessionId).eq("ferme_name", "");
   if (maj.error) console.error("nommerFermeAstreinte:", maj.error.message);
+}
+
+export type SaisieFinalisation = { id: string; fermeId: string | null; autreLibelle: string; dureeMinutes: number | null; equipementIds: string[]; autre: boolean };
+
+/**
+ * Complète une intervention qui vient d'être créée (voir `finaliserIntervention`) : compte-rendu d'un préventif rangé,
+ * ferme, précision « hors robot », durée d'un préventif, robots cochés. `supabase` est le client de l'appelant ;
+ * seul l'auteur est accepté. Peut être rejouée sans risque.
+ */
+export async function completerIntervention(supabase: Client, userId: string, data: SaisieFinalisation): Promise<{ ok: boolean }> {
+  const lue = await supabase
+    .from("interventions")
+    .select("id, tech_id, concession_id, type, equipement_id, equipement_ids, ferme_id, other_equipment_label, duration_minutes, is_on_call, problem_description, work_done")
+    .eq("id", data.id)
+    .maybeSingle();
+  if (lue.error || !lue.data || lue.data.tech_id !== userId) return { ok: false };
+  const i = lue.data;
+  const maj: { problem_description?: string; work_done?: string; ferme_id?: string; other_equipment_label?: string; duration_minutes?: number; equipement_ids?: string[] } = {};
+  if (i.type === "preventif" && i.problem_description === "" && i.work_done !== "") {
+    maj.problem_description = i.work_done;
+    maj.work_done = "";
+  }
+  let fermeId = i.ferme_id;
+  if (!fermeId) {
+    if (i.equipement_id) fermeId = (await supabase.from("equipements").select("ferme_id").eq("id", i.equipement_id).maybeSingle()).data?.ferme_id ?? null;
+    else if (data.fermeId) {
+      const ferme = await supabase.from("fermes").select("id, concession_id").eq("id", data.fermeId).maybeSingle();
+      if (ferme.data && ferme.data.concession_id === i.concession_id) fermeId = ferme.data.id;
+    }
+    if (!fermeId) return { ok: false };
+    maj.ferme_id = fermeId;
+  }
+  if (!i.equipement_id && data.autreLibelle && !i.other_equipment_label) maj.other_equipment_label = data.autreLibelle;
+  if (i.equipement_id) {
+    // Robots cochés en plus du premier : seulement ceux de la même ferme, visibles par l'appelant.
+    const autres = [...new Set(data.equipementIds)].filter((id) => id !== i.equipement_id);
+    const lus = autres.length > 0 ? await supabase.from("equipements").select("id, ferme_id").in("id", autres) : null;
+    if (lus?.error) return { ok: false };
+    const valides = new Set((lus?.data ?? []).filter((e) => e.ferme_id === fermeId).map((e) => e.id));
+    if (autres.some((id) => !valides.has(id))) return { ok: false };
+    const voulus = [i.equipement_id, ...autres];
+    if (JSON.stringify(i.equipement_ids ?? []) !== JSON.stringify(voulus)) maj.equipement_ids = voulus;
+    if (data.autre && !i.other_equipment_label) maj.other_equipment_label = data.autreLibelle || AUTRE_EQUIPEMENT;
+  }
+  if (i.type === "preventif" && i.duration_minutes === null && data.dureeMinutes) maj.duration_minutes = data.dureeMinutes;
+
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  if (Object.keys(maj).length > 0) {
+    const ecriture = await supabaseAdmin.from("interventions").update(maj).eq("id", i.id).eq("concession_id", i.concession_id);
+    if (ecriture.error) {
+      console.error("finaliserIntervention:", ecriture.error.message);
+      return { ok: false };
+    }
+  }
+  if (!i.equipement_id && i.is_on_call) await nommerFermeAstreinte(supabaseAdmin, i.id, i.concession_id, fermeId);
+  return { ok: true };
+}
+
+export type ResultatGarantie = { ok: true } | { ok: false; erreur: string };
+export type DetailPiece = { reference: string; quantite: number; sousGarantie: boolean; equipementId: string | null; garantieAuto: boolean; posePrecedente: string | null };
+
+/**
+ * Pose sur les pièces d'une intervention le robot, « Garantie (à conserver) » et la garantie « pièce de moins d'un an »
+ * (voir `marquerPiecesGarantie`). `supabase` est le client de l'appelant : auteur ou admin. Peut être rejouée sans risque.
+ */
+export async function poserDetailsPieces(supabase: Client, userId: string, data: { interventionId: string; pieces: DetailPiece[] }): Promise<ResultatGarantie> {
+  // Lectures avec les droits de l'appelant : une intervention d'une autre concession est invisible.
+  const intervention = await supabase.from("interventions").select("id,tech_id,equipement_id,equipement_ids").eq("id", data.interventionId).maybeSingle();
+  if (intervention.error || !intervention.data) return { ok: false, erreur: "Intervention introuvable." };
+  if (intervention.data.tech_id !== userId) {
+    const admin = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
+    if (admin.error || admin.data !== true) return { ok: false, erreur: "Seul l'auteur de l'intervention peut marquer ses pièces sous garantie." };
+  }
+  const lignes = await supabase.from("intervention_parts").select("id,part_ref,quantity").eq("intervention_id", data.interventionId);
+  if (lignes.error) return { ok: false, erreur: "Les pièces de l'intervention n'ont pas pu être lues." };
+
+  // Une pièce ne peut être rattachée qu'à un robot de cette intervention.
+  const robots = new Set([...(intervention.data.equipement_id ? [intervention.data.equipement_id] : []), ...(intervention.data.equipement_ids ?? [])]);
+  // Chaque pièce est rapprochée d'une ligne enregistrée (même référence, même quantité), une seule fois ;
+  // les lignes qui reçoivent les mêmes valeurs sont écrites ensemble.
+  const libres = [...lignes.data];
+  const lots = new Map<string, { valeurs: { under_warranty: boolean; equipement_id: string | null; is_warranty_auto: boolean; warranty_previous_date: string | null }; ids: string[] }>();
+  for (const p of data.pieces) {
+    const rang = libres.findIndex((l) => l.part_ref === p.reference && l.quantity === p.quantite);
+    const trouvee = rang >= 0 ? libres.splice(rang, 1)[0] : undefined;
+    if (!trouvee) continue;
+    const auto = p.garantieAuto && p.sousGarantie;
+    const valeurs = {
+      under_warranty: p.sousGarantie,
+      equipement_id: p.equipementId && robots.has(p.equipementId) ? p.equipementId : null,
+      is_warranty_auto: auto,
+      warranty_previous_date: auto ? p.posePrecedente : null,
+    };
+    const cle = JSON.stringify(valeurs);
+    const lot = lots.get(cle) ?? { valeurs, ids: [] };
+    lot.ids.push(trouvee.id);
+    lots.set(cle, lot);
+  }
+  if (lots.size === 0) return { ok: true };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  for (const lot of lots.values()) {
+    const maj = await supabaseAdmin.from("intervention_parts").update(lot.valeurs).in("id", lot.ids).eq("intervention_id", data.interventionId);
+    if (maj.error) {
+      console.error("marquerPiecesGarantie:", maj.error.message);
+      return { ok: false, erreur: "Le robot et la mention « Garantie » n'ont pas pu être enregistrés sur les pièces." };
+    }
+  }
+  return { ok: true };
 }

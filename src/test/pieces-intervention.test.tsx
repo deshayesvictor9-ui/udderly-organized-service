@@ -39,6 +39,12 @@ describe("Pièces d'une intervention", () => {
     expect(screen.getByRole("combobox")).toBeInTheDocument();
   });
 
+  it("rouvre une pièce validée d'un simple appui sur sa ligne", () => {
+    render(<Essai robots={vms} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Pièce 1 : AB12/ }));
+    expect(screen.getByRole("button", { name: "Valider la pièce" })).toBeInTheDocument();
+  });
+
   it("pose la même pièce sur plusieurs robots à la fois, la garantie étant jugée robot par robot", () => {
     render(<Essai robots={vms} />);
     ouvrir();
@@ -83,6 +89,10 @@ describe("Pièces d'une intervention", () => {
   it("coche « À commander » d'office tant que le technicien ne l'a pas enlevé dans les Paramètres", async () => {
     const { lirePreferences } = await vi.importActual<typeof import("@/lib/preferences")>("@/lib/preferences");
     expect(lirePreferences(null).recommanderParDefaut).toBe(true);
+    // Application GPS : pas encore choisie d'origine ; un choix inconnu est ignoré.
+    expect(lirePreferences(null).gps).toBeNull();
+    expect(lirePreferences(JSON.stringify({ v: 2, gps: "waze" })).gps).toBe("waze");
+    expect(lirePreferences(JSON.stringify({ v: 2, gps: "autre" })).gps).toBeNull();
     // Un ancien réglage enregistré « décoché » n'était pas un choix : il passe à coché.
     expect(lirePreferences(JSON.stringify({ sombre: true, recommanderParDefaut: false })).recommanderParDefaut).toBe(true);
     // Décoché depuis les Paramètres après ce changement : respecté.

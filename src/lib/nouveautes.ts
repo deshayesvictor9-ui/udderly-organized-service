@@ -1,6 +1,7 @@
 // Fenêtre « Dernière mise à jour » montrée une fois à l'ouverture de l'application après chaque mise à jour.
-// À CHAQUE modification visible de l'application : augmenter `version` (dernier chiffre, puis 2.9.0 après 2.8.99),
-// mettre la date du jour et REMPLACER `points` par les nouveautés de cette mise à jour, en phrases courtes pour le terrain.
+// Pour une mise à jour IMPORTANTE seulement (jamais pour une petite correction ou un ajustement, demandé le 22/12/2026) :
+// augmenter `version` (dernier chiffre, puis 2.9.0 après 2.8.99), mettre la date du jour et REMPLACER `points` par les
+// nouveautés de cette mise à jour, en phrases courtes pour le terrain.
 // Seule la dernière mise à jour est gardée : quelqu'un qui en a manqué plusieurs ne voit que celle-ci.
 export const MISE_A_JOUR = {
   version: "2.8.10",
