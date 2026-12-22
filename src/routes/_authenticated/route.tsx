@@ -3,6 +3,7 @@ import { AppHeader } from "@/components/app-header";
 import { BarreBasse } from "@/components/barre-basse";
 import { AlerteRetourReseau } from "@/components/brouillons-attente";
 import { InviteNotifications } from "@/components/chat";
+import { FenetreNouveautes } from "@/components/nouveautes";
 import { BandeauSuperAdmin } from "@/components/super-admin/bandeau";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { supabase } from "@/integrations/supabase/client";
@@ -39,6 +40,7 @@ function Espace() {
           </div>
           <Outlet />
           <InviteNotifications />
+          <FenetreNouveautes userId={userId} />
           <AlerteRetourReseau />
           {/* Téléphone et tablette : 4 onglets et le « + » à portée de pouce. */}
           <BarreBasse />

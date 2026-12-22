@@ -1840,3 +1840,14 @@ describe("Pièces regroupées par référence", () => {
     expect(grouperPieces(pieces, [2])).toEqual([[0], [1], [2], [3], [4]]);
   });
 });
+
+describe("Fenêtre « Dernière mise à jour »", () => {
+  it("s'affiche une fois par version, et ne montre que la dernière même si plusieurs ont été manquées", async () => {
+    const { MISE_A_JOUR, nouveautesAVoir } = await import("@/lib/nouveautes");
+    expect(nouveautesAVoir(null)).toBe(true);
+    expect(nouveautesAVoir("2.8.1")).toBe(true);
+    expect(nouveautesAVoir(MISE_A_JOUR.version)).toBe(false);
+    expect(MISE_A_JOUR.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(MISE_A_JOUR.points.length).toBeGreaterThan(0);
+  });
+});
