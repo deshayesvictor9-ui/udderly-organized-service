@@ -59,37 +59,39 @@ export function DicteeVocale({ onChamps }: { onChamps: (champs: ChampsDictes) =>
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secondes, etat]);
 
+  // Compact : un petit bouton tout en haut du formulaire, sans panneau ni texte d'aide permanent.
   return (
-    <section className="panel mt-4 flex flex-col gap-3 p-4" aria-label="Dictée vocale">
+    <section className="flex flex-col gap-1.5" aria-label="Dictée vocale">
       {etat === "ecoute" ? (
-        <>
-          <p className="flex items-center gap-3 text-xl font-bold text-destructive" role="status">
-            <span className="relative flex size-5 shrink-0" aria-hidden>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+          <p className="flex min-w-0 items-center gap-2 text-sm font-bold text-destructive-text" role="status">
+            <span className="relative flex size-3 shrink-0" aria-hidden>
               <span className="absolute inline-flex size-full rounded-full bg-destructive opacity-75 motion-safe:animate-ping" />
-              <span className="relative inline-flex size-5 rounded-full bg-destructive" />
+              <span className="relative inline-flex size-3 rounded-full bg-destructive" />
             </span>
-            Enregistrement en cours
-            <span className="ml-auto font-mono tabular-nums">{chrono(secondes)}</span>
+            <span className="truncate">Enregistrement en cours</span>
+            <span className="font-mono tabular-nums">{chrono(secondes)}</span>
           </p>
-          <button type="button" className="tap min-h-18 w-full bg-destructive text-xl text-destructive-foreground" onClick={() => void arreter()}>
-            <Square className="size-7 fill-current" aria-hidden />
+          <button type="button" className="tap-sm bg-destructive text-destructive-foreground" onClick={() => void arreter()}>
+            <Square className="size-4 fill-current" aria-hidden />
             Arrêter et analyser
           </button>
-        </>
+        </div>
       ) : (
-        <button type="button" className="tap tap-primary min-h-18 w-full text-2xl" onClick={() => void demarrer()} disabled={etat !== "repos"}>
-          {etat === "analyse" ? <Loader2 className="size-8 motion-safe:animate-spin" aria-hidden /> : <Mic className="size-8" aria-hidden />}
+        <button
+          type="button"
+          className="tap-sm w-full border-2 border-primary bg-card text-primary-text hover:bg-secondary"
+          title="Dites le type d'intervention, le temps passé, le problème, les travaux et les pièces changées. Vous relisez avant d'enregistrer."
+          onClick={() => void demarrer()}
+          disabled={etat !== "repos"}
+        >
+          {etat === "analyse" ? <Loader2 className="size-5 motion-safe:animate-spin" aria-hidden /> : <Mic className="size-5" aria-hidden />}
           {etat === "analyse" ? "Analyse de la dictée…" : "Dicter le rapport"}
         </button>
       )}
-      {etat !== "ecoute" && !erreur && (
-        <p className="text-sm text-muted-foreground">
-          Dites le type d'intervention, le temps passé, le problème, les travaux et les pièces changées. Vous relisez avant d'enregistrer.
-        </p>
-      )}
       {erreur && (
-        <p role="alert" className="flex items-start gap-2 rounded-lg border-2 border-destructive bg-destructive/10 px-3 py-2 font-semibold text-destructive">
-          <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+        <p role="alert" className="flex items-start gap-1.5 rounded-lg border-2 border-destructive bg-destructive/10 px-2 py-1.5 text-sm font-semibold text-destructive-text">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           {erreur}
         </p>
       )}

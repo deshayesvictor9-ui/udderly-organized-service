@@ -366,6 +366,16 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       </p>
 
       <form onSubmit={enregistrer} noValidate className="mt-2 flex flex-col gap-3 pb-8">
+        {/* Dictée : tout en haut, en petit ; elle pré-remplit le reste du formulaire. */}
+        <DicteeVocale
+          onChamps={(champs) => {
+            // Pré-remplissage seulement : rien n'est enregistré tant que le technicien ne valide pas.
+            const pieces = completerDesignations(champs.pieces, catalogue);
+            setB((p) => ({ ...p, ...champs, travaux: "", pieces: pieces.length > 0 ? pieces : p.pieces }));
+            toast.success("Rapport pré-rempli. Relisez, corrigez si besoin, puis enregistrez.");
+          }}
+        />
+
         {/* 1. Où, quoi, quand. */}
         <section className="panel flex flex-col gap-2.5 p-3" aria-label="Ferme, robots, type et date">
           <p className="text-sm leading-snug">
@@ -461,14 +471,6 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
           )}
         </section>
 
-        <DicteeVocale
-          onChamps={(champs) => {
-            // Pré-remplissage seulement : rien n'est enregistré tant que le technicien ne valide pas.
-            const pieces = completerDesignations(champs.pieces, catalogue);
-            setB((p) => ({ ...p, ...champs, travaux: "", pieces: pieces.length > 0 ? pieces : p.pieces }));
-            toast.success("Rapport pré-rempli. Relisez, corrigez si besoin, puis enregistrez.");
-          }}
-        />
 
         {/* 4. Les pièces, chacune rattachée à son robot. */}
         <section className="panel p-3" aria-labelledby="titre-pieces">
