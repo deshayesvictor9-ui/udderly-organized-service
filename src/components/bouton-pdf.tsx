@@ -1,7 +1,7 @@
 import { FileDown, Mail } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { useStore } from "@/lib/store";
+import { photosDuRapport, useStore } from "@/lib/store";
 import { remettreFichier } from "@/lib/telechargement";
 import { donneesRapport, fermeIdDe, lienMailSecretariat, type DonneesRapport, type Intervention } from "@/lib/traite";
 import { cn } from "@/lib/utils";
@@ -29,16 +29,23 @@ export function BoutonPdf({ intervention, compact, className }: Props) {
   const [enCours, setEnCours] = useState(false);
 
   // Préchargé dès l'affichage : au clic, le fichier part sans attente (exigé par les iPhone).
+  // Fiche détaillée : les photos du rapport sont lues d'avance elles aussi.
+  const chemins = intervention.photos;
+  const clePhotos = chemins.join("|");
   useEffect(() => {
     void charger().catch(() => {});
-  }, []);
+    if (!compact && chemins.length > 0) void photosDuRapport(chemins).catch(() => {});
+  }, [compact, clePhotos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function generer() {
     setEnCours(true);
     try {
       const { genererRapportPdf, nomFichierRapport } = await charger();
       // Le logo est déjà en mémoire s'il a pu être lu ; sinon le rapport sort sans logo.
-      const d = { ...donnees(), ...(logoUrl ? { logo: logoUrl } : {}) };
+      // Photos : quelques secondes au plus, pour que le fichier parte toujours ; sinon le rapport sort sans elles.
+      const photos = chemins.length > 0 ? await Promise.race([photosDuRapport(chemins).catch(() => [] as string[]), new Promise<string[]>((ok) => setTimeout(() => ok([]), 4000))]) : [];
+      if (photos.length < chemins.length) toast.info("Réseau lent : certaines photos n'ont pas pu être ajoutées au PDF.");
+      const d = { ...donnees(), ...(logoUrl ? { logo: logoUrl } : {}), ...(photos.length > 0 ? { photos } : {}) };
       await remettreFichier(genererRapportPdf(d), nomFichierRapport(d));
     } catch {
       toast.error("Le PDF n'a pas pu être créé. Réessayez.");

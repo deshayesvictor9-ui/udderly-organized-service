@@ -1,9 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, ChevronDown, Hand, Lock, Plus, Trash2, X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { Check, ChevronDown, Hand, Link2, Lock, MapPin, Plus, Trash2, X } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { styleTeinte } from "@/components/couleur-liste";
 import { Page } from "@/components/page";
+import { BoutonTournee } from "@/components/tournee";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { BoutonYAller } from "@/components/y-aller";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,7 +19,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useAFaire } from "@/lib/a-faire";
 import { useStore } from "@/lib/store";
-import { actionPrise, FILTRE_TECH, LONGUEUR_MAX_A_FAIRE, preneursListe, prenomDe, teinteDe, vueListe, type LigneAFaire } from "@/lib/traite";
+import { actionPrise, clesFermes, detecterFermes, fermeCorrespond, fermeReconnue, FILTRE_TECH, LONGUEUR_MAX_A_FAIRE, preneursListe, prenomDe, teinteDe, tourneeDe, vueListe, type LigneAFaire } from "@/lib/traite";
 
 const DESCRIPTION = "Liste dépannage partagée par toute l'équipe : ajouter, prendre, cocher, faire le ménage.";
 
@@ -41,10 +44,11 @@ const ECHEC = "Action impossible. Vérifiez le réseau et réessayez.";
 const signaler = (e: unknown) => void toast.error(e instanceof Error && e.message ? e.message : ECHEC, { id: "a-faire" });
 const PUCE = "flex min-h-11 items-center gap-1.5 rounded-full border-2 px-3 py-1 font-display text-sm font-bold leading-tight focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring ";
 const ZONE = "focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring";
+const PASTILLE = "inline-flex min-h-9 max-w-full items-center gap-1 rounded-full border-2 px-2.5 text-xs font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring ";
 
 function ListeDepannage() {
-  const { profil } = useStore();
-  const { charge, disponible, ecriture, lignes, couleurs, ajouter, cocher, prendre, supprimer, effacerCochees } = useAFaire();
+  const { profil, fermes } = useStore();
+  const { charge, disponible, ecriture, lignes, couleurs, ajouter, cocher, prendre, lierFerme, supprimer, effacerCochees } = useAFaire();
   const { vue = "tout" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [texte, setTexte] = useState("");
@@ -54,6 +58,29 @@ function ListeDepannage() {
   const [aRemettre, setARemettre] = useState<LigneAFaire | null>(null);
   const [aReprendre, setAReprendre] = useState<LigneAFaire | null>(null);
   const [aSupprimer, setASupprimer] = useState<LigneAFaire | null>(null);
+  // Ferme reconnue dans le texte tapé : `ignorees` = écartées avec la croix, `choisie` = pastille cliquée parmi plusieurs.
+  const [ignorees, setIgnorees] = useState<string[]>([]);
+  const [choisie, setChoisie] = useState<string | null>(null);
+  // Fenêtre « associer / changer la ferme » d'une ligne.
+  const [aLier, setALier] = useState<LigneAFaire | null>(null);
+  const [rechercheFerme, setRechercheFerme] = useState("");
+
+  const cles = useMemo(() => clesFermes(fermes), [fermes]);
+  const fermeParId = useMemo(() => new Map(fermes.map((f) => [f.id, f])), [fermes]);
+  const detectees = useMemo(() => detecterFermes(texte, cles.filter((c) => !ignorees.includes(c.id))), [texte, cles, ignorees]);
+  const reconnue = fermeReconnue(detectees);
+  const retenue = detectees.find((d) => d.id === choisie) ?? reconnue;
+  // Lignes déjà dans la liste et sans ferme : la ferme reconnue dans leur texte est proposée, à lier en un clic.
+  const suggestions = useMemo(() => {
+    const parLigne = new Map<string, { id: string; nom: string }>();
+    for (const l of lignes) {
+      if (l.fait || l.fermeId) continue;
+      const trouvee = fermeReconnue(detecterFermes(l.contenu, cles));
+      if (trouvee) parLigne.set(l.id, trouvee);
+    }
+    return parLigne;
+  }, [lignes, cles]);
+  const tournee = useMemo(() => tourneeDe(lignes, profil.id, fermes), [lignes, profil.id, fermes]);
 
   const preneurs = preneursListe(lignes);
   // Un filtre sur un technicien qui n'a plus rien de pris retombe sur « Tout ».
@@ -67,12 +94,17 @@ function ListeDepannage() {
     const contenu = texte.trim();
     if (!contenu || !ecriture) return;
     setTexte("");
-    ajouter(contenu).catch((err: unknown) => {
+    setIgnorees([]);
+    setChoisie(null);
+    // La ferme reconnue (ou cliquée) accompagne la ligne ; sans ferme, la ligne est ajoutée telle quelle.
+    ajouter(contenu, retenue?.id ?? null).catch((err: unknown) => {
       // Le texte revient dans le champ : rien n'est perdu si l'envoi a échoué.
       setTexte((actuel) => actuel || contenu);
       signaler(err);
     });
   }
+
+  const lier = (l: LigneAFaire, fermeId: string | null) => void lierFerme(l.id, fermeId).catch(signaler);
 
   function clicPrise(l: LigneAFaire) {
     const action = actionPrise(l, profil.id);
@@ -96,6 +128,9 @@ function ListeDepannage() {
     const fige = !ecriture || provisoire;
     const prise = !l.fait && l.prisParId !== null;
     const action = actionPrise(l, profil.id);
+    const ferme = l.fermeId ? fermeParId.get(l.fermeId) : undefined;
+    const suggeree = ferme ? undefined : suggestions.get(l.id);
+    const repere = ecriture && !l.fait;
     const texteLigne = (
       <span className="min-w-0">
         <span className={"block break-words text-base leading-tight " + (l.fait ? "text-muted-foreground line-through" : "font-semibold")}>{l.contenu}</span>
@@ -106,7 +141,7 @@ function ListeDepannage() {
       <li
         key={l.id}
         style={prise ? styleTeinte(teinteDe(l.prisParId, couleurs)) : undefined}
-        className={"panel grid items-stretch overflow-hidden " + (ecriture ? "grid-cols-[auto_minmax(0,1fr)_auto] " : "grid-cols-[auto_minmax(0,1fr)] ") + (prise ? "teinte teinte-ligne" : "")}
+        className={"panel grid items-stretch overflow-hidden " + (repere ? "grid-cols-[auto_minmax(0,1fr)_auto_auto] " : ecriture ? "grid-cols-[auto_minmax(0,1fr)_auto] " : "grid-cols-[auto_minmax(0,1fr)] ") + (prise ? "teinte teinte-ligne" : "")}
       >
         {/* Action B : la case « Fait ». Décocher passe toujours par une confirmation. */}
         <button
@@ -124,17 +159,21 @@ function ListeDepannage() {
         </button>
         {l.fait ? (
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 py-1 pr-2">
-            {texteLigne}
+            <span className="min-w-0">
+              {texteLigne}
+              {ferme && <span className="block truncate text-xs text-muted-foreground">{ferme.nom}</span>}
+            </span>
             {l.faitPar && badge(l.faitParId, l.faitPar, "Fait · ")}
           </div>
         ) : (
-          /* Action A : « Je prends », libérer le mien, ou reprendre celui d'un collègue (avec confirmation). */
+          <div className="flex min-w-0 flex-col">
+          {/* Action A : « Je prends », libérer le mien, ou reprendre celui d'un collègue (avec confirmation). */}
           <button
             type="button"
             disabled={fige}
             onClick={() => clicPrise(l)}
             aria-label={action === "prendre" ? `Je prends « ${l.contenu} »` : action === "liberer" ? `Libérer « ${l.contenu} » (pris par vous)` : `Reprendre « ${l.contenu} », pris par ${l.prisPar}`}
-            className={"grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 py-1 pr-1 text-left hover:bg-secondary/40 disabled:cursor-default disabled:hover:bg-transparent " + ZONE}
+            className={"grid min-w-0 grow grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 py-1 pr-1 text-left hover:bg-secondary/40 disabled:cursor-default disabled:hover:bg-transparent " + ZONE}
           >
             {texteLigne}
             {prise ? (
@@ -147,6 +186,42 @@ function ListeDepannage() {
                 </span>
               )
             )}
+          </button>
+          {/* Ferme liée : nom officiel et itinéraire. Sinon, la ferme reconnue dans le texte se lie en un clic. */}
+          {ferme ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 pb-1.5 pr-1">
+              <span className={PASTILLE + "min-w-0 border-input bg-secondary text-secondary-foreground"}>
+                <MapPin className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">{ferme.nom}</span>
+              </span>
+              <BoutonYAller ferme={ferme} icone="size-4" className={PASTILLE + "border-primary bg-card text-primary-text hover:bg-secondary"} />
+            </div>
+          ) : (
+            suggeree &&
+            !fige && (
+              <div className="pb-1.5 pr-1">
+                <button type="button" onClick={() => lier(l, suggeree.id)} aria-label={`Lier « ${l.contenu} » à la ferme ${suggeree.nom}`} className={PASTILLE + "border-dashed border-primary bg-card text-primary-text hover:bg-secondary"}>
+                  <Link2 className="size-4 shrink-0" aria-hidden />
+                  <span className="truncate">Lier : {suggeree.nom}</span>
+                </button>
+              </div>
+            )
+          )}
+          </div>
+        )}
+        {repere && (
+          <button
+            type="button"
+            aria-label={ferme ? `Changer la ferme de « ${l.contenu} »` : `Associer une ferme à « ${l.contenu} »`}
+            title={ferme ? "Changer la ferme" : "Associer une ferme"}
+            disabled={provisoire}
+            onClick={() => {
+              setRechercheFerme("");
+              setALier(l);
+            }}
+            className={"flex w-9 items-center justify-center hover:bg-secondary/60 disabled:opacity-40 " + (ferme ? "text-primary-text " : "text-muted-foreground ") + ZONE}
+          >
+            <MapPin className="size-5" aria-hidden />
           </button>
         )}
         {ecriture && (
@@ -209,6 +284,39 @@ function ListeDepannage() {
                 <Plus className="size-7" aria-hidden />
                 <span className="max-sm:sr-only">Ajouter</span>
               </button>
+              {/* Ferme reconnue pendant la frappe : discret, jamais bloquant. */}
+              {detectees.length > 0 && (
+                <div role="status" className="col-span-2 flex flex-wrap items-center gap-1.5 text-sm">
+                  {reconnue && detectees.length === 1 ? (
+                    <span className={PASTILLE + "border-primary bg-secondary text-secondary-foreground"}>
+                      <MapPin className="size-4 shrink-0" aria-hidden />
+                      <span className="truncate">Ferme détectée : {reconnue.nom}</span>
+                    </span>
+                  ) : (
+                    <>
+                      <span className="font-semibold text-muted-foreground">{retenue ? "Ferme détectée :" : "Quelle ferme ?"}</span>
+                      {detectees.map((d) => (
+                        <button key={d.id} type="button" aria-pressed={retenue?.id === d.id} onClick={() => setChoisie(d.id)} className={PASTILLE + (retenue?.id === d.id ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card text-foreground hover:bg-secondary")}>
+                          <MapPin className="size-4 shrink-0" aria-hidden />
+                          <span className="truncate">{d.nom}</span>
+                        </button>
+                      ))}
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Ignorer la ferme détectée"
+                    title="Ignorer"
+                    onClick={() => {
+                      setIgnorees((avant) => [...avant, ...detectees.map((d) => d.id)]);
+                      setChoisie(null);
+                    }}
+                    className="flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring"
+                  >
+                    <X className="size-5" aria-hidden />
+                  </button>
+                </div>
+              )}
             </form>
           )}
 
@@ -216,6 +324,8 @@ function ListeDepannage() {
             <p className="mt-5 text-muted-foreground">Chargement de la liste…</p>
           ) : (
             <>
+              <BoutonTournee tournee={tournee} couleur={teinteDe(profil.id, couleurs).hex} />
+
               <div role="group" aria-label="Filtrer la liste" className="mt-3 flex flex-wrap gap-1.5">
                 {puce("tout", "Tout", restantes.length)}
                 {puce("libres", "À prendre", restantes.filter((l) => !l.prisParId).length)}
@@ -291,6 +401,56 @@ function ListeDepannage() {
           )}
         </>
       )}
+
+      <Dialog open={aLier !== null} onOpenChange={(o) => !o && setALier(null)}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">{aLier?.fermeId ? "Changer la ferme" : "Associer une ferme"}</DialogTitle>
+            <DialogDescription className="break-words text-base">« {aLier?.contenu} » — simple repère pour le GPS : aucune intervention n'est créée.</DialogDescription>
+          </DialogHeader>
+          <label>
+            <span className="sr-only">Chercher une ferme</span>
+            <input type="search" className="field" placeholder="Chercher une ferme…" value={rechercheFerme} onChange={(e) => setRechercheFerme(e.target.value)} autoComplete="off" />
+          </label>
+          <ul className="flex max-h-[45dvh] flex-col gap-1 overflow-y-auto">
+            {fermes
+              .filter((f) => fermeCorrespond(f, [], rechercheFerme))
+              .sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
+              .slice(0, 40)
+              .map((f) => (
+                <li key={f.id}>
+                  <button
+                    type="button"
+                    aria-pressed={aLier?.fermeId === f.id}
+                    onClick={() => {
+                      if (aLier && ecriture) lier(aLier, f.id);
+                      setALier(null);
+                    }}
+                    className={"flex min-h-12 w-full items-center gap-2 rounded-lg border-2 px-3 py-1.5 text-left hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring " + (aLier?.fermeId === f.id ? "border-primary bg-secondary" : "border-input")}
+                  >
+                    <MapPin className="size-5 shrink-0 text-primary-text" aria-hidden />
+                    <span className="min-w-0">
+                      <span className="block truncate font-display text-lg font-bold leading-tight">{f.nom}</span>
+                      {f.commune && <span className="block truncate text-sm text-muted-foreground">{f.commune}</span>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+          </ul>
+          {aLier?.fermeId && (
+            <button
+              type="button"
+              className="tap tap-outline w-full text-lg"
+              onClick={() => {
+                if (ecriture) lier(aLier, null);
+                setALier(null);
+              }}
+            >
+              Retirer la ferme
+            </button>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={aSupprimer !== null} onOpenChange={(o) => !o && setASupprimer(null)}>
         <AlertDialogContent>

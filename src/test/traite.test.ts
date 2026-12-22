@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { barreParDefaut, basculerOngletBarre, deplacerOngletBarre, ongletsAutorises, partagerAFaire, positionPlus, reglageBarre } from "@/lib/traite";
+import { ARRETS_MAX_TOURNEE, clesFermes, detecterFermes, fermeReconnue, lienTournee, ordonnerTournee, tourneeDe } from "@/lib/traite";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
 import { classerPieces, devinerColonnesCodial, motifRecherche, motsRecherche, preparerImportCodial, preRemplissagePiece, resumeImportCodial, surlignerRecherche, tableauCsv } from "@/lib/traite";
 import { compteRendu, libellePeriodicite, MENTION_ARCHIVE_EXCEL, peutModifierIntervention, texteCompteRendu, textePiecesACommander, confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
@@ -150,11 +151,44 @@ describe("rapport PDF", () => {
     expect(pdf).toContain("Compresseur bruyant");
   });
 
-  it("tient sur une seule page A4 même avec beaucoup de texte et de pièces", () => {
-    const long = { ...DEPANNAGE, probleme: "Alarme bras de traite. ".repeat(40), travaux: "Remplacement et essai. ".repeat(60),
+  it("un rapport long se poursuit sur plusieurs pages, avec le pied « Page X / Y » sur chacune", () => {
+    const long = { ...DEPANNAGE, probleme: "Alarme bras de traite. ".repeat(400), travaux: "Remplacement et essai. ".repeat(60),
       pieces: Array.from({ length: 14 }, (_, n) => ({ reference: `REF${n}`, designation: "Piece", quantite: 1, aRecommander: n % 2 === 0 })) };
-    const pdf = textePdf(octetsRapportPdf(donneesRapport("Concession Ouest", long, equipement, ferme)));
+    const pdf = textePdf(octetsRapportPdf(donneesRapport("Concession Ouest", long, equipement, ferme), new Date(2026, 11, 22, 9, 5)));
+    const pages = pdf.match(/\/Type \/Page\b/g)?.length ?? 0;
+    expect(pages).toBeGreaterThan(1);
+    for (let n = 1; n <= pages; n++) expect(pdf).toContain(`Page ${n} / ${pages}`);
+    expect(pdf.split("Concession Ouest le 22/12/2026").length - 1).toBe(pages);
+    expect(pdf).toContain("09:05");
+    expect(pdf).toContain("REF13");
+  });
+
+  it("un rapport courant tient sur une page", () => {
+    const pdf = textePdf(octetsRapportPdf(donneesRapport("Concession Ouest", DEPANNAGE, equipement, ferme)));
     expect(pdf.match(/\/Type \/Page\b/g)).toHaveLength(1);
+    expect(pdf).toContain("Page 1 / 1");
+  });
+
+  it("présence du client : bandeau présent ou absent, rien sur les anciens rapports", () => {
+    const rapport = (clientPresent: boolean | null) => textePdf(octetsRapportPdf(donneesRapport("Concession Ouest", { ...DEPANNAGE, clientPresent }, equipement, ferme)));
+    expect(rapport(true)).toContain("Client présent lors de l'intervention");
+    expect(rapport(false)).toContain("Client absent lors de l'intervention");
+    expect(rapport(null)).not.toMatch(/Client (présent|absent)/);
+  });
+
+  it("porte l'adresse et les numéros de la ferme, les horaires, l'astreinte et la référence", () => {
+    const i = { ...DEPANNAGE, id: "5acbf3e4-175a-4925-828e-8097f381cb18", astreinte: true, heureDebut: "19:10", heureFin: "20:45" };
+    const d = donneesRapport("Concession Ouest", i, equipement, { ...ferme, adresse: "3 route du Loir, 29610 Plouigneau", telephone: "06 11 22 33 44", telephone2: "" });
+    expect(d).toMatchObject({ reference: "5ACBF3E4", fermeAdresse: "3 route du Loir, 29610 Plouigneau", fermeTelephones: ["06 11 22 33 44"], astreinte: true });
+    const pdf = textePdf(octetsRapportPdf(d));
+    for (const attendu of ["5ACBF3E4", "3 route du Loir, 29610 Plouigneau", "06 11 22 33 44", "19:10 - 20:45", "ASTREINTE", "RAPPORT D'INTERVENTION"]) expect(pdf).toContain(attendu);
+  });
+
+  it("sans pièce : mention discrète ; photo illisible : le rapport sort quand même", () => {
+    const d = { ...donneesRapport("Concession Ouest", { ...DEPANNAGE, pieces: [] }, equipement, ferme), photos: ["data:image/jpeg;base64,AAAA"] };
+    const pdf = textePdf(octetsRapportPdf(d));
+    expect(pdf).toContain("Aucune pièce remplacée lors de cette intervention");
+    expect(pdf).not.toContain("PHOTOS DE L'INTERVENTION");
   });
 });
 
@@ -1587,5 +1621,60 @@ describe("barre de navigation basse personnalisée", () => {
     expect(deplacerOngletBarre(["fermes", "a-faire", "messages"], "a-faire", -1)).toEqual(["a-faire", "fermes", "messages"]);
     expect(deplacerOngletBarre(["fermes", "a-faire", "messages"], "a-faire", 1)).toEqual(["fermes", "messages", "a-faire"]);
     expect(deplacerOngletBarre(["fermes", "a-faire", "messages"], "fermes", -1)).toEqual(["fermes", "a-faire", "messages"]);
+  });
+});
+
+describe("Liste dépannage : reconnaissance des fermes et tournée GPS", () => {
+  const fermes = [
+    { id: "breton", nom: "GAEC LE BRETON", commune: "Vire", adresse: "1 rue du Lait, 14500 Vire" },
+    { id: "vesquerie", nom: "DE LA VESQUERIE", commune: "Sartilly", adresse: "La Vesquerie, 50530 Sartilly" },
+    { id: "haut", nom: "LE HAUT MANOIR", commune: "Montaigu", adresse: "7 route du Chêne, 50450 Montaigu" },
+    { id: "bas", nom: "DU BAS MANOIR", commune: "Le Mesnil", adresse: "" },
+    { id: "morel", nom: "MOREL SIMON", commune: "St Nicolas", adresse: "3 la Basse Cour, 50370 St Nicolas" },
+    { id: "morelp", nom: "EARL MOREL PIERRE", commune: "Percy", adresse: "8 la Roche, 50410 Percy" },
+    { id: "etranger", nom: "DE L'ETRANGER", commune: "St Quentin", adresse: "19 route de la Sélune" },
+  ];
+  const cles = clesFermes(fermes);
+  const ids = (texte: string) => detecterFermes(texte, cles).map((d) => d.id);
+
+  it("reconnaît une ferme sans majuscules, accents ni mots génériques", () => {
+    expect(ids("Le Breton bras bloqué")).toEqual(["breton"]);
+    expect(ids("Lebreton vapeur")).toEqual(["breton"]);
+    expect(ids("Robot 1 pb camera vesquerie")).toEqual(["vesquerie"]);
+    expect(ids("vanne lait chez l'étranger")).toEqual(["etranger"]);
+    expect(fermeReconnue(detecterFermes("GAEC de la Vesquerie fuite", cles))?.id).toBe("vesquerie");
+  });
+  it("le nom entier l'emporte sur un mot partagé, et un mot courant ne désigne aucune ferme", () => {
+    expect(ids("Haut manoir pas d'alarmes")).toEqual(["haut"]);
+    expect(ids("porte du manoir bloquée")).toEqual([]);
+    expect(ids("bras bloqué robot 2")).toEqual([]);
+    expect(ids("")).toEqual([]);
+  });
+  it("plusieurs fermes possibles : proposées, mais aucune liée d'office", () => {
+    const d = detecterFermes("Vanne lait chez Morel", cles);
+    expect(d.map((x) => x.id).sort()).toEqual(["morel", "morelp"]);
+    expect(fermeReconnue(d)).toBeNull();
+    expect(fermeReconnue(detecterFermes("Morel Simon vanne lait", cles))?.id).toBe("morel");
+  });
+
+  const ligne = (fermeId: string | null, extra: Partial<{ fait: boolean; prisParId: string | null; creeLe: string }> = {}) => ({ fait: false, prisParId: "moi", creeLe: "2026-12-22T08:00", fermeId, ...extra });
+  it("tournée : mes dépannages en cours, une étape par ferme, les autres signalés", () => {
+    const t = tourneeDe(
+      [ligne("vesquerie", { creeLe: "2026-12-22T09:00" }), ligne("breton"), ligne("breton", { creeLe: "2026-12-22T10:00" }), ligne(null), ligne("bas"), ligne("inconnue"), ligne("haut", { fait: true }), ligne("morel", { prisParId: "collegue" })],
+      "moi",
+      fermes,
+    );
+    expect(t.etapes.map((e) => [e.ferme.id, e.depannages])).toEqual([["breton", 2], ["vesquerie", 1]]);
+    expect(t.sansFerme).toBe(2);
+    expect(t.sansAdresse.map((f) => f.id)).toEqual(["bas"]);
+    expect(ordonnerTournee(t.etapes, ["vesquerie"]).map((e) => e.ferme.id)).toEqual(["vesquerie", "breton"]);
+  });
+  it("lien Google Maps : dernière ferme en destination, les autres en étapes, 10 arrêts au plus", () => {
+    expect(lienTournee([])).toBeNull();
+    expect(lienTournee(["A"])).toBe("https://www.google.com/maps/dir/?api=1&destination=A&travelmode=driving");
+    expect(lienTournee(["1 rue A", "B", "C d"])).toBe("https://www.google.com/maps/dir/?api=1&destination=C%20d&waypoints=1%20rue%20A%7CB&travelmode=driving");
+    const long = new URL(lienTournee(Array.from({ length: 14 }, (_, n) => `F${n}`)) ?? "");
+    expect(long.searchParams.get("destination")).toBe("F9");
+    expect(long.searchParams.get("waypoints")?.split("|")).toHaveLength(ARRETS_MAX_TOURNEE - 1);
   });
 });

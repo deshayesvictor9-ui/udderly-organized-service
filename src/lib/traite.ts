@@ -706,13 +706,25 @@ export type DonneesRapport = {
   garantieMiseEnRoute?: string;
   /** Réponse à « Client présent durant l'intervention ? » ; absente des anciens rapports. */
   clientPresent?: boolean;
+  /** Référence courte du rapport (début de son identifiant). */
+  reference?: string;
+  /** Adresse complète et numéros de la ferme, quand ils sont renseignés. */
+  fermeAdresse?: string;
+  fermeTelephones?: string[];
+  heureDebut?: string;
+  heureFin?: string;
+  astreinte?: boolean;
+  /** Intervention « Autre (hors robot) ». */
+  horsRobot?: boolean;
+  /** Photos de l'intervention (images en data URL), ajoutées au moment de créer le PDF. */
+  photos?: string[];
 };
 
 export function donneesRapport(
   concession: string | Pick<Concession, "nom" | "adresse" | "telephone">,
   i: Intervention,
   equipement: (Pick<Equipement, "nom" | "numeroSerie"> & Partial<Pick<Equipement, "miseEnRoute">>) | undefined,
-  ferme: Pick<Ferme, "nom" | "commune"> | undefined,
+  ferme: (Pick<Ferme, "nom" | "commune"> & Partial<Pick<Ferme, "adresse" | "telephone" | "telephone2">>) | undefined,
 ): DonneesRapport {
   const miseEnRoute = equipement?.miseEnRoute;
   const depannage = i.type === "depannage";
@@ -737,6 +749,13 @@ export function donneesRapport(
     pieces: i.pieces.map((p) => ({ reference: p.reference, designation: p.designation, quantite: p.quantite, aRecommander: p.aRecommander, ...(p.sousGarantie ? { sousGarantie: true } : {}) })),
     ...(miseEnRoute && sousGarantie(miseEnRoute, i.date) ? { garantieMiseEnRoute: miseEnRoute } : {}),
     ...(typeof i.clientPresent === "boolean" ? { clientPresent: i.clientPresent } : {}),
+    ...(i.id ? { reference: i.id.replace(/-/g, "").slice(0, 8).toUpperCase() } : {}),
+    ...(ferme?.adresse?.trim() ? { fermeAdresse: ferme.adresse.trim() } : {}),
+    ...([ferme?.telephone, ferme?.telephone2].some((t) => t?.trim()) ? { fermeTelephones: [ferme?.telephone, ferme?.telephone2].flatMap((t) => (t?.trim() ? [t.trim()] : [])) } : {}),
+    ...(i.heureDebut ? { heureDebut: i.heureDebut } : {}),
+    ...(i.heureFin ? { heureFin: i.heureFin } : {}),
+    ...(i.astreinte ? { astreinte: true } : {}),
+    ...(i.equipementId === null ? { horsRobot: true } : {}),
   };
 }
 
@@ -2696,6 +2715,8 @@ export type LigneAFaire = {
   prisParId: string | null;
   prisPar: string;
   prisLe: string | null;
+  /** Ferme liée au dépannage (reconnue dans le texte ou choisie) ; null ou absente : aucune. */
+  fermeId?: string | null;
 };
 
 /** En haut ce qui reste à faire (dans l'ordre d'ajout), en dessous ce qui est coché (le dernier coché en premier). */
@@ -2804,6 +2825,110 @@ export function vueListe<L extends Pick<LigneAFaire, "fait" | "faitLe" | "creeLe
     .map((p) => ({ id: p.id, nom: p.nom, lignes: aFaire.filter((l) => l.prisParId === p.id) }));
   const tout = filtre === "tout" || (filtre !== "libres" && tech === null);
   return { libres: tout || filtre === "libres" ? aFaire.filter((l) => !l.prisParId) : [], groupes, faites: tout ? faites : [] };
+}
+
+// ---------------------------------------------------------------------------
+// Liste dépannage : reconnaissance de la ferme dans le texte tapé
+// ---------------------------------------------------------------------------
+
+/** Formes juridiques et mots génériques ignorés dans le nom d'une ferme. */
+const FORMES_FERME = new Set(["gaec", "earl", "scea", "sas", "sarl", "sasu", "eurl", "scl", "sci", "ei", "ets", "ferme", "exploitation", "elevage", "societe"]);
+const LIAISONS_FERME = new Set(["de", "du", "des", "d", "la", "le", "les", "l", "et", "a", "au", "aux", "en", "sur", "chez"]);
+/** Mots trop courants dans un dépannage pour désigner à eux seuls une ferme. */
+const MOTS_COURANTS = new Set([
+  "robot", "porte", "portes", "pompe", "vanne", "lait", "bras", "prise", "haut", "haute", "hautes", "bas", "basse", "grand", "grande", "petit", "petite",
+  "route", "cour", "bois", "val", "mont", "pont", "moulin", "manoir", "village", "chemin", "eau", "air", "vache", "vaches", "cable", "capteur", "alarme",
+  "alarmes", "camera", "tank", "lavage", "traite", "fuite", "panne", "champ", "champs", "croix", "ville", "lande", "landes", "roche", "fontaine",
+]);
+const motsDeNom = (texte: string): string[] => sansAccents(texte).split(/[^a-z0-9]+/).filter(Boolean);
+
+export type CleFerme = { id: string; nom: string; /** Nom entier, collé, sans mots génériques. */ cles: string[]; /** Mots distinctifs du nom. */ mots: string[] };
+
+/** Prépare les fermes pour la reconnaissance : « GAEC DE LA VESQUERIE » se reconnaît à « la vesquerie » ou « vesquerie ». */
+export function clesFermes(fermes: readonly Pick<Ferme, "id" | "nom">[]): CleFerme[] {
+  return fermes.map((f) => {
+    const mots = motsDeNom(f.nom).filter((m) => !FORMES_FERME.has(m));
+    const debut = mots.findIndex((m) => !["de", "du", "des", "d"].includes(m));
+    const distinctifs = mots.filter((m) => !LIAISONS_FERME.has(m));
+    const cles = [...new Set([mots.slice(Math.max(0, debut)).join(""), distinctifs.join("")])].filter((c) => c.length >= 3 && !MOTS_COURANTS.has(c));
+    return { id: f.id, nom: f.nom, cles, mots: distinctifs.length > 1 ? distinctifs.filter((m) => m.length >= 4 && !MOTS_COURANTS.has(m) && !/^\d+$/.test(m)) : [] };
+  });
+}
+
+export type FermeDetectee = { id: string; nom: string; /** Seule en tête : elle peut être liée sans rien demander. */ sure: boolean };
+
+/**
+ * Fermes reconnues dans un texte libre, les plus probables d'abord (3 au plus). Le nom entier (« haut manoir »,
+ * « Lebreton » pour « LE BRETON ») l'emporte toujours sur un simple mot du nom (« Morel » pour « MOREL SIMON »).
+ * Sans tenir compte des majuscules, des accents ni des mots génériques (GAEC, EARL, de la, du, des…).
+ */
+export function detecterFermes(texte: string, cles: readonly CleFerme[], max = 3): FermeDetectee[] {
+  const mots = motsDeNom(texte);
+  if (mots.length === 0) return [];
+  const suites = new Set<string>();
+  for (let i = 0; i < mots.length; i++) for (let j = i; j < Math.min(mots.length, i + 6); j++) suites.add(mots.slice(i, j + 1).join(""));
+  const presents = new Set(mots);
+  const notes = cles
+    .map((c) => {
+      const entier = Math.max(0, ...c.cles.filter((k) => suites.has(k)).map((k) => k.length));
+      return { c, note: entier > 0 ? 1000 + entier : c.mots.filter((m) => presents.has(m)).length };
+    })
+    .filter((n) => n.note > 0)
+    .sort((a, b) => b.note - a.note || a.c.nom.localeCompare(b.c.nom, "fr"));
+  const meilleure = notes[0]?.note ?? 0;
+  const enTete = notes.filter((n) => n.note === meilleure).length;
+  return (meilleure >= 1000 ? notes.filter((n) => n.note >= 1000) : notes).slice(0, max).map((n, rang) => ({ id: n.c.id, nom: n.c.nom, sure: rang === 0 && enTete === 1 }));
+}
+
+/** La ferme à lier d'office : celle qui est seule en tête, sinon aucune (jamais bloquant). */
+export function fermeReconnue(detectees: readonly FermeDetectee[]): FermeDetectee | null {
+  const premiere = detectees[0];
+  return premiere?.sure ? premiere : null;
+}
+
+// ---------------------------------------------------------------------------
+// Liste dépannage : « Ma tournée » GPS de mes dépannages en cours
+// ---------------------------------------------------------------------------
+
+type FermeTournee = Pick<Ferme, "id" | "nom" | "commune" | "adresse">;
+export type EtapeTournee = { ferme: FermeTournee; /** Nombre de mes dépannages dans cette ferme. */ depannages: number };
+export type Tournee = { etapes: EtapeTournee[]; /** Mes dépannages sans ferme liée. */ sansFerme: number; /** Fermes de mes dépannages sans adresse pour le GPS. */ sansAdresse: FermeTournee[] };
+
+/** Google Maps accepte une destination et 9 étapes intermédiaires. */
+export const ARRETS_MAX_TOURNEE = 10;
+
+/** Mes dépannages pris et pas encore faits, regroupés par ferme (une étape par ferme), dans l'ordre de la liste. */
+export function tourneeDe(lignes: readonly Pick<LigneAFaire, "fait" | "prisParId" | "fermeId" | "creeLe">[], moi: string, fermes: readonly FermeTournee[]): Tournee {
+  const parId = new Map(fermes.map((f) => [f.id, f]));
+  const etapes = new Map<string, EtapeTournee>();
+  const sansAdresse = new Map<string, FermeTournee>();
+  let sansFerme = 0;
+  for (const l of [...lignes].sort((a, b) => a.creeLe.localeCompare(b.creeLe))) {
+    if (l.fait || l.prisParId !== moi) continue;
+    const ferme = l.fermeId ? parId.get(l.fermeId) : undefined;
+    if (!ferme) sansFerme++;
+    else if (!ferme.adresse.trim()) sansAdresse.set(ferme.id, ferme);
+    else etapes.set(ferme.id, { ferme, depannages: (etapes.get(ferme.id)?.depannages ?? 0) + 1 });
+  }
+  return { etapes: [...etapes.values()], sansFerme, sansAdresse: [...sansAdresse.values()] };
+}
+
+/** Applique l'ordre choisi dans la fenêtre ; une étape apparue entre-temps se place à la fin. */
+export function ordonnerTournee(etapes: readonly EtapeTournee[], ordre: readonly string[]): EtapeTournee[] {
+  const rang = (id: string) => (ordre.includes(id) ? ordre.indexOf(id) : ordre.length);
+  return etapes.map((e, n) => ({ e, n })).sort((a, b) => rang(a.e.ferme.id) - rang(b.e.ferme.id) || a.n - b.n).map((x) => x.e);
+}
+
+/**
+ * Itinéraire Google Maps depuis la position du téléphone : la dernière adresse est la destination, les autres
+ * les étapes. Au-delà de 10 arrêts, seuls les 10 premiers sont envoyés. null sans adresse.
+ */
+export function lienTournee(destinations: readonly string[]): string | null {
+  const arrets = destinations.map((d) => d.trim()).filter(Boolean).slice(0, ARRETS_MAX_TOURNEE);
+  const derniere = arrets[arrets.length - 1];
+  if (!derniere) return null;
+  const etapes = arrets.slice(0, -1);
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(derniere)}${etapes.length ? `&waypoints=${etapes.map(encodeURIComponent).join("%7C")}` : ""}&travelmode=driving`;
 }
 
 // ---------------------------------------------------------------------------

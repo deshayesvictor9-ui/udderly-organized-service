@@ -64,7 +64,7 @@ export async function lireListe(acces: AccesAFaire, userId: string): Promise<Con
   const lignes = verifier(
     await supabaseAdmin
       .from("on_call_note_items")
-      .select("id, content, is_done, done_by, done_at, created_by, created_at, assigned_to, assigned_name, assigned_at")
+      .select("id, content, is_done, done_by, done_at, created_by, created_at, assigned_to, assigned_name, assigned_at, ferme_id")
       .eq("note_id", noteId)
       .eq("concession_id", acces.concessionId)
       .order("created_at")
@@ -88,6 +88,7 @@ export async function lireListe(acces: AccesAFaire, userId: string): Promise<Con
       prisParId: l.assigned_to,
       prisPar: l.assigned_to ? l.assigned_name || nom.get(l.assigned_to) || "" : "",
       prisLe: l.assigned_at,
+      fermeId: l.ferme_id,
     })),
   };
 }
@@ -113,11 +114,25 @@ export async function changerCouleur(userId: string, couleur: string | null): Pr
   verifier(await supabaseAdmin.from("profiles").update({ list_color: couleur }).eq("id", userId).select("id").maybeSingle(), "couleur");
 }
 
-export async function ajouter(acces: AccesAFaire, userId: string, contenu: string): Promise<boolean> {
-  const noteId = await noteDeLaConcession(acces, userId);
+/** La ferme n'est retenue que si elle appartient à la concession visible ; sinon la ligne reste sans ferme. */
+async function fermeDeLaConcession(acces: AccesAFaire, fermeId: string | null): Promise<string | null> {
+  if (!fermeId) return null;
+  return verifier(await supabaseAdmin.from("fermes").select("id").eq("id", fermeId).eq("concession_id", acces.concessionId).maybeSingle(), "ferme")?.id ?? null;
+}
+
+/** Ajoute une ligne ; une ferme inconnue n'empêche jamais l'ajout (la ligne est simplement enregistrée sans ferme). */
+export async function ajouter(acces: AccesAFaire, userId: string, contenu: string, fermeId: string | null): Promise<boolean> {
+  const [noteId, ferme] = await Promise.all([noteDeLaConcession(acces, userId), fermeDeLaConcession(acces, fermeId)]);
   if (!noteId) return false;
-  verifier(await supabaseAdmin.from("on_call_note_items").insert({ note_id: noteId, concession_id: acces.concessionId, content: contenu, created_by: userId }).select("id").single(), "ajout");
+  verifier(await supabaseAdmin.from("on_call_note_items").insert({ note_id: noteId, concession_id: acces.concessionId, content: contenu, created_by: userId, ferme_id: ferme }).select("id").single(), "ajout");
   return true;
+}
+
+/** Lie une ligne à une ferme de la concession, ou retire le lien (null). Ne crée jamais d'intervention. Faux : ligne ou ferme introuvable. */
+export async function lierFerme(acces: AccesAFaire, ligneId: string, fermeId: string | null): Promise<boolean> {
+  const ferme = await fermeDeLaConcession(acces, fermeId);
+  if (fermeId && !ferme) return false;
+  return Boolean(verifier(await supabaseAdmin.from("on_call_note_items").update({ ferme_id: ferme }).eq("id", ligneId).eq("concession_id", acces.concessionId).select("id").maybeSingle(), "ferme de la ligne"));
 }
 
 /** Coche (qui et quand) ou décoche une ligne de la concession ; faux si elle n'existe plus. */

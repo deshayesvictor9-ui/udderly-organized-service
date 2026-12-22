@@ -1,181 +1,141 @@
-// Rapport d'intervention au format PDF, une page A4. Chargé à la demande (import dynamique).
+// Rapport d'intervention au format PDF (A4 portrait, vectoriel, plusieurs pages si besoin). Chargé à la demande.
+// Son contenu vient de DonneesRapport : les notes entre techs n'y figurent jamais.
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
-import { formatDate, formatDateCourte, formatTemps, VISITES_CYCLE, type DonneesRapport, mentionPresenceClient } from "./traite";
+import { AMBRE, assurer, bandeau, blocTexte, BLEU, BORD, CYAN, enTete, finTable, FOND, grilleInfos, MARGE, mention, net, nomPropre, optionsTable, piedDePage, ROUGE, SECOND, titreSection, UTILE, VERT, type Badge, type LigneInfo } from "./pdf-commun";
+import { formatDate, formatDateCourte, formatTemps, VISITES_CYCLE, type DonneesRapport } from "./traite";
 
-type RVB = [number, number, number];
-const MARINE: RVB = [0, 75, 147];
-const ORANGE: RVB = [0, 136, 206]; // accent bleu clair du thème
-const ROUGE: RVB = [220, 38, 38];
-const ARDOISE: RVB = [220, 229, 240];
-const GRIS: RVB = [95, 105, 120];
-const VERT: RVB = [4, 120, 87];
-
-const LARGEUR = 210;
-const MARGE = 15;
-const UTILE = LARGEUR - 2 * MARGE;
-
-function dessiner(d: DonneesRapport, echelle: number): jsPDF {
-  const doc = new jsPDF({ unit: "mm", format: "a4" });
-  const pt = (n: number) => n * echelle;
-  const depannage = d.type === "depannage";
-  const finTable = () => (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 0;
-
-  // En-tête : concession, date
-  doc.setFillColor(...MARINE);
-  doc.rect(0, 0, LARGEUR, 30, "F");
-  doc.setTextColor(255, 255, 255);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(pt(19));
-  // Logo de la concession : facultatif, et jamais bloquant si l'image est illisible.
-  let gauche = MARGE;
-  if (d.logo) {
+/** Galerie sur deux colonnes : proportions respectées, jamais de photo coupée par un saut de page. */
+function galerie(doc: jsPDF, y: number, photos: readonly string[]): number {
+  const images = photos.flatMap((source) => {
     try {
-      const image = doc.getImageProperties(d.logo);
-      const echelleLogo = Math.min(20 / image.width, 20 / image.height);
-      const largeur = image.width * echelleLogo;
-      const hauteur = image.height * echelleLogo;
-      doc.setFillColor(255, 255, 255);
-      doc.roundedRect(MARGE, 4, 22, 22, 2, 2, "F");
-      doc.addImage(d.logo, image.fileType, MARGE + 1 + (20 - largeur) / 2, 5 + (20 - hauteur) / 2, largeur, hauteur);
-      gauche = MARGE + 26;
+      const p = doc.getImageProperties(source);
+      return p.width > 0 && p.height > 0 ? [{ source, type: p.fileType, largeur: p.width, hauteur: p.height }] : [];
     } catch {
-      gauche = MARGE;
+      return [];
     }
-  }
-  // Coordonnées : l'adresse sur deux lignes au plus, le téléphone toujours sur sa propre ligne.
-  const largeurTitre = LARGEUR - MARGE - gauche - 50;
-  const adresse = d.adresse.replace(/\s*[\r\n]+\s*/g, ", ").trim();
-  const telephone = d.telephone.trim() ? `Tél. ${d.telephone.trim()}` : "";
-  const coordonnees = adresse !== "" || telephone !== "";
-  const concession = (doc.splitTextToSize(d.concession || "Concession", largeurTitre) as string[])[0] ?? "";
-  doc.text(concession, gauche, coordonnees ? 10.5 : 14);
-  doc.setFontSize(pt(13));
-  doc.text(formatDate(d.date), LARGEUR - MARGE, coordonnees ? 10.5 : 14, { align: "right" });
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(pt(10.5));
-  if (coordonnees) doc.text("Rapport d'intervention", LARGEUR - MARGE, 17, { align: "right" });
-  else doc.text("Rapport d'intervention", gauche, 22);
-  if (coordonnees) {
-    doc.setFontSize(pt(9));
-    const lignes = adresse ? (doc.splitTextToSize(adresse, largeurTitre) as string[]) : [];
-    const visibles = lignes.slice(0, 2);
-    if (lignes.length > 2 && visibles[1]) visibles[1] = `${visibles[1].slice(0, -1).trimEnd()}…`;
-    let y = 16;
-    for (const ligne of [...visibles, telephone].filter(Boolean)) {
-      doc.text(ligne, gauche, y);
-      y += 4.3;
-    }
-  }
-
-  // Badge du type et technicien
-  const libelle = depannage ? "DÉPANNAGE" : d.numeroVisite ? `MAINTENANCE PRÉVENTIVE — Visite ${d.numeroVisite}/${VISITES_CYCLE}` : "MAINTENANCE PRÉVENTIVE";
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(pt(13));
-  const largeurBadge = doc.getTextWidth(libelle) + 10;
-  doc.setFillColor(...(depannage ? ORANGE : MARINE));
-  doc.roundedRect(MARGE, 36, largeurBadge, 10, 2, 2, "F");
-  doc.text(libelle, MARGE + 5, 42.8);
-  doc.setTextColor(0, 0, 0);
-  doc.setFontSize(pt(11));
-  doc.text(`Technicien : ${d.technicien}`, LARGEUR - MARGE, 42.8, { align: "right", maxWidth: UTILE - largeurBadge - 6 });
-
-  const base = { fontSize: pt(10.5), cellPadding: 2 * echelle, textColor: [0, 0, 0] as RVB, lineColor: ARDOISE, lineWidth: 0.2, overflow: "linebreak" as const };
-  const titre = { fillColor: ARDOISE, textColor: MARINE, fontStyle: "bold" as const, fontSize: pt(10.5) };
-  const marges = { left: MARGE, right: MARGE, bottom: 14 };
-
-  // Bloc client
-  autoTable(doc, {
-    startY: 51,
-    margin: marges,
-    theme: "grid",
-    styles: base,
-    headStyles: titre,
-    head: [[{ content: "CLIENT", colSpan: 4 }]],
-    body: [
-      ["Ferme", d.ferme || "-", "Ville", d.ville || "-"],
-      ["Équipement", d.equipement || "-", "N° de série", d.numeroSerie || "-"],
-      ...(d.garantieMiseEnRoute
-        ? [[{ content: `SOUS GARANTIE CONSTRUCTEUR (Mise en route : ${formatDateCourte(d.garantieMiseEnRoute)})`, colSpan: 4, styles: { textColor: VERT, fontStyle: "bold" as const } }]]
-        : []),
-    ],
-    columnStyles: {
-      0: { fontStyle: "bold", cellWidth: 26, textColor: GRIS },
-      2: { fontStyle: "bold", cellWidth: 26, textColor: GRIS },
-    },
   });
-
-  // Dépannage : temps + compte-rendu. Préventif : compte-rendu + remarques, jamais de temps. « Travaux » : complément des anciens rapports.
-  const blocs: [string, string][] = depannage
-    ? [
-        ["TEMPS PASSÉ", formatTemps(d)],
-        ["COMPTE-RENDU / TRAVAUX EFFECTUÉS", d.probleme || "-"],
-        ...(d.travaux ? ([["TRAVAUX EFFECTUÉS", d.travaux]] satisfies [string, string][]) : []),
-      ]
-    : [
-        ["COMPTE-RENDU / TRAVAUX EFFECTUÉS", d.probleme || "-"],
-        ...(d.travaux ? ([["TRAVAUX EFFECTUÉS", d.travaux]] satisfies [string, string][]) : []),
-        ["REMARQUES SPÉCIALES MAINTENANCE", d.remarques || "Aucune"],
-      ];
-  // Présence du client : inscrite noir sur blanc dès que la question a été posée (jamais sur les anciens rapports).
-  const presence = mentionPresenceClient(d.clientPresent);
-  if (presence) blocs.push(["PRÉSENCE DU CLIENT", presence]);
-  for (const [nom, texte] of blocs) {
-    autoTable(doc, {
-      startY: finTable() + 4 * echelle,
-      margin: marges,
-      theme: "grid",
-      styles: base,
-      headStyles: titre,
-      head: [[nom]],
-      body: [[texte]],
+  if (images.length === 0) return y;
+  const ecart = 6;
+  const largeur = (UTILE - ecart) / 2;
+  const hauteurMax = 64;
+  let position = y;
+  for (let rang = 0; rang < images.length; rang += 2) {
+    const paire = images.slice(rang, rang + 2).map((im) => {
+      const k = Math.min(largeur / im.largeur, hauteurMax / im.hauteur);
+      return { ...im, l: im.largeur * k, h: im.hauteur * k };
     });
-  }
-
-  // Pièces changées
-  autoTable(doc, {
-    startY: finTable() + 4 * echelle,
-    margin: marges,
-    theme: "grid",
-    styles: base,
-    headStyles: { ...titre, fillColor: MARINE, textColor: [255, 255, 255] },
-    head: [[{ content: "PIÈCES CHANGÉES", colSpan: 4, styles: titre }], ["Référence", "Désignation", "Quantité", "Statut"]],
-    body:
-      d.pieces.length > 0
-        ? d.pieces.map((p) => [p.reference, p.designation || "-", String(p.quantite), [p.sousGarantie ? "GARANTIE — À conserver" : "", p.aRecommander ? "À RECOMMANDER" : ""].filter(Boolean).join("\n") || "OK"])
-        : [[{ content: "Aucune pièce changée.", colSpan: 4, styles: { textColor: GRIS } }]],
-    columnStyles: { 0: { cellWidth: 40 }, 2: { cellWidth: 22, halign: "center" }, 3: { cellWidth: 40 } },
-    didParseCell: (cellule) => {
-      if (cellule.section !== "body" || cellule.column.index !== 3 || typeof cellule.cell.raw !== "string") return;
-      // "À RECOMMANDER" reste en rouge gras ; une pièce seulement sous garantie est en vert gras.
-      if (cellule.cell.raw.includes("À RECOMMANDER")) {
-        cellule.cell.styles.textColor = ROUGE;
-        cellule.cell.styles.fontStyle = "bold";
-      } else if (cellule.cell.raw.includes("GARANTIE")) {
-        cellule.cell.styles.textColor = VERT;
-        cellule.cell.styles.fontStyle = "bold";
+    const hauteur = Math.max(...paire.map((im) => im.h));
+    position = rang === 0 ? titreSection(doc, position, "PHOTOS DE L'INTERVENTION", hauteur + 8) : assurer(doc, position, hauteur + 8);
+    paire.forEach((im, colonne) => {
+      const x = MARGE + colonne * (largeur + ecart) + (largeur - im.l) / 2;
+      const haut = position + (hauteur - im.h) / 2;
+      try {
+        doc.addImage(im.source, im.type, x, haut, im.l, im.h);
+        doc.setDrawColor(...BORD);
+        doc.setLineWidth(0.2);
+        doc.rect(x, haut, im.l, im.h);
+      } catch {
+        // Image illisible : la case reste vide, le rapport sort quand même.
       }
-    },
-  });
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(...GRIS);
-  for (let page = 1; page <= doc.getNumberOfPages(); page++) {
-    doc.setPage(page);
-    doc.text("Rapport généré avec Lait's Track", MARGE, 290);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(...SECOND);
+      doc.text(`Photo ${rang + colonne + 1}`, MARGE + colonne * (largeur + ecart) + largeur / 2, position + hauteur + 3.8, { align: "center" });
+    });
+    position += hauteur + 8;
   }
+  return position;
+}
+
+function dessiner(d: DonneesRapport, quand?: Date): jsPDF {
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const depannage = d.type === "depannage";
+
+  const badges: Badge[] = [
+    depannage
+      ? { texte: "DÉPANNAGE", couleur: CYAN }
+      : { texte: d.numeroVisite ? `MAINTENANCE PRÉVENTIVE — Visite ${d.numeroVisite}/${VISITES_CYCLE}` : "MAINTENANCE PRÉVENTIVE", couleur: BLEU },
+    ...(d.astreinte ? [{ texte: "ASTREINTE", couleur: AMBRE }] : []),
+    ...(d.horsRobot ? [{ texte: "AUTRE (HORS ROBOT)", couleur: SECOND }] : []),
+  ];
+  let y = enTete(doc, { ...d, titre: "RAPPORT D'INTERVENTION", lignes: [formatDate(d.date), d.reference ? `Réf. ${d.reference}` : ""], badges });
+
+  // Exploitation et intervention, côte à côte.
+  const telephones = (d.fermeTelephones ?? []).map((t) => t.trim()).filter(Boolean);
+  const exploitation: LigneInfo[] = [
+    { libelle: "Ferme", valeur: d.ferme || "-", gras: true },
+    { libelle: "Adresse", valeur: d.fermeAdresse?.trim() || d.ville || "-" },
+    ...(telephones.length > 0 ? [{ libelle: "Téléphone", valeur: telephones.join(" · ") }] : []),
+    { libelle: "Équipement", valeur: d.equipement || "-", gras: true },
+    ...(d.numeroSerie ? [{ libelle: "N° de série", valeur: d.numeroSerie }] : []),
+    ...(d.garantieMiseEnRoute ? [{ libelle: "", valeur: `SOUS GARANTIE CONSTRUCTEUR (Mise en route : ${formatDateCourte(d.garantieMiseEnRoute)})`, couleur: VERT, gras: true }] : []),
+  ];
+  const horaires = [d.heureDebut, d.heureFin].filter(Boolean);
+  const duree = depannage && (d.dureeMinutes ?? 0) > 0 ? formatTemps(d) : "";
+  const intervention: LigneInfo[] = [
+    { libelle: "Technicien", valeur: d.technicien || "-", gras: true },
+    { libelle: "Date", valeur: formatDateCourte(d.date) },
+    ...(horaires.length > 0 ? [{ libelle: "Horaires", valeur: d.heureDebut && d.heureFin ? `${d.heureDebut} - ${d.heureFin}` : d.heureDebut ? `Début ${d.heureDebut}` : `Fin ${d.heureFin ?? ""}` }] : []),
+    ...(duree ? [{ libelle: "Durée totale", valeur: duree, gras: true }] : []),
+    ...(d.astreinte ? [{ libelle: "Astreinte", valeur: "Intervention en astreinte", couleur: AMBRE, gras: true }] : []),
+  ];
+  y = grilleInfos(doc, y, [
+    { titre: "EXPLOITATION", lignes: exploitation },
+    { titre: "INTERVENTION", lignes: intervention },
+  ]);
+
+  // Présence du client : seulement quand la question a été posée (jamais sur les anciens rapports).
+  if (d.clientPresent === true) y = bandeau(doc, y, "Client présent lors de l'intervention", VERT, [240, 253, 244]);
+  else if (d.clientPresent === false) y = bandeau(doc, y, "Client absent lors de l'intervention", ROUGE, [254, 242, 242]);
+
+  y = titreSection(doc, y, "COMPTE-RENDU & TRAVAUX EFFECTUÉS", 20);
+  y = blocTexte(doc, y, d.probleme, { barre: BLEU });
+  // Complément des anciens rapports saisis en deux champs.
+  if (d.travaux.trim()) {
+    y = titreSection(doc, y, "TRAVAUX EFFECTUÉS (COMPLÉMENT)", 20);
+    y = blocTexte(doc, y, d.travaux, { barre: CYAN });
+  }
+  if (d.remarques.trim()) {
+    y = titreSection(doc, y, "REMARQUES COMPLÉMENTAIRES", 16);
+    y = blocTexte(doc, y, d.remarques, { fond: FOND, taille: 9 });
+  }
+
+  y = titreSection(doc, y, "PIÈCES REMPLACÉES / POSÉES", 18);
+  if (d.pieces.length === 0) {
+    y = mention(doc, y, "Aucune pièce remplacée lors de cette intervention");
+  } else {
+    autoTable(doc, {
+      ...optionsTable(),
+      startY: y,
+      head: [["Référence", "Désignation", "Qté", "Statut"]],
+      body: d.pieces.map((p) => [p.reference, p.designation || "-", String(p.quantite), [p.sousGarantie ? "Sous garantie — À conserver" : "", p.aRecommander ? "À RECOMMANDER" : ""].filter(Boolean).join("\n") || "Posée"]),
+      columnStyles: { 0: { cellWidth: 40, fontStyle: "bold" }, 2: { cellWidth: 16, halign: "center" }, 3: { cellWidth: 46 } },
+      didParseCell: (cellule) => {
+        cellule.cell.text = cellule.cell.text.map(net);
+        if (cellule.section === "head" && cellule.column.index === 2) cellule.cell.styles.halign = "center";
+        if (cellule.section !== "body" || cellule.column.index !== 3 || typeof cellule.cell.raw !== "string") return;
+        // « À RECOMMANDER » reste en rouge gras ; une pièce seulement sous garantie est en vert gras.
+        if (cellule.cell.raw.includes("À RECOMMANDER")) {
+          cellule.cell.styles.textColor = ROUGE;
+          cellule.cell.styles.fontStyle = "bold";
+        } else if (cellule.cell.raw.includes("garantie")) {
+          cellule.cell.styles.textColor = VERT;
+          cellule.cell.styles.fontStyle = "bold";
+        }
+      },
+    });
+    y = finTable(doc) + 4;
+  }
+
+  if (d.photos && d.photos.length > 0) galerie(doc, y, d.photos);
+  piedDePage(doc, d.concession, quand);
   return doc;
 }
 
-/** Réduit la taille du texte tant que le rapport ne tient pas sur une page A4. */
-export function octetsRapportPdf(d: DonneesRapport): ArrayBuffer {
-  let doc = dessiner(d, 1);
-  for (const echelle of [0.9, 0.8, 0.7]) {
-    if (doc.getNumberOfPages() === 1) break;
-    doc = dessiner(d, echelle);
-  }
-  return doc.output("arraybuffer");
+/** `quand` : date de génération portée au pied de page (maintenant par défaut). */
+export function octetsRapportPdf(d: DonneesRapport, quand?: Date): ArrayBuffer {
+  return dessiner(d, quand).output("arraybuffer");
 }
 
 export function genererRapportPdf(d: DonneesRapport): Blob {
@@ -183,7 +143,5 @@ export function genererRapportPdf(d: DonneesRapport): Blob {
 }
 
 export function nomFichierRapport(d: DonneesRapport): string {
-  const propre = (s: string) =>
-    s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return ["rapport", d.date, propre(d.ferme), propre(d.equipement)].filter(Boolean).join("-") + ".pdf";
+  return ["rapport", d.date, nomPropre(d.ferme), nomPropre(d.equipement)].filter(Boolean).join("-") + ".pdf";
 }

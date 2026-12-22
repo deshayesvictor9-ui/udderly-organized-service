@@ -735,6 +735,41 @@ export function useLiensPhotos(chemins: string[], actif = true): { liens: Record
   return { liens: q.data ?? {}, erreur: q.isError };
 }
 
+const photosEnMemoire = new Map<string, Promise<string>>();
+
+async function imageEnDonnees(url: string): Promise<string> {
+  const reponse = await fetch(url);
+  if (!reponse.ok) throw new Error("photo illisible");
+  const image = await reponse.blob();
+  return new Promise<string>((ok, echec) => {
+    const lecteur = new FileReader();
+    lecteur.onload = () => ok(String(lecteur.result));
+    lecteur.onerror = () => echec(lecteur.error ?? new Error("photo illisible"));
+    lecteur.readAsDataURL(image);
+  });
+}
+
+/** Photos d'une intervention prêtes pour le PDF (data URL), dans l'ordre ; une photo illisible est simplement laissée de côté. */
+export async function photosDuRapport(chemins: readonly string[]): Promise<string[]> {
+  if (photosEnMemoire.size > 30) photosEnMemoire.clear();
+  const manquants = chemins.filter((c) => !photosEnMemoire.has(c));
+  if (manquants.length > 0) {
+    const liens = donnees.lierPhotos(manquants);
+    for (const chemin of manquants) {
+      const photo = liens.then((l) => {
+        const url = l[chemin];
+        if (!url) throw new Error("photo introuvable");
+        return imageEnDonnees(url);
+      });
+      // Un échec n'est pas gardé : la photo sera redemandée au prochain PDF.
+      photo.catch(() => photosEnMemoire.delete(chemin));
+      photosEnMemoire.set(chemin, photo);
+    }
+  }
+  const lues = await Promise.allSettled(chemins.map((c) => photosEnMemoire.get(c) ?? Promise.reject(new Error("photo"))));
+  return lues.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+}
+
 /**
  * Historique COMPLET de ces équipements (fiches ferme et équipement) : les interventions récentes du cache principal,
  * complétées par les plus anciennes lues à la demande pour ces équipements seulement. `actif: false` : rien n'est lu.

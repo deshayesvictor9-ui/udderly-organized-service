@@ -2,7 +2,11 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const etat = vi.hoisted(() => ({ supprimer: vi.fn(), ajouter: vi.fn(), ecriture: true, fait: false, pathname: "/a-faire", inspection: false }));
+const FERMES = [
+  { id: "f-breton", nom: "GAEC LE BRETON", commune: "Vire", adresse: "1 rue du Lait, 14500 Vire", secteur: "" },
+  { id: "f-vesquerie", nom: "DE LA VESQUERIE", commune: "Sartilly", adresse: "La Vesquerie, 50530 Sartilly", secteur: "" },
+];
+const etat = vi.hoisted(() => ({ supprimer: vi.fn(), ajouter: vi.fn(), lierFerme: vi.fn(), prisParId: null as string | null, fermeId: null as string | null, contenu: "Ferme Martin — bras bloqué", ecriture: true, fait: false, pathname: "/a-faire", inspection: false }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: { component: ComponentType }) => ({ options, useSearch: () => ({}), useNavigate: () => vi.fn() }),
   Link: () => null,
@@ -10,14 +14,14 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({}),
   useNavigate: () => vi.fn(),
 }));
-vi.mock("@/lib/store", () => ({ useStore: () => ({ profil: { id: "victor", role: "tech", inspection: etat.inspection }, fermes: [], equipements: [] }) }));
+vi.mock("@/lib/store", () => ({ useStore: () => ({ profil: { id: "victor", role: "tech", inspection: etat.inspection }, fermes: FERMES, equipements: [] }) }));
 vi.mock("@/lib/preferences", () => ({ usePreferences: () => ({ preferences: {} }) }));
 vi.mock("@/lib/chat", () => ({ useChat: () => ({ totalNonLus: 0 }) }));
 vi.mock("@/components/chat", () => ({ PastilleNonLus: () => null }));
 vi.mock("@/lib/a-faire", () => ({ useAFaire: () => ({
   charge: true, disponible: true, ecriture: etat.ecriture, couleurs: {},
-  lignes: [{ id: "depannage-1", contenu: "Ferme Martin — bras bloqué", fait: etat.fait, faitPar: "Victor", faitParId: "victor", faitLe: null, creePar: "Victor", creeLe: "2026-12-22", prisParId: null, prisPar: "", prisLe: null }],
-  ajouter: etat.ajouter, cocher: vi.fn(), prendre: vi.fn(), supprimer: etat.supprimer, effacerCochees: vi.fn(),
+  lignes: [{ id: "depannage-1", contenu: etat.contenu, fait: etat.fait, faitPar: "Victor", faitParId: "victor", faitLe: null, creePar: "Victor", creeLe: "2026-12-22", prisParId: etat.prisParId, prisPar: etat.prisParId ? "Victor" : "", prisLe: null, fermeId: etat.fermeId }],
+  ajouter: etat.ajouter, lierFerme: etat.lierFerme, cocher: vi.fn(), prendre: vi.fn(), supprimer: etat.supprimer, effacerCochees: vi.fn(),
 }) }));
 import { BarreBasse } from "@/components/barre-basse";
 import { Route } from "@/routes/_authenticated/a-faire";
@@ -27,6 +31,8 @@ beforeEach(() => {
   etat.ecriture = true; etat.fait = false; etat.pathname = "/a-faire"; etat.inspection = false;
   etat.supprimer.mockReset().mockResolvedValue(undefined);
   etat.ajouter.mockReset().mockResolvedValue(undefined);
+  etat.lierFerme.mockReset().mockResolvedValue(undefined);
+  etat.prisParId = null; etat.fermeId = null; etat.contenu = "Ferme Martin — bras bloqué";
   HTMLElement.prototype.scrollIntoView = vi.fn();
 });
 afterEach(cleanup);
@@ -41,7 +47,7 @@ describe("Plus de la barre basse", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.change(champ, { target: { value: "Vérifier le bras" } });
     fireEvent.submit(champ.closest("form")!);
-    expect(etat.ajouter).toHaveBeenCalledExactlyOnceWith("Vérifier le bras");
+    expect(etat.ajouter).toHaveBeenCalledExactlyOnceWith("Vérifier le bras", null);
   });
 
   it("garde la nouvelle intervention sur les autres écrans", () => {
@@ -90,5 +96,43 @@ describe("Confirmation de suppression d'un dépannage", () => {
     etat.ecriture = false;
     render(<Liste />);
     expect(screen.queryByRole("button", { name: "Supprimer « Ferme Martin — bras bloqué »" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Reconnaissance de la ferme dans la Liste dépannage", () => {
+  it("détecte la ferme pendant la frappe et l'enregistre avec la ligne", () => {
+    render(<Liste />);
+    const champ = screen.getByRole("textbox", { name: "Dépannage à faire" });
+    fireEvent.change(champ, { target: { value: "Lebreton vapeur" } });
+    expect(screen.getByText("Ferme détectée : GAEC LE BRETON")).toBeInTheDocument();
+    fireEvent.submit(champ.closest("form")!);
+    expect(etat.ajouter).toHaveBeenCalledExactlyOnceWith("Lebreton vapeur", "f-breton");
+  });
+  it("la croix ignore la ferme détectée : la ligne part sans ferme", () => {
+    render(<Liste />);
+    const champ = screen.getByRole("textbox", { name: "Dépannage à faire" });
+    fireEvent.change(champ, { target: { value: "Le Breton bras bloqué" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ignorer la ferme détectée" }));
+    expect(screen.queryByText(/Ferme détectée/)).not.toBeInTheDocument();
+    fireEvent.submit(champ.closest("form")!);
+    expect(etat.ajouter).toHaveBeenCalledExactlyOnceWith("Le Breton bras bloqué", null);
+  });
+  it("propose de lier en un clic une ancienne ligne dont le texte nomme une ferme", () => {
+    etat.contenu = "Robot 1 pb camera vesquerie";
+    render(<Liste />);
+    fireEvent.click(screen.getByRole("button", { name: "Lier « Robot 1 pb camera vesquerie » à la ferme DE LA VESQUERIE" }));
+    expect(etat.lierFerme).toHaveBeenCalledExactlyOnceWith("depannage-1", "f-vesquerie");
+  });
+  it("affiche la ferme liée avec son bouton Y aller, et la tournée de mes dépannages", () => {
+    etat.fermeId = "f-vesquerie"; etat.prisParId = "victor";
+    render(<Liste />);
+    expect(screen.getByRole("button", { name: "Y aller — DE LA VESQUERIE" })).toBeInTheDocument();
+    const tournee = screen.getByRole("link", { name: "Y aller — Ma tournée (1)" });
+    expect(tournee).toHaveAttribute("href", "https://www.google.com/maps/dir/?api=1&destination=La%20Vesquerie%2C%2050530%20Sartilly&travelmode=driving");
+  });
+  it("pas de bouton tournée sans dépannage pris à mon nom", () => {
+    etat.fermeId = "f-vesquerie";
+    render(<Liste />);
+    expect(screen.queryByText(/Ma tournée/)).not.toBeInTheDocument();
   });
 });
