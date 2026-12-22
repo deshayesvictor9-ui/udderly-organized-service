@@ -717,6 +717,7 @@ export type Database = {
           created_by: string | null
           done_at: string | null
           done_by: string | null
+          ferme_id: string | null
           ferme_name: string | null
           id: string
           is_done: boolean
@@ -733,6 +734,7 @@ export type Database = {
           created_by?: string | null
           done_at?: string | null
           done_by?: string | null
+          ferme_id?: string | null
           ferme_name?: string | null
           id?: string
           is_done?: boolean
@@ -748,6 +750,7 @@ export type Database = {
           created_by?: string | null
           done_at?: string | null
           done_by?: string | null
+          ferme_id?: string | null
           ferme_name?: string | null
           id?: string
           is_done?: boolean
@@ -780,6 +783,13 @@ export type Database = {
             columns: ["done_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "on_call_note_items_ferme_id_fkey"
+            columns: ["ferme_id"]
+            isOneToOne: false
+            referencedRelation: "fermes"
             referencedColumns: ["id"]
           },
           {
