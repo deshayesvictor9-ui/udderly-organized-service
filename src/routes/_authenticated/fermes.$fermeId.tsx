@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, FileText, KeyRound, LockKeyhole, MapPin, Pencil, Phone, Plus, Settings2, Trash2, TriangleAlert, Wind } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useOuvrirIntervention } from "@/components/barre-basse";
+import { useBarre, useOuvrirIntervention } from "@/components/barre-basse";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
 import { BadgeCompresseur, BoutonSecteur } from "@/components/compresseurs";
 import { BilanAnnuel } from "@/components/bilan-annuel";
@@ -36,7 +36,7 @@ export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
 });
 
 const FAB =
-  "fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-4 z-40 lg:bottom-[calc(1.25rem+env(safe-area-inset-bottom))] flex size-16 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_8px_24px_rgb(0_49_102/0.45)] ring-2 ring-primary-foreground/70 hover:bg-primary-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring sm:right-6";
+  "fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-4 z-40 lg:bottom-[calc(1.25rem+env(safe-area-inset-bottom))] size-16 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_8px_24px_rgb(0_49_102/0.45)] ring-2 ring-primary-foreground/70 hover:bg-primary-strong focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring sm:right-6";
 
 function FicheFerme() {
   const { fermeId } = Route.useParams();
@@ -48,6 +48,8 @@ function FicheFerme() {
   const [docsOuverts, setDocsOuverts] = useState(false);
   const [suppression, setSuppression] = useState(false);
   const ouvrirIntervention = useOuvrirIntervention();
+  // Sur téléphone, le « + » de la barre du bas fait déjà la même chose : le bouton flottant de droite ne s'affiche alors que sur grand écran.
+  const { plusAffiche } = useBarre();
   const [detail, setDetail] = useState<string | null>(null);
   const droits = useDroitsSuppression();
   const navigate = useNavigate();
@@ -216,7 +218,7 @@ function FicheFerme() {
         <TooltipProvider delayDuration={200}>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button type="button" aria-label="Nouvelle intervention" className={FAB} onClick={() => ouvrirIntervention(ferme.id)}>
+              <button type="button" aria-label="Nouvelle intervention" className={FAB + (plusAffiche ? " hidden lg:flex" : " flex")} onClick={() => ouvrirIntervention(ferme.id)}>
                 <Plus className="size-9" aria-hidden />
               </button>
             </TooltipTrigger>
