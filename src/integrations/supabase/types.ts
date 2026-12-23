@@ -927,29 +927,50 @@ export type Database = {
           barcode: string
           concession_id: string
           created_at: string
+          famille: string | null
+          fournisseur: string | null
           id: string
+          marque: string | null
           old_refs: string
           part_name: string
           part_ref: string
+          prix_ht: number | null
+          prix_ttc: number | null
+          sous_famille: string | null
+          stock: number | null
         }
         ComputedFields: never
         Insert: {
           barcode: string
           concession_id?: string
           created_at?: string
+          famille?: string | null
+          fournisseur?: string | null
           id?: string
+          marque?: string | null
           old_refs?: string
           part_name?: string
           part_ref: string
+          prix_ht?: number | null
+          prix_ttc?: number | null
+          sous_famille?: string | null
+          stock?: number | null
         }
         Update: {
           barcode?: string
           concession_id?: string
           created_at?: string
+          famille?: string | null
+          fournisseur?: string | null
           id?: string
+          marque?: string | null
           old_refs?: string
           part_name?: string
           part_ref?: string
+          prix_ht?: number | null
+          prix_ttc?: number | null
+          sous_famille?: string | null
+          stock?: number | null
         }
         Relationships: [
           {
