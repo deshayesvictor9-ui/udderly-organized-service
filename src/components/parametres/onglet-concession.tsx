@@ -2,6 +2,8 @@ import { estAdminConcession } from "@/lib/traite";
 import { ImagePlus, Lock, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { ImportFermes } from "@/components/parametres/import-fermes";
+import { peutImporterCatalogue } from "@/lib/catalogue-regles";
 import { imageEnPng } from "@/lib/images";
 import { useStore } from "@/lib/store";
 
@@ -153,6 +155,14 @@ export function OngletConcession() {
           </button>
         )}
       </form>
+      {/* Admin, secrétariat et Super-Admin, jamais pendant la consultation d'une concession cliente. */}
+      {peutImporterCatalogue(profil) && (
+        <div className="panel p-4">
+          <h2 className="text-2xl font-bold">Fermes / Clients</h2>
+          <p className="text-muted-foreground">Mettez à jour les coordonnées des fermes depuis votre fichier clients. Rien n'est écrit avant l'aperçu.</p>
+          <ImportFermes />
+        </div>
+      )}
     </section>
   );
 }

@@ -20,24 +20,10 @@ import {
   type ColonnesArticles,
 } from "@/lib/catalogue-regles";
 import { useStore } from "@/lib/store";
-import { decoderCsv, tableauCsv } from "@/lib/traite";
+import { lireTableau } from "@/lib/tableur";
 
 const TAILLE_MAX = 15_000_000;
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
-
-/** Lit un fichier .xlsx, .xls ou .csv en tableau de cellules (texte), lignes vides retirées. */
-async function lireTableau(fichier: File): Promise<string[][]> {
-  const octets = await fichier.arrayBuffer();
-  if (/\.csv$/i.test(fichier.name) || fichier.type === "text/csv") return tableauCsv(decoderCsv(octets));
-  // Le lecteur Excel n'est chargé qu'au moment d'un import.
-  const XLSX = await import("xlsx");
-  const classeur = XLSX.read(octets, { type: "array" });
-  const feuille = classeur.Sheets[classeur.SheetNames[0] ?? ""];
-  if (!feuille) return [];
-  // Valeurs brutes : une référence numérique reste « 90914402 », jamais « 9,09E+07 ».
-  const lignes = XLSX.utils.sheet_to_json<unknown[]>(feuille, { header: 1, raw: true, defval: "", blankrows: false });
-  return lignes.map((l) => l.map((c) => (c === null || c === undefined ? "" : String(c).trim()))).filter((l) => l.some((c) => c !== ""));
-}
 
 type Etape =
   | { nom: "colonnes"; fichier: string; entete: string[]; corps: string[][]; colonnes: ColonnesArticles; presentes: ChampFacultatif[] }
