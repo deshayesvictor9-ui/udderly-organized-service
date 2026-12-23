@@ -48,3 +48,5 @@
 
 - [x] Photos dans les chats : compression, stockage privé limité au fil, aperçu et envoi, tests de sécurité et de l'interface.
 - [ ] (connexion de test indisponible pour Supabase externe) Vérification de l'envoi réel des photos dans une conversation connectée.
+- [x] Pièces empruntées à un collègue : icône discrète sur chaque pièce d'une intervention, onglet « Pièces à redonner » (filtres, ajout manuel, restitution en 2 temps, historique), pastille dans les menus et la barre du bas.
+- [ ] (attend l'utilisateur : `GRANT SELECT, INSERT, UPDATE, DELETE ON public.parts_to_return TO service_role;` à lancer dans Supabase) Ouverture de « Pièces à redonner », puis vérification en étant connecté.
