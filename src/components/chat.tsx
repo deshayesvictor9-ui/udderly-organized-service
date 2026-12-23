@@ -7,6 +7,7 @@ import { heureMessage, jourMessage, libelleNonLus, LONGUEUR_MAX_MESSAGE, type Sa
 import { cn } from "@/lib/utils";
 import { preparerPhoto } from "@/lib/images";
 import { erreurPhotoChat, MAX_PHOTOS_CHAT } from "@/lib/chat-photos";
+import { usePreferences } from "@/lib/preferences";
 import { iphoneHorsEcranAccueil } from "@/lib/push";
 import { AIDE_IPHONE, LIBELLE_ETAT_PUSH, type EtatPush } from "@/lib/push-regles";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -65,9 +66,11 @@ export function InviteNotifications() {
 /** Paramètres : état réel des notifications push sur cet appareil, (ré)inscription et essai écran verrouillé. */
 export function ReglageNotifications() {
   const { push, activerAppareil, testerPush } = useChat();
+  const { regler } = usePreferences();
   const [action, setAction] = useState<"inscription" | "test" | null>(null);
   const detail: Record<EtatPush, string> = {
-    actives: "Cet appareil reçoit les nouveaux messages, même application fermée ou écran verrouillé.",
+    actives: "Cet appareil reçoit chaque nouveau message, application ouverte, fermée ou écran verrouillé.",
+    coupees: "Vous avez coupé les notifications sur cet appareil. Réactivez-les avec l'interrupteur ci-dessus.",
     "non-inscrit": "Les notifications sont autorisées, mais cet appareil n'est pas encore enregistré. Appuyez sur « Activer / Réinscrire cet appareil ».",
     "non-activees": "Appuyez sur « Activer / Réinscrire cet appareil » pour être prévenu des nouveaux messages.",
     bloquees: "Autorisez les notifications pour Lait's Track dans les réglages du navigateur ou du téléphone, puis revenez ici.",
@@ -94,6 +97,7 @@ export function ReglageNotifications() {
           disabled={action !== null}
           onClick={() => {
             setAction("inscription");
+            regler({ notifications: true });
             void activerAppareil()
               .then((r) => (r.ok ? toast.success("Cet appareil est inscrit aux notifications.") : toast.error(r.erreur)))
               .finally(() => setAction(null));
@@ -107,15 +111,15 @@ export function ReglageNotifications() {
           disabled={action !== null || push !== "actives"}
           onClick={() => {
             setAction("test");
-            toast("Notification dans 5 secondes", { description: "Verrouillez l'écran ou fermez l'application maintenant." });
             void testerPush()
               .then((r) => {
-                if (!r.ok) toast.error(r.erreur);
+                if (r.ok) toast("Notification dans 5 secondes", { description: "Verrouillez l'écran ou fermez l'application maintenant." });
+                else toast.error(r.erreur);
               })
               .finally(() => setAction(null));
           }}
         >
-          {action === "test" ? "Envoi dans 5 s…" : "Tester une notif (délai 5 s)"}
+          {action === "test" ? "Envoi…" : "Tester une notif (délai 5 s)"}
         </button>
       </div>
     </div>

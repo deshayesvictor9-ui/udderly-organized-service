@@ -8,9 +8,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { chargerChat, envoyerMessage, listerMessages, marquerInviteNotifications, ouvrirDirect as ouvrirDirectServeur, preparerEnvoiPhoto, type EtatChat, type ResultatFil } from "./chat.functions";
 import { BUCKET_CHAT_PHOTOS, erreurPhotoChat, MAX_PHOTOS_CHAT, TYPES_PHOTOS_CHAT } from "./chat-photos";
 import { useStore } from "./store";
+import { usePreferences } from "./preferences";
 import { useAppareilPush } from "./push";
+import { preparerSon, sonnerMessage } from "./son";
 import type { ResultatPush } from "./push.functions";
-import { AIDE_IPHONE, doitAfficherBandeau, etatPush, filDuLien, type EtatPush } from "./push-regles";
+import { AIDE_IPHONE, alerteDansAppli, etatPush, filDuLien, type EtatPush } from "./push-regles";
 import { doitProposerNotifications, lireLusChat, type MessageChat, type SalonChat } from "./traite";
 
 /** Nom imposé de la marque « invitation déjà vue » sur l'appareil. */
@@ -41,7 +43,7 @@ type Valeur = {
   push: EtatPush;
   /** Demande la permission si besoin, puis (ré)inscrit cet appareil avec un abonnement neuf. */
   activerAppareil: () => Promise<ResultatPush>;
-  /** Vraie notification push vers cet appareil, envoyée par le serveur après 5 secondes. */
+  /** Vraie notification push vers cet appareil, affichée 5 secondes après l'appui. */
   testerPush: () => Promise<ResultatPush>;
 };
 
@@ -73,8 +75,19 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
   const filActif = useRef<string | null>(null);
   const [notifications, setNotifications] = useState<EtatNotifications>("indisponible");
   const [inviteVisible, setInviteVisible] = useState(false);
-  const appareil = useAppareilPush(userId);
+  const { preferences } = usePreferences();
+  const appareil = useAppareilPush(userId, preferences.notifications);
   const { inscrire } = appareil;
+  const push = etatPush({ supporte: notifications !== "indisponible" && typeof window !== "undefined" && "PushManager" in window, permission: notifications === "indisponible" ? null : notifications, inscrit: appareil.inscrit, coupe: !preferences.notifications });
+  // Lus au moment où un message arrive, sans relancer l'écoute temps réel.
+  const reglages = useRef({ son: preferences.sonMessages, pushActif: push === "actives" });
+  reglages.current = { son: preferences.sonMessages, pushActif: push === "actives" };
+
+  // Le navigateur n'autorise le son qu'après un premier appui sur l'écran.
+  useEffect(() => {
+    window.addEventListener("pointerdown", preparerSon, { once: true });
+    return () => window.removeEventListener("pointerdown", preparerSon);
+  }, []);
 
   useEffect(() => {
     if (typeof Notification === "undefined") return;
@@ -163,8 +176,11 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
       const salon = dernierAvant(qc.getQueryData<EtatChat>(cle));
       const dernier = salon?.dernier;
       if (!salon || !dernier || dernier.date === avant) return;
-      // Application fermée ou en arrière-plan : la notification push du serveur prévient. Ici, seulement un bandeau discret.
-      if (!doitAfficherBandeau({ auteurId: dernier.auteurId, moi: userId, salonId, filOuvert: filActif.current, pageVisible: document.visibilityState === "visible" })) return;
+      // Application à l'écran : elle sonne et vibre elle-même ; la vraie notification (muette dans ce cas) vient du serveur.
+      const alerte = alerteDansAppli({ auteurId: dernier.auteurId, moi: userId, salonId, filOuvert: filActif.current, pageVisible: document.visibilityState === "visible", ...reglages.current });
+      if (alerte.son) sonnerMessage();
+      // Le bandeau ne remplace la notification que sur un appareil qui n'en reçoit pas.
+      if (!alerte.bandeau) return;
       const titre = salon.type === "direct" ? dernier.auteurNom : `${salon.titre} · ${dernier.auteurNom}`;
       toast(titre, { description: dernier.corps, action: { label: "Ouvrir", onClick: () => ouvrirFil(salonId) } });
     },
@@ -238,7 +254,6 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
   );
 
   const salons = chat.data?.disponible ? chat.data.salons : undefined;
-  const push = etatPush({ supporte: notifications !== "indisponible" && typeof window !== "undefined" && "PushManager" in window, permission: notifications === "indisponible" ? null : notifications, inscrit: appareil.inscrit });
   const valeur = useMemo<Valeur>(
     () => ({
       userId,

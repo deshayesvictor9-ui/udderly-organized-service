@@ -27,11 +27,13 @@ export function octetsBase64Url(texte: string): Uint8Array<ArrayBuffer> {
   return octets;
 }
 
-export type EtatPush = "actives" | "non-inscrit" | "non-activees" | "bloquees" | "indisponible";
+export type EtatPush = "actives" | "coupees" | "non-inscrit" | "non-activees" | "bloquees" | "indisponible";
 
 /** État réel de l'appareil, affiché dans Paramètres. */
-export function etatPush(c: { supporte: boolean; permission: string | null; inscrit: boolean }): EtatPush {
+export function etatPush(c: { supporte: boolean; permission: string | null; inscrit: boolean; coupe?: boolean }): EtatPush {
   if (!c.supporte || c.permission === null) return "indisponible";
+  // Coupées par l'utilisateur dans Paramètres : l'appareil est retiré du compte.
+  if (c.coupe) return "coupees";
   if (c.permission === "denied") return "bloquees";
   if (c.permission !== "granted") return "non-activees";
   return c.inscrit ? "actives" : "non-inscrit";
@@ -39,6 +41,7 @@ export function etatPush(c: { supporte: boolean; permission: string | null; insc
 
 export const LIBELLE_ETAT_PUSH: Record<EtatPush, string> = {
   actives: "Notifications push actives",
+  coupees: "Désactivées sur cet appareil",
   "non-inscrit": "Autorisées mais appareil non inscrit",
   "non-activees": "Non activées",
   bloquees: "Bloquées dans le navigateur",
@@ -47,7 +50,8 @@ export const LIBELLE_ETAT_PUSH: Record<EtatPush, string> = {
 
 export const AIDE_IPHONE = "Sur iPhone, ajoutez d'abord Lait's Track à l'écran d'accueil (bouton Partager, puis « Sur l'écran d'accueil »), ouvrez-la depuis cette icône et réessayez.";
 
-export type ChargePush = { title: string; body: string; url: string; tag: string; force?: boolean };
+/** `force` : affichée et sonore quoi qu'il arrive (essai) ; `delai` : attente en millisecondes faite par le téléphone avant l'affichage. */
+export type ChargePush = { title: string; body: string; url: string; tag: string; force?: boolean; delai?: number };
 
 /** Notification d'un nouveau message : prénom de l'expéditeur en titre, aperçu court, lien direct vers le fil. */
 export function chargeMessage(salon: { id: string; type: TypeSalon }, auteurNom: string, apercu: string): ChargePush {
@@ -65,6 +69,15 @@ export function chargeMessage(salon: { id: string; type: TypeSalon }, auteurNom:
 /** Bandeau discret dans l'application : message d'un autre, application à l'écran, et ce fil pas déjà ouvert. */
 export function doitAfficherBandeau(c: { auteurId: string; moi: string; salonId: string; filOuvert: string | null; pageVisible: boolean }): boolean {
   return c.auteurId !== c.moi && c.pageVisible && c.filOuvert !== c.salonId;
+}
+
+/**
+ * Message reçu pendant que l'application est à l'écran. Elle sonne et vibre elle-même (si le réglage le permet), y compris dans
+ * la conversation ouverte ; le bandeau ne sert que si l'appareil ne reçoit pas de vraie notification.
+ */
+export function alerteDansAppli(c: { auteurId: string; moi: string; salonId: string; filOuvert: string | null; pageVisible: boolean; son: boolean; pushActif: boolean }): { son: boolean; bandeau: boolean } {
+  const recu = c.auteurId !== c.moi && c.pageVisible;
+  return { son: recu && c.son, bandeau: !c.pushActif && doitAfficherBandeau(c) };
 }
 
 /** Fil visé par le lien d'une notification (« /messages?fil=… »), sinon null. */

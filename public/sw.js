@@ -12,6 +12,16 @@ function chemin(url) {
   return typeof url === "string" && url.startsWith("/") && !url.startsWith("//") ? url : "/messages";
 }
 
+/** Vrai si cette fenêtre affiche déjà la page visée par la notification. */
+function memePage(adresse, url) {
+  try {
+    const a = new URL(adresse);
+    return a.pathname + a.search === url;
+  } catch {
+    return false;
+  }
+}
+
 /** Les appareils Apple exigent une notification visible pour chaque message push reçu. */
 function appareilApple() {
   const ua = self.navigator.userAgent || "";
@@ -30,14 +40,28 @@ self.addEventListener("push", (event) => {
   const body = typeof d.body === "string" ? d.body : "";
   const tag = typeof d.tag === "string" && d.tag ? d.tag : "laits-track";
   const url = chemin(d.url);
+  const force = d.force === true;
+  // Essai depuis les Paramètres : l'attente se fait ici, sur le téléphone, pour laisser le temps de verrouiller l'écran.
+  const delai = typeof d.delai === "number" && d.delai > 0 ? Math.min(d.delai, 10000) : 0;
   event.waitUntil(
     (async () => {
-      // Application déjà au premier plan : elle affiche elle-même le message (pastille et bandeau), pas de doublon.
-      if (d.force !== true && !appareilApple()) {
-        const fenetres = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-        if (fenetres.some((f) => f.focused && f.visibilityState === "visible")) return;
-      }
-      await self.registration.showNotification(title, { body, icon: ICONE, badge: ICONE, tag, renotify: true, data: { url } });
+      if (delai) await new Promise((fin) => setTimeout(fin, delai));
+      const fenetres = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const devant = fenetres.filter((f) => f.focused && f.visibilityState === "visible");
+      // Seule exception : la conversation concernée est déjà à l'écran, le message s'y affiche directement.
+      if (!force && !appareilApple() && devant.some((f) => memePage(f.url, url))) return;
+      // Application à l'écran : elle sonne et vibre elle-même (réglage « Son des messages »), la notification reste muette pour ne pas doubler.
+      const muette = !force && devant.length > 0;
+      await self.registration.showNotification(title, {
+        body,
+        icon: ICONE,
+        badge: ICONE,
+        tag,
+        renotify: true,
+        silent: muette,
+        ...(muette ? {} : { vibrate: [200, 100, 200] }),
+        data: { url },
+      });
     })(),
   );
 });

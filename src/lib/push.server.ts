@@ -108,7 +108,10 @@ export async function retirerAbonnement(userId: string, endpoint: string): Promi
 
 export type IssueTest = "ok" | "non-configure" | "non-inscrit" | "expire" | "echec";
 
-/** Vraie notification vers cet appareil seulement, après un délai qui laisse le temps de verrouiller l'écran. */
+/**
+ * Vraie notification vers cet appareil seulement. Elle part tout de suite : c'est le téléphone qui attend `delaiMs` avant de
+ * l'afficher, pour que fermer l'application juste après l'appui ne puisse plus annuler l'essai.
+ */
 export async function testerAbonnement(userId: string, endpoint: string, delaiMs: number): Promise<IssueTest> {
   const cles = clesVapid();
   if (!cles) return "non-configure";
@@ -118,8 +121,7 @@ export async function testerAbonnement(userId: string, endpoint: string, delaiMs
     return "echec";
   }
   if (!ligne.data) return "non-inscrit";
-  await new Promise((fin) => setTimeout(fin, delaiMs));
-  const charge: ChargePush = { title: "Lait's Track", body: "Notification de test : cet appareil reçoit bien les messages, même application fermée.", url: "/messages", tag: "laits-track-test", force: true };
+  const charge: ChargePush = { title: "Lait's Track", body: "Notification de test : cet appareil reçoit bien les messages, même application fermée.", url: "/messages", tag: "laits-track-test", force: true, delai: delaiMs };
   const [issue] = await envoyerAuxLignes([ligne.data], charge, cles);
   return issue ?? "echec";
 }

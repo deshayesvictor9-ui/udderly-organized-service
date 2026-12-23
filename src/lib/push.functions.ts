@@ -41,7 +41,7 @@ export const desinscrirePush = createServerFn({ method: "POST" })
     }
   });
 
-/** Attend 5 secondes puis envoie une vraie notification à cet appareil, pour l'essayer écran verrouillé. */
+/** Envoie une vraie notification à cet appareil, qui l'affiche 5 secondes plus tard : le temps de verrouiller l'écran. */
 export const testerPush = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ endpoint }).parse(d))

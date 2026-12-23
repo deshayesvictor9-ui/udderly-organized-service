@@ -4,7 +4,9 @@ import { toast } from "sonner";
 import { ReglageNotifications } from "@/components/chat";
 import { ChoixCouleurListe } from "@/components/couleur-liste";
 import { LectureSeule } from "@/components/parametres/onglet-concession";
+import { useChat } from "@/lib/chat";
 import { usePreferences } from "@/lib/preferences";
+import { sonnerMessage } from "@/lib/son";
 import { useStore } from "@/lib/store";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
@@ -36,6 +38,7 @@ export function Interrupteur({ libelle, aide, actif, onChange }: { libelle: stri
 export function OngletAlertes() {
   const { profil, concession, enregistrerConcession } = useStore();
   const { preferences, regler } = usePreferences();
+  const { activerAppareil } = useChat();
   // Le Super-Admin n'est jamais bloqué, même avec un rôle de base technicien.
   const admin = estAdminConcession(profil);
   const [min, setMin] = useState(String(concession.alerteMin));
@@ -132,6 +135,29 @@ export function OngletAlertes() {
             })}
           </div>
         </div>
+        <Interrupteur
+          libelle="Notifications sur cet appareil"
+          aide="Une vraie notification à chaque message, application ouverte ou fermée. Désactivé : plus rien n'arrive sur cet appareil."
+          actif={preferences.notifications}
+          onChange={(notifications) => {
+            regler({ notifications });
+            if (!notifications) return;
+            // Réactivation : demande l'autorisation si elle manque encore, puis réinscrit l'appareil.
+            if (typeof Notification !== "undefined" && Notification.permission === "granted") return;
+            void activerAppareil().then((r) => {
+              if (!r.ok) toast.error(r.erreur);
+            });
+          }}
+        />
+        <Interrupteur
+          libelle="Son des messages"
+          aide="Sonnerie et vibration quand un message arrive pendant que l'application est ouverte."
+          actif={preferences.sonMessages}
+          onChange={(sonMessages) => {
+            regler({ sonMessages });
+            if (sonMessages) sonnerMessage();
+          }}
+        />
         <ReglageNotifications />
       </div>
 

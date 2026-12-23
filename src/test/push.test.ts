@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { buildPushPayload } from "@block65/webcrypto-web-push";
-import { chargeMessage, doitAfficherBandeau, endpointPushAccepte, etatPush, filDuLien, octetsBase64Url } from "@/lib/push-regles";
+import { alerteDansAppli, chargeMessage, doitAfficherBandeau, endpointPushAccepte, etatPush, filDuLien, octetsBase64Url } from "@/lib/push-regles";
 
 const b64url = (o: Uint8Array | ArrayBuffer) => Buffer.from(o instanceof Uint8Array ? o : new Uint8Array(o)).toString("base64url");
 
@@ -32,6 +32,26 @@ describe("notifications push", () => {
     expect(doitAfficherBandeau({ ...base, auteurId: "moi" })).toBe(false);
     expect(doitAfficherBandeau({ ...base, filOuvert: "a" })).toBe(false);
     expect(doitAfficherBandeau({ ...base, pageVisible: false })).toBe(false);
+  });
+
+  it("sonne dans l'application ouverte pour chaque message d'un autre, sauf si le son est coupé", () => {
+    const base = { auteurId: "lui", moi: "moi", salonId: "a", filOuvert: null, pageVisible: true, son: true, pushActif: true };
+    // Vraie notification active : l'application sonne, sans bandeau en double.
+    expect(alerteDansAppli(base)).toEqual({ son: true, bandeau: false });
+    // Même dans la conversation ouverte, le message sonne.
+    expect(alerteDansAppli({ ...base, filOuvert: "a" })).toEqual({ son: true, bandeau: false });
+    // Réglage « Son des messages » désactivé.
+    expect(alerteDansAppli({ ...base, son: false }).son).toBe(false);
+    // Ses propres messages et l'application en arrière-plan ne sonnent pas ici.
+    expect(alerteDansAppli({ ...base, auteurId: "moi" }).son).toBe(false);
+    expect(alerteDansAppli({ ...base, pageVisible: false }).son).toBe(false);
+    // Appareil sans vraie notification : le bandeau prend le relais.
+    expect(alerteDansAppli({ ...base, pushActif: false })).toEqual({ son: true, bandeau: true });
+  });
+
+  it("montre les notifications coupées par l'utilisateur", () => {
+    expect(etatPush({ supporte: true, permission: "granted", inscrit: false, coupe: true })).toBe("coupees");
+    expect(etatPush({ supporte: false, permission: "granted", inscrit: false, coupe: true })).toBe("indisponible");
   });
 
   it("n'accepte que les services de notification connus, en https", () => {

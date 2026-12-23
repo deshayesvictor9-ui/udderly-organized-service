@@ -86,7 +86,8 @@ export type AppareilPush = {
 };
 
 /** Inscription automatique dès que les notifications sont autorisées, et actions manuelles des Paramètres. */
-export function useAppareilPush(userId: string): AppareilPush {
+export function useAppareilPush(userId: string, actif = true): AppareilPush {
+  const retirer = useServerFn(desinscrirePush);
   const config = useServerFn(configPush);
   const inscrireServeur = useServerFn(inscrirePush);
   const testerServeur = useServerFn(testerPush);
@@ -119,10 +120,15 @@ export function useAppareilPush(userId: string): AppareilPush {
 
   useEffect(() => {
     setInscrit(false);
+    // Notifications coupées dans Paramètres : l'appareil est retiré du compte, plus rien ne lui est envoyé.
+    if (!actif) {
+      void desinscrireAppareil((endpoint) => retirer({ data: { endpoint } }));
+      return;
+    }
     void enregistrerServiceWorker().then(() => {
       if (pushSupporte() && Notification.permission === "granted") void inscrire(false);
     });
-  }, [userId, inscrire]);
+  }, [userId, inscrire, actif, retirer]);
 
   const tester = useCallback(async (): Promise<ResultatPush> => {
     try {
