@@ -37,7 +37,7 @@ use the editor.
 - Roles live in `public.user_roles` (enum `app_role`), not on `profiles`; privileged actions are server functions that check `has_role` through the caller's client before using the admin client. Why: prevents self-promotion.
 - Signed-in pages live under `src/routes/_authenticated/` (client-side gate, `ssr: false`); `/auth` is the only public page. Server functions get the session bearer from `src/lib/supabase-bearer.ts`, registered in `src/start.ts`.
 - Pure display/business helpers and types live in `src/lib/traite.ts`, tested in `src/test/traite.test.ts`. Why: keeps rules testable without rendering.
-- Installability is manifest-only (`public/manifest.webmanifest`), with no service worker. Why: service workers break Lovable previews; add offline only through the PWA skill's guarded path.
+- Installability is manifest-only; `public/sw.js` is push-only (no `fetch` handler, no cache). Why: caching workers break previews; offline only via the PWA skill.
 - Touch UI uses the `tap*`, `field`, `bigcheck` and `panel` utilities from `src/styles.css`. Why: guarantees 56px glove-friendly targets and consistent contrast.
 - AI audio parsing is the server function in `src/lib/dictee.functions.ts` (Gemini REST call in `dictee.server.ts`, user's own `GEMINI_API_KEY`), not a Supabase Edge Function. Why: this stack does not allow new Edge Functions; the user chose their own Gemini key over the Lovable gateway.
 - Concession logos live in the private Storage bucket `concession-logos` under `<concession_id>/`, written by admins only (storage policies) and read once as a data URL through `useStore().logoUrl`. Why: the workspace blocks public buckets, and the PDF needs the image in memory.

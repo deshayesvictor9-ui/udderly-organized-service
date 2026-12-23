@@ -7,6 +7,8 @@ import { heureMessage, jourMessage, libelleNonLus, LONGUEUR_MAX_MESSAGE, type Sa
 import { cn } from "@/lib/utils";
 import { preparerPhoto } from "@/lib/images";
 import { erreurPhotoChat, MAX_PHOTOS_CHAT } from "@/lib/chat-photos";
+import { iphoneHorsEcranAccueil } from "@/lib/push";
+import { AIDE_IPHONE, LIBELLE_ETAT_PUSH, type EtatPush } from "@/lib/push-regles";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 /** Pastille rouge des messages non lus ; rien s'il n'y en a pas. */
@@ -36,7 +38,7 @@ export function InviteNotifications() {
           </span>
           <div className="min-w-0">
             <h2 className="text-xl font-bold">Activer les notifications ?</h2>
-            <p className="text-muted-foreground">Soyez prévenu quand un collègue vous écrit pendant que l'application est ouverte.</p>
+            <p className="text-muted-foreground">Soyez prévenu quand un collègue vous écrit, même application fermée ou écran verrouillé.</p>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -60,42 +62,62 @@ export function InviteNotifications() {
   );
 }
 
-/** Réglage discret des Paramètres : état des notifications et bouton pour les (ré)activer à la main. */
+/** Paramètres : état réel des notifications push sur cet appareil, (ré)inscription et essai écran verrouillé. */
 export function ReglageNotifications() {
-  const { notifications, activerNotifications } = useChat();
-  const [enCours, setEnCours] = useState(false);
-  const texte = {
-    granted: "Activées sur cet appareil : vous êtes prévenu des nouveaux messages quand l'application est ouverte.",
-    denied: "Bloquées par le navigateur. Autorisez-les pour ce site dans les réglages du navigateur (icône à gauche de l'adresse), puis rechargez la page.",
-    default: "Désactivées sur cet appareil.",
-    indisponible: "Ce navigateur ne propose pas les notifications. La pastille des messages non lus reste visible.",
-  }[notifications];
-  const Icone = notifications === "granted" ? BellRing : notifications === "default" ? Bell : BellOff;
+  const { push, activerAppareil, testerPush } = useChat();
+  const [action, setAction] = useState<"inscription" | "test" | null>(null);
+  const detail: Record<EtatPush, string> = {
+    actives: "Cet appareil reçoit les nouveaux messages, même application fermée ou écran verrouillé.",
+    "non-inscrit": "Les notifications sont autorisées, mais cet appareil n'est pas encore enregistré. Appuyez sur « Activer / Réinscrire cet appareil ».",
+    "non-activees": "Appuyez sur « Activer / Réinscrire cet appareil » pour être prévenu des nouveaux messages.",
+    bloquees: "Autorisez les notifications pour Lait's Track dans les réglages du navigateur ou du téléphone, puis revenez ici.",
+    indisponible: iphoneHorsEcranAccueil() ? AIDE_IPHONE : "Ce navigateur ne propose pas les notifications push. La pastille des messages non lus reste visible.",
+  };
+  const Icone = push === "actives" ? BellRing : push === "bloquees" || push === "indisponible" ? BellOff : Bell;
+  const bouton = "min-h-12 rounded-lg border-2 px-4 font-semibold focus-visible:outline-3 focus-visible:outline-ring disabled:opacity-60";
   return (
-    <div className="grid min-h-16 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-xl border-2 border-border bg-background p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
-      <Icone className="size-6 shrink-0 text-muted-foreground" aria-hidden />
-      <div className="min-w-0">
-        <p className="text-lg font-semibold">Notifications des messages</p>
-        <p className="text-sm text-muted-foreground">{texte}</p>
+    <div className="flex flex-col gap-3 rounded-xl border-2 border-border bg-background p-3">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
+        <Icone className={cn("mt-1 size-6 shrink-0", push === "actives" ? "text-primary" : push === "bloquees" ? "text-destructive" : "text-muted-foreground")} aria-hidden />
+        <div className="min-w-0">
+          <p className="text-lg font-semibold">Notifications des messages</p>
+          <p role="status" className={cn("font-bold", push === "actives" ? "text-primary" : push === "bloquees" ? "text-destructive" : "text-foreground")}>
+            {LIBELLE_ETAT_PUSH[push]}
+          </p>
+          <p className="text-sm text-muted-foreground">{detail[push]}</p>
+        </div>
       </div>
-      {notifications === "default" && (
+      <div className="grid gap-2 sm:grid-cols-2">
         <button
           type="button"
-          className="col-span-2 min-h-12 rounded-lg border-2 border-primary px-4 font-semibold text-primary hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring sm:col-span-1"
-          disabled={enCours}
+          className={cn(bouton, "border-primary text-primary hover:bg-secondary")}
+          disabled={action !== null}
           onClick={() => {
-            setEnCours(true);
-            void activerNotifications()
-              .then((etat) => {
-                if (etat === "granted") toast.success("Notifications activées");
-                else if (etat === "denied") toast.error("Le navigateur a refusé les notifications.");
-              })
-              .finally(() => setEnCours(false));
+            setAction("inscription");
+            void activerAppareil()
+              .then((r) => (r.ok ? toast.success("Cet appareil est inscrit aux notifications.") : toast.error(r.erreur)))
+              .finally(() => setAction(null));
           }}
         >
-          Activer
+          {action === "inscription" ? "Inscription…" : "Activer / Réinscrire cet appareil"}
         </button>
-      )}
+        <button
+          type="button"
+          className={cn(bouton, "border-border text-foreground hover:bg-secondary")}
+          disabled={action !== null || push !== "actives"}
+          onClick={() => {
+            setAction("test");
+            toast("Notification dans 5 secondes", { description: "Verrouillez l'écran ou fermez l'application maintenant." });
+            void testerPush()
+              .then((r) => {
+                if (!r.ok) toast.error(r.erreur);
+              })
+              .finally(() => setAction(null));
+          }}
+        >
+          {action === "test" ? "Envoi dans 5 s…" : "Tester une notif (délai 5 s)"}
+        </button>
+      </div>
     </div>
   );
 }

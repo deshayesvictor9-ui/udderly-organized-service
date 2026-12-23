@@ -8,7 +8,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { chargerChat, envoyerMessage, listerMessages, marquerInviteNotifications, ouvrirDirect as ouvrirDirectServeur, preparerEnvoiPhoto, type EtatChat, type ResultatFil } from "./chat.functions";
 import { BUCKET_CHAT_PHOTOS, erreurPhotoChat, MAX_PHOTOS_CHAT, TYPES_PHOTOS_CHAT } from "./chat-photos";
 import { useStore } from "./store";
-import { doitNotifier, doitProposerNotifications, lireLusChat, type MessageChat, type SalonChat } from "./traite";
+import { useAppareilPush } from "./push";
+import type { ResultatPush } from "./push.functions";
+import { AIDE_IPHONE, doitAfficherBandeau, etatPush, filDuLien, type EtatPush } from "./push-regles";
+import { doitProposerNotifications, lireLusChat, type MessageChat, type SalonChat } from "./traite";
 
 /** Nom imposé de la marque « invitation déjà vue » sur l'appareil. */
 const CLE_INVITE = "lf_notif_prompt_done";
@@ -34,6 +37,12 @@ type Valeur = {
   /** Demande l'autorisation au navigateur ; l'invitation est close quelle que soit la réponse. */
   activerNotifications: () => Promise<EtatNotifications>;
   refuserNotifications: () => void;
+  /** État réel des notifications push sur cet appareil. */
+  push: EtatPush;
+  /** Demande la permission si besoin, puis (ré)inscrit cet appareil avec un abonnement neuf. */
+  activerAppareil: () => Promise<ResultatPush>;
+  /** Vraie notification push vers cet appareil, envoyée par le serveur après 5 secondes. */
+  testerPush: () => Promise<ResultatPush>;
 };
 
 const Contexte = createContext<Valeur | null>(null);
@@ -64,6 +73,8 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
   const filActif = useRef<string | null>(null);
   const [notifications, setNotifications] = useState<EtatNotifications>("indisponible");
   const [inviteVisible, setInviteVisible] = useState(false);
+  const appareil = useAppareilPush(userId);
+  const { inscrire } = appareil;
 
   useEffect(() => {
     if (typeof Notification === "undefined") return;
@@ -99,8 +110,27 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
     }
     setNotifications(reponse);
     cloreInvite();
+    // Autorisation accordée : l'appareil est inscrit tout de suite pour recevoir les messages application fermée.
+    if (reponse === "granted") void inscrire(false);
     return reponse;
-  }, [cloreInvite]);
+  }, [cloreInvite, inscrire]);
+
+  const activerAppareil = useCallback(async (): Promise<ResultatPush> => {
+    if (typeof Notification === "undefined") return { ok: false, erreur: /iPhone|iPad|iPod/.test(navigator.userAgent) ? AIDE_IPHONE : "Ce navigateur ne propose pas les notifications." };
+    let reponse: NotificationPermission = Notification.permission;
+    if (reponse === "default") {
+      try {
+        reponse = await Notification.requestPermission();
+      } catch {
+        // Demande refusée par le navigateur : l'état actuel fait foi.
+      }
+      cloreInvite();
+    }
+    setNotifications(reponse);
+    if (reponse === "denied") return { ok: false, erreur: "Les notifications sont bloquées pour ce site. Autorisez-les dans les réglages du navigateur ou du téléphone, puis réessayez." };
+    if (reponse !== "granted") return { ok: false, erreur: "Les notifications n'ont pas été autorisées." };
+    return inscrire(true);
+  }, [cloreInvite, inscrire]);
 
   const definirFilActif = useCallback((salonId: string | null) => {
     filActif.current = salonId;
@@ -133,25 +163,30 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
       const salon = dernierAvant(qc.getQueryData<EtatChat>(cle));
       const dernier = salon?.dernier;
       if (!salon || !dernier || dernier.date === avant) return;
-      const permission = typeof Notification === "undefined" ? null : Notification.permission;
-      if (!doitNotifier({ permission, auteurId: dernier.auteurId, moi: userId, salonId, filOuvert: filActif.current, pageVisible: document.visibilityState === "visible" })) return;
+      // Application fermée ou en arrière-plan : la notification push du serveur prévient. Ici, seulement un bandeau discret.
+      if (!doitAfficherBandeau({ auteurId: dernier.auteurId, moi: userId, salonId, filOuvert: filActif.current, pageVisible: document.visibilityState === "visible" })) return;
       const titre = salon.type === "direct" ? dernier.auteurNom : `${salon.titre} · ${dernier.auteurNom}`;
-      try {
-        const n = new Notification(titre, { body: dernier.corps, tag: salonId, icon: "/favicon.svg" });
-        n.onclick = () => {
-          window.focus();
-          ouvrirFil(salonId);
-          n.close();
-        };
-      } catch {
-        // Certains téléphones n'affichent pas de notification système depuis une page : message dans l'application.
-        toast(titre, { description: dernier.corps, action: { label: "Ouvrir", onClick: () => ouvrirFil(salonId) } });
-      }
+      toast(titre, { description: dernier.corps, action: { label: "Ouvrir", onClick: () => ouvrirFil(salonId) } });
     },
     [qc, cle, userId, ouvrirFil],
   );
   const arriveeRef = useRef(arrivee);
   arriveeRef.current = arrivee;
+
+  // Clic sur une notification alors que l'application est déjà ouverte : on va au fil sans recharger la page.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const ecoute = (evenement: MessageEvent) => {
+      const d: unknown = evenement.data;
+      if (typeof d !== "object" || d === null) return;
+      const charge = d as Record<string, unknown>;
+      if (charge["type"] !== "laits-track:ouvrir" || typeof charge["url"] !== "string") return;
+      const fil = filDuLien(charge["url"]);
+      void navigate({ to: "/messages", search: fil ? { fil } : {} });
+    };
+    navigator.serviceWorker.addEventListener("message", ecoute);
+    return () => navigator.serviceWorker.removeEventListener("message", ecoute);
+  }, [navigate]);
 
   const canal = chat.data?.disponible ? chat.data.canal : "";
   useEffect(() => {
@@ -203,6 +238,7 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
   );
 
   const salons = chat.data?.disponible ? chat.data.salons : undefined;
+  const push = etatPush({ supporte: notifications !== "indisponible" && typeof window !== "undefined" && "PushManager" in window, permission: notifications === "indisponible" ? null : notifications, inscrit: appareil.inscrit });
   const valeur = useMemo<Valeur>(
     () => ({
       userId,
@@ -218,8 +254,11 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
       inviteVisible,
       activerNotifications,
       refuserNotifications: cloreInvite,
+      push,
+      activerAppareil,
+      testerPush: appareil.tester,
     }),
-    [userId, chat.data?.disponible, chat.isSuccess, chat.isError, salons, definirFilActif, marquerLu, envoyer, ouvrirDirect, notifications, inviteVisible, activerNotifications, cloreInvite],
+    [userId, chat.data?.disponible, chat.isSuccess, chat.isError, salons, definirFilActif, marquerLu, envoyer, ouvrirDirect, notifications, inviteVisible, activerNotifications, cloreInvite, push, activerAppareil, appareil.tester],
   );
   return <Contexte.Provider value={valeur}>{children}</Contexte.Provider>;
 }

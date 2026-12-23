@@ -4,6 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { apercuMessage, BUCKET_CHAT_PHOTOS, erreurPhotoChat, lireCorpsPhotos, photoDuFil } from "./chat-photos";
+import { envoyerPush } from "./push.server";
+import { chargeMessage } from "./push-regles";
 import { accesCanalTechniciens, compterNonLus, TITRE_CANAL_GENERAL, TITRE_CANAL_TECHNICIENS, type MessageChat, type SalonChat, type TypeSalon } from "./traite";
 
 type Client = SupabaseClient<Database>;
@@ -225,4 +227,18 @@ export async function noterInviteNotifications(userId: string): Promise<boolean>
   const maj = await supabaseAdmin.from("profiles").update({ notification_prompt_shown: true }).eq("id", userId);
   if (maj.error) console.error("chat (invitation):", maj.error.message);
   return !maj.error;
+}
+
+/**
+ * Notification push (application fermée, écran verrouillé) vers les appareils des destinataires, jamais vers l'expéditeur :
+ * son prénom en titre, un aperçu court et le lien direct vers le fil. Un échec n'empêche jamais l'envoi du message.
+ */
+export async function notifierMessage(userIds: string[], salon: { id: string; type: TypeSalon }, message: MessageChat): Promise<void> {
+  try {
+    const cibles = userIds.filter((id) => id !== message.auteurId);
+    const apercu = message.corps.trim() || (message.photos?.length ? `📷 ${message.photos.length} photo${message.photos.length > 1 ? "s" : ""}` : "");
+    await envoyerPush(cibles, chargeMessage(salon, message.auteurNom, apercu));
+  } catch (e) {
+    console.error("chat (push):", e instanceof Error ? e.message : e);
+  }
 }

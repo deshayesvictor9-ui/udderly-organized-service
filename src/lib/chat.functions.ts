@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { accesChat, ajouterMessage, autoriserPhoto, canalDe, chargerSalons, destinataires, filDirect, messagesDuSalon, noterInviteNotifications, prevenir, salonAutorise, verifierPhotos } from "./chat.server";
+import { accesChat, ajouterMessage, autoriserPhoto, canalDe, chargerSalons, destinataires, filDirect, messagesDuSalon, noterInviteNotifications, notifierMessage, prevenir, salonAutorise, verifierPhotos } from "./chat.server";
 import { corpsAvecPhotos, schemaPhotosChat, TYPES_PHOTOS_CHAT } from "./chat-photos";
 import { LONGUEUR_MAX_MESSAGE, type MessageChat, type SalonChat } from "./traite";
 
@@ -53,7 +53,9 @@ export const envoyerMessage = createServerFn({ method: "POST" })
       if (!await verifierPhotos(acces.concessionId, salon.id, context.userId, data.photos)) return { ok: false, erreur: "Ces photos ne peuvent pas être jointes à cette conversation." };
       const message = await ajouterMessage(acces.concessionId, salon.id, context.userId, corpsAvecPhotos(data.corps, data.photos));
       // Le signal part après l'enregistrement ; s'il échoue, le message reste et sera vu au prochain rafraîchissement.
-      await prevenir(await destinataires(salon, acces.concessionId, context.userId).catch(() => []), salon.id);
+      const aPrevenir = await destinataires(salon, acces.concessionId, context.userId).catch(() => []);
+      // Signal pour les applications ouvertes et notification push pour les autres : aucun des deux ne peut faire échouer l'envoi.
+      await Promise.allSettled([prevenir(aPrevenir, salon.id), notifierMessage(aPrevenir, salon, message)]);
       return { ok: true, message };
     } catch {
       return { ok: false, erreur: "Le message n'a pas pu être envoyé. Réessayez." };
