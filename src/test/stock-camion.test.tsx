@@ -82,23 +82,23 @@ describe("Stock camion : règles", () => {
 describe("Mes onglets & menu : règles", () => {
   const tech = { role: "tech" as const, superAdmin: false };
 
-  it("« Stock camion » est désactivé par défaut, dans le menu comme dans la barre du bas, et Paramètres ne peut jamais être masqué", () => {
+  it("« Stock camion » est activé par défaut, proposé pour la barre du bas, et Paramètres ne peut jamais être masqué", () => {
     const menu = reglageMenu(null, tech);
-    expect(menu.find((l) => l.id === "stock-camion")?.visible).toBe(false);
-    expect(menuVisible(menu)).not.toContain("stock-camion");
-    expect(ongletsAutorises(tech)).not.toContain("stock-camion");
-    expect(ongletsAutorises(tech, menuVisible(menu))).not.toContain("stock-camion");
+    expect(menu.find((l) => l.id === "stock-camion")?.visible).toBe(true);
+    expect(menuVisible(menu)).toContain("stock-camion");
+    expect(ongletsAutorises(tech)).toContain("stock-camion");
+    expect(ongletsAutorises(tech, menuVisible(menu))).toContain("stock-camion");
     expect(basculerMenu(menu, "parametres").find((l) => l.id === "parametres")?.visible).toBe(true);
     expect(reglageMenu({ masques: ["parametres"] }, tech).find((l) => l.id === "parametres")?.visible).toBe(true);
     expect(navPreferencesDe(menu, tech)).toBeNull();
   });
 
   it("activer, masquer et réordonner sont gardés puis relus à l'identique, et appliqués à la barre du bas", () => {
-    let menu = basculerMenu(reglageMenu(null, tech), "stock-camion");
+    let menu = reglageMenu(null, tech);
     menu = basculerMenu(menu, "chronologie");
     menu = deplacerMenu(menu, "messages", -1);
     const garde = navPreferencesDe(menu, tech);
-    expect(garde?.actifs).toEqual(["stock-camion"]);
+    expect(garde?.actifs).toEqual([]);
     expect(garde?.masques).toEqual(["chronologie"]);
     expect(reglageMenu(JSON.parse(JSON.stringify(garde)), tech)).toEqual(menu);
     const visibles = menuVisible(menu);
@@ -107,6 +107,15 @@ describe("Mes onglets & menu : règles", () => {
     // « Chronologie » masquée quitte la barre d'origine, complétée sans jamais la faire revenir.
     expect(reglageBarre(null, tech, visibles).onglets).toEqual(["fermes", "preventifs", "messages"]);
     expect(reglageBarre({ onglets: ["chronologie", "stock-camion", "fermes", "messages"] }, tech, visibles).onglets).toEqual(["stock-camion", "fermes", "messages"]);
+  });
+
+  it("active aussi le stock avec les anciens réglages, mais conserve un masquage explicite", () => {
+    expect(reglageMenu({ ordre: ["messages"], actifs: [], masques: [] }, tech).find((l) => l.id === "stock-camion")?.visible).toBe(true);
+    const masque = basculerMenu(reglageMenu(null, tech), "stock-camion");
+    const prefs = navPreferencesDe(masque, tech);
+    expect(prefs?.masques).toEqual(["stock-camion"]);
+    expect(reglageMenu(prefs, tech).find((l) => l.id === "stock-camion")?.visible).toBe(false);
+    expect(reglageMenu(null, tech).find((l) => l.id === "stock-camion")?.visible).toBe(true);
   });
 
   it("les droits du rôle passent avant le réglage gardé, et un nouvel onglet prend sa place d'origine", () => {

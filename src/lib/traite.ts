@@ -3269,7 +3269,7 @@ export type OngletMenu = (typeof ONGLETS_MENU)[number]["id"];
 /** Jamais masquables : sans eux, on ne pourrait plus revenir régler le menu. */
 const MENU_VERROUILLES: readonly string[] = ["parametres", "super-admin"];
 /** Masqués tant que l'utilisateur ne les active pas lui-même dans Paramètres. */
-export const MENU_MASQUES_DEFAUT: readonly string[] = ["stock-camion"];
+export const MENU_MASQUES_DEFAUT: readonly string[] = [];
 
 /** Ce qui est gardé en base : l'ordre choisi, les onglets masqués, et les onglets « masqués d'origine » activés. */
 export type NavPreferences = { ordre: string[]; masques: string[]; actifs: string[] };
