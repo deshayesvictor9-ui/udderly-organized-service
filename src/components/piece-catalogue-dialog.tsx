@@ -14,9 +14,9 @@ type Props = {
   onOpenChange: (o: boolean) => void;
   /** Pièce à modifier ; absente pour un ajout. */
   piece?: PieceCatalogue;
-  /** Code-barres scanné et inconnu : seules la référence et la désignation sont demandées. */
+  /** Code-barres scanné et inconnu : pré-remplit la référence unique. */
   codeInconnu?: string;
-  /** Pièce créée depuis la recherche d'une intervention : champs pré-remplis, code-barres facultatif (la référence le remplace). */
+  /** Pièce créée depuis une intervention : référence et code-barres partagent la même saisie. */
   nouvelle?: { reference: string; designation: string };
   onEnregistree?: (piece: LigneCatalogue) => void;
   /** Sans réseau : la saisie est rendue quand même, pour ne pas bloquer l'intervention en cours. */
@@ -33,11 +33,12 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, n
   const [scan, setScan] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const inconnu = codeInconnu !== undefined;
+  const saisieUnique = !piece && (inconnu || nouvelle !== undefined);
 
   useEffect(() => {
     if (!open) return;
     setCodeBarres(piece?.codeBarres ?? codeInconnu ?? "");
-    setReference(piece?.reference ?? nouvelle?.reference ?? "");
+    setReference(piece?.reference ?? nouvelle?.reference ?? codeInconnu ?? "");
     setDesignation(piece?.designation ?? nouvelle?.designation ?? "");
     setAnciennes(piece?.anciennesRefs ?? "");
     setScan(false);
@@ -45,7 +46,7 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, n
 
   async function valider(e: FormEvent) {
     e.preventDefault();
-    const saisie = { codeBarres: codeBarres.trim() || (nouvelle ? reference.trim() : ""), reference: reference.trim(), designation: designation.trim(), anciennesRefs: formaterAnciennesRefs(anciennes) };
+    const saisie = { codeBarres: saisieUnique ? reference.trim() : codeBarres.trim(), reference: reference.trim(), designation: designation.trim(), anciennesRefs: formaterAnciennesRefs(anciennes) };
     if (!saisie.codeBarres || !saisie.reference) return;
     setEnCours(true);
     try {
@@ -77,14 +78,14 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, n
           </DialogTitle>
           <DialogDescription className="text-base">
             {inconnu
-              ? "Indiquez la référence et la désignation : la pièce sera reconnue au prochain scan."
+              ? "La référence est pré-remplie avec le code scanné. Ajoutez la désignation : la pièce sera reconnue au prochain scan."
               : nouvelle
-                ? "La pièce est ajoutée au catalogue et à l'intervention. Sans code-barres, la référence en tient lieu."
+                ? "Une seule saisie pour la référence et le code-barres. La pièce est ajoutée au catalogue et à l'intervention."
                 : "Le code-barres du sachet permet de retrouver la pièce d'un simple scan."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={valider} className="flex flex-col gap-4">
-          <div className={ETIQUETTE}>
+          {!saisieUnique && <div className={ETIQUETTE}>
             <label htmlFor="catalogue-code">
               Code-barres{nouvelle && <span className="font-normal text-muted-foreground"> (optionnel)</span>}
             </label>
@@ -111,21 +112,23 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, n
                 </button>
               )}
             </div>
-          </div>
+          </div>}
           {scan && (
             <CameraScanner
               mode="code-barres"
               onScan={(texte) => {
                 const code = texte.trim();
                 if (!code) return false;
-                setCodeBarres(code);
+                if (saisieUnique) setReference(code);
+                else setCodeBarres(code);
                 setScan(false);
                 return true;
               }}
             />
           )}
           <div className={ETIQUETTE}>
-            <label htmlFor="catalogue-reference">Référence pièce</label>
+            <label htmlFor="catalogue-reference">{saisieUnique ? "Référence / Code-barres" : "Référence pièce"}</label>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
             <input
               id="catalogue-reference"
               className="field font-mono font-normal"
@@ -135,11 +138,12 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, n
               autoComplete="off"
               required
             />
-            {inconnu && !reference && (
-              <button type="button" className="self-start py-2 text-left font-normal text-primary underline underline-offset-4" onClick={() => setReference(codeBarres)}>
-                Le code-barres est la référence
+            {saisieUnique && (
+              <button type="button" className="tap tap-outline aspect-square shrink-0 px-0" aria-label="Scanner le code-barres du sachet" aria-pressed={scan} onClick={() => setScan((s) => !s)}>
+                <Barcode className="size-7" aria-hidden />
               </button>
             )}
+            </div>
           </div>
           <label className={ETIQUETTE}>
             Désignation
