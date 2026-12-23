@@ -1,8 +1,9 @@
 import { Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { HISTORIQUE_MISES_A_JOUR, lireVersionVue, marquerVersionVue, MISE_A_JOUR, nouveautesAVoir } from "@/lib/nouveautes";
-import { formatDateCourte } from "@/lib/traite";
+import { HISTORIQUE_MISES_A_JOUR, lireVersionVue, marquerVersionVue, MISE_A_JOUR, nouveautesAVoir, titreMiseAJour } from "@/lib/nouveautes";
+import { useStore } from "@/lib/store";
+import { formatDateCourte, type Role } from "@/lib/traite";
 
 /** Un point « Thème : détail » montre son thème en gras ; sans « : », la phrase est affichée telle quelle. */
 function Point({ texte }: { texte: string }) {
@@ -17,9 +18,9 @@ function Point({ texte }: { texte: string }) {
 }
 
 /** Contenu de la fenêtre « Dernière mise à jour », rouvert aussi depuis Paramètres → À propos. */
-export function DialogueNouveautes({ ouverte, onFermer }: { ouverte: boolean; onFermer: () => void }) {
+export function DialogueNouveautes({ ouverte, onFermer, role }: { ouverte: boolean; onFermer: () => void; role: Role }) {
   const [historique, setHistorique] = useState(false);
-  if (historique) return <DialogueHistoriqueNouveautes ouverte={ouverte} onFermer={() => setHistorique(false)} />;
+  if (historique) return <DialogueHistoriqueNouveautes ouverte={ouverte} onFermer={() => setHistorique(false)} role={role} />;
   return (
     <Dialog open={ouverte} onOpenChange={(o) => !o && onFermer()}>
       <DialogContent className="max-h-[85dvh] max-w-md overflow-y-auto">
@@ -32,8 +33,8 @@ export function DialogueNouveautes({ ouverte, onFermer }: { ouverte: boolean; on
             Mise à jour : <span className="font-mono font-bold text-foreground">{MISE_A_JOUR.version}</span> — {formatDateCourte(MISE_A_JOUR.date)}
           </DialogDescription>
         </DialogHeader>
-        <h2 className="text-lg font-bold text-primary-text">{MISE_A_JOUR.titre}</h2>
-        <p className="text-xs text-muted-foreground">Titre choisi par le créateur ; aucun émulateur PS5 n’est ajouté à l’application.</p>
+        <h2 className="text-lg font-bold text-primary-text">{titreMiseAJour(role)}</h2>
+        {role === "tech" && <p className="text-xs text-muted-foreground">Titre choisi par le créateur ; aucun émulateur PS5 n’est ajouté à l’application.</p>}
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm leading-snug marker:text-accent">
           {MISE_A_JOUR.points.map((point) => (
             <Point key={point} texte={point} />
@@ -48,7 +49,7 @@ export function DialogueNouveautes({ ouverte, onFermer }: { ouverte: boolean; on
   );
 }
 
-export function DialogueHistoriqueNouveautes({ ouverte, onFermer }: { ouverte: boolean; onFermer: () => void }) {
+export function DialogueHistoriqueNouveautes({ ouverte, onFermer, role }: { ouverte: boolean; onFermer: () => void; role: Role }) {
   return (
     <Dialog open={ouverte} onOpenChange={(o) => !o && onFermer()}>
       <DialogContent className="max-h-[85dvh] max-w-lg overflow-y-auto">
@@ -57,7 +58,7 @@ export function DialogueHistoriqueNouveautes({ ouverte, onFermer }: { ouverte: b
           <DialogDescription>De la plus récente à la plus ancienne : un résumé rapide de nos derniers ajouts.</DialogDescription>
         </DialogHeader>
         <ol className="flex list-decimal flex-col gap-3 pl-5 text-sm marker:font-bold marker:text-primary-text">
-          {HISTORIQUE_MISES_A_JOUR.map((maj) => <li key={maj.titre}><h3 className="font-semibold">{maj.titre}</h3><p className="mt-0.5 leading-snug text-muted-foreground">{maj.resume}</p></li>)}
+          {HISTORIQUE_MISES_A_JOUR.map((maj, index) => <li key={maj.titre}><h3 className="font-semibold">{index === 0 ? titreMiseAJour(role) : maj.titre}</h3><p className="mt-0.5 leading-snug text-muted-foreground">{maj.resume}</p></li>)}
         </ol>
         <button type="button" className="tap tap-primary" onClick={onFermer}>Fermer l’historique</button>
       </DialogContent>
@@ -67,6 +68,7 @@ export function DialogueHistoriqueNouveautes({ ouverte, onFermer }: { ouverte: b
 
 /** Petite fenêtre « Dernière mise à jour », une seule fois par version, à l'ouverture de l'application. */
 export function FenetreNouveautes({ userId }: { userId: string }) {
+  const { profil } = useStore();
   const [ouverte, setOuverte] = useState(false);
   useEffect(() => setOuverte(nouveautesAVoir(lireVersionVue(userId))), [userId]);
 
@@ -75,5 +77,5 @@ export function FenetreNouveautes({ userId }: { userId: string }) {
     setOuverte(false);
   }
 
-  return <DialogueNouveautes ouverte={ouverte} onFermer={fermer} />;
+  return <DialogueNouveautes ouverte={ouverte} onFermer={fermer} role={profil.role} />;
 }

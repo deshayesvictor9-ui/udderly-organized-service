@@ -3,6 +3,7 @@ import { useState } from "react";
 import { DialogueHistoriqueNouveautes, DialogueNouveautes } from "@/components/nouveautes";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { marquerVersionVue, MISE_A_JOUR } from "@/lib/nouveautes";
+import { useStore } from "@/lib/store";
 
 const CREATEUR = "Victor D.";
 
@@ -43,6 +44,7 @@ const MENTIONS: { id: string; titre: string; texte: string }[] = [
 
 /** « À propos » : identité, résumé des fonctions et mentions légales. Ouvert à tous les rôles, lecture seule comprise. */
 export function OngletAPropos({ userId }: { userId: string }) {
+  const { profil } = useStore();
   const [nouveautes, setNouveautes] = useState(false);
   const [historique, setHistorique] = useState(false);
 
@@ -104,8 +106,8 @@ export function OngletAPropos({ userId }: { userId: string }) {
         </Accordion>
       </div>
 
-      <DialogueNouveautes ouverte={nouveautes} onFermer={fermerNouveautes} />
-      <DialogueHistoriqueNouveautes ouverte={historique} onFermer={() => setHistorique(false)} />
+      <DialogueNouveautes ouverte={nouveautes} onFermer={fermerNouveautes} role={profil.role} />
+      <DialogueHistoriqueNouveautes ouverte={historique} onFermer={() => setHistorique(false)} role={profil.role} />
     </section>
   );
 }
