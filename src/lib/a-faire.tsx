@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { ajouterAFaire, chargerAFaire, choisirCouleurListe, cocherAFaire, effacerCocheesAFaire, lierFermeAFaire, prendreAFaire, supprimerAFaire, type EtatAFaire, type ResultatAFaire } from "./a-faire.functions";
+import { ajouterAFaire, chargerAFaire, choisirCouleurListe, cocherAFaire, effacerCocheesAFaire, lierFermeAFaire, modifierAFaire, prendreAFaire, supprimerAFaire, type EtatAFaire, type ResultatAFaire } from "./a-faire.functions";
 import { useStore } from "./store";
 import { couleursEquipe, type LigneAFaire } from "./traite";
 
@@ -12,6 +12,7 @@ export function useAFaire() {
   const qc = useQueryClient();
   const charger = useServerFn(chargerAFaire);
   const ajouterServeur = useServerFn(ajouterAFaire);
+  const modifierServeur = useServerFn(modifierAFaire);
   const cocherServeur = useServerFn(cocherAFaire);
   const supprimerServeur = useServerFn(supprimerAFaire);
   const effacerServeur = useServerFn(effacerCocheesAFaire);
@@ -58,6 +59,10 @@ export function useAFaire() {
       return executer((lignes) => [...lignes, provisoire], () => ajouterServeur({ data: { contenu, fermeId } }));
     },
     [executer, ajouterServeur, profil.nomComplet],
+  );
+  const modifier = useCallback(
+    (ligneId: string, contenu: string) => executer((lignes) => lignes.map((l) => (l.id === ligneId ? { ...l, contenu } : l)), () => modifierServeur({ data: { ligneId, contenu } })),
+    [executer, modifierServeur],
   );
   /** `attribuer` : en cochant, une ligne que personne n'avait prise passe à mon nom (fiche d'intervention créée dans la foulée). */
   const cocher = useCallback(
@@ -113,6 +118,7 @@ export function useAFaire() {
     ecriture: donnees?.ecriture ?? false,
     lignes: donnees?.lignes ?? [],
     ajouter,
+    modifier,
     cocher,
     prendre,
     lierFerme,

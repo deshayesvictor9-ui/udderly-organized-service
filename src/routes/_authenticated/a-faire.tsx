@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, ChevronDown, ClipboardPlus, Hand, Link2, Lock, MapPin, Plus, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ClipboardPlus, Hand, Link2, Lock, MapPin, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { NouvelleInterventionDialog, useOuvrirIntervention } from "@/components/barre-basse";
@@ -50,7 +50,7 @@ const PASTILLE = "inline-flex min-h-9 max-w-full items-center gap-1 rounded-full
 
 function ListeDepannage() {
   const { profil, fermes, equipements, rappels } = useStore();
-  const { charge, disponible, ecriture, lignes, couleurs, ajouter, cocher, prendre, lierFerme, supprimer, effacerCochees } = useAFaire();
+  const { charge, disponible, ecriture, lignes, couleurs, ajouter, modifier, cocher, prendre, lierFerme, supprimer, effacerCochees } = useAFaire();
   const { vue = "tout" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [texte, setTexte] = useState("");
@@ -60,6 +60,8 @@ function ListeDepannage() {
   const [aRemettre, setARemettre] = useState<LigneAFaire | null>(null);
   const [aReprendre, setAReprendre] = useState<LigneAFaire | null>(null);
   const [aSupprimer, setASupprimer] = useState<LigneAFaire | null>(null);
+  const [aModifier, setAModifier] = useState<LigneAFaire | null>(null);
+  const [texteModification, setTexteModification] = useState("");
   // Case « Fait » : question « créer une fiche d'intervention ? », puis choix de la ferme / de l'équipement si besoin.
   const [aValider, setAValider] = useState<LigneAFaire | null>(null);
   const [fiche, setFiche] = useState<{ texte: string } | null>(null);
@@ -126,6 +128,22 @@ function ListeDepannage() {
     });
   }
 
+  function enregistrerModification(e: FormEvent) {
+    e.preventDefault();
+    if (!aModifier || !ecriture) return;
+    const ligne = aModifier;
+    const contenu = texteModification.trim();
+    if (!contenu) return;
+    setAModifier(null);
+    if (contenu === ligne.contenu) return;
+    modifier(ligne.id, contenu).catch((err: unknown) => {
+      // En cas d'échec, la fenêtre rouvre avec le texte tenté : rien n'est perdu.
+      setAModifier(ligne);
+      setTexteModification(contenu);
+      signaler(err);
+    });
+  }
+
   const lier = (l: LigneAFaire, fermeId: string | null) => void lierFerme(l.id, fermeId).catch(signaler);
 
   /** Ferme d'une ligne : celle qui est liée, sinon celle reconnue dans son texte. */
@@ -176,7 +194,7 @@ function ListeDepannage() {
       <li
         key={l.id}
         style={prise ? styleTeinte(teinteDe(l.prisParId, couleurs)) : undefined}
-        className={"panel grid items-stretch overflow-hidden " + (repere ? "grid-cols-[auto_minmax(0,1fr)_auto_auto] " : ecriture ? "grid-cols-[auto_minmax(0,1fr)_auto] " : "grid-cols-[auto_minmax(0,1fr)] ") + (prise ? "teinte teinte-ligne" : "")}
+        className={"panel grid items-stretch overflow-hidden " + (repere ? "grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] " : ecriture ? "grid-cols-[auto_minmax(0,1fr)_auto] " : "grid-cols-[auto_minmax(0,1fr)] ") + (prise ? "teinte teinte-ligne" : "")}
       >
         {/* Action B : la case « Fait ». Décocher passe toujours par une confirmation. */}
         <button
@@ -244,6 +262,21 @@ function ListeDepannage() {
           )}
           <EncartTantQueTuYEs infos={aPenser.get(ferme?.id ?? suggeree?.id ?? "")} className="mb-1.5 mr-1" />
           </div>
+        )}
+        {repere && (
+          <button
+            type="button"
+            aria-label={`Modifier « ${l.contenu} »`}
+            title="Modifier le dépannage"
+            disabled={provisoire}
+            onClick={() => {
+              setAModifier(l);
+              setTexteModification(l.contenu);
+            }}
+            className={"flex w-9 items-center justify-center text-muted-foreground hover:bg-secondary/60 hover:text-primary-text disabled:opacity-40 " + ZONE}
+          >
+            <Pencil className="size-4" aria-hidden />
+          </button>
         )}
         {repere && (
           <button
@@ -438,6 +471,36 @@ function ListeDepannage() {
           )}
         </>
       )}
+
+      <Dialog open={aModifier !== null} onOpenChange={(o) => !o && setAModifier(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">Modifier le dépannage</DialogTitle>
+            <DialogDescription className="text-base">Ajoutez une précision ou corrigez le texte pour toute l’équipe.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={enregistrerModification} className="flex flex-col gap-3">
+            <label className="font-semibold">
+              <span className="mb-1.5 block">Texte du dépannage</span>
+              <textarea
+                autoFocus
+                rows={4}
+                className="field min-h-28 resize-y"
+                value={texteModification}
+                maxLength={LONGUEUR_MAX_A_FAIRE}
+                onChange={(e) => setTexteModification(e.target.value)}
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="tap tap-outline" onClick={() => setAModifier(null)}>
+                Annuler
+              </button>
+              <button type="submit" className="tap tap-primary" disabled={!texteModification.trim()}>
+                Enregistrer
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={aLier !== null} onOpenChange={(o) => !o && setALier(null)}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">

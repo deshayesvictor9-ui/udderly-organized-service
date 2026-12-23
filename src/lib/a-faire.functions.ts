@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { accesAFaire, ajouter, canalAFaire, changerCouleur, cocher, effacerCochees, lierFerme, lireListe, prendre, prevenirAFaire, retirer, type AccesAFaire, type MembreListe } from "./a-faire.server";
+import { accesAFaire, ajouter, canalAFaire, changerCouleur, cocher, effacerCochees, lierFerme, lireListe, modifier, prendre, prevenirAFaire, retirer, type AccesAFaire, type MembreListe } from "./a-faire.server";
 import { couleurListeValide, LONGUEUR_MAX_A_FAIRE, type LigneAFaire } from "./traite";
 
 export type EtatAFaire = { etat: "ok"; canal: string; ecriture: boolean; lignes: LigneAFaire[]; equipe: MembreListe[]; maCouleur: string | null } | { etat: "indisponible" };
@@ -41,6 +41,11 @@ export const ajouterAFaire = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ contenu: z.string().trim().min(1).max(LONGUEUR_MAX_A_FAIRE), fermeId: z.string().uuid().nullable().default(null) }).parse(d))
   .handler(({ data, context }) => ecrire(context, (acces) => ajouter(acces, context.userId, data.contenu, data.fermeId), INDISPONIBLE));
+
+export const modifierAFaire = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ ligneId: z.string().uuid(), contenu: z.string().trim().min(1).max(LONGUEUR_MAX_A_FAIRE) }).parse(d))
+  .handler(({ data, context }) => ecrire(context, (acces) => modifier(acces, data.ligneId, data.contenu), "Ce dépannage a déjà été supprimé par un collègue."));
 
 /** Associe une ferme à une ligne (ou retire le lien) : un simple repère pour le GPS, jamais une intervention. */
 export const lierFermeAFaire = createServerFn({ method: "POST" })

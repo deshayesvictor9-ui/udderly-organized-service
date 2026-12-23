@@ -128,6 +128,11 @@ export async function ajouter(acces: AccesAFaire, userId: string, contenu: strin
   return true;
 }
 
+/** Modifie seulement le texte : la ferme, l'attribution et l'état « Fait » restent tels quels. */
+export async function modifier(acces: AccesAFaire, ligneId: string, contenu: string): Promise<boolean> {
+  return Boolean(verifier(await supabaseAdmin.from("on_call_note_items").update({ content: contenu }).eq("id", ligneId).eq("concession_id", acces.concessionId).select("id").maybeSingle(), "modification"));
+}
+
 /** Lie une ligne à une ferme de la concession, ou retire le lien (null). Ne crée jamais d'intervention. Faux : ligne ou ferme introuvable. */
 export async function lierFerme(acces: AccesAFaire, ligneId: string, fermeId: string | null): Promise<boolean> {
   const ferme = await fermeDeLaConcession(acces, fermeId);

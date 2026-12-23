@@ -6,7 +6,7 @@ const FERMES = [
   { id: "f-breton", nom: "GAEC LE BRETON", commune: "Vire", adresse: "1 rue du Lait, 14500 Vire", secteur: "" },
   { id: "f-vesquerie", nom: "DE LA VESQUERIE", commune: "Sartilly", adresse: "La Vesquerie, 50530 Sartilly", secteur: "" },
 ];
-const etat = vi.hoisted(() => ({ supprimer: vi.fn(), ajouter: vi.fn(), lierFerme: vi.fn(), cocher: vi.fn(), naviguer: vi.fn(), equipements: [] as { id: string; nom: string; fermeId: string }[], rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[], prisParId: null as string | null, fermeId: null as string | null, contenu: "Ferme Martin — bras bloqué", ecriture: true, fait: false, pathname: "/a-faire", inspection: false }));
+const etat = vi.hoisted(() => ({ supprimer: vi.fn(), ajouter: vi.fn(), modifier: vi.fn(), lierFerme: vi.fn(), cocher: vi.fn(), naviguer: vi.fn(), equipements: [] as { id: string; nom: string; fermeId: string }[], rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[], prisParId: null as string | null, fermeId: null as string | null, contenu: "Ferme Martin — bras bloqué", ecriture: true, fait: false, pathname: "/a-faire", inspection: false }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: { component: ComponentType }) => ({ options, useSearch: () => ({}), useNavigate: () => etat.naviguer }),
   Link: () => null,
@@ -21,7 +21,7 @@ vi.mock("@/components/chat", () => ({ PastilleNonLus: () => null }));
 vi.mock("@/lib/a-faire", () => ({ useAFaire: () => ({
   charge: true, disponible: true, ecriture: etat.ecriture, couleurs: {},
   lignes: [{ id: "depannage-1", contenu: etat.contenu, fait: etat.fait, faitPar: "Victor", faitParId: "victor", faitLe: null, creePar: "Victor", creeLe: "2026-12-22", prisParId: etat.prisParId, prisPar: etat.prisParId ? "Victor" : "", prisLe: null, fermeId: etat.fermeId }],
-  ajouter: etat.ajouter, lierFerme: etat.lierFerme, cocher: etat.cocher, prendre: vi.fn(), supprimer: etat.supprimer, effacerCochees: vi.fn(),
+  ajouter: etat.ajouter, modifier: etat.modifier, lierFerme: etat.lierFerme, cocher: etat.cocher, prendre: vi.fn(), supprimer: etat.supprimer, effacerCochees: vi.fn(),
 }) }));
 import { BarreBasse } from "@/components/barre-basse";
 import { Route } from "@/routes/_authenticated/a-faire";
@@ -31,6 +31,7 @@ beforeEach(() => {
   etat.ecriture = true; etat.fait = false; etat.pathname = "/a-faire"; etat.inspection = false;
   etat.supprimer.mockReset().mockResolvedValue(undefined);
   etat.ajouter.mockReset().mockResolvedValue(undefined);
+  etat.modifier.mockReset().mockResolvedValue(undefined);
   etat.lierFerme.mockReset().mockResolvedValue(undefined);
   etat.cocher.mockReset().mockResolvedValue(undefined);
   etat.naviguer.mockReset();
@@ -69,6 +70,32 @@ describe("Plus de la barre basse", () => {
     render(<><Liste /><BarreBasse /></>);
     expect(screen.queryByRole("button", { name: "Ajouter un dépannage" })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Dépannage à faire" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Modification d'un dépannage", () => {
+  it("le crayon rouvre le texte et Enregistrer modifie uniquement cette ligne", () => {
+    render(<Liste />);
+    fireEvent.click(screen.getByRole("button", { name: "Modifier « Ferme Martin — bras bloqué »" }));
+    const dialogue = screen.getByRole("dialog", { name: "Modifier le dépannage" });
+    const champ = within(dialogue).getByRole("textbox", { name: "Texte du dépannage" });
+    expect(champ).toHaveValue("Ferme Martin — bras bloqué");
+    fireEvent.change(champ, { target: { value: "Ferme Martin — bras bloqué + vérifier le câble" } });
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Enregistrer" }));
+    expect(etat.modifier).toHaveBeenCalledExactlyOnceWith("depannage-1", "Ferme Martin — bras bloqué + vérifier le câble");
+    expect(etat.cocher).not.toHaveBeenCalled();
+    expect(etat.lierFerme).not.toHaveBeenCalled();
+  });
+
+  it("Annuler ne modifie rien et le crayon disparaît en lecture seule", () => {
+    const { unmount } = render(<Liste />);
+    fireEvent.click(screen.getByRole("button", { name: "Modifier « Ferme Martin — bras bloqué »" }));
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(etat.modifier).not.toHaveBeenCalled();
+    unmount();
+    etat.ecriture = false;
+    render(<Liste />);
+    expect(screen.queryByRole("button", { name: /Modifier «/ })).not.toBeInTheDocument();
   });
 });
 
