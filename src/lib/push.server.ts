@@ -10,7 +10,8 @@ type Issue = "ok" | "expire" | "echec";
 
 /** Clé publique donnée aux appareils pour s'abonner ; null tant qu'elle n'est pas configurée. */
 export function clePubliquePush(): string | null {
-  return process.env["VITE_VAPID_PUBLIC_KEY"]?.trim().replace(/=+$/, "") || null;
+  // Le nom « VITE_… » est réservé dans les secrets du projet : la clé publique est enregistrée sous VAPID_PUBLIC_KEY.
+  return (process.env["VAPID_PUBLIC_KEY"] ?? process.env["VITE_VAPID_PUBLIC_KEY"])?.trim().replace(/=+$/, "") || null;
 }
 
 /** Les trois réglages VAPID ; s'il en manque un, on le journalise (sans jamais afficher de valeur) et rien n'est envoyé. */
@@ -18,7 +19,7 @@ function clesVapid(): VapidKeys | null {
   const subject = process.env["VAPID_SUBJECT"]?.trim();
   const publicKey = clePubliquePush();
   const privateKey = process.env["VAPID_PRIVATE_KEY"]?.trim().replace(/=+$/, "");
-  const manquantes = [...(subject ? [] : ["VAPID_SUBJECT"]), ...(publicKey ? [] : ["VITE_VAPID_PUBLIC_KEY"]), ...(privateKey ? [] : ["VAPID_PRIVATE_KEY"])];
+  const manquantes = [...(subject ? [] : ["VAPID_SUBJECT"]), ...(publicKey ? [] : ["VAPID_PUBLIC_KEY"]), ...(privateKey ? [] : ["VAPID_PRIVATE_KEY"])];
   if (!subject || !publicKey || !privateKey) {
     console.error("push: réglages manquants, aucune notification envoyée :", manquantes.join(", "));
     return null;
