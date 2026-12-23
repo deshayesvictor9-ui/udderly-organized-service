@@ -61,7 +61,8 @@ export function MenuProvider({ userId, children }: { userId: string; children: R
     const apres: Garde = { prefs: envoye, aEnvoyer: false };
     garder(userId, apres);
     setGarde(apres);
-    qc.setQueryData<MenuServeur>(cleRequete, { ok: true, prefs: envoye });
+    const enregistre: MenuServeur = { ok: true, prefs: envoye };
+    qc.setQueryData<MenuServeur>(cleRequete, enregistre);
   }, [enregistrer, userId, qc, cleRequete]);
 
   // Le profil en base fait foi, sauf si un réglage de cet appareil attend encore d'être envoyé.

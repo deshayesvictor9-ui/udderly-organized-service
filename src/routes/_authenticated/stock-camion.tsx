@@ -211,7 +211,9 @@ function MonCamion() {
   const [aRetirer, setARetirer] = useState<LigneStock | null>(null);
   const visibles = filtrerStock(stock, q, tout);
   const ruptures = stock.filter((l) => l.quantite === 0).length;
-  const filtrer = (voirTout: boolean) => void naviguer({ to: ".", search: (avant) => ({ ...avant, tout: voirTout ? true : undefined }), replace: true });
+  // Recherche et filtre vivent dans l'adresse : un champ vide ou « En stock » n'y laisse rien.
+  const afficher = (voirTout: boolean, texte: string) => void naviguer({ to: ".", search: { vue: "stock", ...(voirTout ? { tout: true } : {}), ...(texte ? { q: texte } : {}) }, replace: true });
+  const filtrer = (voirTout: boolean) => afficher(voirTout, q);
 
   return (
     <>
@@ -224,7 +226,7 @@ function MonCamion() {
             className="field-sm w-full pl-10"
             placeholder="Référence ou désignation"
             value={q}
-            onChange={(e) => void naviguer({ to: ".", search: (avant) => ({ ...avant, q: e.target.value || undefined }), replace: true })}
+            onChange={(e) => afficher(tout, e.target.value)}
           />
         </label>
         {ecriture && (
