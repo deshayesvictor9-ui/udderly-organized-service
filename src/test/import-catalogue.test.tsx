@@ -159,3 +159,39 @@ describe("fenêtre d'import du catalogue", () => {
     expect(etat.importer.mock.calls[0]?.[2]).toEqual(["prix_ht", "stock"]);
   });
 });
+
+import { compteArticles, estDeLaval, filtrerArticles, prixFr, stockFr, type InfosArticle } from "@/lib/catalogue-regles";
+
+describe("onglet Pièces : prix, stock concession et recherche", () => {
+  const piece = (id: string, reference: string, designation: string) => ({ id, codeBarres: reference, reference, designation });
+  const catalogue = [piece("a", "92746080", "KIT ENTRETIEN 3 V300"), piece("b", "85012345", "Manchon trayeur"), piece("c", "999-001", "Kit entretien 3 Classic")];
+  const info = (fournisseur: string, stock: number | null): InfosArticle => ({ fournisseur, marque: "", prixHt: null, prixTtc: null, stock });
+  const infos = new Map([["a", info("DELAVAL SNC", 4)], ["b", info("De Laval", -2)], ["c", info("Autre fournisseur", 0)]]);
+  const tout = { recherche: "", fournisseur: "tous", enStock: false } as const;
+
+  it("formate le prix HT et le stock, avec un tiret si absent ou nul", () => {
+    expect(prixFr(235.77, "HT")).toBe("235,77 € HT");
+    expect(prixFr(1234.5, "TTC")).toBe("1 234,50 € TTC");
+    expect(prixFr(0, "HT")).toBe("—");
+    expect(prixFr(null, "HT")).toBe("—");
+    expect(stockFr(12.5)).toBe("12,5");
+    expect(stockFr(-3)).toBe("-3");
+    expect(stockFr(null)).toBe("—");
+    expect(compteArticles(1580)).toBe("1 580 articles");
+  });
+
+  it("trouve par mots dans n'importe quel ordre et par fin de référence", () => {
+    expect(filtrerArticles(catalogue, null, { ...tout, recherche: "kit 3 v300" }).map((p) => p.id)).toEqual(["a"]);
+    expect(filtrerArticles(catalogue, null, { ...tout, recherche: "V300 Kït" }).map((p) => p.id)).toEqual(["a"]);
+    expect(filtrerArticles(catalogue, null, { ...tout, recherche: "6080" }).map((p) => p.id)).toEqual(["a"]);
+    expect(filtrerArticles(catalogue, null, { ...tout, recherche: "999001" }).map((p) => p.id)).toEqual(["c"]);
+    expect(filtrerArticles(catalogue, null, tout)).toHaveLength(3);
+  });
+
+  it("filtre par fournisseur et par stock concession strictement positif", () => {
+    expect(estDeLaval(info("de laval", 0))).toBe(true);
+    expect(filtrerArticles(catalogue, infos, { ...tout, fournisseur: "delaval" }).map((p) => p.id)).toEqual(["a", "b"]);
+    expect(filtrerArticles(catalogue, infos, { ...tout, fournisseur: "autres" }).map((p) => p.id)).toEqual(["c"]);
+    expect(filtrerArticles(catalogue, infos, { ...tout, enStock: true }).map((p) => p.id)).toEqual(["a"]);
+  });
+});

@@ -841,6 +841,16 @@ export function useHistoriqueDe(equipementIds: string[], actif = true, /** Fiche
 }
 
 /**
+ * Prix, stock concession et total exact du catalogue : réservé à l'onglet Pièces des Paramètres, jamais aux interventions
+ * ni au stock camion. Sous la clé du catalogue : un import ou un ajout le relit.
+ */
+export function useInfosCatalogue(): donnees.InfosCatalogue & { charge: boolean } {
+  const { profil } = useStore();
+  const q = useQuery({ queryKey: ["catalogue", profil.id, "infos"], queryFn: donnees.chargerInfosCatalogue, staleTime: 60_000, retry: false });
+  return { total: q.data?.total ?? null, infos: q.data?.infos ?? null, charge: q.isSuccess };
+}
+
+/**
  * Recherche de pièces pour une intervention : la base est interrogée 200 ms après la dernière frappe, dès 2 caractères.
  * En attendant sa réponse (ou sans réseau), le catalogue déjà chargé sur l'appareil répond tout de suite.
  */

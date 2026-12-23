@@ -1,6 +1,7 @@
 // Accès aux données Supabase depuis le navigateur. Le cloisonnement par concession est
 // imposé par la base (RLS) : aucun filtre de concession n'est nécessaire ici.
 import { supabase } from "@/integrations/supabase/client";
+import type { InfosArticle } from "./catalogue-regles";
 import { enDataUrl } from "./images";
 import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
 import { classerPieces, motifRecherche, motsRecherche, ALERTE_DEFAUT, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase } from "./traite";
@@ -302,6 +303,42 @@ export async function rechercherPieces(texte: string): Promise<PieceCatalogue[]>
   // Plus large que l'affichage : le classement (référence d'abord) se fait ensuite sur ces lignes.
   const lignes = verifier(await requete.order("part_ref").order("id").limit(200));
   return classerPieces(lignes.map(versPiece), texte);
+}
+
+export type InfosCatalogue = {
+  /** Nombre exact d'articles de la concession, compté par la base ; null si le comptage a échoué. */
+  total: number | null;
+  /** Prix, stock et fournisseur par identifiant de pièce ; null tant que ces colonnes n'existent pas dans la table. */
+  infos: Map<string, InfosArticle> | null;
+};
+
+type LigneInfos = { id: string; fournisseur: string | null; marque: string | null; prix_ht: number | string | null; prix_ttc: number | string | null; stock: number | string | null };
+type PageInfos = { data: LigneInfos[] | null; error: { message: string; code?: string } | null };
+const enNombre = (v: number | string | null): number | null => {
+  const n = v === null || v === "" ? NaN : Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * Prix et stock concession, lus à part du catalogue et réservés à l'onglet Pièces : par tranches de 1 000 lignes
+ * (aucune limite au-delà), avec le vrai total compté par la base. Ces colonnes sont ajoutées par l'utilisateur et
+ * absentes des types générés ; tant qu'elles manquent, `infos` vaut null et le reste de l'application ne change pas.
+ */
+export async function chargerInfosCatalogue(): Promise<InfosCatalogue> {
+  const compte = await supabase.from("parts_catalog").select("id", { count: "exact", head: true });
+  const total = compte.error ? null : compte.count;
+  const table = () => (supabase as unknown as { from: (t: string) => { select: (c: string) => { order: (c: string) => { range: (d: number, f: number) => PromiseLike<PageInfos> } } } }).from("parts_catalog");
+  const infos = new Map<string, InfosArticle>();
+  for (let debut = 0; ; debut += PAGE) {
+    const page = await table().select("id, fournisseur, marque, prix_ht, prix_ttc, stock").order("id").range(debut, debut + PAGE - 1);
+    if (page.error) {
+      if (page.error.code === "42703" || page.error.code === "PGRST204") return { total, infos: null };
+      throw new Error(page.error.message);
+    }
+    const lignes = page.data ?? [];
+    for (const l of lignes) infos.set(l.id, { fournisseur: l.fournisseur ?? "", marque: l.marque ?? "", prixHt: enNombre(l.prix_ht), prixTtc: enNombre(l.prix_ttc), stock: enNombre(l.stock) });
+    if (lignes.length < PAGE) return { total, infos };
+  }
 }
 
 export type SaisiePieceCatalogue = LigneCatalogue & { id?: string };

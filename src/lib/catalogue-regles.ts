@@ -1,6 +1,6 @@
 // Import d'un catalogue d'articles (CSV propre ou export Codial .xlsx) : règles pures, sans réseau ni écran.
 // Le catalogue reste la table `parts_catalog` ; les colonnes facultatives ne sont écrites que si elles y existent.
-import { devinerColonnesCodial, normaliserReference, sansAccents, type LigneCatalogue, type Profil } from "./traite";
+import { devinerColonnesCodial, motsRecherche, normaliserReference, pieceCorrespond, sansAccents, type LigneCatalogue, type Profil } from "./traite";
 
 /** Articles envoyés au serveur par requête. */
 export const LOT_IMPORT = 200;
@@ -166,3 +166,65 @@ export class ImportInterrompu extends Error {
     this.bilan = bilan;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Prix et stock concession : affichés UNIQUEMENT dans l'onglet Pièces des Paramètres.
+// Ils ne font volontairement pas partie de `PieceCatalogue` : ni les interventions, ni le stock camion, ni les PDF
+// ou les mails ne peuvent donc les recevoir.
+// ---------------------------------------------------------------------------
+
+export type InfosArticle = { fournisseur: string; marque: string; prixHt: number | null; prixTtc: number | null; stock: number | null };
+
+export const AIDE_STOCK_CONCESSION = "Stock global indicatif Codial — magasin + ensemble des techniciens";
+
+const PRIX = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const QUANTITE = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+const espaces = (t: string) => t.replace(/[\u202f\u00a0]/g, " ").replace("\u2212", "-");
+
+/** « 235,77 € HT » ; « — » si le prix est absent ou nul. */
+export function prixFr(prix: number | null | undefined, taxe: "HT" | "TTC"): string {
+  return prix === null || prix === undefined || !Number.isFinite(prix) || prix <= 0 ? "—" : `${espaces(PRIX.format(prix))} € ${taxe}`;
+}
+
+/** « 4 », « 12,5 » ou « -3 » ; « — » si le stock n'a pas été importé. */
+export function stockFr(stock: number | null | undefined): string {
+  return stock === null || stock === undefined || !Number.isFinite(stock) ? "—" : espaces(QUANTITE.format(stock));
+}
+
+export type FiltreFournisseur = "tous" | "delaval" | "autres";
+export const FILTRES_FOURNISSEUR: readonly { id: FiltreFournisseur; libelle: string }[] = [
+  { id: "tous", libelle: "Tous" },
+  { id: "delaval", libelle: "DeLaval" },
+  { id: "autres", libelle: "Autres" },
+];
+
+/** Article DeLaval d'après son fournisseur (à défaut sa marque), sans casse ni accents. */
+export function estDeLaval(infos: Pick<InfosArticle, "fournisseur" | "marque"> | undefined): boolean {
+  if (!infos) return false;
+  return sansAccents(infos.fournisseur || infos.marque).replace(/[^a-z0-9]/g, "").includes("delaval");
+}
+
+export type FiltreArticles = { recherche: string; fournisseur: FiltreFournisseur; enStock: boolean };
+
+/**
+ * Liste de l'onglet Pièces : chaque mot tapé doit figurer dans la référence (début, milieu ou fin), la désignation, le
+ * code-barres ou une ancienne référence, dans n'importe quel ordre, sans accents, majuscules, espaces ni tirets
+ * (« kit 3 v300 » trouve « KIT ENTRETIEN 3 V300 »). Les filtres fournisseur et « en stock » ne jouent que si les infos existent.
+ */
+export function filtrerArticles<T extends LigneCatalogue & { id: string }>(catalogue: readonly T[], infos: ReadonlyMap<string, InfosArticle> | null, filtre: FiltreArticles): T[] {
+  const tape = filtre.recherche.trim() !== "";
+  const mots = motsRecherche(filtre.recherche);
+  if (tape && mots.length === 0) return [];
+  return catalogue.filter((p) => {
+    if (tape && !pieceCorrespond(p, mots)) return false;
+    if (!infos) return true;
+    const i = infos.get(p.id);
+    if (filtre.enStock && !((i?.stock ?? 0) > 0)) return false;
+    if (filtre.fournisseur === "delaval") return estDeLaval(i);
+    if (filtre.fournisseur === "autres") return !estDeLaval(i);
+    return true;
+  });
+}
+
+/** « 1 580 articles » */
+export const compteArticles = (n: number) => `${nombreFr(n)} article${n > 1 ? "s" : ""}`;

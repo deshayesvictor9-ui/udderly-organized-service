@@ -13,13 +13,27 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { peutImporterCatalogue } from "@/lib/catalogue-regles";
-import { useStore } from "@/lib/store";
+import { AIDE_STOCK_CONCESSION, FILTRES_FOURNISSEUR, compteArticles, filtrerArticles, peutImporterCatalogue, prixFr, stockFr, type FiltreFournisseur } from "@/lib/catalogue-regles";
+import { useInfosCatalogue, useStore } from "@/lib/store";
 import { remettreFichier } from "@/lib/telechargement";
-import { analyserCsvCatalogue, aujourdhui, decoderCsv, exporterCsvCatalogue, filtrerCatalogue, type PieceCatalogue } from "@/lib/traite";
+import { analyserCsvCatalogue, aujourdhui, decoderCsv, exporterCsvCatalogue, type PieceCatalogue } from "@/lib/traite";
 
 const PAS = 100;
 const TAILLE_MAX = 5_000_000;
+const puce = (actif: boolean) =>
+  "min-h-11 rounded-full border-2 px-3.5 text-sm font-semibold focus-visible:outline-3 focus-visible:outline-ring " +
+  (actif ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:bg-secondary");
+
+/** Stock concession (Codial) : vert s'il en reste, gris à zéro, rouge discret en négatif. */
+function BadgeStock({ stock }: { stock: number | null }) {
+  if (stock === null) return null;
+  const teinte = stock > 0 ? "border-success bg-success/10 text-foreground" : stock < 0 ? "border-destructive/50 bg-destructive/10 text-destructive" : "border-border bg-muted text-muted-foreground";
+  return (
+    <span className={"inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold whitespace-nowrap " + teinte} title={AIDE_STOCK_CONCESSION}>
+      Stock concession : {stockFr(stock)}
+    </span>
+  );
+}
 
 export function OngletPieces({ recherche, onRecherche }: { recherche: string; onRecherche: (q: string) => void }) {
   const { catalogue, catalogueCharge, importerCatalogue, supprimerPieceCatalogue, profil } = useStore();
@@ -31,7 +45,14 @@ export function OngletPieces({ recherche, onRecherche }: { recherche: string; on
   const [bilan, setBilan] = useState<{ texte: string; erreur: boolean } | null>(null);
   const fichier = useRef<HTMLInputElement>(null);
 
-  const trouvees = filtrerCatalogue(catalogue, recherche);
+  const [fournisseur, setFournisseur] = useState<FiltreFournisseur>("tous");
+  const [enStock, setEnStock] = useState(false);
+  // Prix et stock concession : lus à part, pour cet onglet seulement.
+  const { infos, total } = useInfosCatalogue();
+
+  const filtre = recherche.trim() !== "" || (infos !== null && (fournisseur !== "tous" || enStock));
+  const trouvees = filtrerArticles(catalogue, infos, { recherche, fournisseur, enStock });
+  const nombreTotal = catalogueCharge ? Math.max(total ?? 0, catalogue.length) : (total ?? 0);
 
   async function importer(csv: File) {
     setBilan(null);
@@ -82,6 +103,36 @@ export function OngletPieces({ recherche, onRecherche }: { recherche: string; on
         />
       </label>
 
+      {infos && (
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Filtres du catalogue">
+          {FILTRES_FOURNISSEUR.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={fournisseur === f.id}
+              className={puce(fournisseur === f.id)}
+              onClick={() => {
+                setVisibles(PAS);
+                setFournisseur(f.id);
+              }}
+            >
+              {f.libelle}
+            </button>
+          ))}
+          <button
+            type="button"
+            aria-pressed={enStock}
+            className={puce(enStock)}
+            onClick={() => {
+              setVisibles(PAS);
+              setEnStock((v) => !v);
+            }}
+          >
+            En stock concession
+          </button>
+        </div>
+      )}
+
       <div className="mt-3 grid gap-2 sm:grid-cols-3">
         <button type="button" className="tap tap-action w-full" onClick={() => setAjout(true)}>
           <Plus className="size-7" aria-hidden />
@@ -127,21 +178,34 @@ export function OngletPieces({ recherche, onRecherche }: { recherche: string; on
       )}
 
       <h2 className="mt-6 text-2xl font-bold">
-        {recherche.trim() ? `${trouvees.length} résultat${trouvees.length > 1 ? "s" : ""}` : `Catalogue (${catalogue.length})`}
+        {filtre ? `${trouvees.length} résultat${trouvees.length > 1 ? "s" : ""}` : `Catalogue — ${compteArticles(nombreTotal)}`}
       </h2>
+      {filtre && <p className="text-sm text-muted-foreground">sur {compteArticles(nombreTotal)}</p>}
+      {infos && <p className="mt-1 text-sm text-muted-foreground">Stock concession : {AIDE_STOCK_CONCESSION.charAt(0).toLowerCase() + AIDE_STOCK_CONCESSION.slice(1)}.</p>}
       {!catalogueCharge && <p className="mt-2 text-muted-foreground" role="status">Chargement du catalogue…</p>}
       {catalogueCharge && catalogue.length === 0 && (
         <p className="panel mt-3 p-4 text-muted-foreground">
           Aucune pièce pour l'instant. Ajoutez-en une, importez un fichier CSV, ou scannez un sachet pendant une intervention : le catalogue s'enrichit tout seul.
         </p>
       )}
-      {catalogue.length > 0 && trouvees.length === 0 && <p className="panel mt-3 p-4 text-muted-foreground">Aucune pièce ne correspond à cette recherche.</p>}
+      {catalogue.length > 0 && trouvees.length === 0 && <p className="panel mt-3 p-4 text-muted-foreground">Aucune pièce ne correspond à cette recherche ou à ces filtres.</p>}
       <ul className="mt-3 flex flex-col gap-2">
-        {trouvees.slice(0, visibles).map((p) => (
+        {trouvees.slice(0, visibles).map((p) => {
+          const i = infos?.get(p.id);
+          return (
           <li key={p.id} className="panel grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-3">
             <div className="min-w-0">
               <p className="truncate font-mono text-lg font-bold">{p.reference}</p>
               <p className="truncate">{p.designation || <span className="text-muted-foreground">Sans désignation</span>}</p>
+              {infos && (
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <p className="leading-tight">
+                    <span className="font-semibold whitespace-nowrap">{prixFr(i?.prixHt, "HT")}</span>
+                    {(i?.prixTtc ?? 0) > 0 && <span className="block text-xs whitespace-nowrap text-muted-foreground">{prixFr(i?.prixTtc, "TTC")}</span>}
+                  </p>
+                  <BadgeStock stock={i?.stock ?? null} />
+                </div>
+              )}
               <p className="truncate font-mono text-sm text-muted-foreground">Code-barres : {p.codeBarres}</p>
               {p.anciennesRefs && <p className="truncate font-mono text-sm text-muted-foreground">Ancienne(s) réf. : {p.anciennesRefs}</p>}
             </div>
@@ -164,7 +228,8 @@ export function OngletPieces({ recherche, onRecherche }: { recherche: string; on
               </button>
             </div>
           </li>
-        ))}
+          );
+        })}
       </ul>
       {trouvees.length > visibles && (
         <button type="button" className="tap tap-outline mt-3 w-full" onClick={() => setVisibles((v) => v + PAS)}>
