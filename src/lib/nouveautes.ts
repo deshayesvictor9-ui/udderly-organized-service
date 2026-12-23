@@ -4,13 +4,20 @@
 // nouveautés de cette mise à jour, en phrases courtes pour le terrain.
 // Seule la dernière mise à jour est gardée : quelqu'un qui en a manqué plusieurs ne voit que celle-ci.
 export const MISE_A_JOUR = {
-  version: "2.9.0",
+  version: "2.9.1",
   date: "2026-12-23",
+  // « Thème : détail » — le thème avant « : » est affiché en gras dans la fenêtre.
   points: [
-    "Nouvel onglet « Pièces à redonner » : qui doit redonner quelle pièce à quel collègue.",
-    "Dans une intervention, la petite icône ⇄ d'une pièce note qu'elle a été empruntée à un collègue (jamais sur le PDF client).",
-    "« Redonnée » demande toujours une confirmation avant de valider.",
-    "Photos dans les chats, compressées automatiquement.",
+    "Intervention : formulaire plus compact, bouton « Valider » flottant, plusieurs robots sur une même fiche ou « Autre (hors robot) ».",
+    "Pièces : choix du robot pour chaque pièce et alerte automatique « Pièce < 1 an » (garantie).",
+    "Catalogue : recherche instantanée, modification rapide au crayon et import Codial.",
+    "Liste dépannage : couleur par technicien, ferme reconnue, rappels « Tant que tu y es », tournée GPS et création de fiche en 1 clic.",
+    "Pièces à redonner : nouvel onglet pour les pièces empruntées entre collègues.",
+    "Secrétariat : résumé ouvert directement et « Valider Codial » en première position.",
+    "Statistiques : bilans détaillés par client et nouveaux PDF.",
+    "Photos : compression automatique, et mode hors ligne renforcé.",
+    "Téléphone : barre du bas réglable par chacun.",
+    "À propos : nouvel onglet dans Paramètres, avec le résumé de l'application.",
   ],
 } as const;
 

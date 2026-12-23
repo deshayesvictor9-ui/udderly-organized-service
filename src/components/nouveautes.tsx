@@ -4,18 +4,22 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { lireVersionVue, marquerVersionVue, MISE_A_JOUR, nouveautesAVoir } from "@/lib/nouveautes";
 import { formatDateCourte } from "@/lib/traite";
 
-/** Petite fenêtre « Dernière mise à jour », une seule fois par version, à l'ouverture de l'application. */
-export function FenetreNouveautes({ userId }: { userId: string }) {
-  const [ouverte, setOuverte] = useState(false);
-  useEffect(() => setOuverte(nouveautesAVoir(lireVersionVue(userId))), [userId]);
-
-  function fermer() {
-    marquerVersionVue(userId);
-    setOuverte(false);
-  }
-
+/** Un point « Thème : détail » montre son thème en gras ; sans « : », la phrase est affichée telle quelle. */
+function Point({ texte }: { texte: string }) {
+  const coupe = texte.indexOf(" : ");
+  if (coupe < 0) return <li>{texte}</li>;
   return (
-    <Dialog open={ouverte} onOpenChange={(o) => !o && fermer()}>
+    <li>
+      <strong className="font-semibold">{texte.slice(0, coupe)} :</strong>
+      {texte.slice(coupe + 2)}
+    </li>
+  );
+}
+
+/** Contenu de la fenêtre « Dernière mise à jour », rouvert aussi depuis Paramètres → À propos. */
+export function DialogueNouveautes({ ouverte, onFermer }: { ouverte: boolean; onFermer: () => void }) {
+  return (
+    <Dialog open={ouverte} onOpenChange={(o) => !o && onFermer()}>
       <DialogContent className="max-h-[85dvh] max-w-md overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
@@ -28,13 +32,26 @@ export function FenetreNouveautes({ userId }: { userId: string }) {
         </DialogHeader>
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm leading-snug marker:text-accent">
           {MISE_A_JOUR.points.map((point) => (
-            <li key={point}>{point}</li>
+            <Point key={point} texte={point} />
           ))}
         </ul>
-        <button type="button" className="tap tap-primary w-full" onClick={fermer}>
+        <button type="button" className="tap tap-primary w-full" onClick={onFermer}>
           OK, compris
         </button>
       </DialogContent>
     </Dialog>
   );
+}
+
+/** Petite fenêtre « Dernière mise à jour », une seule fois par version, à l'ouverture de l'application. */
+export function FenetreNouveautes({ userId }: { userId: string }) {
+  const [ouverte, setOuverte] = useState(false);
+  useEffect(() => setOuverte(nouveautesAVoir(lireVersionVue(userId))), [userId]);
+
+  function fermer() {
+    marquerVersionVue(userId);
+    setOuverte(false);
+  }
+
+  return <DialogueNouveautes ouverte={ouverte} onFermer={fermer} />;
 }
