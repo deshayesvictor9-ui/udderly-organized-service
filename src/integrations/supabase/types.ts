@@ -961,6 +961,107 @@ export type Database = {
           },
         ]
       }
+      parts_to_return: {
+        Row: {
+          borrower_id: string | null
+          borrower_name: string
+          concession_id: string
+          created_at: string
+          ferme_id: string | null
+          id: string
+          intervention_id: string | null
+          lender_id: string | null
+          lender_name: string
+          part_id: string | null
+          part_name: string
+          part_reference: string | null
+          quantity: number
+          returned_at: string | null
+          returned_by: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          borrower_id?: string | null
+          borrower_name: string
+          concession_id: string
+          created_at?: string
+          ferme_id?: string | null
+          id?: string
+          intervention_id?: string | null
+          lender_id?: string | null
+          lender_name: string
+          part_id?: string | null
+          part_name: string
+          part_reference?: string | null
+          quantity?: number
+          returned_at?: string | null
+          returned_by?: string | null
+          status?: string
+        }
+        Update: {
+          borrower_id?: string | null
+          borrower_name?: string
+          concession_id?: string
+          created_at?: string
+          ferme_id?: string | null
+          id?: string
+          intervention_id?: string | null
+          lender_id?: string | null
+          lender_name?: string
+          part_id?: string | null
+          part_name?: string
+          part_reference?: string | null
+          quantity?: number
+          returned_at?: string | null
+          returned_by?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parts_to_return_borrower_id_fkey"
+            columns: ["borrower_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parts_to_return_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parts_to_return_ferme_id_fkey"
+            columns: ["ferme_id"]
+            isOneToOne: false
+            referencedRelation: "fermes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parts_to_return_intervention_id_fkey"
+            columns: ["intervention_id"]
+            isOneToOne: false
+            referencedRelation: "interventions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parts_to_return_lender_id_fkey"
+            columns: ["lender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parts_to_return_returned_by_fkey"
+            columns: ["returned_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           concession_id: string
