@@ -381,11 +381,16 @@ export type Database = {
         Row: {
           access_notes: string
           address: string
+          categorie: string | null
           city: string
+          code_client: string | null
+          code_postal: string | null
           compressor_interval_years: number
           compressor_service_notes: string | null
           concession_id: string
+          contact: string | null
           created_at: string
+          email: string | null
           farm_options: string[]
           gate_code: string
           id: string
@@ -408,11 +413,16 @@ export type Database = {
         Insert: {
           access_notes?: string
           address?: string
+          categorie?: string | null
           city?: string
+          code_client?: string | null
+          code_postal?: string | null
           compressor_interval_years?: number
           compressor_service_notes?: string | null
           concession_id?: string
+          contact?: string | null
           created_at?: string
+          email?: string | null
           farm_options?: string[]
           gate_code?: string
           id?: string
@@ -434,11 +444,16 @@ export type Database = {
         Update: {
           access_notes?: string
           address?: string
+          categorie?: string | null
           city?: string
+          code_client?: string | null
+          code_postal?: string | null
           compressor_interval_years?: number
           compressor_service_notes?: string | null
           concession_id?: string
+          contact?: string | null
           created_at?: string
+          email?: string | null
           farm_options?: string[]
           gate_code?: string
           id?: string
