@@ -2,24 +2,32 @@
 // Pour une mise à jour IMPORTANTE seulement (jamais pour une petite correction ou un ajustement, demandé le 22/12/2026) :
 // augmenter `version` (dernier chiffre, puis 2.9.0 après 2.8.99), mettre la date du jour et REMPLACER `points` par les
 // nouveautés de cette mise à jour, en phrases courtes pour le terrain.
-// Seule la dernière mise à jour est gardée : quelqu'un qui en a manqué plusieurs ne voit que celle-ci.
+// L'annonce automatique montre seulement la dernière ; l'historique se consulte à la demande.
 export const MISE_A_JOUR = {
-  version: "2.9.1",
+  version: "2.9.2",
   date: "2026-12-23",
+  titre: "Ajout d’un émulateur PS5",
   // « Thème : détail » — le thème avant « : » est affiché en gras dans la fenêtre.
   points: [
-    "Intervention : formulaire plus compact, bouton « Valider » flottant, plusieurs robots sur une même fiche ou « Autre (hors robot) ».",
-    "Pièces : choix du robot pour chaque pièce et alerte automatique « Pièce < 1 an » (garantie).",
-    "Catalogue : recherche instantanée, modification rapide au crayon et import Codial.",
-    "Liste dépannage : couleur par technicien, ferme reconnue, rappels « Tant que tu y es », tournée GPS et création de fiche en 1 clic.",
-    "Pièces à redonner : nouvel onglet pour les pièces empruntées entre collègues.",
-    "Secrétariat : résumé ouvert directement et « Valider Codial » en première position.",
-    "Statistiques : bilans détaillés par client et nouveaux PDF.",
-    "Photos : compression automatique, et mode hors ligne renforcé.",
-    "Téléphone : barre du bas réglable par chacun.",
-    "À propos : nouvel onglet dans Paramètres, avec le résumé de l'application.",
+    "Brouillon : en quittant une intervention, choisissez de le conserver ou de le supprimer avec ses photos.",
+    "Accueil : retrouvez les brouillons conservés dans les rapports en attente sur cet appareil.",
+    "Nouveautés : consultez les dix dernières mises à jour depuis cette fenêtre ou Paramètres → À propos.",
   ],
 } as const;
+
+/** Dix mises à jour fonctionnelles, de la plus récente à la plus ancienne (sans inventer de versions historiques). */
+export const HISTORIQUE_MISES_A_JOUR = [
+  { titre: MISE_A_JOUR.titre, resume: "Choix de garder ou supprimer le brouillon en quittant, et historique des nouveautés. Titre choisi par le créateur : aucun émulateur n’est ajouté." },
+  { titre: "Notifications push de la messagerie", resume: "Inscription de l’appareil, notifications en arrière-plan, diagnostic et bouton de test dans Paramètres." },
+  { titre: "Modifier un dépannage", resume: "Un crayon pour compléter le texte d’une ligne de la Liste dépannage." },
+  { titre: "À propos de Lait’s Track", resume: "Identité du créateur, fonctionnalités, mentions légales et accès aux nouveautés." },
+  { titre: "Pièces à redonner", resume: "Emprunts entre collègues, liste partagée, filtres et restitution avec confirmation." },
+  { titre: "Photos dans les chats", resume: "Jusqu’à trois photos compressées par message, avec aperçu et agrandissement." },
+  { titre: "Une saisie référence / code-barres", resume: "Un champ commun lors de l’ajout d’une nouvelle pièce depuis une intervention." },
+  { titre: "Un seul bouton + sur téléphone", resume: "Le bouton flottant de droite est masqué quand la barre basse propose déjà le +." },
+  { titre: "Nouvelle intervention sans choix préalable du robot", resume: "Le formulaire s’ouvre sur le robot par défaut ; les autres robots se cochent directement dedans." },
+  { titre: "Enregistrement, recherche et GPS", resume: "Un seul envoi pour enregistrer la fiche, résultats de pièces fusionnés, choix GPS et pièce validée rouvrable d’un appui." },
+] as const;
 
 const cle = (userId: string) => `laitsfix:nouveautes:${userId}`;
 

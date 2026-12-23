@@ -1,6 +1,6 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { Check, CloudOff, Loader2, ShieldCheck } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { DicteeVocale } from "@/components/dictee-vocale";
 import { QuestionClientPresent } from "@/components/client-present";
@@ -9,6 +9,7 @@ import { Introuvable, Page, Retour } from "@/components/page";
 import { SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { SelecteurPieces } from "@/components/pieces-intervention";
 import { BandeauTantQueTuYEs } from "@/components/tant-que-tu-y-es";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cibleFerme, cleBrouillon as cle } from "@/lib/brouillon";
 import { garderPhotosBrouillon, lirePhotosBrouillon } from "@/lib/photos-brouillon";
 import { useHistoriqueDe, useStore } from "@/lib/store";
@@ -19,6 +20,7 @@ import {
   LIBELLE_CHAMP,
   sousGarantie,
   astreinteDetectee,
+  brouillonEnAttente,
   aujourdhui,
   dureeHoraire,
   explicationAstreinte,
@@ -137,6 +139,16 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const [photos, setPhotos] = useState<PhotoChoisie[]>([]);
   const [photosChargees, setPhotosChargees] = useState(false);
   const [preparation, setPreparation] = useState(false);
+  const departInitial = useRef("");
+  const sortieConfirmee = useRef(false);
+  const sauvegardePhotos = useRef(Promise.resolve());
+  const [sortieEnCours, setSortieEnCours] = useState(false);
+  const aGarder = charge && (photos.length > 0 || brouillonEnAttente(cible, b) !== null || JSON.stringify(b) !== departInitial.current);
+  const blocage = useBlocker({
+    shouldBlockFn: () => !sortieConfirmee.current && (envoi || preparation || aGarder),
+    enableBeforeUnload: () => !sortieConfirmee.current && (envoi || preparation || aGarder),
+    withResolver: true,
+  });
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
 
   useEffect(() => {
@@ -153,8 +165,8 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   }, [cible]);
 
   useEffect(() => {
-    if (!photosChargees || !charge) return;
-    void garderPhotosBrouillon(cle(cible), photos);
+    if (!photosChargees || !charge || sortieConfirmee.current) return;
+    sauvegardePhotos.current = sauvegardePhotos.current.then(() => garderPhotosBrouillon(cle(cible), photos));
   }, [photos, photosChargees, charge, cible]);
   // Reprise du brouillon enregistré sur l'appareil.
   useEffect(() => {
@@ -183,6 +195,8 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       // Brouillon illisible : on repart d'un formulaire vide.
     }
     if (!depart.demande) depart.demande = crypto.randomUUID();
+    departInitial.current = JSON.stringify(depart);
+    sortieConfirmee.current = false;
     setB(depart);
     setCharge(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -190,13 +204,36 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
 
   // Sauvegarde automatique à chaque modification.
   useEffect(() => {
-    if (!charge) return;
+    if (!charge || sortieConfirmee.current) return;
     try {
-      window.localStorage.setItem(cle(cible), JSON.stringify(b));
+      window.localStorage.setItem(cle(cible), JSON.stringify({ ...b, nombrePhotos: photos.length }));
     } catch {
       // Stockage indisponible : la saisie reste à l'écran.
     }
-  }, [b, charge, cible]);
+  }, [b, charge, cible, photos.length]);
+
+  async function quitter(garder: boolean) {
+    if (blocage.status !== "blocked" || envoi || preparation || sortieEnCours) return;
+    setSortieEnCours(true);
+    sortieConfirmee.current = true;
+    try {
+      await sauvegardePhotos.current;
+      if (garder) {
+        window.localStorage.setItem(cle(cible), JSON.stringify({ ...b, nombrePhotos: photos.length, conserve: true }));
+        await garderPhotosBrouillon(cle(cible), photos);
+      } else {
+        window.localStorage.removeItem(cle(cible));
+        await garderPhotosBrouillon(cle(cible), []);
+      }
+      toast.success(garder ? "Brouillon conservé : retrouvez-le sur l’accueil, dans les rapports en attente." : "Brouillon supprimé de cet appareil.");
+      blocage.proceed();
+    } catch {
+      sortieConfirmee.current = false;
+      toast.error("Impossible de mettre à jour le brouillon sur cet appareil. Vous restez dans l’intervention.");
+    } finally {
+      setSortieEnCours(false);
+    }
+  }
 
   const eq = equipementId ? equipements.find((e) => e.id === equipementId) : undefined;
   const ferme = fermes.find((f) => f.id === fermeId);
@@ -335,8 +372,10 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       const clotures = await Promise.allSettled(aClore.map((rappel) => marquerRappelFait(rappel)));
       if (clotures.some((c) => c.status === "rejected")) toast.warning("Intervention enregistrée, mais un rappel « À prévoir » n'a pas pu être retiré : marquez-le fait sur la fiche du robot.", { duration: 12000 });
     }
+    sortieConfirmee.current = true;
     effacer();
-    void garderPhotosBrouillon(cle(cible), []);
+    await sauvegardePhotos.current;
+    await garderPhotosBrouillon(cle(cible), []);
     for (const p of photos) URL.revokeObjectURL(p.apercu);
     setCharge(false);
 
@@ -563,7 +602,9 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
           type="button"
           className="mb-16 min-h-10 w-full text-sm text-muted-foreground underline underline-offset-4"
           onClick={() => {
-            setB({ ...VIDE, date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId, demande: crypto.randomUUID() });
+            const vide = { ...VIDE, date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId, demande: crypto.randomUUID() };
+            departInitial.current = JSON.stringify(vide);
+            setB(vide);
             for (const p of photos) URL.revokeObjectURL(p.apercu);
             setPhotos([]);
             setRepris(false);
@@ -573,6 +614,18 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         </button>
       </form>
       <QuestionClientPresent open={question} onOpenChange={setQuestion} onReponse={(present) => void envoyer(present)} />
+      <Dialog open={blocage.status === "blocked"} onOpenChange={(ouverte) => { if (!ouverte && !sortieEnCours) blocage.reset?.(); }}>
+        <DialogContent className="max-w-md" onEscapeKeyDown={(e) => { if (sortieEnCours) e.preventDefault(); }} onPointerDownOutside={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle>Conserver le brouillon ?</DialogTitle>
+            <DialogDescription>Oui : retrouvez cette intervention sur l’accueil, dans les rapports en attente sur cet appareil. Non : le texte et les photos du brouillon seront supprimés, sans enregistrer d’intervention.</DialogDescription>
+          </DialogHeader>
+          {(envoi || preparation) && <p role="status" className="text-sm text-muted-foreground">Patientez jusqu’à la fin de l’envoi ou de la préparation des photos.</p>}
+          <button type="button" className="tap tap-primary" disabled={envoi || preparation || sortieEnCours} onClick={() => void quitter(true)}>Oui, conserver le brouillon</button>
+          <button type="button" className="tap border-2 border-destructive text-destructive-text" disabled={envoi || preparation || sortieEnCours} onClick={() => void quitter(false)}>Non, supprimer le brouillon</button>
+          <button type="button" className="tap tap-outline" disabled={sortieEnCours} onClick={() => blocage.reset?.()}>Continuer l’intervention</button>
+        </DialogContent>
+      </Dialog>
     </Page>
   );
 }

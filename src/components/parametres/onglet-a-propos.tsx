@@ -1,6 +1,6 @@
 import { BarChart3, CalendarClock, ClipboardList, ListChecks, MessagesSquare, PackageSearch, Sparkles, Tractor, Wrench, type LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { DialogueNouveautes } from "@/components/nouveautes";
+import { DialogueHistoriqueNouveautes, DialogueNouveautes } from "@/components/nouveautes";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { marquerVersionVue, MISE_A_JOUR } from "@/lib/nouveautes";
 
@@ -44,6 +44,7 @@ const MENTIONS: { id: string; titre: string; texte: string }[] = [
 /** « À propos » : identité, résumé des fonctions et mentions légales. Ouvert à tous les rôles, lecture seule comprise. */
 export function OngletAPropos({ userId }: { userId: string }) {
   const [nouveautes, setNouveautes] = useState(false);
+  const [historique, setHistorique] = useState(false);
 
   function fermerNouveautes() {
     marquerVersionVue(userId);
@@ -71,6 +72,7 @@ export function OngletAPropos({ userId }: { userId: string }) {
           <Sparkles className="size-4 shrink-0" aria-hidden />
           Voir les dernières nouveautés
         </button>
+        <button type="button" className="tap-sm self-start text-primary-text hover:bg-secondary" onClick={() => setHistorique(true)}>Voir les 10 dernières mises à jour</button>
       </div>
 
       <div className="panel p-4">
@@ -103,6 +105,7 @@ export function OngletAPropos({ userId }: { userId: string }) {
       </div>
 
       <DialogueNouveautes ouverte={nouveautes} onFermer={fermerNouveautes} />
+      <DialogueHistoriqueNouveautes ouverte={historique} onFermer={() => setHistorique(false)} />
     </section>
   );
 }

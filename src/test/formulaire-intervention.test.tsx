@@ -2,9 +2,16 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const etat = vi.hoisted(() => ({ ajouter: vi.fn(), naviguer: vi.fn(), historique: vi.fn(), clore: vi.fn(), rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[] }));
+const etat = vi.hoisted(() => ({ ajouter: vi.fn(), naviguer: vi.fn(), historique: vi.fn(), clore: vi.fn(), blocage: vi.fn(), continuer: vi.fn(), rester: vi.fn(), bloque: false, routeurReel: false, rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[] }));
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => etat.naviguer }));
+vi.mock("@tanstack/react-router", async () => {
+  const reel = await vi.importActual<typeof import("@tanstack/react-router")>("@tanstack/react-router");
+  return { ...reel, useNavigate: () => etat.routeurReel ? reel.useNavigate() : etat.naviguer, useBlocker: (options: { shouldBlockFn: () => boolean; enableBeforeUnload: () => boolean; withResolver: true }) => {
+    if (etat.routeurReel) return reel.useBlocker(options);
+    etat.blocage(options);
+    return { status: etat.bloque ? "blocked" : "idle", proceed: etat.continuer, reset: etat.rester };
+  } };
+});
 vi.mock("@/lib/store", () => ({
   useStore: () => ({
     profil: { id: "victor", nomComplet: "Victor Deshayes", inspection: null },
@@ -36,6 +43,7 @@ vi.mock("@/components/page", () => ({
 }));
 
 import { FormulaireIntervention } from "@/components/formulaire-intervention";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -44,9 +52,90 @@ beforeEach(() => {
   etat.historique.mockReset();
   etat.clore.mockReset().mockResolvedValue(undefined);
   etat.rappels = [];
+  etat.bloque = false;
+  etat.routeurReel = false;
+  etat.blocage.mockClear();
+  etat.continuer.mockReset();
+  etat.rester.mockReset();
   HTMLElement.prototype.scrollIntoView = vi.fn();
 });
 afterEach(cleanup);
+
+describe("Choix du brouillon en quittant une intervention", () => {
+  it("intercepte une vraie navigation, reprend le brouillon conservé puis le supprime à la sortie suivante", async () => {
+    etat.routeurReel = true;
+    const racine = createRootRoute({ component: () => <Outlet /> });
+    const saisie = createRoute({ getParentRoute: () => racine, path: "/", component: () => <><button onClick={() => void routeur.navigate({ to: "/chronologie" })}>Quitter la saisie</button><FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" /></> });
+    const accueil = createRoute({ getParentRoute: () => racine, path: "/chronologie", component: () => <><h1>Accueil de test</h1><button onClick={() => void routeur.navigate({ to: "/" })}>Reprendre la saisie</button></> });
+    const routeur = createRouter({ routeTree: racine.addChildren([saisie, accueil]), history: createMemoryHistory({ initialEntries: ["/"] }) });
+    render(<RouterProvider router={routeur} />);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Robot 1" })).toBeChecked());
+    fireEvent.change(screen.getByLabelText("Compte-rendu / Travaux effectués"), { target: { value: "Joint à terminer" } });
+    fireEvent.click(screen.getByRole("button", { name: "Quitter la saisie" }));
+    const dialogue = await screen.findByRole("dialog", { name: "Conserver le brouillon ?" });
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Continuer l’intervention" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Compte-rendu / Travaux effectués")).toHaveValue("Joint à terminer");
+    fireEvent.click(screen.getByRole("button", { name: "Quitter la saisie" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Conserver le brouillon ?" })).getByRole("button", { name: "Oui, conserver le brouillon" }));
+    await screen.findByRole("heading", { name: "Accueil de test" });
+    fireEvent.click(screen.getByRole("button", { name: "Reprendre la saisie" }));
+    await waitFor(() => expect(screen.getByLabelText("Compte-rendu / Travaux effectués")).toHaveValue("Joint à terminer"));
+    fireEvent.click(screen.getByRole("button", { name: "Quitter la saisie" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Conserver le brouillon ?" })).getByRole("button", { name: "Non, supprimer le brouillon" }));
+    await screen.findByRole("heading", { name: "Accueil de test" });
+    expect(localStorage.getItem("traitetrack:brouillon:robot-1")).toBeNull();
+    expect(etat.ajouter).not.toHaveBeenCalled();
+  });
+
+  async function quitterFormulaire() {
+    const vue = render(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" />);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Robot 1" })).toBeChecked());
+    const options = () => etat.blocage.mock.lastCall?.[0] as { shouldBlockFn: () => boolean };
+    expect(options().shouldBlockFn()).toBe(false);
+    fireEvent.change(screen.getByRole("textbox", { name: "Compte-rendu / Travaux effectués" }), { target: { value: "À compléter demain" } });
+    expect(options().shouldBlockFn()).toBe(true);
+    etat.bloque = true;
+    vue.rerender(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" />);
+    return screen.getByRole("dialog", { name: "Conserver le brouillon ?" });
+  }
+
+  it("Oui conserve le texte et rend le brouillon retrouvable sans enregistrer de fiche", async () => {
+    const dialogue = await quitterFormulaire();
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Oui, conserver le brouillon" }));
+    await waitFor(() => expect(etat.continuer).toHaveBeenCalledTimes(1));
+    const { listerBrouillons } = await import("@/lib/brouillon");
+    expect(listerBrouillons().map((b) => b.equipementId)).toContain("robot-1");
+    expect(JSON.parse(localStorage.getItem("traitetrack:brouillon:robot-1") ?? "null")).toMatchObject({ probleme: "À compléter demain", conserve: true });
+    expect(etat.ajouter).not.toHaveBeenCalled();
+  });
+
+  it("Non supprime le texte et les photos avant d’autoriser la sortie", async () => {
+    const dialogue = await quitterFormulaire();
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Non, supprimer le brouillon" }));
+    await waitFor(() => expect(etat.continuer).toHaveBeenCalledTimes(1));
+    expect(localStorage.getItem("traitetrack:brouillon:robot-1")).toBeNull();
+    const { garderPhotosBrouillon } = await import("@/lib/photos-brouillon");
+    expect(garderPhotosBrouillon).toHaveBeenLastCalledWith("traitetrack:brouillon:robot-1", []);
+    expect(etat.ajouter).not.toHaveBeenCalled();
+  });
+
+  it("Continuer garde la saisie ouverte et n’enregistre pas d’intervention", async () => {
+    const dialogue = await quitterFormulaire();
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Continuer l’intervention" }));
+    expect(etat.rester).toHaveBeenCalledTimes(1);
+    expect(etat.continuer).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Compte-rendu / Travaux effectués")).toHaveValue("À compléter demain");
+    expect(etat.ajouter).not.toHaveBeenCalled();
+  });
+
+  it("retrouve aussi un brouillon conservé avec uniquement des photos ou des horaires", async () => {
+    const { brouillonEnAttente } = await import("@/lib/traite");
+    expect(brouillonEnAttente("robot-1", { type: "depannage", nombrePhotos: 1 })).not.toBeNull();
+    expect(brouillonEnAttente("robot-1", { type: "depannage", heures: "1", conserve: true })).not.toBeNull();
+    expect(brouillonEnAttente("robot-1", { type: "depannage", nombrePhotos: 0 })).toBeNull();
+  });
+});
 
 async function formulairePret() {
   render(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" />);

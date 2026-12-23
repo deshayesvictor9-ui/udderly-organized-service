@@ -1,7 +1,8 @@
 // Brouillon d'intervention gardé sur l'appareil : un par équipement, et un par ferme pour « Autre (hors robot) ».
 import { aujourdhui, brouillonDepuisDepannage, brouillonEnAttente, type BrouillonEnAttente, type CopieIntervention } from "./traite";
 
-export const cleBrouillon = (equipementId: string) => `traitetrack:brouillon:${equipementId}`;
+const PREFIXE = "traitetrack:brouillon:";
+export const cleBrouillon = (equipementId: string) => `${PREFIXE}${equipementId}`;
 
 const CIBLE_FERME = "ferme:";
 /** Cible du brouillon « Autre (hors robot) » d'une ferme (à la place d'un identifiant d'équipement). */
@@ -58,8 +59,6 @@ export function deposerDepannage(cible: string, texte: string, technicien: strin
     return false;
   }
 }
-
-const PREFIXE = "traitetrack:brouillon:";
 
 /** Rapports restés sur cet appareil (saisie commencée ou envoi échoué), tous équipements confondus. */
 export function listerBrouillons(): BrouillonEnAttente[] {

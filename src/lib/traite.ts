@@ -2711,7 +2711,8 @@ export function brouillonEnAttente(equipementId: string, brut: unknown): Brouill
   const pieces = Array.isArray(b["pieces"]) ? b["pieces"] : [];
   const avecPiece = pieces.some((p) => typeof p === "object" && p !== null && rempli((p as Record<string, unknown>)["reference"]));
   const nonEnvoye = b["nonEnvoye"] === true;
-  if (!nonEnvoye && !avecPiece && !["probleme", "travaux", "remarques", "aPrevoir"].some((c) => rempli(b[c]))) return null;
+  const avecPhotos = typeof b["nombrePhotos"] === "number" && b["nombrePhotos"] > 0;
+  if (b["conserve"] !== true && !nonEnvoye && !avecPiece && !avecPhotos && !["probleme", "travaux", "remarques", "aPrevoir"].some((c) => rempli(b[c]))) return null;
   return { equipementId, date: rempli(b["date"]) ? String(b["date"]) : "", type: b["type"] === "depannage" ? "depannage" : "preventif", nonEnvoye };
 }
 

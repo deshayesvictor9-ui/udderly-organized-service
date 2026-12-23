@@ -50,3 +50,7 @@
 - [ ] (connexion de test indisponible pour Supabase externe) Vérification de l'envoi réel des photos dans une conversation connectée.
 - [x] Pièces empruntées à un collègue : icône discrète sur chaque pièce d'une intervention, onglet « Pièces à redonner » (filtres, ajout manuel, restitution en 2 temps, historique), pastille dans les menus et la barre du bas.
 - [ ] (attend l'utilisateur : `GRANT SELECT, INSERT, UPDATE, DELETE ON public.parts_to_return TO service_role;` à lancer dans Supabase) Ouverture de « Pièces à redonner », puis vérification en étant connecté.
+
+- [x] Confirmation en quittant une intervention : garder le brouillon sur l’accueil ou supprimer texte et photos, sans gêner la validation.
+- [x] Fenêtre des dix dernières mises à jour et annonce intitulée « Ajout d’un émulateur PS5 » (titre uniquement).
+- [ ] (connexion de test indisponible pour Supabase externe) Vérification sur téléphone connecté du choix à la sortie et de la fenêtre des dix dernières mises à jour ; parcours de conservation/reprise/suppression testé avec le vrai routeur.
