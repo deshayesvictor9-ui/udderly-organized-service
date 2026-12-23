@@ -1,10 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Bell, BellOff, BellRing, SendHorizontal, UserRound, UsersRound } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, BellRing, ImagePlus, SendHorizontal, UserRound, UsersRound, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import { useChat, useFil } from "@/lib/chat";
 import { heureMessage, jourMessage, libelleNonLus, LONGUEUR_MAX_MESSAGE, type SalonChat } from "@/lib/traite";
 import { cn } from "@/lib/utils";
+import { preparerPhoto } from "@/lib/images";
+import { erreurPhotoChat, MAX_PHOTOS_CHAT } from "@/lib/chat-photos";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 /** Pastille rouge des messages non lus ; rien s'il n'y en a pas. */
 export function PastilleNonLus({ nombre, className }: { nombre: number; className?: string }) {
@@ -145,6 +148,39 @@ export function FilDiscussion({ salon, sousTitre }: { salon: SalonChat; sousTitr
   const { messages, charge, erreur } = useFil(salon.id);
   const [texte, setTexte] = useState("");
   const [envoi, setEnvoi] = useState(false);
+  const [photos, setPhotos] = useState<Blob[]>([]);
+  const [compression, setCompression] = useState("");
+  const [agrandie, setAgrandie] = useState<string | null>(null);
+  const fichier = useRef<HTMLInputElement>(null);
+  const occupe = useRef(false);
+  const [apercus, setApercus] = useState<string[]>([]);
+  useEffect(() => {
+    const urls = photos.map((p) => URL.createObjectURL(p));
+    setApercus(urls);
+    return () => urls.forEach((u) => URL.revokeObjectURL(u));
+  }, [photos]);
+
+  async function ajouterPhotos(fichiers: File[]) {
+    if (occupe.current || envoi) return;
+    occupe.current = true;
+    const places = MAX_PHOTOS_CHAT - photos.length;
+    if (fichiers.length > places) toast.info("3 photos maximum par message.");
+    const selection = fichiers.slice(0, places);
+    const nouvelles: Blob[] = [];
+    try {
+      for (const [i, photo] of selection.entries()) {
+        setCompression(`Compression ${i + 1} / ${selection.length}…`);
+        const allegee = await preparerPhoto(photo);
+        const erreur = erreurPhotoChat(allegee);
+        if (erreur) toast.error(erreur);
+        else nouvelles.push(allegee);
+      }
+      setPhotos((avant) => [...avant, ...nouvelles]);
+    } finally {
+      setCompression("");
+      occupe.current = false;
+    }
+  }
   const bas = useRef<HTMLDivElement>(null);
   const canal = salon.type !== "direct";
 
@@ -157,11 +193,12 @@ export function FilDiscussion({ salon, sousTitre }: { salon: SalonChat; sousTitr
   async function valider(e?: FormEvent) {
     e?.preventDefault();
     const corps = texte.trim();
-    if (!corps || envoi) return;
+    if ((!corps && !photos.length) || envoi || occupe.current) return;
     setEnvoi(true);
     try {
-      await envoyer(salon.id, corps);
+      await envoyer(salon.id, corps, photos);
       setTexte("");
+      setPhotos([]);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Le message n'a pas pu être envoyé. Réessayez.");
     } finally {
@@ -216,7 +253,12 @@ export function FilDiscussion({ salon, sousTitre }: { salon: SalonChat; sousTitr
                 <li className={cn("flex", moi ? "justify-end" : "justify-start")}>
                   <div className={cn("max-w-[85%] rounded-2xl px-3.5 py-2 sm:max-w-[70%]", moi ? "rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm border border-border bg-secondary text-foreground")}>
                     {canal && !moi && !memeAuteur && <p className="text-sm font-bold text-primary">{m.auteurNom}</p>}
-                    <p className="whitespace-pre-wrap text-lg leading-snug wrap-anywhere">{m.corps}</p>
+                    {Boolean(m.photos?.length) && <div className="grid gap-2 mb-1">
+                      {m.photos?.map((p, index) => p.url ? <button key={p.chemin} type="button" aria-label={`Ouvrir la photo ${index + 1} du message`} onClick={() => setAgrandie(p.url)} className="overflow-hidden rounded-lg focus-visible:outline-3 focus-visible:outline-ring">
+                        <img src={p.url} alt={`Photo ${index + 1} envoyée par ${m.auteurNom}`} loading="lazy" width={256} height={192} className="aspect-[4/3] w-64 max-w-full object-contain bg-background/10" />
+                      </button> : <p key={p.chemin} className="text-sm">Photo indisponible — rechargez la conversation.</p>)}
+                    </div>}
+                    {m.corps && <p className="whitespace-pre-wrap text-lg leading-snug wrap-anywhere">{m.corps}</p>}
                     <p className={cn("mt-0.5 text-right text-xs", moi ? "text-primary-foreground/75" : "text-muted-foreground")}>{heureMessage(m.date)}</p>
                   </div>
                 </li>
@@ -227,7 +269,16 @@ export function FilDiscussion({ salon, sousTitre }: { salon: SalonChat; sousTitr
         <div ref={bas} />
       </div>
 
-      <form onSubmit={(e) => void valider(e)} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 border-t border-border bg-card p-2">
+      <form onSubmit={(e) => void valider(e)} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-2 border-t border-border bg-card p-2">
+        {(photos.length > 0 || compression) && <div className="col-span-3 flex flex-wrap items-center gap-2">
+          {apercus.map((url, i) => <div key={url} className="relative">
+            <img src={url} alt={`Photo jointe ${i + 1}`} width={72} height={72} className="size-18 rounded-lg object-cover" />
+            <button type="button" aria-label={`Retirer la photo ${i + 1}`} disabled={envoi || Boolean(compression)} onClick={() => setPhotos((avant) => avant.filter((_, index) => i !== index))} className="absolute -top-1 -right-1 flex size-8 items-center justify-center rounded-full bg-card border border-border"><X className="size-5" aria-hidden /></button>
+          </div>)}
+          {compression && <p role="status" className="text-sm text-muted-foreground">{compression}</p>}
+        </div>}
+        <input ref={fichier} type="file" accept="image/*" multiple className="hidden" aria-label="Photos à joindre" onChange={(e) => { const selection = Array.from(e.target.files ?? []); e.target.value = ""; void ajouterPhotos(selection); }} />
+        <button type="button" aria-label="Ajouter des photos" className="tap tap-outline px-3" disabled={envoi || Boolean(compression) || photos.length >= MAX_PHOTOS_CHAT} onClick={() => fichier.current?.click()}><ImagePlus className="size-6" aria-hidden /></button>
         <label className="sr-only" htmlFor="message-chat">
           Votre message
         </label>
@@ -237,14 +288,18 @@ export function FilDiscussion({ salon, sousTitre }: { salon: SalonChat; sousTitr
           rows={1}
           placeholder="Écrire un message…"
           value={texte}
+          disabled={envoi}
           maxLength={LONGUEUR_MAX_MESSAGE}
           onChange={(e) => setTexte(e.target.value)}
           onKeyDown={touche}
         />
-        <button type="submit" className="tap tap-action px-4" disabled={envoi || !texte.trim()} aria-label="Envoyer">
+        <button type="submit" className="tap tap-action px-3" disabled={envoi || Boolean(compression) || (!texte.trim() && !photos.length)} aria-label="Envoyer">
           <SendHorizontal className="size-7" aria-hidden />
         </button>
       </form>
+      <Dialog open={Boolean(agrandie)} onOpenChange={(ouvert) => { if (!ouvert) setAgrandie(null); }}>
+        <DialogContent className="max-w-3xl"><DialogTitle>Photo du message</DialogTitle>{agrandie && <img src={agrandie} alt="Photo du message agrandie" width={1280} height={1280} className="max-h-[75dvh] w-full object-contain" />}</DialogContent>
+      </Dialog>
     </section>
   );
 }

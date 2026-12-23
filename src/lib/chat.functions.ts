@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { accesChat, ajouterMessage, canalDe, chargerSalons, destinataires, filDirect, messagesDuSalon, noterInviteNotifications, prevenir, salonAutorise } from "./chat.server";
+import { accesChat, ajouterMessage, autoriserPhoto, canalDe, chargerSalons, destinataires, filDirect, messagesDuSalon, noterInviteNotifications, prevenir, salonAutorise, verifierPhotos } from "./chat.server";
+import { corpsAvecPhotos, schemaPhotosChat, TYPES_PHOTOS_CHAT } from "./chat-photos";
 import { LONGUEUR_MAX_MESSAGE, type MessageChat, type SalonChat } from "./traite";
 
 export type EtatChat = { disponible: true; canal: string; salons: SalonChat[] } | { disponible: false };
@@ -34,8 +35,8 @@ export const listerMessages = createServerFn({ method: "POST" })
     try {
       const acces = await accesChat(context.supabase, context.userId);
       const salon = acces ? await salonAutorise(acces, context.userId, data.salonId) : null;
-      if (!salon) return { ok: false, erreur: REFUS };
-      return { ok: true, messages: await messagesDuSalon(salon.id) };
+      if (!acces || !salon) return { ok: false, erreur: REFUS };
+      return { ok: true, messages: await messagesDuSalon(salon.id, acces.concessionId) };
     } catch {
       return { ok: false, erreur: INDISPONIBLE };
     }
@@ -43,18 +44,33 @@ export const listerMessages = createServerFn({ method: "POST" })
 
 export const envoyerMessage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ salonId: z.string().uuid(), corps: z.string().trim().min(1).max(LONGUEUR_MAX_MESSAGE) }).parse(d))
+  .inputValidator((d) => z.object({ salonId: z.string().uuid(), corps: z.string().trim().max(LONGUEUR_MAX_MESSAGE), photos: schemaPhotosChat.default([]) }).refine((r) => r.corps.length > 0 || r.photos.length > 0).parse(d))
   .handler(async ({ data, context }): Promise<ResultatEnvoi> => {
     try {
       const acces = await accesChat(context.supabase, context.userId);
       const salon = acces ? await salonAutorise(acces, context.userId, data.salonId) : null;
       if (!acces || !salon) return { ok: false, erreur: REFUS };
-      const message = await ajouterMessage(acces.concessionId, salon.id, context.userId, data.corps);
+      if (!await verifierPhotos(acces.concessionId, salon.id, context.userId, data.photos)) return { ok: false, erreur: "Ces photos ne peuvent pas être jointes à cette conversation." };
+      const message = await ajouterMessage(acces.concessionId, salon.id, context.userId, corpsAvecPhotos(data.corps, data.photos));
       // Le signal part après l'enregistrement ; s'il échoue, le message reste et sera vu au prochain rafraîchissement.
       await prevenir(await destinataires(salon, acces.concessionId, context.userId).catch(() => []), salon.id);
       return { ok: true, message };
     } catch {
       return { ok: false, erreur: "Le message n'a pas pu être envoyé. Réessayez." };
+    }
+  });
+
+export const preparerEnvoiPhoto = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ salonId: z.string().uuid(), type: z.enum(TYPES_PHOTOS_CHAT) }).parse(d))
+  .handler(async ({ data, context }): Promise<{ ok: true; chemin: string; token: string } | { ok: false; erreur: string }> => {
+    try {
+      const acces = await accesChat(context.supabase, context.userId);
+      const salon = acces ? await salonAutorise(acces, context.userId, data.salonId) : null;
+      if (!acces || !salon) return { ok: false, erreur: REFUS };
+      return { ok: true, ...await autoriserPhoto(acces.concessionId, salon.id, context.userId, data.type) };
+    } catch {
+      return { ok: false, erreur: "La photo n'a pas pu être préparée. Réessayez." };
     }
   });
 

@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
+import { apercuMessage, BUCKET_CHAT_PHOTOS, erreurPhotoChat, lireCorpsPhotos, photoDuFil } from "./chat-photos";
 import { accesCanalTechniciens, compterNonLus, TITRE_CANAL_GENERAL, TITRE_CANAL_TECHNICIENS, type MessageChat, type SalonChat, type TypeSalon } from "./traite";
 
 type Client = SupabaseClient<Database>;
@@ -89,7 +90,7 @@ export async function chargerSalons(acces: AccesChat, userId: string, lus: Recor
       type,
       autreId,
       titre: type === "technicians" ? TITRE_CANAL_TECHNICIENS : type === "general" ? TITRE_CANAL_GENERAL : (nom.get(autreId ?? "") ?? "Ancien membre"),
-      dernier: d ? { corps: d.body.slice(0, 140), date: d.created_at, auteurId: d.sender_id, auteurNom: nom.get(d.sender_id) ?? "Ancien membre" } : null,
+      dernier: d ? { corps: apercuMessage(d.body), date: d.created_at, auteurId: d.sender_id, auteurNom: nom.get(d.sender_id) ?? "Ancien membre" } : null,
       nonLus: nonLus[id] ?? 0,
     };
   };
@@ -112,18 +113,39 @@ const versMessage = (m: { id: string; room_id: string; sender_id: string; body: 
   salonId: m.room_id,
   auteurId: m.sender_id,
   auteurNom: nom.get(m.sender_id) ?? "Ancien membre",
-  corps: m.body,
+  corps: lireCorpsPhotos(m.body).texte,
   date: m.created_at,
 });
 
 /** Les 200 derniers messages du fil, du plus ancien au plus récent. */
-export async function messagesDuSalon(salonId: string): Promise<MessageChat[]> {
+export async function messagesDuSalon(salonId: string, concessionId: string): Promise<MessageChat[]> {
   const lignes = verifier(
     await supabaseAdmin.from("chat_messages").select("id, room_id, sender_id, body, created_at").eq("room_id", salonId).order("created_at", { ascending: false }).order("id").limit(200),
     "messages",
   );
   const nom = await noms(lignes.map((l) => l.sender_id));
-  return lignes.reverse().map((l) => versMessage(l, nom));
+  const chemins = lignes.flatMap((l) => lireCorpsPhotos(l.body).photos.filter((p) => photoDuFil(p, concessionId, salonId, l.sender_id)));
+  const liens = chemins.length ? await supabaseAdmin.storage.from(BUCKET_CHAT_PHOTOS).createSignedUrls([...new Set(chemins)], 3600) : null;
+  const urls = new Map((liens?.data ?? []).map((l) => [l.path, l.signedUrl]));
+  return lignes.reverse().map((l) => ({ ...versMessage(l, nom), photos: lireCorpsPhotos(l.body).photos.filter((p) => photoDuFil(p, concessionId, salonId, l.sender_id)).map((p) => ({ chemin: p, url: urls.get(p) ?? "" })) }));
+}
+
+/** Seul le serveur émet les autorisations de stockage après contrôle du fil ; aucun accès public au bucket. */
+export async function autoriserPhoto(concessionId: string, salonId: string, userId: string, type: string) {
+  const extension = type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
+  const chemin = `${concessionId}/${salonId}/${userId}/${crypto.randomUUID()}.${extension}`;
+  const r = await supabaseAdmin.storage.from(BUCKET_CHAT_PHOTOS).createSignedUploadUrl(chemin);
+  if (r.error || !r.data) throw new Error("autorisation_photo");
+  return { chemin, token: r.data.token };
+}
+
+export async function verifierPhotos(concessionId: string, salonId: string, userId: string, photos: string[]): Promise<boolean> {
+  for (const p of photos) {
+    if (!photoDuFil(p, concessionId, salonId, userId)) return false;
+    const r = await supabaseAdmin.storage.from(BUCKET_CHAT_PHOTOS).info(p);
+    if (r.error || !r.data || erreurPhotoChat({ size: r.data.size ?? 0, type: r.data.contentType ?? "" })) return false;
+  }
+  return true;
 }
 
 export async function ajouterMessage(concessionId: string, salonId: string, userId: string, corps: string): Promise<MessageChat> {
@@ -131,7 +153,10 @@ export async function ajouterMessage(concessionId: string, salonId: string, user
     await supabaseAdmin.from("chat_messages").insert({ room_id: salonId, concession_id: concessionId, sender_id: userId, body: corps }).select("id, room_id, sender_id, body, created_at").single(),
     "envoi",
   );
-  return versMessage(ligne, await noms([userId]));
+  const message = versMessage(ligne, await noms([userId]));
+  const photos = lireCorpsPhotos(corps).photos.filter((p) => photoDuFil(p, concessionId, salonId, userId));
+  const liens = photos.length ? await supabaseAdmin.storage.from(BUCKET_CHAT_PHOTOS).createSignedUrls(photos, 3600) : null;
+  return { ...message, photos: photos.map((p) => ({ chemin: p, url: liens?.data?.find((l) => l.path === p)?.signedUrl ?? "" })) };
 }
 
 /** Fil direct entre deux comptes de la concession : celui qui existe, sinon un nouveau avec ses deux membres. */

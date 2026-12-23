@@ -5,7 +5,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { chargerChat, envoyerMessage, listerMessages, marquerInviteNotifications, ouvrirDirect as ouvrirDirectServeur, type EtatChat, type ResultatFil } from "./chat.functions";
+import { chargerChat, envoyerMessage, listerMessages, marquerInviteNotifications, ouvrirDirect as ouvrirDirectServeur, preparerEnvoiPhoto, type EtatChat, type ResultatFil } from "./chat.functions";
+import { BUCKET_CHAT_PHOTOS, erreurPhotoChat, MAX_PHOTOS_CHAT, TYPES_PHOTOS_CHAT } from "./chat-photos";
 import { useStore } from "./store";
 import { doitNotifier, doitProposerNotifications, lireLusChat, type MessageChat, type SalonChat } from "./traite";
 
@@ -25,7 +26,7 @@ type Valeur = {
   /** Fil affiché à l'écran : ses messages ne déclenchent pas de notification. */
   definirFilActif: (salonId: string | null) => void;
   marquerLu: (salonId: string, date: string) => void;
-  envoyer: (salonId: string, corps: string) => Promise<void>;
+  envoyer: (salonId: string, corps: string, photos?: Blob[]) => Promise<void>;
   /** Renvoie l'identifiant du fil privé avec ce membre. */
   ouvrirDirect: (membreId: string) => Promise<string>;
   notifications: EtatNotifications;
@@ -54,6 +55,7 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
   const navigate = useNavigate();
   const charger = useServerFn(chargerChat);
   const envoyerServeur = useServerFn(envoyerMessage);
+  const preparerEnvoi = useServerFn(preparerEnvoiPhoto);
   const ouvrirServeur = useServerFn(ouvrirDirectServeur);
   const marquerInvite = useServerFn(marquerInviteNotifications);
   const cle = useMemo(() => ["chat", userId, profil.concessionId] as const, [userId, profil.concessionId]);
@@ -168,14 +170,26 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
   }, [canal]);
 
   const envoyer = useCallback(
-    async (salonId: string, corps: string) => {
-      const r = await envoyerServeur({ data: { salonId, corps } });
+    async (salonId: string, corps: string, photos: Blob[] = []) => {
+      if (photos.length > MAX_PHOTOS_CHAT) throw new Error("3 photos maximum par message.");
+      const chemins: string[] = [];
+      for (const photo of photos) {
+        const erreur = erreurPhotoChat(photo);
+        if (erreur) throw new Error(erreur);
+        const type = TYPES_PHOTOS_CHAT.find((t) => t === photo.type)!;
+        const autorisation = await preparerEnvoi({ data: { salonId, type } });
+        if (!autorisation.ok) throw new Error(autorisation.erreur);
+        const transfert = await supabase.storage.from(BUCKET_CHAT_PHOTOS).uploadToSignedUrl(autorisation.chemin, autorisation.token, photo, { contentType: type });
+        if (transfert.error) throw new Error("La photo n'a pas pu être envoyée. Votre sélection est conservée, réessayez.");
+        chemins.push(autorisation.chemin);
+      }
+      const r = await envoyerServeur({ data: { salonId, corps, photos: chemins } });
       if (!r.ok) throw new Error(r.erreur);
       qc.setQueryData<ResultatFil>(cleFil(userId, salonId), (avant) => (avant?.ok && !avant.messages.some((m) => m.id === r.message.id) ? { ok: true, messages: [...avant.messages, r.message] } : avant));
       marquerLu(salonId, r.message.date);
       void qc.invalidateQueries({ queryKey: cle });
     },
-    [envoyerServeur, qc, cle, userId, marquerLu],
+    [envoyerServeur, preparerEnvoi, qc, cle, userId, marquerLu],
   );
 
   const ouvrirDirect = useCallback(
@@ -224,6 +238,7 @@ export function useFil(salonId: string | null): { messages: MessageChat[]; charg
     queryKey: cleFil(userId, salonId ?? ""),
     queryFn: () => lister({ data: { salonId: salonId ?? "" } }),
     enabled: Boolean(salonId),
+    refetchInterval: 30 * 60_000,
   });
 
   useEffect(() => {

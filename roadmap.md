@@ -45,3 +45,6 @@
 - [x] Onglet « À faire » (liste de dépannage partagée, une note cachée par concession, mise à jour en direct) et barre du bas réglable par utilisateur (Paramètres → Ma barre mobile)
 - [ ] (connexion de test indisponible) Vérification de « À faire » et de la barre réglable en étant connecté
 
+
+- [x] Photos dans les chats : compression, stockage privé limité au fil, aperçu et envoi, tests de sécurité et de l'interface.
+- [ ] (connexion de test indisponible pour Supabase externe) Vérification de l'envoi réel des photos dans une conversation connectée.

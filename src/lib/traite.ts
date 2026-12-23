@@ -2323,7 +2323,7 @@ export type SalonChat = {
   dernier: DernierMessage | null;
   nonLus: number;
 };
-export type MessageChat = { id: string; salonId: string; auteurId: string; auteurNom: string; corps: string; date: string };
+export type MessageChat = { id: string; salonId: string; auteurId: string; auteurNom: string; corps: string; date: string; photos?: { chemin: string; url: string }[] };
 export const TITRE_CANAL_TECHNICIENS = "Chat Techniciens";
 export const TITRE_CANAL_GENERAL = "Chat Général";
 export const LONGUEUR_MAX_MESSAGE = 4000;
