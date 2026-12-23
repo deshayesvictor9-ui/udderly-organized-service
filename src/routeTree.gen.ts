@@ -13,6 +13,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAFaireRouteImport } from './routes/_authenticated/a-faire'
+import { Route as AuthenticatedARedonnerRouteImport } from './routes/_authenticated/a-redonner'
 import { Route as AuthenticatedAstreinteRouteImport } from './routes/_authenticated/astreinte'
 import { Route as AuthenticatedChronologieRouteImport } from './routes/_authenticated/chronologie'
 import { Route as AuthenticatedCompresseursRouteImport } from './routes/_authenticated/compresseurs'
@@ -45,6 +46,11 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
 const AuthenticatedAFaireRoute = AuthenticatedAFaireRouteImport.update({
   id: '/a-faire',
   path: '/a-faire',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedARedonnerRoute = AuthenticatedARedonnerRouteImport.update({
+  id: '/a-redonner',
+  path: '/a-redonner',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedAstreinteRoute = AuthenticatedAstreinteRouteImport.update({
@@ -129,6 +135,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
   '/a-faire': typeof AuthenticatedAFaireRoute
+  '/a-redonner': typeof AuthenticatedARedonnerRoute
   '/astreinte': typeof AuthenticatedAstreinteRoute
   '/chronologie': typeof AuthenticatedChronologieRoute
   '/compresseurs': typeof AuthenticatedCompresseursRoute
@@ -147,6 +154,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/a-faire': typeof AuthenticatedAFaireRoute
+  '/a-redonner': typeof AuthenticatedARedonnerRoute
   '/astreinte': typeof AuthenticatedAstreinteRoute
   '/chronologie': typeof AuthenticatedChronologieRoute
   '/compresseurs': typeof AuthenticatedCompresseursRoute
@@ -168,6 +176,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/_authenticated/a-faire': typeof AuthenticatedAFaireRoute
+  '/_authenticated/a-redonner': typeof AuthenticatedARedonnerRoute
   '/_authenticated/astreinte': typeof AuthenticatedAstreinteRoute
   '/_authenticated/chronologie': typeof AuthenticatedChronologieRoute
   '/_authenticated/compresseurs': typeof AuthenticatedCompresseursRoute
@@ -190,6 +199,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/a-faire'
+    | '/a-redonner'
     | '/astreinte'
     | '/chronologie'
     | '/compresseurs'
@@ -208,6 +218,7 @@ export interface FileRouteTypes {
   to:
     | '/auth'
     | '/a-faire'
+    | '/a-redonner'
     | '/astreinte'
     | '/chronologie'
     | '/compresseurs'
@@ -228,6 +239,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/_authenticated/a-faire'
+    | '/_authenticated/a-redonner'
     | '/_authenticated/astreinte'
     | '/_authenticated/chronologie'
     | '/_authenticated/compresseurs'
@@ -278,6 +290,13 @@ declare module '@tanstack/react-router' {
       path: '/a-faire'
       fullPath: '/a-faire'
       preLoaderRoute: typeof AuthenticatedAFaireRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/a-redonner': {
+      id: '/_authenticated/a-redonner'
+      path: '/a-redonner'
+      fullPath: '/a-redonner'
+      preLoaderRoute: typeof AuthenticatedARedonnerRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/astreinte': {
@@ -383,6 +402,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAFaireRoute: typeof AuthenticatedAFaireRoute
+  AuthenticatedARedonnerRoute: typeof AuthenticatedARedonnerRoute
   AuthenticatedAstreinteRoute: typeof AuthenticatedAstreinteRoute
   AuthenticatedChronologieRoute: typeof AuthenticatedChronologieRoute
   AuthenticatedCompresseursRoute: typeof AuthenticatedCompresseursRoute
@@ -402,6 +422,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAFaireRoute: AuthenticatedAFaireRoute,
+  AuthenticatedARedonnerRoute: AuthenticatedARedonnerRoute,
   AuthenticatedAstreinteRoute: AuthenticatedAstreinteRoute,
   AuthenticatedChronologieRoute: AuthenticatedChronologieRoute,
   AuthenticatedCompresseursRoute: AuthenticatedCompresseursRoute,

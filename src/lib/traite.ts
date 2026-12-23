@@ -347,7 +347,11 @@ export type Piece = {
   garantieAuto?: boolean;
   /** Date (AAAA-MM-JJ) de la pose précédente qui a déclenché la garantie automatique. */
   posePrecedente?: string | null;
+  /** Pièce empruntée à ce collègue (info interne à l'équipe, jamais sur le PDF ni le mail) ; null ou absent : ma propre pièce. */
+  empruntA?: PreteurPiece | null;
 };
+/** Collègue qui a prêté une pièce. */
+export type PreteurPiece = { id: string; nom: string };
 
 export type Intervention = {
   id: string;
@@ -3217,6 +3221,7 @@ export const ONGLETS_BARRE = [
   { id: "fermes", label: "Fermes", court: "Fermes" },
   { id: "preventifs", label: "Préventifs", court: "Prévent." },
   { id: "a-faire", label: "Liste dépannage", court: "Dépannage" },
+  { id: "a-redonner", label: "Pièces à redonner", court: "À redonner" },
   { id: "chronologie", label: "Chronologie", court: "Chrono." },
   { id: "messages", label: "Messages", court: "Messages" },
   { id: "astreinte", label: "Astreinte", court: "Astreinte" },
@@ -3360,6 +3365,8 @@ export type SaisieIntervention = Omit<Intervention, "id" | "saisiCodial"> & {
   motifAstreinte: string;
   /** Identifiant d'envoi du brouillon : rejouer le même envoi ne crée jamais de doublon. */
   demande: string;
+  /** Pièces empruntées à un collègue (voir `empruntsDe`) : notées dans « Pièces à redonner » après l'enregistrement. */
+  emprunts?: Emprunt[];
 };
 
 /**
@@ -3438,4 +3445,110 @@ export function robotParDefaut<T extends Pick<Equipement, "id" | "nom" | "fermeI
   const tri = (liste: T[]) => liste.sort((a, b) => a.nom.localeCompare(b.nom, "fr", { numeric: true }))[0] ?? null;
   const deLaFerme = equipements.filter((e) => e.fermeId === fermeId);
   return tri(deLaFerme.filter((e) => e.categorie === "Station de traite")) ?? tri(deLaFerme);
+}
+
+// ---------------------------------------------------------------------------
+// Pièces empruntées à un collègue : « Pièces à redonner » (strictement interne à l'équipe)
+// ---------------------------------------------------------------------------
+
+/** Une pièce empruntée sur une intervention : quantité totale de cette référence prêtée par ce collègue. */
+export type Emprunt = { reference: string; designation: string; quantite: number; preteurId: string };
+
+const cleEmprunt = (reference: string, preteurId: string | null) => `${normaliserReference(reference)}|${preteurId ?? ""}`;
+
+/** Emprunts d'une intervention : une ligne par référence et par prêteur (les lignes d'une même pièce sur plusieurs robots s'additionnent). */
+export function empruntsDe(pieces: readonly Piece[]): Emprunt[] {
+  const parCle = new Map<string, Emprunt>();
+  for (const p of pieces) {
+    const reference = p.reference.trim();
+    if (!reference || !p.empruntA?.id) continue;
+    const cle = cleEmprunt(reference, p.empruntA.id);
+    const quantite = Math.max(1, Math.round(p.quantite) || 1);
+    const deja = parCle.get(cle);
+    if (deja) deja.quantite += quantite;
+    else parCle.set(cle, { reference, designation: p.designation.trim(), quantite, preteurId: p.empruntA.id });
+  }
+  return [...parCle.values()];
+}
+
+export type LigneEmprunt = { id: string; reference: string; designation: string; quantite: number; preteurId: string | null; rendue: boolean };
+
+/**
+ * Ce qu'il faut écrire pour que les lignes « à redonner » d'une intervention suivent ses pièces, sans doublon :
+ * une ligne en attente par référence et par prêteur. Une pièce déjà redonnée n'est jamais recréée ni touchée.
+ */
+export function planEmprunts(existantes: readonly LigneEmprunt[], voulus: readonly Emprunt[]): { ajouter: Emprunt[]; modifier: { id: string; quantite: number; designation: string }[]; retirer: string[] } {
+  const gardees = new Set<string>();
+  const ajouter: Emprunt[] = [];
+  const modifier: { id: string; quantite: number; designation: string }[] = [];
+  for (const v of voulus) {
+    const cle = cleEmprunt(v.reference, v.preteurId);
+    const memes = existantes.filter((e) => cleEmprunt(e.reference, e.preteurId) === cle);
+    const attente = memes.find((e) => !e.rendue && !gardees.has(e.id));
+    if (attente) {
+      gardees.add(attente.id);
+      if (attente.quantite !== v.quantite || attente.designation !== (v.designation || v.reference)) modifier.push({ id: attente.id, quantite: v.quantite, designation: v.designation || v.reference });
+    } else if (!memes.some((e) => e.rendue)) ajouter.push(v);
+  }
+  return { ajouter, modifier, retirer: existantes.filter((e) => !e.rendue && !gardees.has(e.id)).map((e) => e.id) };
+}
+
+export type PieceARedonner = {
+  id: string;
+  /** Celui qui a emprunté, donc qui doit redonner. */
+  emprunteurId: string | null;
+  emprunteur: string;
+  /** Celui qui a prêté, donc à qui la pièce revient. */
+  preteurId: string | null;
+  preteur: string;
+  reference: string;
+  designation: string;
+  quantite: number;
+  rendue: boolean;
+  creeLe: string;
+  rendueLe: string | null;
+  interventionId: string | null;
+  /** Ferme de l'intervention liée ; "" pour un ajout manuel. */
+  fermeNom: string;
+};
+
+export type FiltreARedonner = "tout" | "je-dois" | "on-me-doit";
+
+/** « Je dois redonner » : ce que j'ai emprunté ; « On me doit » : ce que j'ai prêté. */
+export function filtrerARedonner<L extends Pick<PieceARedonner, "emprunteurId" | "preteurId">>(lignes: readonly L[], filtre: FiltreARedonner, moi: string): L[] {
+  if (filtre === "je-dois") return lignes.filter((l) => l.emprunteurId === moi);
+  if (filtre === "on-me-doit") return lignes.filter((l) => l.preteurId === moi);
+  return [...lignes];
+}
+
+/** Pastille du menu : nombre de pièces en attente que ce compte doit redonner. */
+export function nombreARedonner(lignes: readonly Pick<PieceARedonner, "emprunteurId" | "rendue">[], moi: string): number {
+  return lignes.filter((l) => !l.rendue && l.emprunteurId === moi).length;
+}
+
+/** « 2 × [92745101] Électrovanne » ; sans référence (ajout manuel en texte libre) : « 2 × Électrovanne ». */
+export function libellePieceARedonner(l: Pick<PieceARedonner, "quantite" | "reference" | "designation">): string {
+  const nom = l.designation.trim() && l.designation.trim() !== l.reference.trim() ? ` ${l.designation.trim()}` : "";
+  return l.reference.trim() ? `${l.quantite} × [${l.reference.trim()}]${nom}` : `${l.quantite} × ${l.designation.trim()}`;
+}
+
+/** Question de la deuxième étape, avant de valider une restitution. */
+export function phraseRestitution(l: Pick<PieceARedonner, "emprunteur" | "preteur" | "quantite" | "reference" | "designation">): string {
+  return `${prenomDe(l.emprunteur) || "Le technicien"} a bien redonné ${l.quantite} × ${l.designation.trim() || l.reference.trim()} à ${prenomDe(l.preteur) || "son collègue"} ?`;
+}
+
+/** Collègues proposés comme prêteurs : jamais soi-même, les techniciens d'abord, puis le reste de l'équipe. */
+export function colleguesPret<M extends { id: string; role: Role | null }>(equipe: readonly M[], moi: string): M[] {
+  const autres = equipe.filter((m) => m.id !== moi);
+  return [...autres.filter((m) => m.role === "tech"), ...autres.filter((m) => m.role !== "tech")];
+}
+
+/** Modification d'une intervention : repose sur ses pièces les emprunts encore en attente (même référence). */
+export function avecEmprunts(pieces: readonly Piece[], lignes: readonly Pick<PieceARedonner, "reference" | "preteurId" | "preteur" | "rendue">[]): Piece[] {
+  const parRef = new Map<string, PreteurPiece>();
+  for (const l of lignes) if (!l.rendue && l.preteurId && l.reference.trim()) parRef.set(normaliserReference(l.reference), { id: l.preteurId, nom: l.preteur });
+  return pieces.map((p) => {
+    const preteur = parRef.get(normaliserReference(p.reference));
+    return preteur ? { ...p, empruntA: preteur } : { ...p };
+  });
 }

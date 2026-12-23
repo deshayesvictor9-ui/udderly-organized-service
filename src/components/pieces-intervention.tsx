@@ -2,6 +2,7 @@ import { ArrowRight, Barcode, Check, Minus, Pencil, Plus, ScanBarcode, ShieldChe
 import { useState } from "react";
 import { toast } from "sonner";
 import { ChampSuggere } from "@/components/champ-suggere";
+import { EmpruntPiece } from "@/components/emprunt-piece";
 import { PieceCatalogueDialog } from "@/components/piece-catalogue-dialog";
 import { RecherchePieces } from "@/components/recherche-pieces";
 import { ScanPieceDialog } from "@/components/qr-dialogs";
@@ -94,7 +95,7 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
     const modele = pieces[g[0] ?? 0];
     if (!modele) return;
     if (saisieRef?.includes(g[0] ?? -1)) setSaisieRef([...saisieRef, pieces.length]);
-    onChange([...pieces, { reference: modele.reference, designation: modele.designation, quantite: modele.quantite, aRecommander: modele.aRecommander, equipementId: cible }]);
+    onChange([...pieces, { reference: modele.reference, designation: modele.designation, quantite: modele.quantite, aRecommander: modele.aRecommander, equipementId: cible, ...(modele.empruntA ? { empruntA: modele.empruntA } : {}) }]);
   }
 
   /** Rouvre une pièce validée (appui sur sa ligne ou sur le crayon) ; les autres se replient. */
@@ -175,6 +176,9 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
           const robots = [...new Set(lignes.flatMap((l) => (l.etat ? [l.etat.equipementId ? l.etat.robot : AUTRE_EQUIPEMENT] : [])))];
           const garantieQuelquePart = lignes.some((l) => l.sousGarantie);
 
+          // Emprunt à un collègue (intervention seulement) : une icône discrète, la même sur la pièce repliée ou ouverte.
+          const emprunt = contexte ? <EmpruntPiece no={no} preteur={p.empruntA ?? null} onChange={(empruntA) => majGroupe(g, { empruntA })} /> : null;
+
           if (!ouverte) {
             return (
               <li key={premiere} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-lg border border-border bg-background py-0.5 pl-2">
@@ -188,7 +192,8 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
                   {p.aRecommander && <span className="ml-1.5 inline-block rounded-full border border-destructive px-1.5 font-semibold text-destructive">À commander</span>}
                   {garantieQuelquePart && <span className="ml-1.5 inline-block rounded-full bg-warranty px-1.5 font-semibold text-warranty-foreground">Garantie</span>}
                 </button>
-                <div className="flex">
+                <div className="flex items-center">
+                  {emprunt}
                   <button
                     type="button"
                     className={ICONE + " text-primary hover:bg-secondary"}
@@ -218,7 +223,8 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
                   {p.designation.trim() && <span className="text-muted-foreground"> · {p.designation}</span>}
                   {cibles.length === 1 && robots[0] && <span className="ml-1.5 inline-block rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold">{robots[0]}</span>}
                 </p>
-                <div className="flex">
+                <div className="flex items-center">
+                  {emprunt}
                   {p.reference.trim() && (
                     <button type="button" className={ICONE + " text-primary hover:bg-secondary"} aria-label={`Modifier la référence de la pièce ${no}`} aria-expanded={enSaisie} onClick={() => setSaisieRef(enSaisie ? null : g)}>
                       <Pencil className="size-5" aria-hidden />

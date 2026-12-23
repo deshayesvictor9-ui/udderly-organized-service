@@ -5,6 +5,7 @@ import { ChoixRobots } from "@/components/choix-robots";
 import { ChoixClientPresent } from "@/components/client-present";
 import { PhotosIntervention, SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { SelecteurPieces } from "@/components/pieces-intervention";
+import { useARedonner } from "@/lib/a-redonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useHistoriqueDe, useStore } from "@/lib/store";
 import {
@@ -14,6 +15,8 @@ import {
   LIBELLE_CHAMP,
   avecAutre,
   piecesAEnregistrer,
+  avecEmprunts,
+  empruntsDe,
   robotsDe,
   tableRemplacements,
   nomEquipementDe,
@@ -99,6 +102,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   const [preparation, setPreparation] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [signale, setSignale] = useState(false);
+  // Pièces empruntées à un collègue : relues à l'ouverture ; si la liste est indisponible, la modification n'y touche pas.
+  const prets = useARedonner();
+  const [pretsLus, setPretsLus] = useState(false);
   // Historique complet des robots cochés : il sert à repérer une pièce déjà posée il y a moins d'un an.
   const { interventions: historique } = useHistoriqueDe(s.equipementIds, ouvert);
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
@@ -122,7 +128,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   const sousGarantieConstructeur = robots.filter((e) => sousGarantie(e.miseEnRoute, s.date));
 
   function ouvrir() {
-    setS(depuis(i));
+    const depart = depuis(i);
+    setS(prets.disponible ? { ...depart, pieces: avecEmprunts(depart.pieces, prets.lignes.filter((l) => l.interventionId === i.id)) } : depart);
+    setPretsLus(prets.disponible);
     setNouvelles([]);
     setSignale(false);
     setOuvert(true);
@@ -193,6 +201,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
         motif: s.compteRendu.trim().slice(0, 200),
         photos: [...s.photosGardees, ...chemins],
         pieces: piecesAEnregistrer(s.pieces, contexte),
+        emprunts: pretsLus ? empruntsDe(s.pieces) : null,
       });
       toast.success("Intervention modifiée");
       fermer();

@@ -1,13 +1,17 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { synchroniserEmprunts } from "./a-redonner.server";
 import { completerIntervention, nommerFermeAstreinte, poserDetailsPieces, type ResultatGarantie } from "./interventions.server";
 import { retirerPhotos } from "./suppressions.server";
 import { AUTRE_EQUIPEMENT, AUTRE_LIBELLE_MAX, avecPresenceClient, lireEtatAcces, PHOTOS_MAX, segmentsAstreinte } from "./traite";
 
-export type ResultatModification = { ok: true } | { ok: false; erreur: string };
+export type ResultatModification = { ok: true; /** Faux : les pièces empruntées n'ont pas pu être notées dans « Pièces à redonner ». */ emprunts: boolean } | { ok: false; erreur: string };
 const ECHEC = "La modification n'a pas pu être enregistrée. Réessayez.";
 const HEURE = z.string().regex(/^$|^([01][0-9]|2[0-3]):[0-5][0-9]$/);
+
+/** Pièces empruntées à un collègue (une ligne par référence et par prêteur), notées dans « Pièces à redonner ». */
+const emprunts = z.array(z.object({ reference: z.string().trim().min(1).max(200), designation: z.string().trim().max(300), quantite: z.number().int().min(1).max(1000000), preteurId: z.string().uuid() })).max(200);
 
 const saisie = z.object({
   id: z.string().uuid(),
@@ -44,8 +48,10 @@ const saisie = z.object({
       }),
     )
     .max(200),
+  /** Emprunts voulus après modification ; null : ne rien toucher (la liste n'avait pas pu être chargée sur l'appareil). */
+  emprunts: emprunts.nullable().default(null),
 });
-export type SaisieModification = z.infer<typeof saisie>;
+export type SaisieModification = z.input<typeof saisie>;
 
 const clePiece = (p: { part_ref: string; part_name: string; quantity: number; to_reorder: boolean; under_warranty: boolean; equipement_id: string | null; is_warranty_auto: boolean; warranty_previous_date: string | null }) =>
   JSON.stringify([p.part_ref, p.part_name, p.quantity, p.to_reorder, p.under_warranty, p.equipement_id, p.is_warranty_auto, p.warranty_previous_date]);
@@ -158,7 +164,9 @@ export const modifierIntervention = createServerFn({ method: "POST" })
     if (data.astreinte && !premier) await nommerFermeAstreinte(supabaseAdmin, data.id, concessionId, fermeId);
 
     await retirerPhotos(supabaseAdmin, anciennesPhotos.filter((c) => !data.photos.includes(c)), concessionId);
-    return { ok: true };
+    // Pièces empruntées : les lignes en attente de cette intervention suivent la modification, sans doublon.
+    const pretsNotes = data.emprunts === null || (await synchroniserEmprunts(context.supabase, context.userId, data.id, data.emprunts));
+    return { ok: true, emprunts: pretsNotes };
   });
 
 /**
@@ -211,7 +219,7 @@ const creation = z.object({
 });
 
 export type ResultatEnregistrement =
-  | { ok: true; id: string; /** Ferme, robots cochés et compte-rendu rangés. */ complete: boolean; /** Robot et garantie posés sur les pièces. */ pieces: ResultatGarantie }
+  | { ok: true; id: string; /** Ferme, robots cochés et compte-rendu rangés. */ complete: boolean; /** Robot et garantie posés sur les pièces. */ pieces: ResultatGarantie; /** Pièces empruntées notées dans « Pièces à redonner ». */ emprunts: boolean }
   | { ok: false; erreur: string };
 
 /**
@@ -245,6 +253,7 @@ export const enregistrerIntervention = createServerFn({ method: "POST" })
             }),
           )
           .max(500),
+        emprunts: emprunts.default([]),
       })
       .parse(d),
   )
@@ -267,5 +276,7 @@ export const enregistrerIntervention = createServerFn({ method: "POST" })
         if (pieces.ok) break;
       }
     }
-    return { ok: true, id, complete, pieces };
+    // Pièces empruntées à un collègue : notées une fois l'intervention créée ; rejouer l'envoi ne crée pas de doublon.
+    const pretsNotes = data.emprunts.length === 0 || (await synchroniserEmprunts(context.supabase, context.userId, id, data.emprunts));
+    return { ok: true, id, complete, pieces, emprunts: pretsNotes };
   });

@@ -7,6 +7,7 @@ import { FenetreNouveautes } from "@/components/nouveautes";
 import { BandeauSuperAdmin } from "@/components/super-admin/bandeau";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { supabase } from "@/integrations/supabase/client";
+import { ARedonnerProvider } from "@/lib/a-redonner";
 import { ChatProvider } from "@/lib/chat";
 import { FileAttenteProvider } from "@/lib/file-attente";
 import { PreferencesProvider } from "@/lib/preferences";
@@ -33,6 +34,7 @@ function Espace() {
         {/* La messagerie entoure l'en-tête (pastille des non lus) et toutes les pages. */}
         <FileAttenteProvider userId={userId}>
         <ChatProvider userId={userId}>
+        <ARedonnerProvider>
           {/* Le bandeau Super-Admin et l'en-tête restent ensemble en haut de l'écran. */}
           <div className="sticky top-0 z-40">
             <BandeauSuperAdmin />
@@ -44,6 +46,7 @@ function Espace() {
           <AlerteRetourReseau />
           {/* Téléphone et tablette : 4 onglets et le « + » à portée de pouce. */}
           <BarreBasse />
+        </ARedonnerProvider>
         </ChatProvider>
         </FileAttenteProvider>
       </StoreProvider>

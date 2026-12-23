@@ -4,11 +4,13 @@
 // nouveautés de cette mise à jour, en phrases courtes pour le terrain.
 // Seule la dernière mise à jour est gardée : quelqu'un qui en a manqué plusieurs ne voit que celle-ci.
 export const MISE_A_JOUR = {
-  version: "2.8.10",
-  date: "2026-12-22",
+  version: "2.9.0",
+  date: "2026-12-23",
   points: [
-    "« Tant que tu y es » affiche uniquement les rappels des robots et les tâches spéciales à faire.",
-    "Les échéances Préventif, Optitraite et Compresseur restent dans leurs onglets dédiés.",
+    "Nouvel onglet « Pièces à redonner » : qui doit redonner quelle pièce à quel collègue.",
+    "Dans une intervention, la petite icône ⇄ d'une pièce note qu'elle a été empruntée à un collègue (jamais sur le PDF client).",
+    "« Redonnée » demande toujours une confirmation avant de valider.",
+    "Photos dans les chats, compressées automatiquement.",
   ],
 } as const;
 

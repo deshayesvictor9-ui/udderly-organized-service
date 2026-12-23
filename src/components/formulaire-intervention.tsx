@@ -25,6 +25,7 @@ import {
   formatDateCourte,
   finGarantie,
   piecesAEnregistrer,
+  empruntsDe,
   tableRemplacements,
   tantQueTuYEs,
   ligneRappelFait,
@@ -310,6 +311,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         travaux: "",
         remarques: depannage ? "" : b.remarques.trim(),
         pieces: piecesAEnregistrer(b.pieces, contexte),
+        emprunts: empruntsDe(b.pieces),
         // Hors robot seul, un préventif n'entre dans aucun cycle de visites.
         numeroVisite: depannage || !premier ? null : visite,
         photos: chemins,

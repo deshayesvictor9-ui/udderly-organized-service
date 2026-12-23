@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { BarChart3, CalendarClock, Fan, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
+import { ArrowLeftRight, BarChart3, CalendarClock, Fan, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
 import { useState } from "react";
 import { PastilleNonLus } from "@/components/chat";
 import { BadgeReseau, BandeReseau } from "@/components/compresseurs";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
+import { useARedonner } from "@/lib/a-redonner";
 import { useChat } from "@/lib/chat";
 import { useStore } from "@/lib/store";
 import { estAdminConcession, voitSecretariat } from "@/lib/traite";
@@ -13,6 +14,7 @@ const LIENS = [
   { to: "/", label: "Fermes", icon: Tractor },
   { to: "/preventifs", label: "Préventifs", icon: CalendarClock },
   { to: "/a-faire", label: "Liste dépannage", icon: ListChecks },
+  { to: "/a-redonner", label: "Pièces à redonner", icon: ArrowLeftRight, icone: true },
   { to: "/compresseurs", label: "Compresseurs", icon: Fan, menu: true },
   { to: "/optitraite", label: "Optitraite", icon: Gauge },
   { to: "/chronologie", label: "Chronologie", icon: History },
@@ -29,7 +31,9 @@ export function AppHeader() {
   const { profil } = useStore();
   const { totalNonLus } = useChat();
   // Pastille : messages non lus.
-  const pastille = (to: string) => (to === "/messages" ? totalNonLus : 0);
+  const { aRendre } = useARedonner();
+  // Pastilles : messages non lus, et pièces que je dois redonner à un collègue.
+  const pastille = (to: string) => (to === "/messages" ? totalNonLus : to === "/a-redonner" ? aRendre : 0);
   const deconnexion = useDeconnexion();
   // "Stats" : admin et Super-Admin ; "Secrétariat" : masqué pour le technicien standard ; "Super-Admin" : propriétaire de l'application.
   const visibles = LIENS.filter((l) => (!("admin" in l) || estAdminConcession(profil)) && (!("bureau" in l) || voitSecretariat(profil)) && (!("superAdmin" in l) || profil.superAdmin));
@@ -49,7 +53,19 @@ export function AppHeader() {
         <nav className="hidden items-center gap-1 xl:flex" aria-label="Navigation principale">
           <BadgeReseau />
           {/* "Compresseurs" s'ouvre depuis les onglets de la page Préventifs sur PC : la barre reste lisible. */}
-          {liens.filter((l) => !("menu" in l)).map(({ to, label, icon: Icon }) => (
+          {liens.filter((l) => !("menu" in l)).map(({ to, label, icon: Icon, ...lien }) => "icone" in lien ? (
+            // Barre déjà pleine sur PC : cet onglet reste une icône, avec sa pastille.
+            <Link
+              key={to}
+              to={to}
+              aria-label={label}
+              title={label}
+              className="relative flex size-11 shrink-0 items-center justify-center rounded-lg text-primary-foreground/80 hover:bg-primary-foreground/10 hover:text-primary-foreground data-[status=active]:bg-primary-foreground/15 data-[status=active]:text-primary-foreground"
+            >
+              <Icon className="size-5" aria-hidden />
+              <PastilleNonLus nombre={pastille(to)} className="absolute -right-0.5 -top-0.5 h-5 min-w-5 px-1 text-xs" />
+            </Link>
+          ) : (
             <Link
               key={to}
               to={to}

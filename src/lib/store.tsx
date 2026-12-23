@@ -122,6 +122,8 @@ function Etat({ children }: { children: ReactNode }) {
   );
 }
 
+const EMPRUNT_NON_NOTE = "Intervention enregistrée, mais la pièce empruntée n'a pas pu être notée : ajoutez-la à la main dans « Pièces à redonner ».";
+
 // Toutes les données viennent de Supabase ; les écrans passent par useStore().
 export function StoreProvider({ children, userId, onDeconnexion }: { children: ReactNode; userId: string; onDeconnexion: () => void }) {
   const qc = useQueryClient();
@@ -141,11 +143,14 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       const pieces = i.pieces
         .filter((p) => p.reference.trim() && (p.sousGarantie || p.equipementId))
         .map((p) => ({ reference: p.reference, quantite: p.quantite, sousGarantie: p.sousGarantie === true, equipementId: p.equipementId ?? null, garantieAuto: p.garantieAuto === true, posePrecedente: p.posePrecedente ?? null }));
-      const resultat = await enregistrerServeur({ data: { creation: argumentsCreation(i), suite, pieces } });
+      const resultat = await enregistrerServeur({ data: { creation: argumentsCreation(i), suite, pieces, emprunts: i.emprunts ?? [] } });
       if (!resultat.ok) throw new Error(resultat.erreur);
+      // Info interne à l'équipe : son échec ne remet jamais en cause le rapport, mais il est signalé.
+      if (!resultat.emprunts) toast.warning(EMPRUNT_NON_NOTE, { duration: 12000 });
+      else if (i.emprunts?.length) void qc.invalidateQueries({ queryKey: ["a-redonner"] });
       return resultat;
     },
-    [enregistrerServeur],
+    [enregistrerServeur, qc],
   );
   const lireOptitraite = useServerFn(listerOptitraite);
   const validerOpti = useServerFn(validerOptitraiteServeur);
@@ -579,6 +584,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       const resultat = await modifierInter({ data: m });
       await Promise.all([qc.invalidateQueries({ queryKey: CLES.interventions }), qc.invalidateQueries({ queryKey: CLES.astreintes })]);
       if (!resultat.ok) throw new Error(resultat.erreur);
+      if (!resultat.emprunts) toast.warning(EMPRUNT_NON_NOTE, { duration: 12000 });
+      else if (m.emprunts) void qc.invalidateQueries({ queryKey: ["a-redonner"] });
     },
     [qc, CLES, modifierInter],
   );
