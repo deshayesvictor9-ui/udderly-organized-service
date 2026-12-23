@@ -2928,57 +2928,6 @@ export function devinerColonnesCodial(entete: string[]): { reference: number; de
   return { reference, designation };
 }
 
-export type ImportCodial = { aEcrire: LigneCatalogue[]; ajoutees: number; misesAJour: number; ignorees: number };
-
-/**
- * Prépare l'import d'un fichier Codial (lignes sans l'en-tête) : lignes sans référence et doublons ignorés,
- * référence déjà au catalogue = nom mis à jour (code-barres et anciennes références conservés),
- * nouvelle référence = pièce ajoutée, dont la référence sert de code-barres.
- */
-export function preparerImportCodial(lignes: string[][], iReference: number, iDesignation: number, catalogue: LigneCatalogue[]): ImportCodial {
-  const parRef = new Map<string, LigneCatalogue>();
-  const parCode = new Map<string, LigneCatalogue>();
-  for (const p of catalogue) {
-    const ref = normaliserReference(p.reference);
-    if (ref && !parRef.has(ref)) parRef.set(ref, p);
-    parCode.set(normaliserReference(p.codeBarres), p);
-  }
-  const bilan: ImportCodial = { aEcrire: [], ajoutees: 0, misesAJour: 0, ignorees: 0 };
-  const vues = new Set<string>();
-  const codes = new Set<string>();
-  for (const l of lignes) {
-    const reference = String(l[iReference] ?? "").trim().replace(/\s+/g, " ").slice(0, 200);
-    const designation = iDesignation >= 0 ? String(l[iDesignation] ?? "").trim().replace(/\s+/g, " ").slice(0, 300) : "";
-    const cle = normaliserReference(reference);
-    if (!cle || vues.has(cle)) {
-      bilan.ignorees++;
-      continue;
-    }
-    vues.add(cle);
-    const connue = parRef.get(cle) ?? parCode.get(cle);
-    if (connue) {
-      if (!designation || designation === connue.designation || codes.has(connue.codeBarres)) {
-        bilan.ignorees++;
-        continue;
-      }
-      codes.add(connue.codeBarres);
-      bilan.aEcrire.push({ codeBarres: connue.codeBarres, reference: connue.reference, designation });
-      bilan.misesAJour++;
-    } else {
-      codes.add(reference);
-      bilan.aEcrire.push({ codeBarres: reference, reference, designation });
-      bilan.ajoutees++;
-    }
-  }
-  return bilan;
-}
-
-/** « 12 pièces ajoutées, 3 mises à jour, 1 ignorée ». */
-export function resumeImportCodial(b: Pick<ImportCodial, "ajoutees" | "misesAJour" | "ignorees">): string {
-  const s = (n: number) => (n > 1 ? "s" : "");
-  return `${b.ajoutees} pièce${s(b.ajoutees)} ajoutée${s(b.ajoutees)}, ${b.misesAJour} mise${s(b.misesAJour)} à jour, ${b.ignorees} ignorée${s(b.ignorees)}`;
-}
-
 // ---------------------------------------------------------------------------
 // Liste dépannage partagée : lignes à cocher, prises par un technicien (couleur par membre)
 // ---------------------------------------------------------------------------

@@ -1,4 +1,6 @@
 import { useServerFn } from "@tanstack/react-start";
+import { importerLotArticles } from "./catalogue.functions";
+import { ImportInterrompu, LOT_IMPORT, preparerArticles, type BilanArticles, type ChampFacultatif, type ColonnesArticles } from "./catalogue-regles";
 import { corrigerHoraires, marquerFeuilleEnvoyee } from "./astreinte.functions";
 import { supprimerEquipement as supprimerEquipementServeur } from "./equipements.functions";
 import { supprimerFerme as supprimerFermeServeur, supprimerIntervention as supprimerInterventionServeur } from "./suppressions.functions";
@@ -10,7 +12,7 @@ import { enregistrerSuiviFerme as enregistrerSuiviServeur } from "./preventifs.f
 import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
-import { argumentsCreation, fusionnerRecherche, classerPieces, motsRecherche, preparerImportCodial, RECHERCHE_PIECES_MIN, type ImportCodial, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
+import { argumentsCreation, fusionnerRecherche, classerPieces, motsRecherche, RECHERCHE_PIECES_MIN, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 type Store = {
@@ -50,8 +52,8 @@ type Store = {
   enregistrerPieceCatalogue: (p: SaisiePieceCatalogue) => Promise<PieceCatalogue>;
   supprimerPieceCatalogue: (id: string) => Promise<void>;
   importerCatalogue: (lignes: LigneCatalogue[]) => Promise<number>;
-  /** Import d'un fichier Codial (lignes sans en-tête, colonnes choisies) : compare au catalogue à jour, écrit par lots de 500. */
-  importerCodial: (lignes: string[][], iReference: number, iDesignation: number, progres: (faites: number, total: number) => void) => Promise<Pick<ImportCodial, "ajoutees" | "misesAJour" | "ignorees">>;
+  /** Import d'un catalogue d'articles (lignes sans les titres) : comparé au catalogue à jour, écrit par le serveur par lots de 200. */
+  importerArticles: (lignes: string[][], colonnes: ColonnesArticles, champs: ChampFacultatif[], progres: (faites: number, total: number) => void) => Promise<BilanArticles>;
   enregistrerConcession: (c: SaisieConcession) => Promise<void>;
   envoyerLogo: (image: Blob) => Promise<void>;
   supprimerLogo: () => Promise<void>;
@@ -128,6 +130,7 @@ const EMPRUNT_NON_NOTE = "Intervention enregistrée, mais la pièce empruntée n
 export function StoreProvider({ children, userId, onDeconnexion }: { children: ReactNode; userId: string; onDeconnexion: () => void }) {
   const qc = useQueryClient();
   const marquerSecretaire = useServerFn(marquerFeuilleEnvoyee);
+  const envoyerLotArticles = useServerFn(importerLotArticles);
   const corriger = useServerFn(corrigerHoraires);
   const supprimerEq = useServerFn(supprimerEquipementServeur);
   const supprimerInter = useServerFn(supprimerInterventionServeur);
@@ -351,20 +354,32 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     },
     [qc, CLES],
   );
-  const importerCodial = useCallback(
-    async (lignes: string[][], iReference: number, iDesignation: number, progres: (faites: number, total: number) => void) => {
+  const importerArticles = useCallback(
+    async (lignes: string[][], colonnes: ColonnesArticles, champs: ChampFacultatif[], progres: (faites: number, total: number) => void): Promise<BilanArticles> => {
       // Catalogue relu juste avant : une pièce ajoutée entre-temps par un collègue est mise à jour, pas doublée.
       const actuel = await donnees.chargerCatalogue();
-      const { aEcrire, ...bilan } = preparerImportCodial(lignes, iReference, iDesignation, actuel);
-      progres(0, aEcrire.length);
+      const plan = preparerArticles(lignes, colonnes, champs, actuel);
+      const bilan: BilanArticles = { crees: 0, misAJour: 0, dejaAJour: plan.dejaAJour, ignorees: [...plan.ignorees] };
+      const total = plan.aEcrire.length;
+      progres(0, total);
       try {
-        if (aEcrire.length > 0) await donnees.importerCatalogue(aEcrire, (faites) => progres(faites, aEcrire.length));
+        for (let debut = 0; debut < total; debut += LOT_IMPORT) {
+          const lot = await envoyerLotArticles({ data: { articles: plan.aEcrire.slice(debut, debut + LOT_IMPORT), champs } });
+          if (!lot.ok) throw new ImportInterrompu(lot.erreur, bilan);
+          bilan.crees += lot.crees;
+          bilan.misAJour += lot.misAJour;
+          bilan.ignorees.push(...lot.erreurs);
+          progres(Math.min(total, debut + LOT_IMPORT), total);
+        }
+      } catch (e) {
+        throw e instanceof ImportInterrompu ? e : new ImportInterrompu("L'import s'est arrêté en cours de route. Vérifiez le réseau puis relancez-le : les articles déjà importés ne seront pas doublés.", bilan);
       } finally {
         await qc.invalidateQueries({ queryKey: CLES.catalogue });
       }
+      bilan.ignorees.sort((x, y) => x.ligne - y.ligne);
       return bilan;
     },
-    [qc, CLES],
+    [qc, CLES, envoyerLotArticles],
   );
   const importerCatalogue = useCallback(
     async (lignes: LigneCatalogue[]) => {
@@ -660,7 +675,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             enregistrerPieceCatalogue,
             supprimerPieceCatalogue,
             importerCatalogue,
-            importerCodial,
+            importerArticles,
             enregistrerConcession,
             envoyerLogo,
             supprimerLogo,
@@ -691,7 +706,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             validerPreventifFerme,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerCodial, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerArticles, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
   );
 
   if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {

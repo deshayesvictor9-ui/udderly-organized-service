@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { barreParDefaut, basculerOngletBarre, deplacerOngletBarre, ongletsAutorises, partagerAFaire, positionPlus, reglageBarre } from "@/lib/traite";
 import { ciblePiece, concerneRobot, etatPiece, interventionsDuRobot, nomEquipementDe, piecesAEnregistrer, posePrecedente, robotsDe, type Piece, ARRETS_MAX_TOURNEE, clesFermes, detecterFermes, fermeReconnue, lienTournee, ordonnerTournee, tourneeDe } from "@/lib/traite";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
-import { classerPieces, devinerColonnesCodial, motifRecherche, motsRecherche, preparerImportCodial, preRemplissagePiece, resumeImportCodial, surlignerRecherche, tableauCsv } from "@/lib/traite";
+import { classerPieces, devinerColonnesCodial, motifRecherche, motsRecherche, preRemplissagePiece, surlignerRecherche, tableauCsv } from "@/lib/traite";
 import { compteRendu, libellePeriodicite, MENTION_ARCHIVE_EXCEL, peutModifierIntervention, texteCompteRendu, textePiecesACommander, confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, grouperPieces, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
@@ -1615,17 +1615,6 @@ describe("recherche de pièces et import Codial", () => {
   it("lit un CSV séparé par des points-virgules ou des virgules", () => {
     expect(tableauCsv("Code;Désignation\n1;Joint\n\n")).toEqual([["Code", "Désignation"], ["1", "Joint"]]);
     expect(tableauCsv('Code,Désignation\n1,"Joint, gros"')).toEqual([["Code", "Désignation"], ["1", "Joint, gros"]]);
-  });
-
-  it("ajoute les nouvelles références, met à jour le nom des existantes, ignore lignes vides et doublons", () => {
-    const existant = [{ codeBarres: "3700001", reference: "ABC1", designation: "Vanne pilote", anciennesRefs: "OLD1" }, { codeBarres: "555", reference: "555", designation: "Électrovanne eau" }];
-    const bilan = preparerImportCodial([["abc 1", "Vanne pilote V2"], ["NEW9", "Joint neuf"], ["", "Sans référence"], ["new9", "Doublon"], ["555", "Électrovanne eau"], ["555", ""]], 0, 1, existant);
-    expect(bilan.aEcrire).toEqual([
-      { codeBarres: "3700001", reference: "ABC1", designation: "Vanne pilote V2" },
-      { codeBarres: "NEW9", reference: "NEW9", designation: "Joint neuf" },
-    ]);
-    expect([bilan.ajoutees, bilan.misesAJour, bilan.ignorees]).toEqual([1, 1, 4]);
-    expect(resumeImportCodial(bilan)).toBe("1 pièce ajoutée, 1 mise à jour, 4 ignorées");
   });
 });
 
