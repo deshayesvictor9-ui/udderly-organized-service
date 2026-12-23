@@ -1,9 +1,10 @@
 import { ArrowDown, ArrowUp, Minus, Plus, RotateCcw } from "lucide-react";
 import { OngletsBarre } from "@/components/barre-basse";
 import { Interrupteur } from "@/components/parametres/onglet-alertes";
+import { useMenu } from "@/lib/menu";
 import { usePreferences } from "@/lib/preferences";
 import { useStore } from "@/lib/store";
-import { BARRE_MAX, BARRE_MIN, barreParDefaut, basculerOngletBarre, deplacerOngletBarre, ONGLETS_BARRE, ongletsAutorises, positionPlus, reglageBarre, type OngletBarre as IdOnglet } from "@/lib/traite";
+import { BARRE_MAX, BARRE_MIN, basculerOngletBarre, deplacerOngletBarre, ONGLETS_BARRE, ongletsAutorises, positionPlus, reglageBarre, type OngletBarre as IdOnglet } from "@/lib/traite";
 
 const BOUTON = "flex size-12 shrink-0 items-center justify-center rounded-lg border-2 border-border bg-background text-primary-text hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring disabled:opacity-35 disabled:hover:bg-background";
 const libelle = (id: IdOnglet) => ONGLETS_BARRE.find((o) => o.id === id)?.label ?? id;
@@ -12,11 +13,13 @@ const libelle = (id: IdOnglet) => ONGLETS_BARRE.find((o) => o.id === id)?.label 
 export function OngletBarre() {
   const { profil } = useStore();
   const { preferences, regler } = usePreferences();
-  const reglage = reglageBarre(preferences.barre, profil);
+  // Seuls les onglets affichés dans « Mes onglets & menu » sont proposés, dans le même ordre.
+  const { visibles } = useMenu();
+  const reglage = reglageBarre(preferences.barre, profil, visibles);
   const { onglets, plus } = reglage;
-  const disponibles = ongletsAutorises(profil).filter((id) => !onglets.includes(id));
+  const disponibles = ongletsAutorises(profil, visibles).filter((id) => !onglets.includes(id));
   const plusAffiche = plus && !profil.inspection;
-  const defaut = barreParDefaut(profil);
+  const defaut = reglageBarre(null, profil, visibles);
   const dorigine = preferences.barre === null || (plus === defaut.plus && onglets.join() === defaut.onglets.join());
   const changer = (suivants: IdOnglet[]) => regler({ barre: { onglets: suivants, plus } });
   const milieu = positionPlus(onglets.length);
@@ -27,7 +30,7 @@ export function OngletBarre() {
         <div>
           <h2 className="text-2xl font-bold">Ma barre de navigation mobile</h2>
           <p className="text-muted-foreground">
-            Choisissez les onglets du bas de l'écran sur téléphone et tablette. Réglage propre à votre compte sur cet appareil ; les autres pages restent dans le menu ☰ en haut.
+            Choisissez les onglets du bas de l'écran sur téléphone et tablette. Réglage propre à votre compte sur cet appareil ; les autres pages restent dans le menu ☰ en haut. Un onglet masqué dans « Mes onglets & menu » n'est pas proposé ici.
           </p>
         </div>
 

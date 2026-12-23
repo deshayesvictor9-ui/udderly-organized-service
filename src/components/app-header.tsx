@@ -1,30 +1,34 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeftRight, BarChart3, CalendarClock, Fan, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor } from "lucide-react";
+import { ArrowLeftRight, BarChart3, CalendarClock, Fan, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor, Truck, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { PastilleNonLus } from "@/components/chat";
 import { BadgeReseau, BandeReseau } from "@/components/compresseurs";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { useARedonner } from "@/lib/a-redonner";
 import { useChat } from "@/lib/chat";
+import { useMenu } from "@/lib/menu";
+import { useStockCamion } from "@/lib/stock-camion";
 import { useStore } from "@/lib/store";
-import { estAdminConcession, voitSecretariat } from "@/lib/traite";
+import type { OngletMenu } from "@/lib/traite";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
-const LIENS = [
-  { to: "/", label: "Fermes", icon: Tractor },
-  { to: "/preventifs", label: "Préventifs", icon: CalendarClock },
-  { to: "/a-faire", label: "Liste dépannage", icon: ListChecks },
-  { to: "/a-redonner", label: "Pièces à redonner", icon: ArrowLeftRight, icone: true },
-  { to: "/compresseurs", label: "Compresseurs", icon: Fan, menu: true },
-  { to: "/optitraite", label: "Optitraite", icon: Gauge },
-  { to: "/chronologie", label: "Chronologie", icon: History },
-  { to: "/astreinte", label: "Astreinte", icon: MoonStar },
-  { to: "/messages", label: "Messages", icon: MessagesSquare },
-  { to: "/secretariat", label: "Secrétariat", icon: ClipboardList, bureau: true },
-  { to: "/stats", label: "Stats", icon: BarChart3, admin: true },
-  { to: "/parametres", label: "Paramètres", icon: Settings },
-  { to: "/super-admin", label: "Super-Admin", icon: ShieldCheck, superAdmin: true },
-] as const;
+/** Où mène chaque onglet du menu. `icone` : simple icône dans la barre du PC ; `menu` : absent de la barre du PC. */
+const LIENS = {
+  fermes: { to: "/", icon: Tractor },
+  preventifs: { to: "/preventifs", icon: CalendarClock },
+  "a-faire": { to: "/a-faire", icon: ListChecks },
+  "a-redonner": { to: "/a-redonner", icon: ArrowLeftRight, icone: true },
+  "stock-camion": { to: "/stock-camion", icon: Truck, icone: true },
+  compresseurs: { to: "/compresseurs", icon: Fan, menu: true },
+  optitraite: { to: "/optitraite", icon: Gauge },
+  chronologie: { to: "/chronologie", icon: History },
+  astreinte: { to: "/astreinte", icon: MoonStar },
+  messages: { to: "/messages", icon: MessagesSquare },
+  secretariat: { to: "/secretariat", icon: ClipboardList },
+  stats: { to: "/stats", icon: BarChart3 },
+  parametres: { to: "/parametres", icon: Settings },
+  "super-admin": { to: "/super-admin", icon: ShieldCheck },
+} as const satisfies Record<OngletMenu, { to: string; icon: LucideIcon; icone?: true; menu?: true }>;
 
 export function AppHeader() {
   const [ouvert, setOuvert] = useState(false);
@@ -32,14 +36,13 @@ export function AppHeader() {
   const { totalNonLus } = useChat();
   // Pastille : messages non lus.
   const { aRendre } = useARedonner();
-  // Pastilles : messages non lus, et pièces que je dois redonner à un collègue.
-  const pastille = (to: string) => (to === "/messages" ? totalNonLus : to === "/a-redonner" ? aRendre : 0);
+  // Pastilles : messages non lus, pièces que je dois redonner à un collègue, pièces commandées que j'attends.
+  const pastille = (to: string) => (to === "/messages" ? totalNonLus : to === "/a-redonner" ? aRendre : to === "/stock-camion" ? aRecevoir : 0);
   const deconnexion = useDeconnexion();
-  // "Stats" : admin et Super-Admin ; "Secrétariat" : masqué pour le technicien standard ; "Super-Admin" : propriétaire de l'application.
-  const visibles = LIENS.filter((l) => (!("admin" in l) || estAdminConcession(profil)) && (!("bureau" in l) || voitSecretariat(profil)) && (!("superAdmin" in l) || profil.superAdmin));
-  // Pour la secrétaire, son espace passe en tête du menu.
-  const secretaire = profil.role === "secretaire" && !profil.superAdmin;
-  const liens = secretaire ? [...visibles.filter((l) => "bureau" in l), ...visibles.filter((l) => !("bureau" in l))] : visibles;
+  const { aRecevoir } = useStockCamion();
+  // Onglets, droits et ordre : « Mes onglets & menu » des Paramètres (Stats, Secrétariat et Super-Admin suivent toujours le rôle).
+  const { lignes } = useMenu();
+  const liens = lignes.filter((l) => l.visible).map((l) => ({ label: l.label, ...LIENS[l.id] }));
   return (
     <header className="bg-primary-strong text-primary-foreground shadow-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4">

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { synchroniserEmprunts } from "./a-redonner.server";
 import { completerIntervention, nommerFermeAstreinte, poserDetailsPieces, type ResultatGarantie } from "./interventions.server";
+import { envoiDejaTraite, suivreIntervention } from "./stock-camion.server";
 import { retirerPhotos } from "./suppressions.server";
 import { AUTRE_EQUIPEMENT, AUTRE_LIBELLE_MAX, avecPresenceClient, lireEtatAcces, PHOTOS_MAX, segmentsAstreinte } from "./traite";
 
@@ -166,6 +167,8 @@ export const modifierIntervention = createServerFn({ method: "POST" })
     await retirerPhotos(supabaseAdmin, anciennesPhotos.filter((c) => !data.photos.includes(c)), concessionId);
     // Pièces empruntées : les lignes en attente de cette intervention suivent la modification, sans doublon.
     const pretsNotes = data.emprunts === null || (await synchroniserEmprunts(context.supabase, context.userId, data.id, data.emprunts));
+    // Suivi personnel « Pièces à recevoir » : une pièce « À commander » ajoutée crée la ligne manquante, sans doublon. Le camion n'est jamais débité ici.
+    await suivreIntervention(context.supabase, context.userId, data.id, { pieces: data.pieces.map((p) => ({ reference: p.reference, designation: p.designation, quantite: p.quantite, aRecommander: p.aRecommander })), emprunts: [], deduire: false });
     return { ok: true, emprunts: pretsNotes };
   });
 
@@ -258,6 +261,8 @@ export const enregistrerIntervention = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }): Promise<ResultatEnregistrement> => {
+    // Renvoi d'un envoi déjà enregistré (brouillon rejoué) : le stock camion ne doit pas être débité une seconde fois.
+    const dejaTraite = data.creation.p_parts.length > 0 && (await envoiDejaTraite(context.supabase, data.creation.p_request_id));
     // « Autre (hors robot) » : aucun équipement ; la base l'accepte, le type généré ne le sait pas encore.
     const cree = await context.supabase.rpc("creer_intervention_astreinte", { ...data.creation, p_equipement_id: data.creation.p_equipement_id as string, p_visit_number: data.creation.p_visit_number as number });
     if (cree.error || !cree.data) {
@@ -278,5 +283,12 @@ export const enregistrerIntervention = createServerFn({ method: "POST" })
     }
     // Pièces empruntées à un collègue : notées une fois l'intervention créée ; rejouer l'envoi ne crée pas de doublon.
     const pretsNotes = data.emprunts.length === 0 || (await synchroniserEmprunts(context.supabase, context.userId, id, data.emprunts));
+    // Suivi personnel du technicien (« Pièces à recevoir » et stock camion) : en plus du Secrétariat / Codial, jamais à sa place, et sans effet sur le rapport.
+    if (data.creation.p_parts.length > 0)
+      await suivreIntervention(context.supabase, context.userId, id, {
+        pieces: data.creation.p_parts.map((p) => ({ reference: p.part_ref, designation: p.part_name, quantite: p.quantity, aRecommander: p.to_reorder })),
+        emprunts: data.emprunts,
+        deduire: !dejaTraite,
+      });
     return { ok: true, id, complete, pieces, emprunts: pretsNotes };
   });

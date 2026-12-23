@@ -1,12 +1,14 @@
 import { Link, useLocation, useNavigate, useParams } from "@tanstack/react-router";
-import { ArrowLeftRight, BarChart3, CalendarClock, ChevronRight, ClipboardList, Fan, Gauge, History, ListChecks, MessagesSquare, MoonStar, Plus, ScanBarcode, Search, Tractor, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, BarChart3, CalendarClock, ChevronRight, ClipboardList, Fan, Gauge, History, ListChecks, MessagesSquare, MoonStar, Plus, ScanBarcode, Search, Tractor, Truck, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PastilleNonLus } from "@/components/chat";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useARedonner } from "@/lib/a-redonner";
 import { useChat } from "@/lib/chat";
+import { useMenu } from "@/lib/menu";
 import { usePreferences } from "@/lib/preferences";
+import { useStockCamion } from "@/lib/stock-camion";
 import { cibleFerme, deposerDepannage } from "@/lib/brouillon";
 import { useStore } from "@/lib/store";
 import { ONGLETS_BARRE, positionPlus, reglageBarre, robotParDefaut, sansAccents, type OngletBarre } from "@/lib/traite";
@@ -21,6 +23,7 @@ const DESTINATION = {
   preventifs: { to: "/preventifs", icon: CalendarClock },
   "a-faire": { to: "/a-faire", icon: ListChecks },
   "a-redonner": { to: "/a-redonner", icon: ArrowLeftRight },
+  "stock-camion": { to: "/stock-camion", icon: Truck },
   chronologie: { to: "/chronologie", icon: History },
   messages: { to: "/messages", icon: MessagesSquare },
   astreinte: { to: "/astreinte", icon: MoonStar },
@@ -37,7 +40,7 @@ const COLONNES: Record<number, string> = { 3: "grid-cols-3", 4: "grid-cols-4", 5
  * Les onglets et, au milieu, le « + ». De 3 à 7 cases : au-delà de 5, les libellés passent en version courte et
  * les icônes rétrécissent pour rester lisibles. `apercu` : même rendu, sans rien de cliquable (page Paramètres).
  */
-export function OngletsBarre({ onglets, plus, nonLus = 0, aRendre = 0, apercu = false, onPlus, libellePlus = "Nouvelle intervention" }: { onglets: OngletBarre[]; plus: boolean; nonLus?: number; /** Pièces que je dois redonner à un collègue. */ aRendre?: number; apercu?: boolean; onPlus?: () => void; libellePlus?: string }) {
+export function OngletsBarre({ onglets, plus, nonLus = 0, aRendre = 0, aRecevoir = 0, apercu = false, onPlus, libellePlus = "Nouvelle intervention" }: { onglets: OngletBarre[]; plus: boolean; nonLus?: number; /** Pièces que je dois redonner à un collègue. */ aRendre?: number; /** Pièces commandées que j'attends. */ aRecevoir?: number; apercu?: boolean; onPlus?: () => void; libellePlus?: string }) {
   const cases = onglets.length + (plus ? 1 : 0);
   const dense = cases >= 6;
   const taille = dense ? "text-[0.62rem]" : "text-[0.7rem]";
@@ -56,6 +59,7 @@ export function OngletsBarre({ onglets, plus, nonLus = 0, aRendre = 0, apercu = 
           <Icone className={icone} aria-hidden />
           {id === "messages" && <PastilleNonLus nombre={nonLus} className="absolute -right-3 -top-2 h-5 min-w-5 px-1 text-xs ring-2 ring-card" />}
           {id === "a-redonner" && <PastilleNonLus nombre={aRendre} className="absolute -right-3 -top-2 h-5 min-w-5 px-1 text-xs ring-2 ring-card" />}
+          {id === "stock-camion" && <PastilleNonLus nombre={aRecevoir} className="absolute -right-3 -top-2 h-5 min-w-5 px-1 text-xs ring-2 ring-card" />}
         </span>
         {/* Un libellé long (« Liste dépannage ») passe en version courte dès 5 cases, pour ne jamais être coupé. */}
         <span className="max-w-full truncate">{dense || (cases >= 5 && def.label.length > 12) ? def.court : def.label}</span>
@@ -98,7 +102,9 @@ export function OngletsBarre({ onglets, plus, nonLus = 0, aRendre = 0, apercu = 
 export function useBarre() {
   const { profil } = useStore();
   const { preferences } = usePreferences();
-  const reglage = reglageBarre(preferences.barre, profil);
+  // Un onglet masqué dans « Mes onglets & menu » quitte aussi la barre.
+  const { visibles } = useMenu();
+  const reglage = reglageBarre(preferences.barre, profil, visibles);
   // Le Super-Admin qui consulte une concession cliente ne saisit pas d'intervention.
   return { ...reglage, plusAffiche: reglage.plus && !profil.inspection };
 }
@@ -111,6 +117,7 @@ export function BarreBasse() {
   const { onglets, plusAffiche } = useBarre();
   const { totalNonLus } = useChat();
   const { aRendre } = useARedonner();
+  const { aRecevoir } = useStockCamion();
   const listeDepannage = useLocation({ select: (location) => location.pathname }) === "/a-faire";
   const [nouvelle, setNouvelle] = useState(false);
   const { equipements } = useStore();
@@ -132,7 +139,7 @@ export function BarreBasse() {
   return (
     <>
       <nav aria-label="Navigation rapide" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgb(0_49_102/0.14)] lg:hidden print:hidden">
-        <OngletsBarre onglets={onglets} plus={plusAffiche} nonLus={totalNonLus} aRendre={aRendre} onPlus={ouvrirAjout} libellePlus={listeDepannage ? "Ajouter un dépannage" : "Nouvelle intervention"} />
+        <OngletsBarre onglets={onglets} plus={plusAffiche} nonLus={totalNonLus} aRendre={aRendre} aRecevoir={aRecevoir} onPlus={ouvrirAjout} libellePlus={listeDepannage ? "Ajouter un dépannage" : "Nouvelle intervention"} />
       </nav>
       {plusAffiche && !listeDepannage && <NouvelleInterventionDialog open={nouvelle} onOpenChange={setNouvelle} />}
     </>

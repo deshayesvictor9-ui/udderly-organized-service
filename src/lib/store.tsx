@@ -148,6 +148,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       // Info interne à l'équipe : son échec ne remet jamais en cause le rapport, mais il est signalé.
       if (!resultat.emprunts) toast.warning(EMPRUNT_NON_NOTE, { duration: 12000 });
       else if (i.emprunts?.length) void qc.invalidateQueries({ queryKey: ["a-redonner"] });
+      if (i.pieces.length > 0) void qc.invalidateQueries({ queryKey: ["stock-camion"] });
       return resultat;
     },
     [enregistrerServeur, qc],
@@ -586,6 +587,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       if (!resultat.ok) throw new Error(resultat.erreur);
       if (!resultat.emprunts) toast.warning(EMPRUNT_NON_NOTE, { duration: 12000 });
       else if (m.emprunts) void qc.invalidateQueries({ queryKey: ["a-redonner"] });
+      void qc.invalidateQueries({ queryKey: ["stock-camion"] });
     },
     [qc, CLES, modifierInter],
   );

@@ -1,4 +1,5 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect, useLocation } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { AppHeader } from "@/components/app-header";
 import { BarreBasse } from "@/components/barre-basse";
 import { AlerteRetourReseau } from "@/components/brouillons-attente";
@@ -10,7 +11,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { ARedonnerProvider } from "@/lib/a-redonner";
 import { ChatProvider } from "@/lib/chat";
 import { FileAttenteProvider } from "@/lib/file-attente";
+import { MenuProvider, useMenu } from "@/lib/menu";
 import { PreferencesProvider } from "@/lib/preferences";
+import { StockCamionProvider } from "@/lib/stock-camion";
 import { StoreProvider } from "@/lib/store";
 
 // Tout ce qui est sous ce dossier exige d'être connecté. La session vit dans le navigateur,
@@ -25,6 +28,13 @@ export const Route = createFileRoute("/_authenticated")({
   component: Espace,
 });
 
+/** Le stock camion n'est chargé que si son onglet est affiché dans le menu de ce compte, ou si sa page est ouverte. */
+function StockCamion({ children }: { children: ReactNode }) {
+  const { visibles } = useMenu();
+  const surPage = useLocation({ select: (l) => l.pathname }) === "/stock-camion";
+  return <StockCamionProvider actif={surPage || visibles.includes("stock-camion")}>{children}</StockCamionProvider>;
+}
+
 function Espace() {
   const deconnexion = useDeconnexion();
   const { userId } = Route.useRouteContext();
@@ -35,6 +45,8 @@ function Espace() {
         <FileAttenteProvider userId={userId}>
         <ChatProvider userId={userId}>
         <ARedonnerProvider>
+        <MenuProvider userId={userId}>
+        <StockCamion>
           {/* Le bandeau Super-Admin et l'en-tête restent ensemble en haut de l'écran. */}
           <div className="sticky top-0 z-40">
             <BandeauSuperAdmin />
@@ -46,6 +58,8 @@ function Espace() {
           <AlerteRetourReseau />
           {/* Téléphone et tablette : 4 onglets et le « + » à portée de pouce. */}
           <BarreBasse />
+        </StockCamion>
+        </MenuProvider>
         </ARedonnerProvider>
         </ChatProvider>
         </FileAttenteProvider>

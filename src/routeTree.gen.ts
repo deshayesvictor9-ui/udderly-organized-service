@@ -23,6 +23,7 @@ import { Route as AuthenticatedParametresRouteImport } from './routes/_authentic
 import { Route as AuthenticatedPreventifsRouteImport } from './routes/_authenticated/preventifs'
 import { Route as AuthenticatedSecretariatRouteImport } from './routes/_authenticated/secretariat'
 import { Route as AuthenticatedStatsRouteImport } from './routes/_authenticated/stats'
+import { Route as AuthenticatedStockCamionRouteImport } from './routes/_authenticated/stock-camion'
 import { Route as AuthenticatedSuperAdminRouteImport } from './routes/_authenticated/super-admin'
 import { Route as AuthenticatedEquipementsEquipementIdRouteImport } from './routes/_authenticated/equipements.$equipementId'
 import { Route as AuthenticatedFermesFermeIdRouteImport } from './routes/_authenticated/fermes.$fermeId'
@@ -101,6 +102,12 @@ const AuthenticatedStatsRoute = AuthenticatedStatsRouteImport.update({
   path: '/stats',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedStockCamionRoute =
+  AuthenticatedStockCamionRouteImport.update({
+    id: '/stock-camion',
+    path: '/stock-camion',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedSuperAdminRoute = AuthenticatedSuperAdminRouteImport.update({
   id: '/super-admin',
   path: '/super-admin',
@@ -145,6 +152,7 @@ export interface FileRoutesByFullPath {
   '/preventifs': typeof AuthenticatedPreventifsRoute
   '/secretariat': typeof AuthenticatedSecretariatRoute
   '/stats': typeof AuthenticatedStatsRoute
+  '/stock-camion': typeof AuthenticatedStockCamionRoute
   '/super-admin': typeof AuthenticatedSuperAdminRoute
   '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
@@ -164,6 +172,7 @@ export interface FileRoutesByTo {
   '/preventifs': typeof AuthenticatedPreventifsRoute
   '/secretariat': typeof AuthenticatedSecretariatRoute
   '/stats': typeof AuthenticatedStatsRoute
+  '/stock-camion': typeof AuthenticatedStockCamionRoute
   '/super-admin': typeof AuthenticatedSuperAdminRoute
   '/': typeof AuthenticatedIndexRoute
   '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
@@ -186,6 +195,7 @@ export interface FileRoutesById {
   '/_authenticated/preventifs': typeof AuthenticatedPreventifsRoute
   '/_authenticated/secretariat': typeof AuthenticatedSecretariatRoute
   '/_authenticated/stats': typeof AuthenticatedStatsRoute
+  '/_authenticated/stock-camion': typeof AuthenticatedStockCamionRoute
   '/_authenticated/super-admin': typeof AuthenticatedSuperAdminRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
@@ -209,6 +219,7 @@ export interface FileRouteTypes {
     | '/preventifs'
     | '/secretariat'
     | '/stats'
+    | '/stock-camion'
     | '/super-admin'
     | '/equipements/$equipementId'
     | '/fermes/$fermeId'
@@ -228,6 +239,7 @@ export interface FileRouteTypes {
     | '/preventifs'
     | '/secretariat'
     | '/stats'
+    | '/stock-camion'
     | '/super-admin'
     | '/'
     | '/equipements/$equipementId'
@@ -249,6 +261,7 @@ export interface FileRouteTypes {
     | '/_authenticated/preventifs'
     | '/_authenticated/secretariat'
     | '/_authenticated/stats'
+    | '/_authenticated/stock-camion'
     | '/_authenticated/super-admin'
     | '/_authenticated/'
     | '/_authenticated/equipements/$equipementId'
@@ -362,6 +375,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStatsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/stock-camion': {
+      id: '/_authenticated/stock-camion'
+      path: '/stock-camion'
+      fullPath: '/stock-camion'
+      preLoaderRoute: typeof AuthenticatedStockCamionRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/super-admin': {
       id: '/_authenticated/super-admin'
       path: '/super-admin'
@@ -412,6 +432,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPreventifsRoute: typeof AuthenticatedPreventifsRoute
   AuthenticatedSecretariatRoute: typeof AuthenticatedSecretariatRoute
   AuthenticatedStatsRoute: typeof AuthenticatedStatsRoute
+  AuthenticatedStockCamionRoute: typeof AuthenticatedStockCamionRoute
   AuthenticatedSuperAdminRoute: typeof AuthenticatedSuperAdminRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedEquipementsEquipementIdRoute: typeof AuthenticatedEquipementsEquipementIdRoute
@@ -432,6 +453,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPreventifsRoute: AuthenticatedPreventifsRoute,
   AuthenticatedSecretariatRoute: AuthenticatedSecretariatRoute,
   AuthenticatedStatsRoute: AuthenticatedStatsRoute,
+  AuthenticatedStockCamionRoute: AuthenticatedStockCamionRoute,
   AuthenticatedSuperAdminRoute: AuthenticatedSuperAdminRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedEquipementsEquipementIdRoute:
