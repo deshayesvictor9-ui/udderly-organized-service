@@ -1069,6 +1069,7 @@ export type Database = {
           full_name: string
           id: string
           list_color: string | null
+          nav_preferences: NonNullable<Json>
           notification_prompt_shown: boolean
           role: string | null
         }
@@ -1079,6 +1080,7 @@ export type Database = {
           full_name?: string
           id: string
           list_color?: string | null
+          nav_preferences?: NonNullable<Json>
           notification_prompt_shown?: boolean
           role?: string | null
         }
@@ -1088,6 +1090,7 @@ export type Database = {
           full_name?: string
           id?: string
           list_color?: string | null
+          nav_preferences?: NonNullable<Json>
           notification_prompt_shown?: boolean
           role?: string | null
         }
@@ -1227,6 +1230,136 @@ export type Database = {
             columns: ["concession_id"]
             isOneToOne: false
             referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      technician_pending_orders: {
+        Row: {
+          concession_id: string
+          created_at: string
+          ferme_id: string | null
+          id: string
+          intervention_id: string | null
+          part_id: string | null
+          part_key: string
+          part_name: string
+          part_reference: string | null
+          quantity: number
+          received_at: string | null
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          created_at?: string
+          ferme_id?: string | null
+          id?: string
+          intervention_id?: string | null
+          part_id?: string | null
+          part_key: string
+          part_name: string
+          part_reference?: string | null
+          quantity?: number
+          received_at?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          ferme_id?: string | null
+          id?: string
+          intervention_id?: string | null
+          part_id?: string | null
+          part_key?: string
+          part_name?: string
+          part_reference?: string | null
+          quantity?: number
+          received_at?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "technician_pending_orders_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "technician_pending_orders_ferme_id_fkey"
+            columns: ["ferme_id"]
+            isOneToOne: false
+            referencedRelation: "fermes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "technician_pending_orders_intervention_id_fkey"
+            columns: ["intervention_id"]
+            isOneToOne: false
+            referencedRelation: "interventions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "technician_pending_orders_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      technician_van_stock: {
+        Row: {
+          concession_id: string
+          id: string
+          part_id: string | null
+          part_key: string
+          part_name: string
+          part_reference: string | null
+          quantity: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          id?: string
+          part_id?: string | null
+          part_key: string
+          part_name: string
+          part_reference?: string | null
+          quantity?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          concession_id?: string
+          id?: string
+          part_id?: string | null
+          part_key?: string
+          part_name?: string
+          part_reference?: string | null
+          quantity?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "technician_van_stock_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "technician_van_stock_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
