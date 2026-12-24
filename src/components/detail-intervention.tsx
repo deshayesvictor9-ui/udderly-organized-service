@@ -8,6 +8,7 @@ import { GarantiePiece } from "@/components/garantie";
 import { HorairesIntervention } from "@/components/horaires-intervention";
 import { BoutonModifierIntervention } from "@/components/modifier-intervention";
 import { PhotosIntervention } from "@/components/photos";
+import { BoutonRapportClient } from "@/components/rapport-mail";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useStore } from "@/lib/store";
@@ -125,6 +126,7 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                 <div className="mt-2 flex flex-col gap-2 border-t border-border pt-4">
                   <BoutonModifierIntervention intervention={i} />
                   <BoutonPdf intervention={i} />
+                  <BoutonRapportClient intervention={i} />
                   <BoutonMail intervention={i} />
                   <HorairesIntervention intervention={i} />
                   {autresRobots && (

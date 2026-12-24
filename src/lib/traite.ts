@@ -212,6 +212,8 @@ export type Ferme = {
   /** Dernier entretien du compresseur "AAAA-MM-JJ", null s'il n'a jamais été noté. */
   dernierCompresseur: string | null;
   notesCompresseur: string;
+  /** E-mail du client (destinataire du rapport d'intervention), absent ou "" s'il n'est pas renseigné. */
+  email?: string;
 } & SuiviPreventif;
 
 /** Suivi préventif d'une ferme : l'entretien est fait pour toute la ferme en même temps. */

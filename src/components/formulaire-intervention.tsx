@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { DicteeVocale } from "@/components/dictee-vocale";
 import { QuestionClientPresent } from "@/components/client-present";
+import { demanderEnvoiRapport } from "@/lib/envoi-rapport";
 import { ChoixRobots } from "@/components/choix-robots";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
@@ -378,6 +379,8 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     await garderPhotosBrouillon(cle(cible), []);
     for (const p of photos) URL.revokeObjectURL(p.apercu);
     setCharge(false);
+    // L'intervention est en base : le rapport part au client (ou son adresse est demandée) hors du formulaire.
+    if (id) demanderEnvoiRapport(id);
 
     // Plusieurs robots, ou « Autre » : retour à la ferme. Un seul robot : sa fiche, avec la duplication proposée comme avant.
     if (!premier || robotsSelectionnes.length > 1 || b.autre) {

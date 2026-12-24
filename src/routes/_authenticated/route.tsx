@@ -5,6 +5,7 @@ import { BarreBasse } from "@/components/barre-basse";
 import { AlerteRetourReseau } from "@/components/brouillons-attente";
 import { InviteNotifications } from "@/components/chat";
 import { FenetreNouveautes } from "@/components/nouveautes";
+import { EnvoiRapportAuto } from "@/components/rapport-mail";
 import { BandeauSuperAdmin } from "@/components/super-admin/bandeau";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { supabase } from "@/integrations/supabase/client";
@@ -56,6 +57,7 @@ function Espace() {
           <InviteNotifications />
           <FenetreNouveautes userId={userId} />
           <AlerteRetourReseau />
+          <EnvoiRapportAuto />
           {/* Téléphone et tablette : 4 onglets et le « + » à portée de pouce. */}
           <BarreBasse />
         </StockCamion>
