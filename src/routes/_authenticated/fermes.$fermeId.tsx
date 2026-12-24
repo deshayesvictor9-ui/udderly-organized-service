@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, FileText, KeyRound, LockKeyhole, MapPin, Pencil, Phone, Plus, Settings2, Trash2, TriangleAlert, Wind } from "lucide-react";
+import { ChevronRight, FileText, KeyRound, LockKeyhole, Mail, MapPin, Pencil, Phone, Plus, Settings2, Trash2, TriangleAlert, Wind } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useBarre, useOuvrirIntervention } from "@/components/barre-basse";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
@@ -136,6 +136,17 @@ function FicheFerme() {
               </span>
             </a>
           )}
+          <div className="rounded-xl bg-secondary p-4">
+            <h2 className="flex items-center gap-2 text-xl font-bold">
+              <Mail className="size-5 shrink-0" aria-hidden />
+              E-mail d'envoi du rapport
+            </h2>
+            <p className="mt-1 break-all text-lg">{ferme.email || "Non renseigné"}</p>
+            <button type="button" className="mt-2 flex min-h-14 items-center gap-2 font-semibold text-primary-text underline underline-offset-4" onClick={() => setModif(true)}>
+              <Pencil className="size-5 shrink-0" aria-hidden />
+              Modifier l'e-mail
+            </button>
+          </div>
           <div className="rounded-xl bg-secondary p-4">
             <h2 className="flex items-center gap-2 text-xl font-bold">
               <KeyRound className="size-5" aria-hidden />

@@ -185,6 +185,8 @@ export type SaisieFerme = {
   nom: string;
   commune: string;
   telephone: string;
+  /** Absent : adresse conservée ; vide : adresse effacée. */
+  email?: string;
   noteAcces: string;
   adresse: string;
   telephone2: string;
@@ -202,7 +204,7 @@ export async function enregistrerFerme(f: SaisieFerme): Promise<string> {
   const portes = Math.max(0, Math.min(50, Math.round(f.portesIntelligentes) || 0));
   const options = optionsDepuisBase(f.options);
   if (f.id) {
-    const valeurs = { name: f.nom, city: f.commune, phone: f.telephone, access_notes: f.noteAcces, address: f.adresse.trim(), phone_secondary: f.telephone2.trim(), gate_code: f.codePortail.trim(), smart_gates_count: portes, farm_options: options };
+    const valeurs = { name: f.nom, city: f.commune, phone: f.telephone, access_notes: f.noteAcces, address: f.adresse.trim(), phone_secondary: f.telephone2.trim(), gate_code: f.codePortail.trim(), smart_gates_count: portes, farm_options: options, ...(f.email !== undefined ? { email: f.email.trim() } : {}) };
     verifier(await supabase.from("fermes").update(valeurs).eq("id", f.id).select("id").single());
     return f.id;
   }

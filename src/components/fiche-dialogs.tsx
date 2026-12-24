@@ -18,6 +18,7 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
   const [nom, setNom] = useState("");
   const [commune, setCommune] = useState("");
   const [telephone, setTelephone] = useState("");
+  const [email, setEmail] = useState("");
   const [noteAcces, setNoteAcces] = useState("");
   const [adresse, setAdresse] = useState("");
   const [telephone2, setTelephone2] = useState("");
@@ -34,6 +35,7 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
     setNom(ferme?.nom ?? "");
     setCommune(ferme?.commune ?? "");
     setTelephone(ferme?.telephone ?? "");
+    setEmail(ferme?.email ?? "");
     setNoteAcces(ferme?.noteAcces ?? "");
     setAdresse(ferme?.adresse ?? "");
     setTelephone2(ferme?.telephone2 ?? "");
@@ -54,6 +56,7 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
         nom: nom.trim(),
         commune: commune.trim(),
         telephone: telephone.trim(),
+        ...(ferme ? { email: email.trim() } : {}),
         noteAcces: noteAcces.trim(),
         adresse: adresse.trim(),
         telephone2: telephone2.trim(),
@@ -109,6 +112,13 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
             Code portail / accès
             <input className="field font-normal" value={codePortail} onChange={(e) => setCodePortail(e.target.value)} maxLength={100} autoComplete="off" />
           </label>
+          {ferme && (
+            <label className={ETIQUETTE}>
+              E-mail d'envoi du rapport
+              <input type="email" aria-label="E-mail d'envoi du rapport" className="field font-normal" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby="aide-email-ferme" />
+              <span id="aide-email-ferme" className="text-sm font-normal text-muted-foreground">Les prochains rapports seront envoyés à cette adresse. Si vous la laissez vide, l'adresse sera demandée à l'envoi. Ne la saisissez pas dans les notes d'accès.</span>
+            </label>
+          )}
           <label className={ETIQUETTE}>
             Note d'accès
             <textarea className="field min-h-28 font-normal" value={noteAcces} onChange={(e) => setNoteAcces(e.target.value)} maxLength={2000} />
