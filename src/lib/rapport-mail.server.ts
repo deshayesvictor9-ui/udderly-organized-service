@@ -5,7 +5,7 @@ const BREVO = "https://api.brevo.com/v3/smtp/email";
 
 export async function envoyerParBrevo(m: MessageBrevo, repondreASecours: string): Promise<{ ok: true } | { ok: false; erreur: string }> {
   const cle = process.env["BREVO_API_KEY"];
-  if (!cle) return { ok: false, erreur: "Le rapport n'a pas été envoyé : la clé Brevo (BREVO_API_KEY) n'est pas configurée." };
+  if (!cle) return { ok: false, erreur: "Le rapport n'a pas été envoyé : la clé Brevo (BREVO_API_KEY) n'est pas enregistrée dans les secrets du projet Lovable (les secrets des Edge Functions Supabase ne sont pas lus par l'application)." };
   const corps = chargeBrevo({ expediteurEmail: process.env["BREVO_SENDER_EMAIL"], expediteurNom: process.env["BREVO_SENDER_NAME"], repondreA: process.env["BREVO_REPLY_TO"]?.trim() || repondreASecours }, m);
   try {
     const reponse = await fetch(BREVO, { method: "POST", headers: { "api-key": cle, "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(corps), signal: AbortSignal.timeout(20000) });

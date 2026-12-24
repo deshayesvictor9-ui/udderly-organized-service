@@ -121,12 +121,18 @@ export function erreurBrevo(statut: number, corps: string): string {
   let detail = "";
   try {
     const lu: unknown = JSON.parse(corps);
-    if (typeof lu === "object" && lu !== null && "message" in lu && typeof lu.message === "string") detail = lu.message;
+    if (typeof lu === "object" && lu !== null) {
+      const code = "code" in lu && typeof lu.code === "string" ? lu.code : "";
+      const message = "message" in lu && typeof lu.message === "string" ? lu.message : "";
+      detail = [code, message].filter(Boolean).join(" : ");
+    }
   } catch {
     detail = "";
   }
+  // Réponse non lisible : on montre quand même ce que Brevo a renvoyé.
+  if (!detail) detail = corps.replace(/\s+/g, " ").trim();
   const cause = statut === 401 ? "clé Brevo refusée" : statut === 402 ? "crédit Brevo épuisé" : statut === 429 ? "trop d'envois en peu de temps" : statut >= 500 ? "service Brevo indisponible" : "envoi refusé par Brevo";
-  return `Le rapport n'a pas été envoyé : ${cause} (erreur ${statut}${detail ? ` — ${detail.slice(0, 300)}` : ""}).`;
+  return `Le rapport n'a pas été envoyé : ${cause} (erreur ${statut}${detail ? ` — réponse Brevo : ${detail.slice(0, 300)}` : ""}).`;
 }
 
 export type ResultatEnvoiRapport = { ok: true; email: string; /** Faux : l'adresse n'a pas pu être gardée sur la fiche ferme. */ memorise: boolean } | { ok: false; erreur: string };

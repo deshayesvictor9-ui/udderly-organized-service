@@ -59,7 +59,7 @@ describe("Rapport par e-mail (Brevo)", () => {
   it("une adresse e-mail est vérifiée avant l'envoi, et l'erreur Brevo est rapportée précisément", () => {
     expect(emailValide("jerome@orange.fr")).toBe(true);
     for (const mauvaise of ["", "jerome", "jerome@orange", "a@b.fr, c@d.fr", "a b@c.fr", null]) expect(emailValide(mauvaise)).toBe(false);
-    expect(erreurBrevo(400, '{"code":"invalid_parameter","message":"sender is not valid"}')).toBe("Le rapport n'a pas été envoyé : envoi refusé par Brevo (erreur 400 — sender is not valid).");
-    expect(erreurBrevo(401, "non")).toContain("clé Brevo refusée (erreur 401)");
+    expect(erreurBrevo(400, '{"code":"invalid_parameter","message":"sender is not valid"}')).toBe("Le rapport n'a pas été envoyé : envoi refusé par Brevo (erreur 400 — réponse Brevo : invalid_parameter : sender is not valid).");
+    expect(erreurBrevo(401, "non")).toContain("clé Brevo refusée (erreur 401 — réponse Brevo : non)");
   });
 });
