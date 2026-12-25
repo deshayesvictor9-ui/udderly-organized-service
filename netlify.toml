@@ -1,0 +1,5 @@
+# Nitro génère le site dans « dist » (et non « dist/client »). Fixé ici pour que tous les déploiements,
+# aperçus compris, publient le bon dossier quel que soit le réglage détecté par Netlify.
+[build]
+  command = "bun run build"
+  publish = "dist"
