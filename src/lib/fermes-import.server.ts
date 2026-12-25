@@ -1,7 +1,7 @@
 // Mise à jour / import des fermes côté serveur, après vérification du rôle (admin, secrétariat, Super-Admin) et de la
 // concession visible. Seules les coordonnées sont écrites : robots, interventions, préventifs et notes ne sont jamais touchés.
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { CHAMPS_FERME, CHAMPS_FERME_FACULTATIFS, CHAMPS_MAJ, nomFermeNormalise, type ChampFerme, type FermeConnue, type LigneRefusee, type OperationFerme, type ValeursFerme } from "./fermes-import-regles";
+import { CHAMPS_FERME, CHAMPS_FERME_FACULTATIFS, CHAMPS_MAJ, cleDoublonFerme, type ChampFerme, type FermeConnue, type LigneRefusee, type OperationFerme, type ValeursFerme } from "./fermes-import-regles";
 
 type Erreur = { message: string; code?: string };
 type Reponse = PromiseLike<{ data: unknown; error: Erreur | null }>;
@@ -44,7 +44,7 @@ export type ResultatLotFermes = { misesAJour: number; creees: number; refusees: 
 export async function appliquerLotFermes(concessionId: string, operations: OperationFerme[]): Promise<ResultatLotFermes> {
   const [presentes, existantes] = await Promise.all([colonnesFermesPresentes(concessionId), fermesConnues(concessionId)]);
   const ids = new Set(existantes.map((f) => f.id));
-  const noms = new Set(existantes.map((f) => nomFermeNormalise(f.nom)));
+  const noms = new Set(existantes.map((f) => cleDoublonFerme(f.nom)));
   const bilan: ResultatLotFermes = { misesAJour: 0, creees: 0, refusees: [] };
   const colonnes = (valeurs: Partial<ValeursFerme>, champs: readonly ChampFerme[]) =>
     Object.fromEntries(
@@ -71,9 +71,9 @@ export async function appliquerLotFermes(concessionId: string, operations: Opera
         return;
       }
       const nom = (o.valeurs.nom ?? "").trim();
-      const cle = nomFermeNormalise(nom);
+      const cle = cleDoublonFerme(nom);
       if (!nom) return refuser(o, "Nom de ferme manquant");
-      if (cle && noms.has(cle)) return refuser(o, "Une ferme porte déjà ce nom : reliez la ligne à cette ferme");
+      if (noms.has(cle)) return refuser(o, "Une ferme porte déjà ce nom : reliez la ligne à cette ferme");
       noms.add(cle);
       const res = await table().insert({ ...colonnes(o.valeurs, CHAMPS_FERME.map((c) => c.champ)), name: nom, concession_id: concessionId }).select("id");
       if (res.error) {

@@ -2193,6 +2193,12 @@ export function dernierControleRestant(dates: readonly string[]): string | null 
   return dates.reduce<string | null>((max, d) => (!max || d > max ? d : max), null);
 }
 
+/** Note à reprendre sur la fiche : celle du contrôle restant à cette date ; s'il y en a plusieurs le même jour, le dernier saisi. */
+export function noteDuControle(controles: readonly { check_date: string; created_at: string; notes: string | null }[], date: string | null): string | null {
+  const duJour = controles.filter((c) => c.check_date === date);
+  return duJour.reduce<(typeof duJour)[number] | null>((garde, c) => (!garde || c.created_at > garde.created_at ? c : garde), null)?.notes ?? null;
+}
+
 // ---------------------------------------------------------------------------
 // Préventifs par ferme : une échéance et un numéro de kit (1 à 12) pour toute la ferme
 // ---------------------------------------------------------------------------
@@ -3429,13 +3435,21 @@ export type SaisieIntervention = Omit<Intervention, "id" | "saisiCodial"> & {
 };
 
 /**
+ * Lignes de la feuille d'astreinte telles que la base les attend, une par portion (voir `segmentsAstreinte`).
+ * Seule conversion pour la création, la modification complète et la correction des horaires.
+ */
+export function lignesFeuilleAstreinte(date: string, debut: string | null | undefined, fin: string | null | undefined, dureeMinutes: number | null) {
+  return segmentsAstreinte(date, debut, fin, dureeMinutes).map((s) => ({ entry_date: s.date, start_time: s.debut, end_time: s.fin, duration_minutes: s.minutes, period_type: s.periode }));
+}
+
+/**
  * Arguments de la création en base (`creer_intervention_astreinte`) : l'intervention, ses pièces, ses photos, son
  * éventuel rappel et ses lignes d'astreinte y sont enregistrés ensemble, tout ou rien.
  */
 export function argumentsCreation(i: SaisieIntervention) {
   // Astreinte : seule la partie hors 8h–17h d'un jour de semaine est portée sur la feuille (une ligne par portion).
   const lignes = i.astreinte
-    ? segmentsAstreinte(i.date, i.heureDebut, i.heureFin, i.dureeMinutes).map((s) => ({ entry_date: s.date, start_time: s.debut, end_time: s.fin, duration_minutes: s.minutes, period_type: s.periode }))
+    ? lignesFeuilleAstreinte(i.date, i.heureDebut, i.heureFin, i.dureeMinutes)
     : [];
   // La réponse « client présent » voyage en dernière ligne du compte-rendu (aucun champ pour elle en base).
   const compteRendu = avecPresenceClient(i.probleme, i.clientPresent);

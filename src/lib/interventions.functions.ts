@@ -5,7 +5,7 @@ import { synchroniserEmprunts } from "./a-redonner.server";
 import { completerIntervention, nommerFermeAstreinte, poserDetailsPieces, type ResultatGarantie } from "./interventions.server";
 import { envoiDejaTraite, suivreIntervention } from "./stock-camion.server";
 import { retirerPhotos } from "./suppressions.server";
-import { AUTRE_EQUIPEMENT, AUTRE_LIBELLE_MAX, avecPresenceClient, lireEtatAcces, PHOTOS_MAX, segmentsAstreinte } from "./traite";
+import { AUTRE_EQUIPEMENT, AUTRE_LIBELLE_MAX, avecPresenceClient, lignesFeuilleAstreinte, lireEtatAcces, PHOTOS_MAX } from "./traite";
 
 export type ResultatModification = { ok: true; /** Faux : les pièces empruntées n'ont pas pu être notées dans « Pièces à redonner ». */ emprunts: boolean } | { ok: false; erreur: string };
 const ECHEC = "La modification n'a pas pu être enregistrée. Réessayez.";
@@ -153,9 +153,7 @@ export const modifierIntervention = createServerFn({ method: "POST" })
     // 3. Astreinte et horaires : les lignes de la feuille d'astreinte ne sont recalculées que si quelque chose les touche.
     const horairesChanges = avant.is_on_call !== data.astreinte || (avant.start_time ?? "") !== data.heureDebut || (avant.end_time ?? "") !== data.heureFin;
     if (horairesChanges || (data.astreinte && (avant.date !== data.date || avant.duration_minutes !== duree))) {
-      const lignes = data.astreinte
-        ? segmentsAstreinte(data.date, data.heureDebut, data.heureFin, duree).map((s) => ({ entry_date: s.date, start_time: s.debut, end_time: s.fin, duration_minutes: s.minutes, period_type: s.periode }))
-        : [];
+      const lignes = data.astreinte ? lignesFeuilleAstreinte(data.date, data.heureDebut, data.heureFin, duree) : [];
       const horaires = await supabaseAdmin.rpc("corriger_horaires_intervention", { p_actor: context.userId, p_id: data.id, p_is_on_call: data.astreinte, p_start_time: data.heureDebut, p_end_time: data.heureFin, p_reason: data.motif, p_entries: lignes });
       if (horaires.error) {
         console.error("modifierIntervention (horaires):", horaires.error.message);

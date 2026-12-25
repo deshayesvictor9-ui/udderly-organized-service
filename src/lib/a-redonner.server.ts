@@ -179,7 +179,8 @@ export async function synchroniserEmprunts(supabase: Client, userId: string, int
     if (plan.retirer.length > 0) verifier(await supabaseAdmin.from("parts_to_return").delete().in("id", plan.retirer).eq("concession_id", concessionId).eq("intervention_id", interventionId).eq("status", "pending"), "emprunts retirés");
     await prevenirARedonner(concessionId);
     return true;
-  } catch {
+  } catch (e) {
+    console.error("synchroniserEmprunts:", e instanceof Error ? e.message : e);
     return false;
   }
 }

@@ -55,3 +55,13 @@ describe("import des fermes", () => {
     expect(resumeFermes({ misesAJour: 52, creees: 1, ignorees: 14, dejaAJour: 0 })).toBe("52 fermes mises à jour, 1 créée, 14 ignorées");
   });
 });
+
+describe("anti-doublon à la création", () => {
+  it("garde une clé même pour un nom réduit à une forme juridique", async () => {
+    const { cleDoublonFerme } = await import("@/lib/fermes-import-regles");
+    expect(cleDoublonFerme("GAEC")).not.toBe("");
+    expect(cleDoublonFerme(" gaec ")).toBe(cleDoublonFerme("GAEC"));
+    expect(cleDoublonFerme("GAEC")).not.toBe(cleDoublonFerme("FERME"));
+    expect(cleDoublonFerme("G.A.E.C. de la Vallée")).toBe(cleDoublonFerme("VALLEE (DE LA) EARL"));
+  });
+});

@@ -205,7 +205,8 @@ export async function suivreIntervention(supabase: Client, userId: string, inter
     if (saisie.deduire) for (const p of posesHorsEmprunt(saisie.pieces, saisie.emprunts, idCatalogue)) await bougerStock(concessionId, userId, p, -p.quantite, false);
     await prevenirStock(userId);
     return true;
-  } catch {
+  } catch (e) {
+    console.error("suivreIntervention:", e instanceof Error ? e.message : e);
     return false;
   }
 }

@@ -79,6 +79,11 @@ export function nomFermeNormalise(nom: string): string {
   return mots.sort().join(" ");
 }
 
+/** Clé anti-doublon à la création : le nom normalisé, ou le nom tel quel s'il ne contient qu'une forme juridique (« GAEC », « FERME »). */
+export function cleDoublonFerme(nom: string): string {
+  return nomFermeNormalise(nom) || `=${sansAccents(nom).replace(/\s+/g, " ").trim()}`;
+}
+
 const codeNormalise = (c: string) => c.replace(/\s+/g, "").toUpperCase();
 const chiffres = (t: string) => t.replace(/\D/g, "");
 

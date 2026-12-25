@@ -1,6 +1,17 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Database } from "@/integrations/supabase/types";
+import { lignesFeuilleAstreinte, lireEtatAcces } from "./traite";
+
+/** Comme les autres écritures : jamais depuis une concession suspendue, ni par le Super-Admin qui consulte une concession cliente. */
+async function exigerEcriture(supabase: SupabaseClient<Database>): Promise<void> {
+  const acces = await supabase.rpc("etat_acces");
+  const etat = acces.error ? null : lireEtatAcces(acces.data);
+  if (!etat || etat.suspendue) throw new Error("Accès impossible pour ce compte.");
+  if (etat.inspection) throw new Error("Mode Super-Admin : l'astreinte se modifie depuis un compte de la concession.");
+}
 
 /** Le secrétariat peut seulement marquer comme envoyées les lignes qu'il est autorisé à lire. */
 export const marquerFeuilleEnvoyee = createServerFn({ method: "POST" })
@@ -8,6 +19,7 @@ export const marquerFeuilleEnvoyee = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ ids: z.array(z.string().uuid()).max(5000) }).parse(d))
   .handler(async ({ data, context }) => {
     if (data.ids.length === 0) return;
+    await exigerEcriture(context.supabase);
     const role = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "secretaire" });
     if (role.error || role.data !== true) throw new Error("Action réservée au secrétariat.");
     const profil = await context.supabase.from("profiles").select("concession_id").eq("id", context.userId).single();
@@ -27,13 +39,19 @@ export const corrigerHoraires = createServerFn({ method: "POST" })
     motif: z.string().max(500),
   }).parse(d))
   .handler(async ({ data, context }) => {
-    const intervention = await context.supabase.from("interventions").select("id,tech_id,date,duration_minutes").eq("id",data.id).single();
+    await exigerEcriture(context.supabase);
+    const intervention = await context.supabase.from("interventions").select("id,tech_id,concession_id,equipement_id,ferme_id,date,duration_minutes").eq("id",data.id).single();
     if (intervention.error) throw new Error("Intervention introuvable.");
     const admin = await context.supabase.rpc("has_role",{ _user_id:context.userId, _role:"admin" });
     if (intervention.data.tech_id !== context.userId && (admin.error || admin.data !== true)) throw new Error("Modification non autorisée.");
-    const { segmentsAstreinte } = await import("./traite");
-    const entries = data.astreinte ? segmentsAstreinte(intervention.data.date,data.debut,data.fin,intervention.data.duration_minutes).map(s=>({entry_date:s.date,start_time:s.debut,end_time:s.fin,duration_minutes:s.minutes,period_type:s.periode})) : [];
+    const entries = data.astreinte ? lignesFeuilleAstreinte(intervention.data.date, data.debut, data.fin, intervention.data.duration_minutes) : [];
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const resultat = await supabaseAdmin.rpc("corriger_horaires_intervention", {p_actor:context.userId,p_id:data.id,p_is_on_call:data.astreinte,p_start_time:data.debut,p_end_time:data.fin,p_reason:data.motif,p_entries:entries});
     if (resultat.error) throw new Error("Correction des horaires impossible.");
+    // Hors robot : la base ne retrouve pas la ferme par l'équipement, les nouvelles lignes reçoivent son nom ici aussi.
+    const { equipement_id, ferme_id, concession_id } = intervention.data;
+    if (data.astreinte && !equipement_id && ferme_id) {
+      const { nommerFermeAstreinte } = await import("./interventions.server");
+      await nommerFermeAstreinte(supabaseAdmin, data.id, concession_id, ferme_id);
+    }
   });

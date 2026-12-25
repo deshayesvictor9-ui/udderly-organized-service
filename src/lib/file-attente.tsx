@@ -20,6 +20,11 @@ type Valeur = {
 
 const Contexte = createContext<Valeur | null>(null);
 
+/** Fiche à jour mais ligne d'historique manquante : le même avertissement à l'envoi direct et au renvoi de la file. */
+function avertirHistorique(r: ResultatCompresseur): void {
+  if (r.ok && r.historique === false) toast.warning("La fiche est à jour, mais la ligne d'historique n'a pas pu être écrite (accès à la base manquant).");
+}
+
 function lire(userId: string): EntreeFile[] {
   try {
     return lireFileAttente(window.localStorage.getItem(cle(userId)));
@@ -76,8 +81,10 @@ export function FileAttenteProvider({ userId, children }: { userId: string; chil
         try {
           const r = await envoyer(entree.action);
           ecrire(fileRef.current.filter((e) => e.id !== entree.id));
-          if (r.ok) envoyees++;
-          else toast.error(`Action en attente refusée : ${r.erreur}`);
+          if (r.ok) {
+            envoyees++;
+            avertirHistorique(r);
+          } else toast.error(`Action en attente refusée : ${r.erreur}`);
         } catch {
           const essais = entree.essais + 1;
           if (essais >= ESSAIS_MAX_FILE) {
@@ -145,7 +152,7 @@ export function FileAttenteProvider({ userId, children }: { userId: string; chil
       }
       if (!r.ok) throw new Error(r.erreur);
       await rafraichir();
-      if (r.historique === false) toast.warning("La fiche est à jour, mais la ligne d'historique n'a pas pu être écrite (accès à la base manquant).");
+      avertirHistorique(r);
       return "envoye";
     },
     [envoyer, ecrire, rafraichir],

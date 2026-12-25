@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
-import { dernierControleRestant, lireEtatAcces, remplaceDernierOptitraite, type ControleOptitraite } from "./traite";
+import { dernierControleRestant, lireEtatAcces, noteDuControle, remplaceDernierOptitraite, type ControleOptitraite } from "./traite";
 
 export type ResultatOptitraite = { ok: true } | { ok: false; erreur: string };
 
@@ -120,7 +120,7 @@ export const supprimerControleOptitraite = createServerFn({ method: "POST" })
       console.error("supprimerControleOptitraite:", retrait.error.message);
       return { ok: false, erreur: "La suppression a échoué. Réessayez." };
     }
-    const restants = await supabaseAdmin.from("optitraite_checks").select("check_date, notes").eq("equipement_id", robot.data.id);
+    const restants = await supabaseAdmin.from("optitraite_checks").select("check_date, created_at, notes").eq("equipement_id", robot.data.id);
     const dernier = restants.error ? null : dernierControleRestant(restants.data.map((c) => c.check_date));
     // La note de la fiche appartenait au contrôle supprimé s'il en donnait la date : elle suit alors le contrôle restant.
     const etaitReference = controle.data.check_date === robot.data.last_optitraite_date;
@@ -128,7 +128,7 @@ export const supprimerControleOptitraite = createServerFn({ method: "POST" })
       ? restants
       : await supabaseAdmin
           .from("equipements")
-          .update({ last_optitraite_date: dernier, ...(etaitReference ? { optitraite_notes: restants.data.find((c) => c.check_date === dernier)?.notes ?? null } : {}) })
+          .update({ last_optitraite_date: dernier, ...(etaitReference ? { optitraite_notes: noteDuControle(restants.data, dernier) } : {}) })
           .eq("id", robot.data.id);
     if (maj.error) {
       console.error("supprimerControleOptitraite:", maj.error.message);

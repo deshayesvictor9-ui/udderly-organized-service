@@ -1903,3 +1903,26 @@ describe("enregistrement en un envoi, recherche fusionnée et application GPS", 
     expect(appliGps(undefined)).toBeNull();
   });
 });
+
+describe("corrections de l'audit", () => {
+  it("convertit les horaires d'astreinte en lignes de feuille, une par portion", async () => {
+    const { lignesFeuilleAstreinte: lignesAstreinte } = await import("@/lib/traite");
+    // Mardi 06:00 -> 18:30 : seules les portions hors 08:00–17:00 comptent, matin et soir.
+    expect(lignesAstreinte("2026-12-22", "06:00", "18:30", 750).map((l) => [l.entry_date, l.start_time, l.end_time, l.duration_minutes])).toEqual([
+      ["2026-12-22", "06:00", "08:00", 120],
+      ["2026-12-22", "17:00", "18:30", 90],
+    ]);
+  });
+
+  it("reprend la note du dernier contrôle saisi quand deux Optitraite ont la même date", async () => {
+    const { noteDuControle } = await import("@/lib/traite");
+    const controles = [
+      { check_date: "2026-05-01", created_at: "2026-05-01T08:00:00Z", notes: "premier" },
+      { check_date: "2026-05-01", created_at: "2026-05-01T15:00:00Z", notes: "second" },
+      { check_date: "2025-05-01", created_at: "2025-05-01T08:00:00Z", notes: "ancien" },
+    ];
+    expect(noteDuControle(controles, "2026-05-01")).toBe("second");
+    expect(noteDuControle([...controles].reverse(), "2026-05-01")).toBe("second");
+    expect(noteDuControle(controles, null)).toBeNull();
+  });
+});
