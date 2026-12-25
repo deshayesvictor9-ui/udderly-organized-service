@@ -10,6 +10,7 @@ const FORMATS = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg
 const MESSAGES: Record<string, string> = {
   cle_manquante: "La dictée n'est pas encore activée : la clé Gemini n'est pas renseignée.",
   ia_saturee: "L'analyse est momentanément saturée. Réessayez dans une minute.",
+  ia_trop_longue: "L'analyse prend trop de temps. Réessayez avec une dictée plus courte, ou saisissez le rapport à la main.",
 };
 export const MESSAGE_CONNEXION = "Connexion impossible : l'enregistrement n'a pas pu être analysé. Vérifiez le réseau puis réessayez.";
 const MESSAGE_ANALYSE = "L'analyse de la dictée a échoué. Réessayez, ou saisissez le rapport à la main.";
@@ -54,14 +55,24 @@ export async function demarrerEnregistrement(): Promise<Enregistrement> {
 
   return {
     arreter: () =>
-      new Promise<Blob>((resolve) => {
+      new Promise<Blob>((resolve, reject) => {
+        const minuteur = setTimeout(() => {
+          enregistreur.onstop = null;
+          couper();
+          reject(new ErreurDictee("Le micro n'a pas terminé l'enregistrement. Recommencez la dictée."));
+        }, 5_000);
         const finir = () => {
+          clearTimeout(minuteur);
           couper();
           resolve(new Blob(morceaux, { type: enregistreur.mimeType || format || "audio/webm" }));
         };
         if (enregistreur.state === "inactive") return finir();
         enregistreur.onstop = finir;
-        enregistreur.stop();
+        try { enregistreur.stop(); } catch {
+          clearTimeout(minuteur);
+          couper();
+          reject(new ErreurDictee(MESSAGE_MICRO));
+        }
       }),
     annuler: () => {
       enregistreur.onstop = null;
@@ -81,6 +92,24 @@ function enBase64(blob: Blob): Promise<string> {
 }
 
 type Envoi = (o: { data: { audio: string; mimeType: string } }) => Promise<ResultatDictee>;
+
+/** Limite toute l'attente côté appareil ; une réponse annulée ne remplit jamais le formulaire. */
+export function attendreAnalyse<T>(action: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) { reject(new ErreurDictee("Analyse annulée.")); return; }
+    const annuler = () => { nettoyer(); reject(new ErreurDictee("Analyse annulée.")); };
+    const minuteur = setTimeout(() => {
+      nettoyer();
+      reject(new ErreurDictee(MESSAGES["ia_trop_longue"]));
+    }, 50_000);
+    const nettoyer = () => { clearTimeout(minuteur); signal.removeEventListener("abort", annuler); };
+    signal.addEventListener("abort", annuler, { once: true });
+    Promise.resolve().then(action).then(
+      (valeur) => { nettoyer(); resolve(valeur); },
+      (erreur: unknown) => { nettoyer(); reject(erreur); },
+    );
+  });
+}
 
 /** Envoie l'enregistrement à l'analyse et renvoie les champs du formulaire. */
 export async function analyserDictee(audio: Blob, envoyer: Envoi): Promise<ChampsDictes> {

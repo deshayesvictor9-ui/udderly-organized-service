@@ -54,3 +54,5 @@
 - [x] Confirmation en quittant une intervention : garder le brouillon sur l’accueil ou supprimer texte et photos, sans gêner la validation.
 - [x] Fenêtre des dix dernières mises à jour et annonce intitulée « Ajout d’un émulateur PS5 » (titre uniquement).
 - [ ] (connexion de test indisponible pour Supabase externe) Vérification sur téléphone connecté du choix à la sortie et de la fenêtre des dix dernières mises à jour ; parcours de conservation/reprise/suppression testé avec le vrai routeur.
+
+- [x] Dictée rapide : Flash-Lite, réflexion minimale, délais maximum et annulation sans réponse tardive ; 226 tests dédiés et de non-régression réussis.

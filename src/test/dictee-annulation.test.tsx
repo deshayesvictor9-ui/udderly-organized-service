@@ -1,0 +1,20 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { DicteeVocale } from "@/components/dictee-vocale";
+const mocks = vi.hoisted(() => ({ demarrer: vi.fn(), analyser: vi.fn() }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: () => vi.fn() }));
+vi.mock("@/lib/dictee.functions", () => ({ analyserAudioIntervention: vi.fn() }));
+vi.mock("@/lib/dictee", async (original) => ({ ...await original<typeof import("@/lib/dictee")>(), demarrerEnregistrement: mocks.demarrer, analyserDictee: mocks.analyser }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+it("annuler rend le bouton disponible et ne préremplit pas avec une réponse tardive", async () => {
+  let finir!: (v: unknown) => void;
+  mocks.demarrer.mockResolvedValue({ arreter: vi.fn().mockResolvedValue(new Blob(["audio"])), annuler: vi.fn() });
+  mocks.analyser.mockImplementation(() => new Promise((resolve) => { finir = resolve; }));
+  const onChamps = vi.fn(); render(<DicteeVocale onChamps={onChamps} />);
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Dicter le rapport" })); });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Arrêter et analyser" })); });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Annuler l’analyse" })); });
+  expect(screen.getByRole("button", { name: "Dicter le rapport" })).toBeEnabled();
+  await act(async () => { finir({ travaux: "ancien" }); });
+  expect(onChamps).not.toHaveBeenCalled();
+});

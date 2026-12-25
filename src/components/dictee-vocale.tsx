@@ -1,7 +1,7 @@
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, Mic, Square, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { analyserDictee, demarrerEnregistrement, ErreurDictee, MESSAGE_CONNEXION, type Enregistrement } from "@/lib/dictee";
+import { analyserDictee, attendreAnalyse, demarrerEnregistrement, ErreurDictee, MESSAGE_CONNEXION, type Enregistrement } from "@/lib/dictee";
 import { analyserAudioIntervention } from "@/lib/dictee.functions";
 import type { ChampsDictes } from "@/lib/traite";
 
@@ -17,9 +17,10 @@ export function DicteeVocale({ onChamps }: { onChamps: (champs: ChampsDictes) =>
   const [secondes, setSecondes] = useState(0);
   const [erreur, setErreur] = useState("");
   const enregistrement = useRef<Enregistrement | null>(null);
+  const analyse = useRef<AbortController | null>(null);
 
   // Coupe le micro si l'on quitte l'écran en cours de dictée.
-  useEffect(() => () => enregistrement.current?.annuler(), []);
+  useEffect(() => () => { enregistrement.current?.annuler(); analyse.current?.abort(); }, []);
 
   useEffect(() => {
     if (etat !== "ecoute") return;
@@ -44,12 +45,23 @@ export function DicteeVocale({ onChamps }: { onChamps: (champs: ChampsDictes) =>
     const enCours = enregistrement.current;
     if (!enCours) return;
     enregistrement.current = null;
+    const controle = new AbortController();
+    analyse.current = controle;
     setEtat("analyse");
     try {
-      onChamps(await analyserDictee(await enCours.arreter(), envoyer));
+      const champs = await attendreAnalyse(async () => analyserDictee(await enCours.arreter(), envoyer), controle.signal);
+      if (!controle.signal.aborted) onChamps(champs);
     } catch (e) {
-      setErreur(e instanceof ErreurDictee ? e.message : MESSAGE_CONNEXION);
+      if (!controle.signal.aborted) setErreur(e instanceof ErreurDictee ? e.message : MESSAGE_CONNEXION);
+    } finally {
+      if (analyse.current === controle) { analyse.current = null; setEtat("repos"); }
     }
+  }
+
+  function annulerAnalyse() {
+    analyse.current?.abort();
+    analyse.current = null;
+    setErreur("");
     setEtat("repos");
   }
 
@@ -89,6 +101,7 @@ export function DicteeVocale({ onChamps }: { onChamps: (champs: ChampsDictes) =>
           {etat === "analyse" ? "Analyse de la dictée…" : "Dicter le rapport"}
         </button>
       )}
+      {etat === "analyse" && <button type="button" className="tap-sm border-2 border-border bg-card text-foreground" onClick={annulerAnalyse}>Annuler l’analyse</button>}
       {erreur && (
         <p role="alert" className="flex items-start gap-1.5 rounded-lg border-2 border-destructive bg-destructive/10 px-2 py-1.5 text-sm font-semibold text-destructive">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
