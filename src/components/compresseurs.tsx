@@ -48,9 +48,10 @@ const TON_RESEAU: Record<EtatReseau, string> = {
   "en-ligne": "bg-primary-foreground/15 text-primary-foreground",
 };
 
-/** Badge d'état de l'en-tête : en ligne, hors ligne, actions en attente, synchronisé. Un appui relance l'envoi. */
+/** Badge d'état de l'en-tête : masqué en ligne, conserve les alertes et la relance d'envoi. */
 export function BadgeReseau({ complet }: { complet?: boolean }) {
   const { etat, enAttente, synchroniser } = useFileAttente();
+  if (etat === "en-ligne") return null;
   const n = enAttente.length;
   const Icone = etat === "hors-ligne" ? CloudOff : etat === "en-attente" ? RefreshCw : Wifi;
   const texte = n > 0 ? `${LIBELLE_RESEAU[etat]} · ${n}` : LIBELLE_RESEAU[etat];
