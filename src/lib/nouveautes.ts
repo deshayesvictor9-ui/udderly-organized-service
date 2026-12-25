@@ -6,17 +6,14 @@ import type { Role } from "@/lib/traite";
 // nouveautés de cette mise à jour, en phrases courtes pour le terrain.
 // L'annonce automatique montre seulement la dernière ; l'historique se consulte à la demande.
 export const MISE_A_JOUR = {
-  version: "2.9.3",
-  date: "2026-12-23",
+  version: "2.9.4",
+  date: "2026-12-25",
   titre: "mise à jour temps",
   // « Thème : détail » — le thème avant « : » est affiché en gras dans la fenêtre.
   points: [
-    "Menu : affichez, masquez et réorganisez vos onglets dans Paramètres → Mes onglets & menu.",
-    "Stock camion : suivez vos pièces à recevoir et votre stock personnel, avec confirmation avant réception.",
-    "Messages : vraies notifications, son et vibration, avec des interrupteurs pour les couper sur cet appareil.",
-    "Catalogue : import CSV / Excel avec aperçu, progression et bilan des articles créés, mis à jour ou ignorés.",
-    "Pièces : compteur total, recherche multi-mots et filtres fournisseur / en stock ; prix et stock concession uniquement dans le catalogue, si les colonnes sont disponibles.",
-    "Fermes : import CSV / Excel avec rapprochement, aperçu des changements et choix entre mise à jour des coordonnées ou complément des champs vides, sans effacer les données avec une cellule vide.",
+    "Dictée vocale : fonctionnelle et rapide comme une fusée.",
+    "Rapport par e-mail : envoi automatique à l’éleveur après validation de l’intervention.",
+    "Corrections de bugs : plus de fiabilité, sans changer vos habitudes d’utilisation.",
   ],
 } as const;
 
@@ -27,7 +24,7 @@ export function titreMiseAJour(role: Role): string {
 
 /** Dix mises à jour fonctionnelles, de la plus récente à la plus ancienne (sans inventer de versions historiques). */
 export const HISTORIQUE_MISES_A_JOUR = [
-  { titre: MISE_A_JOUR.titre, resume: "Ajouts du 23 décembre depuis 15 h (heure française) : menu personnalisable, stock camion, notifications des messages, imports du catalogue et des fermes, prix et stock concession dans le catalogue." },
+  { titre: MISE_A_JOUR.titre, resume: "Dictée vocale fonctionnelle et rapide comme une fusée, envoi automatique du rapport à l’éleveur après intervention et corrections de bugs." },
   { titre: "Brouillons et historique des nouveautés", resume: "Choix de garder ou supprimer le brouillon en quittant, et historique des nouveautés." },
   { titre: "Notifications push de la messagerie", resume: "Inscription de l’appareil, notifications en arrière-plan, diagnostic et bouton de test dans Paramètres." },
   { titre: "Modifier un dépannage", resume: "Un crayon pour compléter le texte d’une ligne de la Liste dépannage." },
