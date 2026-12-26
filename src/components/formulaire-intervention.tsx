@@ -11,6 +11,7 @@ import { SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { SelecteurPieces } from "@/components/pieces-intervention";
 import { BandeauTantQueTuYEs } from "@/components/tant-que-tu-y-es";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ChampHeure } from "@/components/champ-heure";
 import { cibleFerme, cleBrouillon as cle } from "@/lib/brouillon";
 import { garderPhotosBrouillon, lirePhotosBrouillon } from "@/lib/photos-brouillon";
 import { useHistoriqueDe, useStore } from "@/lib/store";
@@ -21,6 +22,8 @@ import {
   champsManquants,
   LIBELLE_CHAMP,
   sousGarantie,
+  astreinteAOuverture,
+  reconnaitreHeure,
   astreinteDetectee,
   brouillonEnAttente,
   aujourdhui,
@@ -86,7 +89,12 @@ type Brouillon = {
   rappelsFaits: string[];
   /** Formulaire ouvert depuis la Liste dépannage : le compte-rendu vient du texte de la ligne. */
   depuisListe?: boolean;
+  /** « Astreinte » cochée d'office à l'ouverture (week-end ou hors 8h–17h) ; faux dès que le technicien touche la case. */
+  astreintePrecochee?: boolean;
 };
+
+/** Nouvelle intervention : la case « Astreinte » suit le jour et l'heure d'ouverture, et reste modifiable à la main. */
+const precochage = (): Pick<Brouillon, "astreinte" | "astreintePrecochee"> => (astreinteAOuverture() ? { astreinte: true, astreintePrecochee: true } : { astreinte: null, astreintePrecochee: false });
 
 const VIDE: Brouillon = {
   type: "depannage",
@@ -111,7 +119,7 @@ const VIDE: Brouillon = {
   rappelsFaits: [],
 };
 
-const ID_CHAMP: Record<ChampObligatoire, string> = { clientPresent: "champ-client-present", ferme: "champ-equipement", equipement: "champ-equipement", date: "champ-date", technicien: "champ-technicien", temps: "champ-heures", compteRendu: "champ-compte-rendu" };
+const ID_CHAMP: Record<ChampObligatoire, string> = { clientPresent: "champ-client-present", ferme: "champ-equipement", equipement: "champ-equipement", date: "champ-date", technicien: "champ-technicien", temps: "champ-heures", heuresAstreinte: "champ-heure-debut", compteRendu: "champ-compte-rendu" };
 
 const LIBELLE = "flex min-w-0 flex-col gap-0.5 text-xs font-semibold text-muted-foreground";
 const SECTION = "text-xs font-bold uppercase tracking-wide text-muted-foreground";
@@ -172,11 +180,15 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   }, [photos, photosChargees, charge, cible]);
   // Reprise du brouillon enregistré sur l'appareil.
   useEffect(() => {
-    let depart: Brouillon = { ...VIDE, date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId };
+    let depart: Brouillon = { ...VIDE, ...precochage(), date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId };
     try {
       const brut = window.localStorage.getItem(cle(cible));
       if (brut) {
-        depart = { ...depart, ...(JSON.parse(brut) as Partial<Brouillon>) };
+        const garde = JSON.parse(brut) as Partial<Brouillon>;
+        // Un brouillon déjà commencé garde son réglage ; seule une fiche tout juste pré-remplie depuis la Liste dépannage
+        // (jamais ouverte) suit encore le jour et l'heure d'ouverture.
+        const jamaisOuvert = garde.depuisListe === true && garde.astreintePrecochee === undefined && garde.astreinte == null && !garde.heureDebut && !garde.heureFin;
+        depart = { ...depart, astreinte: null, astreintePrecochee: false, ...garde, ...(jamaisOuvert ? precochage() : {}) };
         // Les brouillons d'avant la base utilisaient un autre libellé interne.
         if (depart.type !== "depannage") depart.type = "preventif";
         if (!depart.technicien) depart.technicien = profil.nomComplet;
@@ -254,8 +266,9 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const visite = b.visite && b.visite >= 1 && b.visite <= VISITES_CYCLE ? b.visite : visiteProposee;
 
   // Astreinte : détectée d'après le jour (et les heures déjà saisies), mais le technicien garde la main sur l'interrupteur.
-  const debutSaisi = minutesDeHeure(b.heureDebut) !== null ? b.heureDebut : null;
-  const finSaisie = minutesDeHeure(b.heureFin) !== null ? b.heureFin : null;
+  // Les heures sont tapées au clavier : « 1830 » ou « 8h30 » valent 18:30 et 08:30, même avant d'avoir quitté le champ.
+  const debutSaisi = reconnaitreHeure(b.heureDebut);
+  const finSaisie = reconnaitreHeure(b.heureFin);
   const astreinteAuto = astreinteDetectee(jour, debutSaisi, finSaisie);
   const astreinte = b.astreinte ?? astreinteAuto;
   // Les heures de début et de fin ne servent qu'à l'astreinte : hors astreinte, elles ne sont ni affichées ni enregistrées.
@@ -292,7 +305,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     }
   }
 
-  const saisieObligatoire = { type: b.type, technicien: b.technicien, date: b.date, ferme: true, equipement: cochee, dureeMinutes: dureeRetenue ?? 0, heureDebut, heureFin, compteRendu: b.probleme, clientPresent: true };
+  const saisieObligatoire = { type: b.type, technicien: b.technicien, date: b.date, ferme: true, equipement: cochee, dureeMinutes: dureeRetenue ?? 0, heureDebut, heureFin, compteRendu: b.probleme, clientPresent: true, astreinte };
   // « Client présent » n'est pas un champ du formulaire : la question est posée après l'appui sur « Valider l'intervention ».
   // Le rouge disparaît dès que le champ est rempli, sans attendre une nouvelle validation.
   const invalide = (champ: ChampObligatoire) => manquants.includes(champ) && champsManquants(saisieObligatoire).includes(champ);
@@ -569,22 +582,27 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         <section className="panel flex flex-col gap-2 p-3" aria-label="Astreinte">
           <label className={"flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-lg border-2 px-2.5 py-1 text-sm font-bold " + (astreinte ? "border-warning bg-warning-soft text-warning-soft-foreground" : "border-border")}>
             Intervention en astreinte
-            <input type="checkbox" role="switch" className="size-6 shrink-0 cursor-pointer accent-primary" checked={astreinte} onChange={(e) => maj("astreinte", e.target.checked)} />
+            <input type="checkbox" role="switch" className="size-6 shrink-0 cursor-pointer accent-primary" checked={astreinte} onChange={(e) => setB((p) => ({ ...p, astreinte: e.target.checked, astreintePrecochee: false }))} />
           </label>
           {astreinte && (
             <>
               <div className="grid grid-cols-2 gap-2">
                 <label className={LIBELLE}>
                   Heure début
-                  <input type="time" className="field-sm text-foreground" value={b.heureDebut} onChange={(e) => maj("heureDebut", e.target.value)} />
+                  <ChampHeure id="champ-heure-debut" className="field-sm text-foreground" value={b.heureDebut} onChange={(h) => maj("heureDebut", h)} invalide={invalide("heuresAstreinte") && !debutSaisi} />
                 </label>
                 <label className={LIBELLE}>
                   Heure fin
-                  <input type="time" className="field-sm text-foreground" value={b.heureFin} onChange={(e) => maj("heureFin", e.target.value)} />
+                  <ChampHeure className="field-sm text-foreground" value={b.heureFin} onChange={(h) => maj("heureFin", h)} invalide={invalide("heuresAstreinte") && !finSaisie} />
                 </label>
               </div>
+              {invalide("heuresAstreinte") && (
+                <p role="alert" className="text-sm font-semibold text-destructive-text">
+                  Renseignez l'heure de début et l'heure de fin de l'astreinte (ex. 1830), ou décochez « Intervention en astreinte ».
+                </p>
+              )}
               <p className="text-xs leading-snug text-muted-foreground" role="status">
-                {b.astreinte === null && astreinteAuto ? "Coché automatiquement (week-end ou hors 8h–17h). " : ""}
+                {b.astreintePrecochee || (b.astreinte === null && astreinteAuto) ? "Coché automatiquement (week-end ou hors 8h–17h). " : ""}
                 {explicationAstreinte(portions, heureDebut, heureFin)}
               </p>
             </>
@@ -618,7 +636,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
           type="button"
           className="mb-16 min-h-10 w-full text-sm text-muted-foreground underline underline-offset-4"
           onClick={() => {
-            const vide = { ...VIDE, date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId, demande: crypto.randomUUID() };
+            const vide = { ...VIDE, ...precochage(), date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId, demande: crypto.randomUUID() };
             departInitial.current = JSON.stringify(vide);
             setB(vide);
             for (const p of photos) URL.revokeObjectURL(p.apercu);

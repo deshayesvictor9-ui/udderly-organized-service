@@ -46,6 +46,8 @@ import { FormulaireIntervention } from "@/components/formulaire-intervention";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 
 beforeEach(() => {
+  // Un mardi à midi (heure de Paris) : la case « Astreinte » n'est pas cochée d'office à l'ouverture.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T12:00:00+01:00") });
   window.localStorage.clear();
   etat.ajouter.mockReset().mockResolvedValue("intervention-1");
   etat.naviguer.mockReset();
@@ -59,7 +61,10 @@ beforeEach(() => {
   etat.rester.mockReset();
   HTMLElement.prototype.scrollIntoView = vi.fn();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("Choix du brouillon en quittant une intervention", () => {
   it("intercepte une vraie navigation, reprend le brouillon conservé puis le supprime à la sortie suivante", async () => {
@@ -300,5 +305,51 @@ describe("Heures de début et de fin : seulement pour l'astreinte", () => {
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Oui" }));
     await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(1));
     expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ astreinte: false, heureDebut: null, heureFin: null, dureeMinutes: 60, motifAstreinte: "Contrôle commun des robots" });
+  });
+});
+
+describe("Astreinte cochée d'office et heures obligatoires", () => {
+  it("coche la case à l'ouverture un samedi, exige les deux heures, puis enregistre les heures tapées au clavier", async () => {
+    vi.setSystemTime(new Date("2026-12-26T10:00:00+01:00"));
+    const { valider } = await formulairePret();
+    expect(screen.getByRole("switch", { name: "Intervention en astreinte" })).toBeChecked();
+    expect(screen.getByText(/Coché automatiquement/)).toBeInTheDocument();
+
+    completer(valider);
+    expect(await screen.findByText(/Renseignez l'heure de début et l'heure de fin de l'astreinte/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Heure début")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(etat.ajouter).not.toHaveBeenCalled();
+
+    const debut = screen.getByLabelText("Heure début");
+    const fin = screen.getByLabelText("Heure fin");
+    expect(debut).toHaveAttribute("type", "text");
+    fireEvent.change(debut, { target: { value: "1830" } });
+    expect(debut).toHaveValue("18:30");
+    fireEvent.change(fin, { target: { value: "25" } });
+    fireEvent.blur(fin);
+    expect(screen.getByText(/Heure impossible/)).toBeInTheDocument();
+    fireEvent.change(fin, { target: { value: "20" } });
+    fireEvent.blur(fin);
+    expect(fin).toHaveValue("20:00");
+
+    fireEvent.click(valider);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Oui" }));
+    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(1));
+    expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ astreinte: true, heureDebut: "18:30", heureFin: "20:00" });
+  });
+
+  it("coche un soir de semaine, et la case décochée à la main enregistre sans heures", async () => {
+    vi.setSystemTime(new Date("2026-12-22T17:00:00+01:00"));
+    const { valider } = await formulairePret();
+    const astreinte = screen.getByRole("switch", { name: "Intervention en astreinte" });
+    expect(astreinte).toBeChecked();
+    fireEvent.click(astreinte);
+    expect(astreinte).not.toBeChecked();
+
+    completer(valider);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Oui" }));
+    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(1));
+    expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ astreinte: false, heureDebut: null, heureFin: null });
   });
 });

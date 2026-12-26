@@ -1,3 +1,4 @@
+import { ChampHeure } from "@/components/champ-heure";
 import { Loader2, Pencil, ShieldCheck, X } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -22,6 +23,7 @@ import {
   tableRemplacements,
   nomEquipementDe,
   astreinteDetectee,
+  reconnaitreHeure,
   dureeHoraire,
   explicationAstreinte,
   formatDate,
@@ -121,8 +123,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   const premier = robots[0] ?? null;
   const depannage = s.type === "depannage";
   const maj = <K extends keyof Saisie>(champ: K, valeur: Saisie[K]) => setS((p) => ({ ...p, [champ]: valeur }));
-  const heureDebut = minutesDeHeure(s.heureDebut) !== null ? s.heureDebut : "";
-  const heureFin = minutesDeHeure(s.heureFin) !== null ? s.heureFin : "";
+  // Heures tapées au clavier : « 1830 » ou « 8h30 » valent 18:30 et 08:30.
+  const heureDebut = reconnaitreHeure(s.heureDebut) ?? "";
+  const heureFin = reconnaitreHeure(s.heureFin) ?? "";
   const dureeSaisie = (Number(s.heures) || 0) * 60 + (Number(s.minutes) || 0);
   // Durée gardée pour les deux types : celle d'un préventif n'est jamais effacée par une simple correction.
   const duree = dureeSaisie || (dureeHoraire(heureDebut || null, heureFin || null) ?? 0) || (depannage ? 0 : null);
@@ -172,6 +175,8 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
     heureFin: heureFin || null,
     compteRendu: s.compteRendu,
     clientPresent: sansReponse ? (s.clientPresent ?? false) : s.clientPresent,
+    // Heures d'astreinte obligatoires, sauf sur un ancien rapport déjà en astreinte sans heures, corrigé sans y toucher.
+    astreinte: astreinte && !(i.astreinte && !i.heureDebut && !i.heureFin && !s.heureDebut.trim() && !s.heureFin.trim()),
   });
   const invalide = (champ: ChampObligatoire) => signale && absents.includes(champ);
 
@@ -365,13 +370,18 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                   <div className="grid grid-cols-2 gap-2">
                     <label className={LIBELLE}>
                       Heure début
-                      <input type="time" className="field-sm text-foreground" value={s.heureDebut} onChange={(e) => maj("heureDebut", e.target.value)} />
+                      <ChampHeure id="modif-heuresAstreinte" className="field-sm text-foreground" value={s.heureDebut} onChange={(h) => maj("heureDebut", h)} invalide={invalide("heuresAstreinte") && !heureDebut} />
                     </label>
                     <label className={LIBELLE}>
                       Heure fin
-                      <input type="time" className="field-sm text-foreground" value={s.heureFin} onChange={(e) => maj("heureFin", e.target.value)} />
+                      <ChampHeure className="field-sm text-foreground" value={s.heureFin} onChange={(h) => maj("heureFin", h)} invalide={invalide("heuresAstreinte") && !heureFin} />
                     </label>
                   </div>
+                )}
+                {invalide("heuresAstreinte") && (
+                  <p role="alert" className="text-sm font-semibold text-destructive-text">
+                    Renseignez l'heure de début et l'heure de fin de l'astreinte (ex. 1830), ou décochez « Intervention en astreinte ».
+                  </p>
                 )}
                 {astreinte && (
                   <p className="text-sm font-semibold leading-snug" role="status">

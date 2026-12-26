@@ -492,8 +492,9 @@ export function mentionPresenceClient(present: boolean | null | undefined): stri
   return present ? "Le client était présent durant l'intervention." : "Le client n'était pas présent durant l'intervention.";
 }
 
-export type ChampObligatoire = "technicien" | "date" | "ferme" | "equipement" | "temps" | "compteRendu" | "clientPresent";
+export type ChampObligatoire = "technicien" | "date" | "ferme" | "equipement" | "temps" | "heuresAstreinte" | "compteRendu" | "clientPresent";
 export const LIBELLE_CHAMP: Record<ChampObligatoire, string> = {
+  heuresAstreinte: "Heures d'astreinte (début et fin)",
   technicien: "Technicien",
   date: "Date",
   ferme: "Ferme",
@@ -508,13 +509,14 @@ export const LIBELLE_CHAMP: Record<ChampObligatoire, string> = {
  * `equipement` : true dès qu'un robot ou « Autre (hors robot) » est choisi. Temps : une durée > 0 ou les deux horaires,
  * pour un dépannage seulement (un préventif occupe la journée : aucun temps demandé). Client présent : Oui ou Non.
  */
-export function champsManquants(s: { type: TypeIntervention; technicien: string; date: string; ferme: boolean; equipement: boolean; dureeMinutes: number; heureDebut: string | null; heureFin: string | null; compteRendu: string; clientPresent: boolean | null }): ChampObligatoire[] {
+export function champsManquants(s: { type: TypeIntervention; technicien: string; date: string; ferme: boolean; equipement: boolean; dureeMinutes: number; heureDebut: string | null; heureFin: string | null; compteRendu: string; clientPresent: boolean | null; /** Case « Astreinte » cochée : les heures de début et de fin deviennent obligatoires. */ astreinte?: boolean }): ChampObligatoire[] {
   const manquants: ChampObligatoire[] = [];
   if (!s.ferme) manquants.push("ferme");
   if (!s.equipement) manquants.push("equipement");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s.date)) manquants.push("date");
   if (!s.technicien.trim()) manquants.push("technicien");
   if (s.type === "depannage" && !(s.dureeMinutes > 0) && !(s.heureDebut && s.heureFin)) manquants.push("temps");
+  if (s.astreinte && !(minutesDeHeure(s.heureDebut) !== null && minutesDeHeure(s.heureFin) !== null)) manquants.push("heuresAstreinte");
   if (!s.compteRendu.trim()) manquants.push("compteRendu");
   if (s.clientPresent === null) manquants.push("clientPresent");
   return manquants;
@@ -1807,6 +1809,43 @@ export function astreinteDetectee(date: string, debut: string | null | undefined
   if (d !== null && (d < DEBUT_JOURNEE || d >= FIN_JOURNEE)) return true;
   if (f !== null && (f > FIN_JOURNEE || f < DEBUT_JOURNEE)) return true;
   return d !== null && f !== null && f < d;
+}
+
+/**
+ * Heure tapée au clavier, ramenée à HH:MM : « 830 » ou « 0830 » → 08:30, « 1830 » → 18:30, « 8h30 », « 8.30 »,
+ * « 8:30 » → 08:30, « 18 » ou « 18h » → 18:00, « 9 » → 09:00. null : vide ou heure impossible (25h, 8h75).
+ */
+export function reconnaitreHeure(saisie: string | null | undefined): string | null {
+  const t = (saisie ?? "").toLowerCase().replace(/\s+/g, "");
+  const separe = /^(\d{1,2})[h:.,](\d{0,2})$/.exec(t);
+  // Sans séparateur : 1 ou 2 chiffres sont des heures, 3 ou 4 chiffres finissent par les minutes.
+  const m = separe ? [separe[1], separe[2]] : /^\d{1,2}$/.test(t) ? [t, ""] : /^\d{3,4}$/.test(t) ? [t.slice(0, -2), t.slice(-2)] : null;
+  if (!m) return null;
+  const heures = Number(m[0]);
+  const minutes = Number(m[1] || 0);
+  if (heures > 23 || minutes > 59) return null;
+  return `${String(heures).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+/** Aide à la frappe : une saisie déjà complète (« 1830 », « 8h30 », « 18:30 ») est mise au format sans attendre. */
+export function heureComplete(saisie: string): string | null {
+  return /^\s*(\d{4}|\d{1,2}[hH:.,]\d{2})\s*$/.test(saisie) ? reconnaitreHeure(saisie) : null;
+}
+
+/** Jour et heure à Paris, quel que soit le fuseau de l'appareil ou du serveur. */
+export function momentParis(maintenant: Date = new Date()): { date: string; heure: string } {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(maintenant);
+  const lu = (type: string) => parts.find((x) => x.type === type)?.value ?? "";
+  return { date: `${lu("year")}-${lu("month")}-${lu("day")}`, heure: `${lu("hour")}:${lu("minute")}` };
+}
+
+/**
+ * Case « Astreinte » cochée d'office à l'ouverture d'une nouvelle intervention : samedi et dimanche toute la journée,
+ * du lundi au vendredi avant 08:00 ou à partir de 17:00 (heure de Paris). Le technicien peut toujours la décocher.
+ */
+export function astreinteAOuverture(maintenant: Date = new Date()): boolean {
+  const { date, heure } = momentParis(maintenant);
+  return astreinteDetectee(date, heure, null);
 }
 
 /** Une ligne à porter sur la feuille d'astreinte. Sans horaires, `debut` et `fin` sont vides. */
@@ -3297,6 +3336,9 @@ const MENU_VERROUILLES: readonly string[] = ["parametres", "super-admin"];
 /** Masqués tant que l'utilisateur ne les active pas lui-même dans Paramètres. */
 export const MENU_MASQUES_DEFAUT: readonly string[] = [];
 
+/** Ordre d'origine du menu d'un compte secrétariat ; ses autres onglets suivent, dans l'ordre habituel. */
+const MENU_SECRETARIAT: readonly OngletMenu[] = ["fermes", "secretariat", "preventifs", "compresseurs", "optitraite", "chronologie", "messages"];
+
 /** Ce qui est gardé en base : l'ordre choisi, les onglets masqués, et les onglets « masqués d'origine » activés. */
 export type NavPreferences = { ordre: string[]; masques: string[]; actifs: string[] };
 export type LigneMenu = { id: OngletMenu; label: string; visible: boolean; verrouille: boolean };
@@ -3305,7 +3347,19 @@ export type LigneMenu = { id: OngletMenu; label: string; visible: boolean; verro
 export function menuAutorise(p: CompteBarre): OngletMenu[] {
   const ids = ONGLETS_MENU.map((o) => o.id).filter((id) => (id !== "secretariat" || voitSecretariat(p)) && (id !== "stats" || estAdminConcession(p)) && (id !== "super-admin" || p.superAdmin));
   const secretaire = p.role === "secretaire" && !p.superAdmin;
-  return secretaire ? ["secretariat", ...ids.filter((id) => id !== "secretariat")] : ids;
+  return secretaire ? [...MENU_SECRETARIAT.filter((id) => ids.includes(id)), ...ids.filter((id) => !MENU_SECRETARIAT.includes(id))] : ids;
+}
+
+/**
+ * Barre du PC : nombre d'onglets (dans l'ordre) qui tiennent sur une ligne. S'ils ne tiennent pas tous, la place du
+ * bouton « Plus » est réservée et les suivants passent dans son menu déroulant.
+ */
+export function ongletsQuiTiennent(largeurs: readonly number[], largeurPlus: number, disponible: number, ecart = 0): number {
+  const total = (n: number) => largeurs.slice(0, n).reduce((somme, l) => somme + l, 0) + Math.max(0, n - 1) * ecart;
+  if (total(largeurs.length) <= disponible) return largeurs.length;
+  let n = largeurs.length - 1;
+  while (n > 0 && total(n) + ecart + largeurPlus > disponible) n--;
+  return n;
 }
 
 /** Lit ce qui vient de la base ou de l'appareil ; null : aucun réglage (menu d'origine). */

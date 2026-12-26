@@ -123,7 +123,7 @@ describe("Mes onglets & menu : règles", () => {
     // Stats et Super-Admin sont ignorés pour un technicien ; « Stock camion », absent de l'ancien réglage, se range après « Pièces à redonner ».
     expect(reglageMenu(ancien, tech).map((l) => l.id)).toEqual(["messages", "a-redonner", "stock-camion", "fermes", "preventifs", "a-faire", "compresseurs", "optitraite", "chronologie", "agenda", "astreinte", "parametres"]);
     expect(reglageMenu(null, tech).map((l) => l.id)).not.toContain("secretariat");
-    expect(reglageMenu(null, { role: "secretaire", superAdmin: false })[0]?.id).toBe("secretariat");
+    expect(reglageMenu(null, { role: "secretaire", superAdmin: false }).slice(0, 2).map((l) => l.id)).toEqual(["fermes", "secretariat"]);
     expect(reglageMenu(null, { role: "tech", superAdmin: true }).map((l) => l.id)).toEqual(expect.arrayContaining(["stats", "secretariat", "super-admin"]));
   });
 });

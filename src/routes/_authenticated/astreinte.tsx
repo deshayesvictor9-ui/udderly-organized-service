@@ -1,3 +1,4 @@
+import { ChampHeure } from "@/components/champ-heure";
 import { createFileRoute } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, FileDown, Mail, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
@@ -26,6 +27,7 @@ import {
   lienMailAstreinte,
   lignesAstreinte,
   minutesDeHeure,
+  reconnaitreHeure,
   nomJour,
   PERIODES_ASTREINTE,
   semaineDe,
@@ -74,8 +76,12 @@ function EditeurLigne({ ligne, dateParDefaut, techId, technicien, onFerme }: { l
     minutes: ligne && !(ligne.debut && ligne.fin) ? String(ligne.minutes) : "",
   });
   const [enCours, setEnCours] = useState(false);
-  const calculee = dureeHoraire(s.debut, s.fin);
-  const horairesIncomplets = (s.debut !== "") !== (s.fin !== "");
+  // Heures tapées au clavier : « 1830 » ou « 8h30 » valent 18:30 et 08:30.
+  const debut = reconnaitreHeure(s.debut) ?? "";
+  const fin = reconnaitreHeure(s.fin) ?? "";
+  const calculee = dureeHoraire(debut, fin);
+  // Une seule des deux heures, ou une heure impossible : rien n'est enregistré.
+  const horairesIncomplets = (debut !== "") !== (fin !== "") || (s.debut.trim() !== "" && !debut) || (s.fin.trim() !== "" && !fin);
   const liste = `fermes-astreinte-${ligne?.id ?? "nouvelle"}`;
 
   async function valider(e: FormEvent) {
@@ -88,8 +94,8 @@ function EditeurLigne({ ligne, dateParDefaut, techId, technicien, onFerme }: { l
         techId,
         technicien,
         date: s.date,
-        debut: minutesDeHeure(s.debut) !== null ? s.debut : "",
-        fin: minutesDeHeure(s.fin) !== null ? s.fin : "",
+        debut,
+        fin,
         ferme: s.ferme,
         motif: s.motif,
         periode: s.periode,
@@ -120,17 +126,17 @@ function EditeurLigne({ ligne, dateParDefaut, techId, technicien, onFerme }: { l
         </label>
         <label className={ETIQUETTE}>
           Heure début
-          <input type="time" className="field font-normal" value={s.debut} onChange={(e) => setS((p) => ({ ...p, debut: e.target.value }))} />
+          <ChampHeure className="field font-normal" value={s.debut} onChange={(h) => setS((p) => ({ ...p, debut: h }))} />
         </label>
         <label className={ETIQUETTE}>
           Heure fin
-          <input type="time" className="field font-normal" value={s.fin} onChange={(e) => setS((p) => ({ ...p, fin: e.target.value }))} />
+          <ChampHeure className="field font-normal" value={s.fin} onChange={(h) => setS((p) => ({ ...p, fin: h }))} />
         </label>
       </div>
       {calculee !== null ? (
         <p className="font-semibold" role="status">
           Durée : {formatDuree(calculee)}
-          {(minutesDeHeure(s.fin) ?? 0) < (minutesDeHeure(s.debut) ?? 0) && " (fin après minuit)"}
+          {(minutesDeHeure(fin) ?? 0) < (minutesDeHeure(debut) ?? 0) && " (fin après minuit)"}
         </p>
       ) : (
         <label className={ETIQUETTE}>
