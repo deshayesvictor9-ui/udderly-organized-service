@@ -58,13 +58,14 @@
 - [x] Dictée rapide : Flash-Lite, réflexion minimale, délais maximum et annulation sans réponse tardive ; 226 tests dédiés et de non-régression réussis.
 
 - [x] Correctifs ciblés du 26/12 : réseau faible et hors ligne, économie d'appels, suivi « Modifié après saisie », confirmations et nettoyages ; 373 tests réussis. Limite d'appels mails/dictée : refusée par le propriétaire.
-- [ ] (attend le propriétaire : colonne `interventions.modified_after_erp` à ajouter dans Supabase) Badge « Modifié après saisie » ; d'ici là le rapport repasse bien « À saisir ».
+- [x] Badge « Modifié après saisie » : colonne ajoutée dans la base
 
 - [x] Onglet Agenda (Mon agenda, Équipe, Astreintes) : roulement cyclique, remplacements, garde jour par jour, emplacement Alobees côté serveur ; tests du roulement.
-- [ ] (attend le propriétaire : script `agenda-astreinte.sql` à lancer dans Supabase) Activation du planning d'astreinte, puis vérification en étant connecté.
+- [ ] (connexion de test indisponible) Vérification du planning d'astreinte en étant connecté
 - [ ] (attend le propriétaire : clé et documentation de l'API Alobees) Lecture des interventions planifiées dans `alobees.server.ts`.
 - [x] Dictée fiabilisée (température 0, lexique métier, rien d'inventé) et temps passé séparé du travail effectué
 - [x] Stats : valeur en € HT des pièces posées par robot, accès restreint (admins, Super-Admin, techniciens autorisés), case « Voir valeur des pièces » dans Équipe
 - [x] Agenda → Astreintes : carte « Transfert d'appel » en un clic, prioritaire sur le planning pour le téléphone relais
-- [ ] (attend le script `valeur-pieces-transfert-appel.sql` lancé par l'utilisateur) Activer la case « Voir valeur des pièces » et le transfert d'appel manuel dans la base
-
+- [ ] (connexion de test indisponible) Vérification connectée de « Voir valeur des pièces » et du transfert d'appel
+- [x] Onglet Documents (manuels et schémas du stockage Cloudflare R2, recherche, dossiers, raccourcis SharePoint, dossier par concession) ; essayé avec un faux stockage local.
+- [ ] (attend le propriétaire : script `documents-r2.sql` à lancer dans Supabase et les 4 accès R2) Vérification avec le vrai stockage et un compte connecté.

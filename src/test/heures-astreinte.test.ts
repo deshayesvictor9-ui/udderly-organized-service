@@ -90,7 +90,7 @@ describe("menu du secrétariat et barre du PC", () => {
   it("ouvre le menu d'un compte secrétariat dans l'ordre demandé, les autres onglets à la suite", () => {
     const menu = menuAutorise(secretaire);
     expect(menu.slice(0, 7)).toEqual(["fermes", "secretariat", "preventifs", "compresseurs", "optitraite", "chronologie", "messages"]);
-    expect(menu.slice(7)).toEqual(["a-faire", "a-redonner", "stock-camion", "agenda", "astreinte", "parametres"]);
+    expect(menu.slice(7)).toEqual(["a-faire", "a-redonner", "stock-camion", "documents", "agenda", "astreinte", "parametres"]);
     expect(reglageMenu(null, secretaire).map((l) => l.id)).toEqual(menu);
   });
 

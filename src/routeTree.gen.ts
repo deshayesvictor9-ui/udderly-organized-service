@@ -18,6 +18,7 @@ import { Route as AuthenticatedAgendaRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedAstreinteRouteImport } from './routes/_authenticated/astreinte'
 import { Route as AuthenticatedChronologieRouteImport } from './routes/_authenticated/chronologie'
 import { Route as AuthenticatedCompresseursRouteImport } from './routes/_authenticated/compresseurs'
+import { Route as AuthenticatedDocumentsRouteImport } from './routes/_authenticated/documents'
 import { Route as AuthenticatedMessagesRouteImport } from './routes/_authenticated/messages'
 import { Route as AuthenticatedOptitraiteRouteImport } from './routes/_authenticated/optitraite'
 import { Route as AuthenticatedParametresRouteImport } from './routes/_authenticated/parametres'
@@ -81,6 +82,11 @@ const AuthenticatedCompresseursRoute =
     path: '/compresseurs',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedDocumentsRoute = AuthenticatedDocumentsRouteImport.update({
+  id: '/documents',
+  path: '/documents',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedMessagesRoute = AuthenticatedMessagesRouteImport.update({
   id: '/messages',
   path: '/messages',
@@ -179,6 +185,7 @@ export interface FileRoutesByFullPath {
   '/astreinte': typeof AuthenticatedAstreinteRoute
   '/chronologie': typeof AuthenticatedChronologieRoute
   '/compresseurs': typeof AuthenticatedCompresseursRoute
+  '/documents': typeof AuthenticatedDocumentsRoute
   '/messages': typeof AuthenticatedMessagesRoute
   '/optitraite': typeof AuthenticatedOptitraiteRoute
   '/parametres': typeof AuthenticatedParametresRoute
@@ -204,6 +211,7 @@ export interface FileRoutesByTo {
   '/astreinte': typeof AuthenticatedAstreinteRoute
   '/chronologie': typeof AuthenticatedChronologieRoute
   '/compresseurs': typeof AuthenticatedCompresseursRoute
+  '/documents': typeof AuthenticatedDocumentsRoute
   '/messages': typeof AuthenticatedMessagesRoute
   '/optitraite': typeof AuthenticatedOptitraiteRoute
   '/parametres': typeof AuthenticatedParametresRoute
@@ -232,6 +240,7 @@ export interface FileRoutesById {
   '/_authenticated/astreinte': typeof AuthenticatedAstreinteRoute
   '/_authenticated/chronologie': typeof AuthenticatedChronologieRoute
   '/_authenticated/compresseurs': typeof AuthenticatedCompresseursRoute
+  '/_authenticated/documents': typeof AuthenticatedDocumentsRoute
   '/_authenticated/messages': typeof AuthenticatedMessagesRoute
   '/_authenticated/optitraite': typeof AuthenticatedOptitraiteRoute
   '/_authenticated/parametres': typeof AuthenticatedParametresRoute
@@ -261,6 +270,7 @@ export interface FileRouteTypes {
     | '/astreinte'
     | '/chronologie'
     | '/compresseurs'
+    | '/documents'
     | '/messages'
     | '/optitraite'
     | '/parametres'
@@ -286,6 +296,7 @@ export interface FileRouteTypes {
     | '/astreinte'
     | '/chronologie'
     | '/compresseurs'
+    | '/documents'
     | '/messages'
     | '/optitraite'
     | '/parametres'
@@ -313,6 +324,7 @@ export interface FileRouteTypes {
     | '/_authenticated/astreinte'
     | '/_authenticated/chronologie'
     | '/_authenticated/compresseurs'
+    | '/_authenticated/documents'
     | '/_authenticated/messages'
     | '/_authenticated/optitraite'
     | '/_authenticated/parametres'
@@ -404,6 +416,13 @@ declare module '@tanstack/react-router' {
       path: '/compresseurs'
       fullPath: '/compresseurs'
       preLoaderRoute: typeof AuthenticatedCompresseursRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/documents': {
+      id: '/_authenticated/documents'
+      path: '/documents'
+      fullPath: '/documents'
+      preLoaderRoute: typeof AuthenticatedDocumentsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/messages': {
@@ -528,6 +547,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAstreinteRoute: typeof AuthenticatedAstreinteRoute
   AuthenticatedChronologieRoute: typeof AuthenticatedChronologieRoute
   AuthenticatedCompresseursRoute: typeof AuthenticatedCompresseursRoute
+  AuthenticatedDocumentsRoute: typeof AuthenticatedDocumentsRoute
   AuthenticatedMessagesRoute: typeof AuthenticatedMessagesRoute
   AuthenticatedOptitraiteRoute: typeof AuthenticatedOptitraiteRoute
   AuthenticatedParametresRoute: typeof AuthenticatedParametresRoute
@@ -550,6 +570,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAstreinteRoute: AuthenticatedAstreinteRoute,
   AuthenticatedChronologieRoute: AuthenticatedChronologieRoute,
   AuthenticatedCompresseursRoute: AuthenticatedCompresseursRoute,
+  AuthenticatedDocumentsRoute: AuthenticatedDocumentsRoute,
   AuthenticatedMessagesRoute: AuthenticatedMessagesRoute,
   AuthenticatedOptitraiteRoute: AuthenticatedOptitraiteRoute,
   AuthenticatedParametresRoute: AuthenticatedParametresRoute,

@@ -2,6 +2,7 @@ import { estAdminConcession } from "@/lib/traite";
 import { ImagePlus, Lock, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { DossierDocuments } from "@/components/parametres/dossier-documents";
 import { ImportFermes } from "@/components/parametres/import-fermes";
 import { peutImporterCatalogue } from "@/lib/catalogue-regles";
 import { imageEnPng } from "@/lib/images";
@@ -155,6 +156,7 @@ export function OngletConcession() {
           </button>
         )}
       </form>
+      {admin && <DossierDocuments />}
       {/* Admin, secrétariat et Super-Admin, jamais pendant la consultation d'une concession cliente. */}
       {peutImporterCatalogue(profil) && (
         <div className="panel p-4">
