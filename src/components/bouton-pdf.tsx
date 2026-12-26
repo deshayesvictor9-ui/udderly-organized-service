@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 const charger = () => import("@/lib/rapport-pdf");
 
-type Props = { intervention: Intervention; compact?: boolean; className?: string };
+type Props = { intervention: Intervention; compact?: boolean; className?: string; /** Fiche détaillée d'une intervention : la bibliothèque PDF et les photos sont préparées d'avance. */ fiche?: boolean };
 
 /** Données du rapport d'une intervention. Les notes entre techs n'y figurent jamais (voir donneesRapport). */
 function useDonneesRapport(intervention: Intervention): () => DonneesRapport {
@@ -23,19 +23,20 @@ function useDonneesRapport(intervention: Intervention): () => DonneesRapport {
 }
 
 /** Rapport PDF d'une intervention, avec le logo et les coordonnées de la concession. */
-export function BoutonPdf({ intervention, compact, className }: Props) {
+export function BoutonPdf({ intervention, compact, className, fiche }: Props) {
   const { logoUrl } = useStore();
   const donnees = useDonneesRapport(intervention);
   const [enCours, setEnCours] = useState(false);
 
-  // Préchargé dès l'affichage : au clic, le fichier part sans attente (exigé par les iPhone).
-  // Fiche détaillée : les photos du rapport sont lues d'avance elles aussi.
+  // Fiche détaillée seulement : la bibliothèque PDF et les photos sont lues d'avance, le fichier part sans attente (exigé par les iPhone).
+  // Dans les listes, rien n'est chargé avant que le doigt ne se pose sur le bouton.
   const chemins = intervention.photos;
   const clePhotos = chemins.join("|");
   useEffect(() => {
+    if (!fiche) return;
     void charger().catch(() => {});
-    if (!compact && chemins.length > 0) void photosDuRapport(chemins).catch(() => {});
-  }, [compact, clePhotos]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (chemins.length > 0) void photosDuRapport(chemins).catch(() => {});
+  }, [fiche, clePhotos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function generer() {
     setEnCours(true);
@@ -58,6 +59,7 @@ export function BoutonPdf({ intervention, compact, className }: Props) {
     <button
       type="button"
       onClick={() => void generer()}
+      onPointerDown={fiche ? undefined : () => void charger().catch(() => {})}
       disabled={enCours}
       aria-label={compact ? "Télécharger / Partager PDF" : undefined}
       title={compact ? "Télécharger / Partager PDF" : undefined}

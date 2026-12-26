@@ -169,6 +169,8 @@ async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteIn
           ...(p.is_warranty_auto ? { garantieAuto: true, posePrecedente: p.warranty_previous_date } : {}),
         })),
         saisiCodial: i.processed_erp,
+        // Colonne facultative : absente de la base, le badge « Modifié après saisie » ne s'affiche simplement pas.
+        ...((i as { modified_after_erp?: boolean | null }).modified_after_erp === true ? { modifieApresSaisie: true } : {}),
         numeroVisite: i.preventive_visit_number,
         photos: i.photo_urls,
         astreinte: i.is_on_call,
@@ -265,6 +267,8 @@ export type { SaisieIntervention } from "./traite";
 
 export async function marquerCodial(interventionId: string, saisi: boolean): Promise<void> {
   verifier(await supabase.from("interventions").update({ processed_erp: saisi }).eq("id", interventionId).select("id").single());
+  // Ressaisi : la marque « Modifié après saisie » est levée quand la base la porte (sans effet sinon).
+  if (saisi) await supabase.from("interventions").update({ modified_after_erp: false } as never).eq("id", interventionId).then(() => undefined, () => undefined);
 }
 
 /** Validation groupée : marque plusieurs rapports « saisis dans Codial » (par lots, pour garder des requêtes courtes). */

@@ -8,7 +8,7 @@ import { BoutonPdf } from "@/components/bouton-pdf";
 import { BadgeGarantie, GarantiePiece } from "@/components/garantie";
 import { PhotosIntervention } from "@/components/photos";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { aPieceMoinsUnAn, AUTRE_EQUIPEMENT, BADGE_PIECE_MOINS_UN_AN, robotDePiece, compteRendu, formatDate, formatDureeLisible, libelleIntervention, mentionPresenceClient, nombrePieces, textePiecesACommander, type LigneSecretariat } from "@/lib/traite";
+import { aPieceMoinsUnAn, aResaisir, AUTRE_EQUIPEMENT, BADGE_MODIFIE_APRES_SAISIE, BADGE_PIECE_MOINS_UN_AN, robotDePiece, compteRendu, formatDate, formatDureeLisible, libelleIntervention, mentionPresenceClient, nombrePieces, textePiecesACommander, type LigneSecretariat } from "@/lib/traite";
 
 const TITRE = "text-sm font-bold uppercase tracking-wide text-muted-foreground";
 
@@ -63,6 +63,7 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
                 <ActionCodial saisi={i.saisiCodial} onDemander={() => onDemanderCodial(l)} lectureSeule={lectureSeule} />
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {aResaisir(i) && <span className="inline-block whitespace-nowrap rounded-full bg-warning px-2 py-0.5 text-xs font-bold text-warning-foreground">{BADGE_MODIFIE_APRES_SAISIE}</span>}
                 <span className={"rounded-full px-3 py-0.5 text-sm font-bold " + (depannage ? "bg-action text-action-foreground" : "bg-primary text-primary-foreground")}>{libelleIntervention(i)}</span>
                 <BadgeAstreinte intervention={i} />
                 {l.garantie && <BadgeGarantie />}
@@ -170,7 +171,7 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
                 </button>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                <BoutonPdf intervention={i} />
+                <BoutonPdf intervention={i} fiche />
                 <button type="button" className="tap tap-outline w-full" onClick={onFermer}>
                   Fermer
                 </button>

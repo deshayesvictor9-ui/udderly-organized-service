@@ -15,6 +15,7 @@ import { cibleFerme, cleBrouillon as cle } from "@/lib/brouillon";
 import { garderPhotosBrouillon, lirePhotosBrouillon } from "@/lib/photos-brouillon";
 import { useHistoriqueDe, useStore } from "@/lib/store";
 import {
+  estPanneReseau,
   AUTRE_EQUIPEMENT,
   AUTRE_LIBELLE_MAX,
   champsManquants,
@@ -123,7 +124,7 @@ const SECTION = "text-xs font-bold uppercase tracking-wide text-muted-foreground
  * Le brouillon reste rattaché à la cible d'ouverture (robot ou ferme) et conserve toute la sélection sur l'appareil.
  */
 export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: string; equipementId: string | null }) {
-  const { equipements, fermes, ajouterIntervention, envoyerPhoto, profil, catalogue, rappels, marquerRappelFait } = useStore();
+  const { equipements, fermes, ajouterIntervention, envoyerPhoto, profil, catalogue, rappels, rappelsNonCharges, marquerRappelFait } = useStore();
   /** Cible du brouillon : l'équipement d'ouverture, ou la ferme pour « Autre (hors robot) ». */
   const cible = equipementId ?? cibleFerme(fermeId);
   // Champs obligatoires signalés en rouge après une tentative de validation.
@@ -361,9 +362,16 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         motifAstreinte: b.probleme.trim().slice(0, 200),
         demande: b.demande,
       });
-    } catch {
+    } catch (err) {
       setB({ ...brouillonEnvoi, nonEnvoye: true });
-      toast.error("Pas de réseau ? L'intervention n'a pas été envoyée. Votre brouillon est conservé, réessayez plus tard.");
+      // Le vrai motif : une panne de réseau, ou ce que le serveur a répondu (intervention créée mais pièces ou robots non enregistrés, refus…).
+      const motif = err instanceof Error ? err.message.trim() : "";
+      toast.error(
+        estPanneReseau(err, navigator.onLine) || !motif
+          ? "Pas de réseau ? L'intervention n'a pas été envoyée. Votre brouillon est conservé, réessayez plus tard."
+          : `L'envoi n'a pas abouti : ${motif}${/[.!?]$/.test(motif) ? "" : "."} Votre brouillon est conservé : réessayez, rien ne sera créé en double.`,
+        { duration: 12000 },
+      );
       setEnvoi(false);
       return;
     }
@@ -490,6 +498,11 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         </section>
 
         {/* 2. Ce qui était déjà à prévoir sur les robots de cette ferme. */}
+        {rappelsNonCharges && (
+          <p role="status" className="rounded-xl border-2 border-dashed border-warning p-3 text-sm font-semibold">
+            Rappels « À prévoir » : non chargés (réseau). Vérifiez la fiche du robot dès que la connexion revient.
+          </p>
+        )}
         <BandeauTantQueTuYEs rappels={aPenser} faits={b.rappelsFaits} onBasculer={basculerRappel} disabled={envoi || Boolean(profil.inspection)} />
 
         {/* 3. Le rapport. */}

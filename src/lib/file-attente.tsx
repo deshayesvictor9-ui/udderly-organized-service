@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { reglerCompresseur, reglerSecteur, validerCompresseur, type ResultatCompresseur } from "./compresseurs.functions";
-import { ESSAIS_MAX_FILE, etatReseau, lireFileAttente, type ActionFile, type EntreeFile, type EtatReseau } from "./traite";
+import { ESSAIS_MAX_FILE, estPanneReseau, etatReseau, lireFileAttente, type ActionFile, type EntreeFile, type EtatReseau } from "./traite";
 
 const cle = (userId: string) => `laitsfix:file-attente:${userId}`;
 
@@ -16,6 +16,10 @@ type Valeur = {
   soumettre: (action: ActionFile) => Promise<"envoye" | "en-attente">;
   /** Relance l'envoi de la file tout de suite. */
   synchroniser: () => void;
+  /** Remet une action en échec dans la file et relance l'envoi. */
+  reessayer: (id: string) => void;
+  /** Retire une action de la file : uniquement à la demande de l'utilisateur, jamais automatiquement. */
+  retirer: (id: string) => void;
 };
 
 const Contexte = createContext<Valeur | null>(null);
@@ -69,30 +73,38 @@ export function FileAttenteProvider({ userId, children }: { userId: string; chil
 
   const rafraichir = useCallback(() => qc.invalidateQueries({ queryKey: ["fermes", userId] }), [qc, userId]);
 
-  // Vide la file dans l'ordre. Un refus du serveur retire l'action ; une panne de réseau arrête l'envoi jusqu'au prochain essai.
+  // Vide la file dans l'ordre. Rien n'est jamais retiré automatiquement : une panne de réseau arrête l'envoi jusqu'au
+  // prochain essai (sans compter dans la limite) ; un refus ou des erreurs répétées du serveur laissent l'action
+  // « en échec » sur l'appareil, avec « Réessayer » et une suppression à la main.
   const synchroniser = useCallback(async () => {
-    if (envoiEnCours.current || fileRef.current.length === 0 || !navigator.onLine) return;
+    if (envoiEnCours.current || !fileRef.current.some((e) => !e.echec) || !navigator.onLine) return;
     envoiEnCours.current = true;
     let envoyees = 0;
+    const marquer = (id: string, suite: Partial<EntreeFile>) => ecrire(fileRef.current.map((e) => (e.id === id ? { ...e, ...suite } : e)));
     try {
-      while (fileRef.current.length > 0) {
-        const entree = fileRef.current[0];
+      for (;;) {
+        const entree = fileRef.current.find((e) => !e.echec);
         if (!entree) break;
         try {
           const r = await envoyer(entree.action);
-          ecrire(fileRef.current.filter((e) => e.id !== entree.id));
           if (r.ok) {
+            ecrire(fileRef.current.filter((e) => e.id !== entree.id));
             envoyees++;
             avertirHistorique(r);
-          } else toast.error(`Action en attente refusée : ${r.erreur}`);
-        } catch {
+          } else {
+            marquer(entree.id, { echec: r.erreur });
+            toast.error(`Action en attente refusée : ${r.erreur} Elle reste dans la liste : réessayez ou supprimez-la.`);
+          }
+        } catch (e) {
+          // Pas de réseau, ou requête jamais arrivée : on réessaiera plus tard, autant de fois qu'il faudra.
+          if (estPanneReseau(e, navigator.onLine)) break;
           const essais = entree.essais + 1;
           if (essais >= ESSAIS_MAX_FILE) {
-            ecrire(fileRef.current.filter((e) => e.id !== entree.id));
-            toast.error("Une action en attente n'a pas pu être envoyée après plusieurs essais : elle a été retirée, refaites-la.");
+            marquer(entree.id, { essais, echec: "Le serveur n'a pas accepté cette action après plusieurs essais." });
+            toast.error("Une action en attente n'a pas pu être envoyée après plusieurs essais. Elle reste dans la liste : réessayez ou supprimez-la.");
             continue;
           }
-          ecrire(fileRef.current.map((e) => (e.id === entree.id ? { ...e, essais } : e)));
+          marquer(entree.id, { essais });
           break;
         }
       }
@@ -107,6 +119,15 @@ export function FileAttenteProvider({ userId, children }: { userId: string; chil
       }
     }
   }, [envoyer, ecrire, rafraichir]);
+
+  const reessayer = useCallback(
+    (id: string) => {
+      ecrire(fileRef.current.map((e) => (e.id === id ? { id: e.id, creeLe: e.creeLe, essais: 0, action: e.action } : e)));
+      void synchroniser();
+    },
+    [ecrire, synchroniser],
+  );
+  const retirer = useCallback((id: string) => ecrire(fileRef.current.filter((e) => e.id !== id)), [ecrire]);
 
   // À l'ouverture : la file laissée sur l'appareil, puis un essai d'envoi ; ensuite à chaque retour du réseau et toutes les 30 s.
   useEffect(() => {
@@ -159,8 +180,8 @@ export function FileAttenteProvider({ userId, children }: { userId: string; chil
   );
 
   const valeur = useMemo<Valeur>(
-    () => ({ etat: etatReseau(enLigne, file.length, synchronise), enAttente: file, soumettre, synchroniser: () => void synchroniser() }),
-    [enLigne, file, synchronise, soumettre, synchroniser],
+    () => ({ etat: etatReseau(enLigne, file.length, synchronise), enAttente: file, soumettre, synchroniser: () => void synchroniser(), reessayer, retirer }),
+    [enLigne, file, synchronise, soumettre, synchroniser, reessayer, retirer],
   );
   return <Contexte.Provider value={valeur}>{children}</Contexte.Provider>;
 }

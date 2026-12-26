@@ -5,9 +5,9 @@ import { synchroniserEmprunts } from "./a-redonner.server";
 import { completerIntervention, nommerFermeAstreinte, poserDetailsPieces, type ResultatGarantie } from "./interventions.server";
 import { envoiDejaTraite, suivreIntervention } from "./stock-camion.server";
 import { retirerPhotos } from "./suppressions.server";
-import { AUTRE_EQUIPEMENT, AUTRE_LIBELLE_MAX, avecPresenceClient, lignesFeuilleAstreinte, lireEtatAcces, PHOTOS_MAX } from "./traite";
+import { AUTRE_EQUIPEMENT, AUTRE_LIBELLE_MAX, avecPresenceClient, lignesFeuilleAstreinte, lireEtatAcces, PHOTOS_MAX, separerPresenceClient, texteCompteRendu } from "./traite";
 
-export type ResultatModification = { ok: true; /** Faux : les pièces empruntées n'ont pas pu être notées dans « Pièces à redonner ». */ emprunts: boolean } | { ok: false; erreur: string };
+export type ResultatModification = { ok: true; /** Faux : les pièces empruntées n'ont pas pu être notées dans « Pièces à redonner ». */ emprunts: boolean; /** Le rapport était saisi dans Codial : il est repassé « À saisir ». */ aResaisir?: boolean } | { ok: false; erreur: string };
 const ECHEC = "La modification n'a pas pu être enregistrée. Réessayez.";
 const HEURE = z.string().regex(/^$|^([01][0-9]|2[0-3]):[0-5][0-9]$/);
 
@@ -67,7 +67,7 @@ export const modifierIntervention = createServerFn({ method: "POST" })
   .inputValidator((d) => saisie.parse(d))
   .handler(async ({ data, context }): Promise<ResultatModification> => {
     const [lue, acces] = await Promise.all([
-      context.supabase.from("interventions").select("id, tech_id, concession_id, equipement_id, ferme_id, date, duration_minutes, is_on_call, start_time, end_time, photo_urls").eq("id", data.id).maybeSingle(),
+      context.supabase.from("interventions").select("id, tech_id, concession_id, equipement_id, ferme_id, date, duration_minutes, is_on_call, start_time, end_time, photo_urls, processed_erp, problem_description, work_done, maintenance_remarks").eq("id", data.id).maybeSingle(),
       context.supabase.rpc("etat_acces"),
     ]);
     if (lue.error || !lue.data) return { ok: false, erreur: "Intervention introuvable dans votre concession." };
@@ -107,7 +107,8 @@ export const modifierIntervention = createServerFn({ method: "POST" })
       // Une pièce ne peut être rattachée qu'à un robot coché sur cette intervention.
       return { part_ref: p.reference, part_name: p.designation, quantity: p.quantite, to_reorder: p.aRecommander, under_warranty: p.sousGarantie, equipement_id: p.equipementId && ids.includes(p.equipementId) ? p.equipementId : null, is_warranty_auto: auto, warranty_previous_date: auto ? p.posePrecedente : null };
     });
-    if (existantes.data.map(clePiece).sort().join("|") !== voulues.map(clePiece).sort().join("|")) {
+    const piecesChangees = existantes.data.map(clePiece).sort().join("|") !== voulues.map(clePiece).sort().join("|");
+    if (piecesChangees) {
       const ajout = voulues.length > 0 ? await supabaseAdmin.from("intervention_parts").insert(voulues.map((p) => ({ ...p, intervention_id: data.id, concession_id: concessionId }))).select("id") : null;
       if (ajout?.error) {
         console.error("modifierIntervention (pièces):", ajout.error.message);
@@ -150,6 +151,27 @@ export const modifierIntervention = createServerFn({ method: "POST" })
       return { ok: false, erreur: ECHEC };
     }
 
+    // Déjà saisie dans Codial et modifiée sur le temps, les pièces ou le texte : elle repasse « À saisir » pour que le
+    // secrétariat la reprenne. La marque « Modifié après saisie » est facultative : sans sa colonne, seul l'état change.
+    const texteAvant = texteCompteRendu({ probleme: separerPresenceClient(avant.problem_description).texte, travaux: separerPresenceClient(avant.work_done).texte });
+    const heure = (h: string | null) => (h ?? "").slice(0, 5);
+    const contenuChange =
+      piecesChangees ||
+      texteAvant.trim() !== data.compteRendu.trim() ||
+      (depannage ? "" : data.remarques.trim()) !== avant.maintenance_remarks.trim() ||
+      (avant.duration_minutes ?? null) !== (duree ?? null) ||
+      heure(avant.start_time) !== heure(data.heureDebut) ||
+      heure(avant.end_time) !== heure(data.heureFin);
+    const aResaisir = avant.processed_erp && contenuChange;
+    if (aResaisir) {
+      const cible = () => supabaseAdmin.from("interventions");
+      const marque = await cible().update({ processed_erp: false, modified_after_erp: true } as never).eq("id", data.id).eq("concession_id", concessionId);
+      if (marque.error) {
+        const simple = await cible().update({ processed_erp: false }).eq("id", data.id).eq("concession_id", concessionId);
+        if (simple.error) console.error("modifierIntervention (retour à saisir):", simple.error.message);
+      }
+    }
+
     // 3. Astreinte et horaires : les lignes de la feuille d'astreinte ne sont recalculées que si quelque chose les touche.
     const horairesChanges = avant.is_on_call !== data.astreinte || (avant.start_time ?? "") !== data.heureDebut || (avant.end_time ?? "") !== data.heureFin;
     if (horairesChanges || (data.astreinte && (avant.date !== data.date || avant.duration_minutes !== duree))) {
@@ -167,7 +189,7 @@ export const modifierIntervention = createServerFn({ method: "POST" })
     const pretsNotes = data.emprunts === null || (await synchroniserEmprunts(context.supabase, context.userId, data.id, data.emprunts));
     // Suivi personnel « Pièces à recevoir » : une pièce « À commander » ajoutée crée la ligne manquante, sans doublon. Le camion n'est jamais débité ici.
     await suivreIntervention(context.supabase, context.userId, data.id, { pieces: data.pieces.map((p) => ({ reference: p.reference, designation: p.designation, quantite: p.quantite, aRecommander: p.aRecommander })), emprunts: [], deduire: false });
-    return { ok: true, emprunts: pretsNotes };
+    return { ok: true, emprunts: pretsNotes, ...(aResaisir ? { aResaisir: true } : {}) };
   });
 
 /**

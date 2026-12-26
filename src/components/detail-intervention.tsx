@@ -12,7 +12,7 @@ import { BoutonRapportClient } from "@/components/rapport-mail";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useStore } from "@/lib/store";
-import { AUTRE_EQUIPEMENT, compteRendu, mentionPresenceClient, fermeIdDe, nomEquipementDe, robotDePiece, robotsDe, formatDate, formatTemps, libelleIntervention, type Intervention } from "@/lib/traite";
+import { aResaisir, AUTRE_EQUIPEMENT, BADGE_MODIFIE_APRES_SAISIE, compteRendu, mentionPresenceClient, fermeIdDe, nomEquipementDe, robotDePiece, robotsDe, formatDate, formatTemps, libelleIntervention, type Intervention } from "@/lib/traite";
 
 function Bloc({ titre, children }: { titre: string; children: React.ReactNode }) {
   return (
@@ -71,6 +71,7 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                   <span className={"rounded-full border-2 px-3 py-0.5 text-sm font-bold " + (i.saisiCodial ? "border-border text-muted-foreground" : "border-warning text-foreground")}>
                     {i.saisiCodial ? "Saisi dans Codial" : "À saisir dans Codial"}
                   </span>
+                  {aResaisir(i) && <span className="rounded-full bg-warning px-3 py-0.5 text-sm font-bold text-warning-foreground">{BADGE_MODIFIE_APRES_SAISIE}</span>}
                 </div>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
                   <div>
@@ -125,7 +126,7 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                 </div>
                 <div className="mt-2 flex flex-col gap-2 border-t border-border pt-4">
                   <BoutonModifierIntervention intervention={i} />
-                  <BoutonPdf intervention={i} />
+                  <BoutonPdf intervention={i} fiche />
                   <BoutonRapportClient intervention={i} />
                   <BoutonMail intervention={i} />
                   <HorairesIntervention intervention={i} />

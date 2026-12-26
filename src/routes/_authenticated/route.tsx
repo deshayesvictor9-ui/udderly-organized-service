@@ -8,12 +8,13 @@ import { FenetreNouveautes } from "@/components/nouveautes";
 import { EnvoiRapportAuto } from "@/components/rapport-mail";
 import { BandeauSuperAdmin } from "@/components/super-admin/bandeau";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
-import { supabase } from "@/integrations/supabase/client";
 import { ARedonnerProvider } from "@/lib/a-redonner";
+import { definirCompteBrouillons } from "@/lib/brouillon";
 import { ChatProvider } from "@/lib/chat";
 import { FileAttenteProvider } from "@/lib/file-attente";
 import { MenuProvider, useMenu } from "@/lib/menu";
 import { PreferencesProvider } from "@/lib/preferences";
+import { compteSurAppareil } from "@/lib/session-locale";
 import { StockCamionProvider } from "@/lib/stock-camion";
 import { StoreProvider } from "@/lib/store";
 
@@ -22,9 +23,11 @@ import { StoreProvider } from "@/lib/store";
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async () => {
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) throw redirect({ to: "/auth" });
-    return { userId: data.user.id, email: data.user.email ?? "" };
+    // Lu sur l'appareil, sans appel réseau : hors ligne ou en réseau faible, personne n'est renvoyé à la connexion.
+    const compte = await compteSurAppareil();
+    if (!compte) throw redirect({ to: "/auth" });
+    await definirCompteBrouillons(compte.id).catch(() => undefined);
+    return { userId: compte.id, email: compte.email };
   },
   component: Espace,
 });

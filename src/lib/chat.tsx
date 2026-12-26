@@ -71,7 +71,7 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
   const marquerInvite = useServerFn(marquerInviteNotifications);
   const cle = useMemo(() => ["chat", userId, profil.concessionId] as const, [userId, profil.concessionId]);
   // Le signal temps réel rafraîchit la liste ; la relecture périodique rattrape un signal manqué (réseau coupé).
-  const chat = useQuery({ queryKey: cle, queryFn: () => charger({ data: { lus: lireLus(userId) } }), refetchInterval: 120_000 });
+  const chat = useQuery({ queryKey: cle, queryFn: () => charger({ data: { lus: lireLus(userId) } }), refetchInterval: 5 * 60_000 });
   const filActif = useRef<string | null>(null);
   const [notifications, setNotifications] = useState<EtatNotifications>("indisponible");
   const [inviteVisible, setInviteVisible] = useState(false);

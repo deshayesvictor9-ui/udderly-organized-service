@@ -21,7 +21,7 @@ export function useAFaire() {
   const lierServeur = useServerFn(lierFermeAFaire);
   const cle = useMemo(() => ["a-faire", profil.id, profil.concessionId] as const, [profil.id, profil.concessionId]);
   // Le signal temps réel rafraîchit la liste ; la relecture périodique rattrape un signal manqué (réseau coupé).
-  const liste = useQuery({ queryKey: cle, queryFn: () => charger(), refetchInterval: 60_000 });
+  const liste = useQuery({ queryKey: cle, queryFn: () => charger(), refetchInterval: 5 * 60_000 });
   const recu: EtatAFaire | undefined = liste.data;
   const donnees = recu && recu.etat === "ok" ? recu : undefined;
 

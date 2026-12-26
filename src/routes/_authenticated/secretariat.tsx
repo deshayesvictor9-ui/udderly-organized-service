@@ -35,6 +35,8 @@ import {
   situerIntervention,
   aPieceMoinsUnAn,
   BADGE_PIECE_MOINS_UN_AN,
+  aResaisir,
+  BADGE_MODIFIE_APRES_SAISIE,
 } from "@/lib/traite";
 
 const DESCRIPTION = "Toutes les interventions récentes à saisir dans Codial, avec les pièces à recommander.";
@@ -434,6 +436,7 @@ function Secretariat() {
                         <BadgeHistorique />
                       </span>
                     )}
+                    {aResaisir(i) && <span className="mt-1 block font-normal"><span className="inline-block whitespace-nowrap rounded-full bg-warning px-2 py-0.5 text-xs font-bold text-warning-foreground">{BADGE_MODIFIE_APRES_SAISIE}</span></span>}
                   </td>
                   <td className="px-3 py-3">{ferme}</td>
                   <td className="px-3 py-3">
@@ -488,6 +491,7 @@ function Secretariat() {
               {groupe && !i.saisiCodial && caseGroupe({ i, equipement, ferme, fermeId: "" })}
               <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
               {i.saisiCodial && <BadgeHistorique />}
+              {aResaisir(i) && <span className="inline-block whitespace-nowrap rounded-full bg-warning px-2 py-0.5 text-xs font-bold text-warning-foreground">{BADGE_MODIFIE_APRES_SAISIE}</span>}
               {!i.saisiCodial && (
                 <>
                   <BadgeAstreinte intervention={i} />

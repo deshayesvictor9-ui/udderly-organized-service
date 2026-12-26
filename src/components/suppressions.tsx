@@ -180,9 +180,12 @@ export function SupprimerFermeDialog({ open, onOpenChange, ferme, onSupprimee }:
 
 /** Bouton « Supprimer » d'une intervention : affiché seulement pour l'Admin et le Super-Admin, avec confirmation. */
 export function BoutonSupprimerIntervention({ intervention, equipementNom, className = "", onSupprimee }: { intervention: Intervention; equipementNom?: string; className?: string; /** Appelé une fois la suppression réussie (fermer un panneau, par exemple). */ onSupprimee?: () => void }) {
-  const { supprimerIntervention } = useStore();
+  const { supprimerIntervention, supprimerAstreinte, astreintes } = useStore();
   const droits = useDroitsSuppression();
   const [ouvert, setOuvert] = useState(false);
+  // La base garde les lignes de la feuille d'astreinte quand leur intervention disparaît : on le dit, et on propose de les retirer.
+  const lignesAstreinte = astreintes.filter((a) => a.interventionId === intervention.id);
+  const [retirerAstreinte, setRetirerAstreinte] = useState(true);
   if (!droits.intervention) return null;
   return (
     <>
@@ -196,8 +199,11 @@ export function BoutonSupprimerIntervention({ intervention, equipementNom, class
         titre="Supprimer cette intervention ?"
         libelle="Supprimer"
         onConfirmer={async () => {
+          const aRetirer = retirerAstreinte ? lignesAstreinte.map((a) => a.id) : [];
           await supprimerIntervention(intervention.id);
-          toast.success("Intervention supprimée");
+          const retraits = await Promise.allSettled(aRetirer.map((id) => supprimerAstreinte(id)));
+          if (retraits.some((r) => r.status === "rejected")) toast.warning("Intervention supprimée, mais sa ligne d'astreinte n'a pas pu être retirée : supprimez-la depuis la feuille d'astreinte.", { duration: 12000 });
+          else toast.success(aRetirer.length > 0 ? "Intervention et ligne d'astreinte supprimées" : "Intervention supprimée");
           onSupprimee?.();
         }}
       >
@@ -206,6 +212,18 @@ export function BoutonSupprimerIntervention({ intervention, equipementNom, class
           {equipementNom ? ` sur ${equipementNom}` : ""} ({intervention.technicien}).
         </p>
         <p>Le rapport, ses pièces et ses photos seront supprimés.</p>
+        {lignesAstreinte.length > 0 && (
+          <div className="flex flex-col gap-2 rounded-lg bg-background p-3 text-foreground">
+            <p>
+              Cette intervention figure sur la feuille d'astreinte ({lignesAstreinte.length} ligne{lignesAstreinte.length > 1 ? "s" : ""}
+              {lignesAstreinte.some((a) => a.envoyee) ? ", déjà envoyée au secrétariat" : ""}). Sans elle, la ligne resterait seule sur la feuille.
+            </p>
+            <label className="flex cursor-pointer items-center gap-3">
+              <input type="checkbox" className="size-6 shrink-0 accent-destructive" checked={retirerAstreinte} onChange={(e) => setRetirerAstreinte(e.target.checked)} />
+              <span>Retirer aussi {lignesAstreinte.length > 1 ? "ces lignes" : "cette ligne"} de la feuille d'astreinte</span>
+            </label>
+          </div>
+        )}
       </ConfirmationSuppression>
     </>
   );

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Check, ClipboardList, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -9,7 +10,8 @@ const ECHEC = "Enregistrement impossible. Vérifiez le réseau et réessayez.";
 
 /** Encart ambre "À prévoir prochaine visite" de la fiche équipement, avec ajout rapide d'un rappel. */
 export function EncartRappels({ equipementId }: { equipementId: string }) {
-  const { rappels, ajouterRappel, marquerRappelFait } = useStore();
+  const { rappels, rappelsNonCharges, ajouterRappel, marquerRappelFait } = useStore();
+  const qc = useQueryClient();
   const ouverts = rappels.filter((r) => r.equipementId === equipementId);
   const [saisie, setSaisie] = useState(false);
   const [texte, setTexte] = useState("");
@@ -75,6 +77,16 @@ export function EncartRappels({ equipementId }: { equipementId: string }) {
     </button>
   );
 
+  // Chargement échoué : « Non chargé », pour ne jamais laisser croire qu'il n'y a aucun rappel sur ce robot.
+  if (rappelsNonCharges)
+    return (
+      <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-dashed border-warning p-4 font-semibold">
+        <span>Rappels « À prévoir » : non chargés</span>
+        <button type="button" className="tap tap-outline min-h-11 px-4 text-base" onClick={() => void qc.invalidateQueries({ predicate: (q) => q.state.status === "error" })}>
+          Réessayer
+        </button>
+      </div>
+    );
   if (ouverts.length === 0) return <div className="mb-4">{boutonAjout || <div className="panel p-4">{formulaire}</div>}</div>;
 
   return (

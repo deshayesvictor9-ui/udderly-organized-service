@@ -1,0 +1,42 @@
+// Compte connecté lu SUR L'APPAREIL, sans appel réseau : une coupure ou un réseau faible ne déconnecte jamais.
+// Les données restent protégées par la base, qui vérifie le jeton à chaque requête.
+import { supabase } from "@/integrations/supabase/client";
+
+export type CompteLocal = { id: string; email: string };
+
+/** Lecture tolérante de la session gardée par Supabase (la forme a varié selon les versions). */
+export function compteDepuisSession(brut: string | null): CompteLocal | null {
+  try {
+    const lu: unknown = brut ? JSON.parse(brut) : null;
+    if (typeof lu !== "object" || lu === null) return null;
+    const session = "currentSession" in lu && typeof lu.currentSession === "object" && lu.currentSession !== null ? lu.currentSession : lu;
+    if (!("refresh_token" in session) || typeof session.refresh_token !== "string" || !session.refresh_token) return null;
+    const user = "user" in session ? session.user : null;
+    if (typeof user !== "object" || user === null || !("id" in user) || typeof user.id !== "string" || !user.id) return null;
+    return { id: user.id, email: "email" in user && typeof user.email === "string" ? user.email : "" };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Compte connecté sur cet appareil, ou null s'il n'y a aucune session. Jeton expiré et réseau coupé : Supabase ne
+ * peut pas le renouveler mais garde la session ; elle est alors relue telle quelle. Une session refusée par le
+ * serveur (compte supprimé, déconnexion ailleurs) est effacée par Supabase : il n'y a alors plus rien à relire.
+ */
+export async function compteSurAppareil(): Promise<CompteLocal | null> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.user) return { id: data.session.user.id, email: data.session.user.email ?? "" };
+  } catch {
+    // Réseau indisponible pendant le renouvellement : on relit la session gardée.
+  }
+  try {
+    const cle = (supabase.auth as unknown as { storageKey?: string }).storageKey;
+    const stockage = (supabase.auth as unknown as { storage?: { getItem: (k: string) => string | null | Promise<string | null> } }).storage;
+    if (!cle || !stockage) return null;
+    return compteDepuisSession(await stockage.getItem(cle));
+  } catch {
+    return null;
+  }
+}

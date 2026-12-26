@@ -10,6 +10,7 @@ import {
   echeanceCompresseur,
   formatDateCourte,
   INTERVALLE_COMPRESSEUR_MAX,
+  libelleActionFile,
   libellePeriodicite,
   LIBELLE_COMPRESSEUR,
   LIBELLE_RESEAU,
@@ -82,6 +83,40 @@ export function BandeReseau() {
     <button type="button" role="status" onClick={synchroniser} className={cn("block w-full px-4 py-1.5 text-center text-sm font-bold focus-visible:outline-3 focus-visible:outline-ring", TON_RESEAU[etat])}>
       {texte}
     </button>
+  );
+}
+
+/** Actions restées en échec sur l'appareil : jamais retirées d'elles-mêmes, à relancer ou à supprimer à la main. */
+export function ActionsEnEchec() {
+  const { enAttente, reessayer, retirer } = useFileAttente();
+  const { fermes } = useStore();
+  const echecs = enAttente.filter((e) => e.echec);
+  if (echecs.length === 0) return null;
+  return (
+    <ul aria-label="Actions non envoyées" className="flex flex-col gap-2 border-t border-border bg-background px-3 py-2 text-foreground">
+      {echecs.map((e) => (
+        <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border-2 border-destructive p-2 text-sm">
+          <span className="min-w-0">
+            <span className="block font-bold">{libelleActionFile(e.action, fermes.find((f) => f.id === e.action.fermeId)?.nom ?? "")}</span>
+            <span className="block text-destructive">Non envoyée : {e.echec}</span>
+          </span>
+          <span className="flex shrink-0 flex-col gap-1 sm:flex-row">
+            <button type="button" className="tap tap-outline min-h-11 px-3 text-sm" onClick={() => reessayer(e.id)}>
+              Réessayer
+            </button>
+            <button
+              type="button"
+              className="tap min-h-11 border-2 border-destructive px-3 text-sm text-destructive"
+              onClick={() => {
+                if (window.confirm("Supprimer cette action non envoyée ? Elle ne sera pas enregistrée.")) retirer(e.id);
+              }}
+            >
+              Supprimer
+            </button>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

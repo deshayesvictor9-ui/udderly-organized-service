@@ -14,11 +14,16 @@ import { enregistrerSuiviFerme as enregistrerSuiviServeur } from "./preventifs.f
 import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
+import { cleEnvoiPreventif, demandeEnvoiPreventif, oublierEnvoisPreventif } from "./envois-preventif";
 import { argumentsCreation, fusionnerRecherche, classerPieces, motsRecherche, RECHERCHE_PIECES_MIN, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 type Store = {
   profil: Profil;
+  /** Une relecture a échoué : l'écran garde les dernières données connues (bandeau « Données non à jour »). */
+  nonAJour: boolean;
+  /** Les rappels n'ont pas pu être chargés : afficher « Non chargé », jamais « aucun rappel ». */
+  rappelsNonCharges: boolean;
   fermes: Ferme[];
   equipements: Equipement[];
   /** Interventions chargées : les 12 derniers mois à l'ouverture (plus les rapports non saisis), tout l'historique après `chargerHistoriqueComplet`. */
@@ -128,6 +133,7 @@ function Etat({ children }: { children: ReactNode }) {
   );
 }
 
+const CACHE_LENT = 5 * 60_000;
 const EMPRUNT_NON_NOTE = "Intervention enregistrée, mais la pièce empruntée n'a pas pu être notée : ajoutez-la à la main dans « Pièces à redonner ».";
 
 // Toutes les données viennent de Supabase ; les écrans passent par useStore().
@@ -170,7 +176,9 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const pret = profil.data?.id === userId && !profil.data.suspendue;
   const concessionVue = profil.data?.concessionId ?? "";
   const enInspection = Boolean(profil.data?.inspection);
-  const fermes = useQuery({ queryKey: CLES.fermes, queryFn: donnees.chargerFermes, enabled: pret });
+  // Fermes et catalogue changent peu : gardés quelques minutes, ils ne sont pas relus à chaque retour sur l'application
+  // (chaque écriture les relit d'elle-même).
+  const fermes = useQuery({ queryKey: CLES.fermes, queryFn: donnees.chargerFermes, enabled: pret, staleTime: CACHE_LENT });
   const equipements = useQuery({ queryKey: CLES.equipements, queryFn: donnees.chargerEquipements, enabled: pret });
   // À l'ouverture : les 12 derniers mois seulement (léger sur téléphone) ; tout l'historique une fois demandé, relectures comprises.
   const debutRecent = useMemo(() => debutHistoriqueRecent(aujourdhui()), []);
@@ -200,7 +208,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   }, [qc, CLES]);
 
   // Le catalogue et le logo ne bloquent jamais l'application : sans eux, tout le reste fonctionne.
-  const catalogue = useQuery({ queryKey: CLES.catalogue, queryFn: donnees.chargerCatalogue, enabled: pret });
+  const catalogue = useQuery({ queryKey: CLES.catalogue, queryFn: donnees.chargerCatalogue, enabled: pret, staleTime: CACHE_LENT });
   const logoChemin = profil.data?.concession.logoChemin ?? "";
   const logo = useQuery({
     queryKey: [...CLES.logo, logoChemin],
@@ -535,6 +543,9 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       // Travaux, pièces hors kit et durée saisis dans « Marquer fait » : portés par le rapport du robot choisi (le premier à défaut).
       const cible = stations.find((e) => e.id === v.details?.equipementId) ?? stations[0];
       let garantieManquee = false;
+      // Un identifiant d'envoi par robot, le même d'une tentative à l'autre : après un échec partiel, rejouer
+      // « Marquer fait » retrouve les rapports déjà créés au lieu d'en ajouter.
+      const envois = stations.map((e) => cleEnvoiPreventif(userId, v.fermeId, v.date, v.kit, e.id));
       try {
         for (const e of stations) {
           const plus = e.id === cible?.id ? v.details : undefined;
@@ -560,13 +571,14 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
               heureDebut: null,
               heureFin: null,
               motifAstreinte: "",
-              demande: crypto.randomUUID(),
+              demande: demandeEnvoiPreventif(cleEnvoiPreventif(userId, v.fermeId, v.date, v.kit, e.id), () => crypto.randomUUID()),
             },
             // Compte-rendu rangé à sa place, ferme et durée enregistrées ; en cas d'échec le rapport reste lisible tel quel.
             { fermeId: v.fermeId, autreLibelle: "", dureeMinutes: plus?.dureeMinutes ?? null, equipementIds: [], autre: false },
           );
           if (!resultat.pieces.ok) garantieManquee = true;
         }
+        oublierEnvoisPreventif(envois);
         // Bien visible et durable : sans cette mention, des pièces à renvoyer au constructeur pourraient être jetées.
         if (garantieManquee)
           toast.error("Rapport créé, mais la mention « Garantie (à conserver) » n'a pas pu être enregistrée sur les pièces. Conservez-les et prévenez le secrétariat.", { duration: 15000 });
@@ -576,7 +588,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         await qc.invalidateQueries({ queryKey: CLES.interventions });
       }
     },
-    [qc, CLES, enInspection, ecrireSuivi, profil.data?.nomComplet, debutRecent, creerEtCompleter],
+    [qc, CLES, userId, enInspection, ecrireSuivi, profil.data?.nomComplet, debutRecent, creerEtCompleter],
   );
   const ajouterIntervention = useCallback(
     async (i: SaisieIntervention) => {
@@ -628,6 +640,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       const resultat = await modifierInter({ data: m });
       await Promise.all([qc.invalidateQueries({ queryKey: CLES.interventions }), qc.invalidateQueries({ queryKey: CLES.astreintes })]);
       if (!resultat.ok) throw new Error(resultat.erreur);
+      if (resultat.aResaisir) toast.info("Ce rapport était déjà saisi dans Codial : il repasse « À saisir » et le secrétariat est prévenu.", { duration: 10000 });
       if (!resultat.emprunts) toast.warning(EMPRUNT_NON_NOTE, { duration: 12000 });
       else if (m.emprunts) void qc.invalidateQueries({ queryKey: ["a-redonner"] });
       void qc.invalidateQueries({ queryKey: ["stock-camion"] });
@@ -676,6 +689,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [qc, CLES],
   );
 
+  const nonAJour = profil.isRefetchError || fermes.isRefetchError || equipements.isRefetchError || interventions.isRefetchError;
   const value = useMemo<Store | null>(
     () =>
       profil.data?.id === userId && fermes.data && equipements.data && interventions.data
@@ -709,6 +723,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             envoyerLogo,
             supprimerLogo,
             rappels: rappels.data ?? [],
+            rappelsNonCharges: rappels.data === undefined && rappels.isError,
+            nonAJour,
             ajouterRappel,
             marquerRappelFait,
             envoyerPhoto,
@@ -735,10 +751,12 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             validerPreventifFerme,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, importerFermes, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerArticles, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
+    [userId, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, importerFermes, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerArticles, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, rappels.isError, nonAJour, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
   );
 
-  if (profil.isError || fermes.isError || equipements.isError || interventions.isError) {
+  // Écran bloquant seulement au tout premier chargement, quand il n'y a rien à montrer. Une relecture qui échoue
+  // (réseau faible) laisse les données déjà affichées, avec le bandeau « Données non à jour ».
+  if (profil.isLoadingError || fermes.isLoadingError || equipements.isLoadingError || interventions.isLoadingError) {
     return (
       <Etat>
         <p role="alert" className="font-semibold">

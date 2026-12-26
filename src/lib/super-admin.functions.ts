@@ -146,25 +146,36 @@ export const modifierConcession = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-const DOSSIERS = ["concession-logos", "technical-docs", "intervention-photos"] as const;
+const DOSSIERS = ["concession-logos", "technical-docs", "intervention-photos", "chat-photos"] as const;
 
-/** Vide les dossiers de fichiers d'une concession (logo, PDF, photos) ; un échec est journalisé sans bloquer. */
-async function viderFichiers(admin: Client, concessionId: string) {
-  for (const dossier of DOSSIERS) {
-    for (let tour = 0; tour < 50; tour++) {
-      const fichiers = await admin.storage.from(dossier).list(concessionId, { limit: 1000 });
-      if (fichiers.error) {
-        console.error(`super-admin: fichiers ${dossier} non listés:`, fichiers.error.message);
-        break;
-      }
-      if (fichiers.data.length === 0) break;
-      const retrait = await admin.storage.from(dossier).remove(fichiers.data.map((f) => `${concessionId}/${f.name}`));
+/** Vide un dossier et ses sous-dossiers (les photos de la messagerie sont rangées par conversation). Faux au premier échec. */
+async function viderDossier(admin: Client, dossier: string, chemin: string, profondeur = 0): Promise<boolean> {
+  for (let tour = 0; tour < 50; tour++) {
+    const contenu = await admin.storage.from(dossier).list(chemin, { limit: 1000 });
+    if (contenu.error) {
+      console.error(`super-admin: fichiers ${dossier} non listés:`, contenu.error.message);
+      return false;
+    }
+    if (contenu.data.length === 0) return true;
+    // Une entrée sans identifiant est un sous-dossier : il est vidé d'abord, puis disparaît de la liste.
+    const sousDossiers = contenu.data.filter((f) => f.id === null);
+    const fichiers = contenu.data.filter((f) => f.id !== null);
+    if (sousDossiers.length > 0 && profondeur >= 6) return false;
+    for (const d of sousDossiers) if (!(await viderDossier(admin, dossier, `${chemin}/${d.name}`, profondeur + 1))) return false;
+    if (fichiers.length > 0) {
+      const retrait = await admin.storage.from(dossier).remove(fichiers.map((f) => `${chemin}/${f.name}`));
       if (retrait.error) {
         console.error(`super-admin: fichiers ${dossier} non supprimés:`, retrait.error.message);
-        break;
+        return false;
       }
-    }
+    } else if (sousDossiers.length === 0) return true;
   }
+  return true;
+}
+
+/** Vide les dossiers de fichiers d'une concession (logo, PDF, photos, photos de la messagerie) ; un échec est journalisé sans bloquer. */
+async function viderFichiers(admin: Client, concessionId: string) {
+  for (const dossier of DOSSIERS) await viderDossier(admin, dossier, concessionId);
 }
 
 /** Supprime définitivement une concession : ses comptes, toutes ses données et ses fichiers. Le nom exact est exigé. */

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { FileBarChart } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -16,11 +17,14 @@ export function BilanAnnuel({ ferme }: { ferme: Ferme }) {
 
   const ids = new Set(equipements.filter((e) => e.fermeId === ferme.id).map((e) => e.id));
   // Toutes les années de la ferme, archives de plus de 12 mois comprises.
-  const { interventions } = useHistoriqueDe([...ids], true, ferme.id);
+  // Si elles n'ont pas pu être lues, aucun PDF n'est produit : un bilan sans ses archives serait faux.
+  const { interventions, chargement, erreur } = useHistoriqueDe([...ids], true, ferme.id);
+  const qc = useQueryClient();
   const annees = [...new Set([courante, ...interventions.map((i) => Number(i.date.slice(0, 4)))])].filter((a) => a > 0).sort((a, b) => b - a);
   const nombre = interventions.filter((i) => i.date.startsWith(`${annee}-`)).length;
 
   async function generer() {
+    if (erreur || chargement) return;
     setEnCours(true);
     try {
       const { genererBilanPdf, nomFichierBilan } = await import("@/lib/bilan-pdf");
@@ -57,10 +61,19 @@ export function BilanAnnuel({ ferme }: { ferme: Ferme }) {
                 ))}
               </select>
             </label>
-            <p className="text-muted-foreground" role="status">
-              {nombre} intervention{nombre > 1 ? "s" : ""} en {annee}.
-            </p>
-            <button type="button" className="tap tap-action w-full" onClick={() => void generer()} disabled={enCours}>
+            {erreur ? (
+              <div role="alert" className="flex flex-col gap-2 rounded-xl border-2 border-destructive p-3 font-semibold">
+                <p>L'historique de cette ferme n'a pas pu être chargé en entier (réseau). Le bilan serait incomplet : il n'est pas créé.</p>
+                <button type="button" className="tap tap-outline w-full" onClick={() => void qc.invalidateQueries({ predicate: (q) => q.state.status === "error" })}>
+                  Réessayer le chargement
+                </button>
+              </div>
+            ) : (
+              <p className="text-muted-foreground" role="status">
+                {chargement ? "Chargement de l'historique…" : `${nombre} intervention${nombre > 1 ? "s" : ""} en ${annee}.`}
+              </p>
+            )}
+            <button type="button" className="tap tap-action w-full" onClick={() => void generer()} disabled={enCours || erreur || chargement}>
               {enCours ? "Création…" : "Télécharger / Partager le bilan"}
             </button>
           </div>

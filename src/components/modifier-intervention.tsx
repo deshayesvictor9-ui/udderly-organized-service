@@ -6,6 +6,7 @@ import { ChoixClientPresent } from "@/components/client-present";
 import { PhotosIntervention, SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { SelecteurPieces } from "@/components/pieces-intervention";
 import { useARedonner } from "@/lib/a-redonner";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useHistoriqueDe, useStore } from "@/lib/store";
 import {
@@ -102,6 +103,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   const [preparation, setPreparation] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [signale, setSignale] = useState(false);
+  // Saisie telle qu'à l'ouverture : sert à savoir si quelque chose a été modifié avant de fermer.
+  const [depart, setDepart] = useState("");
+  const [abandon, setAbandon] = useState(false);
   // Pièces empruntées à un collègue : relues à l'ouverture ; si la liste est indisponible, la modification n'y touche pas.
   const prets = useARedonner();
   const [pretsLus, setPretsLus] = useState(false);
@@ -128,8 +132,11 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   const sousGarantieConstructeur = robots.filter((e) => sousGarantie(e.miseEnRoute, s.date));
 
   function ouvrir() {
-    const depart = depuis(i);
-    setS(prets.disponible ? { ...depart, pieces: avecEmprunts(depart.pieces, prets.lignes.filter((l) => l.interventionId === i.id)) } : depart);
+    const base = depuis(i);
+    const initiale = prets.disponible ? { ...base, pieces: avecEmprunts(base.pieces, prets.lignes.filter((l) => l.interventionId === i.id)) } : base;
+    setS(initiale);
+    setDepart(JSON.stringify(initiale));
+    setAbandon(false);
     setPretsLus(prets.disponible);
     setNouvelles([]);
     setSignale(false);
@@ -138,7 +145,15 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   function fermer() {
     for (const p of nouvelles) URL.revokeObjectURL(p.apercu);
     setNouvelles([]);
+    setAbandon(false);
     setOuvert(false);
+  }
+  const modifie = nouvelles.length > 0 || JSON.stringify(s) !== depart;
+  /** Fermeture demandée (appui à côté, croix, Échap) : avec une saisie en cours, une confirmation évite de tout perdre. */
+  function demanderFermeture() {
+    if (envoi) return;
+    if (modifie) setAbandon(true);
+    else fermer();
   }
 
   // Mêmes champs obligatoires qu'à la création. Le temps passé n'est exigé que si le rapport en portait déjà un :
@@ -218,7 +233,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
         <Pencil className="size-6 shrink-0" aria-hidden />
         Modifier
       </button>
-      <Dialog open={ouvert} onOpenChange={(o) => (o ? setOuvert(true) : !envoi && fermer())}>
+      <Dialog open={ouvert} onOpenChange={(o) => (o ? setOuvert(true) : demanderFermeture())}>
         <DialogContent className="flex max-h-[94vh] flex-col gap-0 p-0 sm:max-w-2xl">
           <DialogHeader className="border-b border-border px-4 py-3 pr-12 text-left">
             <DialogTitle className="font-display text-xl">Modifier l'intervention</DialogTitle>
@@ -378,6 +393,20 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
           </form>
         </DialogContent>
       </Dialog>
+      <AlertDialog open={abandon} onOpenChange={setAbandon}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-display text-2xl">Fermer sans enregistrer ?</AlertDialogTitle>
+            <AlertDialogDescription className="text-base text-foreground">Vos modifications sur cette intervention ne sont pas enregistrées. Si vous fermez, elles seront perdues.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2">
+            <AlertDialogCancel className="tap tap-primary">Continuer la modification</AlertDialogCancel>
+            <AlertDialogAction className="tap bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={fermer}>
+              Fermer sans enregistrer
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

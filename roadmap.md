@@ -56,3 +56,6 @@
 - [ ] (connexion de test indisponible pour Supabase externe) Vérification sur téléphone connecté du choix à la sortie et de la fenêtre des dix dernières mises à jour ; parcours de conservation/reprise/suppression testé avec le vrai routeur.
 
 - [x] Dictée rapide : Flash-Lite, réflexion minimale, délais maximum et annulation sans réponse tardive ; 226 tests dédiés et de non-régression réussis.
+
+- [x] Correctifs ciblés du 26/12 : réseau faible et hors ligne, économie d'appels, suivi « Modifié après saisie », confirmations et nettoyages ; 373 tests réussis. Limite d'appels mails/dictée : refusée par le propriétaire.
+- [ ] (attend le propriétaire : colonne `interventions.modified_after_erp` à ajouter dans Supabase) Badge « Modifié après saisie » ; d'ici là le rapport repasse bien « À saisir ».

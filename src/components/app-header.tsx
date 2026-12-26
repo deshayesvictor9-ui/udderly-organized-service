@@ -1,8 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftRight, BarChart3, CalendarClock, Fan, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor, Truck, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { PastilleNonLus } from "@/components/chat";
-import { BadgeReseau, BandeReseau } from "@/components/compresseurs";
+import { ActionsEnEchec, BadgeReseau, BandeReseau } from "@/components/compresseurs";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { useARedonner } from "@/lib/a-redonner";
 import { useChat } from "@/lib/chat";
@@ -32,7 +33,8 @@ const LIENS = {
 
 export function AppHeader() {
   const [ouvert, setOuvert] = useState(false);
-  const { profil } = useStore();
+  const { profil, nonAJour } = useStore();
+  const qc = useQueryClient();
   const { totalNonLus } = useChat();
   // Pastille : messages non lus.
   const { aRendre } = useARedonner();
@@ -155,6 +157,13 @@ export function AppHeader() {
       <div className="xl:hidden">
         <BandeReseau />
       </div>
+      {/* Une relecture a échoué : l'écran garde les dernières données connues, signalées comme telles. */}
+      {nonAJour && (
+        <button type="button" role="status" onClick={() => void qc.invalidateQueries()} className="block w-full bg-warning px-4 py-1 text-center text-sm font-bold text-warning-foreground focus-visible:outline-3 focus-visible:outline-ring">
+          Données non à jour — appuyez pour réessayer
+        </button>
+      )}
+      <ActionsEnEchec />
     </header>
   );
 }

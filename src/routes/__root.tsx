@@ -138,14 +138,17 @@ function RootComponent() {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       // Changement de personne (y compris depuis un autre onglet) : on jette tout ce qui est en cache.
       const id = session?.user.id ?? null;
-      if (utilisateur.current !== undefined && utilisateur.current !== id) {
+      const change = utilisateur.current !== undefined && utilisateur.current !== id;
+      if (change) {
         void queryClient.cancelQueries();
         queryClient.clear();
       }
       utilisateur.current = id;
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+      // Revenir sur l'application redéclenche « SIGNED_IN » pour le même compte : rien n'est alors relu.
+      // La garde d'accès et les données ne repartent que pour un vrai changement de compte (ou du compte lui-même).
+      if (!change && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       void router.invalidate();
-      if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
+      if (change && id !== null) void queryClient.invalidateQueries();
     });
     return () => data.subscription.unsubscribe();
   }, [router, queryClient]);

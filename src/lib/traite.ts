@@ -377,6 +377,8 @@ export type Intervention = {
   remarques: string;
   pieces: Piece[];
   saisiCodial: boolean;
+  /** Modifiée par son auteur après la saisie Codial : repassée « À saisir », avec un badge pour le secrétariat. */
+  modifieApresSaisie?: boolean;
   /** Numéro de visite du cycle préventif (1 à 12) ; null pour un dépannage ou un ancien préventif. */
   numeroVisite: number | null;
   /** Emplacements des photos dans le dossier des photos (3 au plus). */
@@ -2477,7 +2479,21 @@ export type ActionFile =
   | { type: "compresseur-fait"; fermeId: string; date: string; notes: string }
   | { type: "compresseur-reglage"; fermeId: string; intervalle: number; notes: string; dernier: string | null }
   | { type: "secteur"; fermeId: string; secteur: string };
-export type EntreeFile = { id: string; creeLe: string; essais: number; action: ActionFile };
+export type EntreeFile = { id: string; creeLe: string; essais: number; action: ActionFile; /** Motif de l'échec : l'action reste sur l'appareil jusqu'à « Réessayer » ou une suppression à la main. */ echec?: string };
+
+/** Panne de réseau (appareil hors ligne, requête jamais arrivée ou restée sans réponse) plutôt qu'un refus du serveur. */
+export function estPanneReseau(erreur: unknown, enLigne = true): boolean {
+  if (!enLigne) return true;
+  if (erreur instanceof TypeError) return true;
+  const message = erreur instanceof Error ? erreur.message : typeof erreur === "string" ? erreur : "";
+  return /failed to fetch|fetch failed|networkerror|network request failed|load failed|timed out|timeout/i.test(message);
+}
+
+export const BADGE_MODIFIE_APRES_SAISIE = "Modifié après saisie";
+/** Badge du secrétariat : rapport déjà saisi dans Codial, modifié depuis et pas encore ressaisi. */
+export function aResaisir(i: Pick<Intervention, "saisiCodial" | "modifieApresSaisie">): boolean {
+  return i.modifieApresSaisie === true && !i.saisiCodial;
+}
 export const ESSAIS_MAX_FILE = 5;
 export type EtatReseau = "hors-ligne" | "en-attente" | "synchronise" | "en-ligne";
 export const LIBELLE_RESEAU: Record<EtatReseau, string> = { "hors-ligne": "Hors ligne", "en-attente": "En attente", synchronise: "Synchronisé", "en-ligne": "En ligne" };

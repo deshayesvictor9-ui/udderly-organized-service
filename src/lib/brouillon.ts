@@ -1,8 +1,45 @@
 // Brouillon d'intervention gardé sur l'appareil : un par équipement, et un par ferme pour « Autre (hors robot) ».
 import { aujourdhui, brouillonDepuisDepannage, brouillonEnAttente, type BrouillonEnAttente, type CopieIntervention } from "./traite";
 
+import { deplacerPhotosBrouillon } from "./photos-brouillon";
+
 const PREFIXE = "traitetrack:brouillon:";
-export const cleBrouillon = (equipementId: string) => `${PREFIXE}${equipementId}`;
+/** Compte connecté : chaque brouillon est rangé sous son identifiant, invisible d'un autre compte sur le même appareil. */
+let compte = "";
+const prefixeCompte = () => `${PREFIXE}${compte ? `${compte}:` : ""}`;
+export const cleBrouillon = (equipementId: string) => `${prefixeCompte()}${equipementId}`;
+
+/** Clé d'avant la séparation par compte : directement la cible (équipement, ou « ferme:… »). */
+const ANCIENNE_CIBLE = /^(ferme:)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * À appeler dès que le compte connecté est connu (garde d'accès). Les brouillons enregistrés avant la séparation
+ * par compte sont repris une seule fois, photos comprises, par le compte qui ouvre l'application.
+ */
+export async function definirCompteBrouillons(userId: string): Promise<void> {
+  if (compte === userId) return;
+  compte = userId;
+  const deplacements: Promise<void>[] = [];
+  try {
+    const anciennes: string[] = [];
+    for (let n = 0; n < window.localStorage.length; n++) {
+      const cle = window.localStorage.key(n);
+      if (cle?.startsWith(PREFIXE) && ANCIENNE_CIBLE.test(cle.slice(PREFIXE.length))) anciennes.push(cle);
+    }
+    for (const ancienne of anciennes) {
+      const nouvelle = cleBrouillon(ancienne.slice(PREFIXE.length));
+      const contenu = window.localStorage.getItem(ancienne);
+      if (contenu !== null && window.localStorage.getItem(nouvelle) === null) {
+        window.localStorage.setItem(nouvelle, contenu);
+        deplacements.push(deplacerPhotosBrouillon(ancienne, nouvelle));
+      }
+      window.localStorage.removeItem(ancienne);
+    }
+  } catch {
+    // Stockage indisponible : rien à reprendre.
+  }
+  await Promise.all(deplacements);
+}
 
 const CIBLE_FERME = "ferme:";
 /** Cible du brouillon « Autre (hors robot) » d'une ferme (à la place d'un identifiant d'équipement). */
@@ -60,15 +97,15 @@ export function deposerDepannage(cible: string, texte: string, technicien: strin
   }
 }
 
-/** Rapports restés sur cet appareil (saisie commencée ou envoi échoué), tous équipements confondus. */
+/** Rapports du compte connecté restés sur cet appareil (saisie commencée ou envoi échoué), tous équipements confondus. */
 export function listerBrouillons(): BrouillonEnAttente[] {
   const trouves: BrouillonEnAttente[] = [];
   try {
     for (let n = 0; n < window.localStorage.length; n++) {
       const cle = window.localStorage.key(n);
-      if (!cle?.startsWith(PREFIXE)) continue;
+      if (!cle?.startsWith(prefixeCompte())) continue;
       try {
-        const b = brouillonEnAttente(cle.slice(PREFIXE.length), JSON.parse(window.localStorage.getItem(cle) ?? "null"));
+        const b = brouillonEnAttente(cle.slice(prefixeCompte().length), JSON.parse(window.localStorage.getItem(cle) ?? "null"));
         if (b) trouves.push(b);
       } catch {
         // Brouillon illisible : ignoré.

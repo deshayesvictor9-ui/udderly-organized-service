@@ -46,3 +46,11 @@ export async function garderPhotosBrouillon(cle: string, photos: PhotoGardee[]):
     // Stockage indisponible : les photos restent à l'écran.
   }
 }
+
+/** Change la clé des photos d'un brouillon (reprise des brouillons d'avant la séparation par compte). */
+export async function deplacerPhotosBrouillon(ancienne: string, nouvelle: string): Promise<void> {
+  const photos = await lirePhotosBrouillon(ancienne);
+  if (photos.length === 0) return;
+  await garderPhotosBrouillon(nouvelle, photos);
+  await garderPhotosBrouillon(ancienne, []);
+}

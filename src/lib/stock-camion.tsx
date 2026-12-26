@@ -45,7 +45,7 @@ export function StockCamionProvider({ actif, children }: { actif: boolean; child
   const retirerServeur = useServerFn(retirerPieceCamion);
   const cle = useMemo(() => ["stock-camion", profil.id, profil.concessionId] as const, [profil.id, profil.concessionId]);
   // Le signal temps réel rafraîchit la liste ; la relecture périodique rattrape un signal manqué (réseau coupé).
-  const liste = useQuery({ queryKey: cle, queryFn: () => charger(), refetchInterval: 60_000, enabled: actif });
+  const liste = useQuery({ queryKey: cle, queryFn: () => charger(), refetchInterval: 5 * 60_000, enabled: actif });
   const recu: EtatStock | undefined = liste.data;
   const donnees = recu && recu.etat === "ok" ? recu : undefined;
 
