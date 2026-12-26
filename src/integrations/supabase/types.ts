@@ -966,6 +966,11 @@ export type Database = {
           relais_dernier_nom: string | null
           relais_dernier_numero: string | null
           relais_derniere_confirmation: string | null
+          transfert_jour: string | null
+          transfert_le: string | null
+          transfert_nom: string | null
+          transfert_par: string | null
+          transfert_user_id: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -975,6 +980,11 @@ export type Database = {
           relais_dernier_nom?: string | null
           relais_dernier_numero?: string | null
           relais_derniere_confirmation?: string | null
+          transfert_jour?: string | null
+          transfert_le?: string | null
+          transfert_nom?: string | null
+          transfert_par?: string | null
+          transfert_user_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -983,6 +993,11 @@ export type Database = {
           relais_dernier_nom?: string | null
           relais_dernier_numero?: string | null
           relais_derniere_confirmation?: string | null
+          transfert_jour?: string | null
+          transfert_le?: string | null
+          transfert_nom?: string | null
+          transfert_par?: string | null
+          transfert_user_id?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -1285,6 +1300,7 @@ export type Database = {
           notification_prompt_shown: boolean
           role: string | null
           telephone: string | null
+          voir_valeur_pieces: boolean
         }
         ComputedFields: never
         Insert: {
@@ -1297,6 +1313,7 @@ export type Database = {
           notification_prompt_shown?: boolean
           role?: string | null
           telephone?: string | null
+          voir_valeur_pieces?: boolean
         }
         Update: {
           concession_id?: string
@@ -1308,6 +1325,7 @@ export type Database = {
           notification_prompt_shown?: boolean
           role?: string | null
           telephone?: string | null
+          voir_valeur_pieces?: boolean
         }
         Relationships: [
           {
