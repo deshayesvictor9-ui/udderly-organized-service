@@ -560,6 +560,7 @@ export type Database = {
           id: string
           is_on_call: boolean
           maintenance_remarks: string
+          modified_after_erp: boolean
           other_equipment_label: string | null
           photo_urls: string[]
           preventive_visit_number: number | null
@@ -585,6 +586,7 @@ export type Database = {
           id?: string
           is_on_call?: boolean
           maintenance_remarks?: string
+          modified_after_erp?: boolean
           other_equipment_label?: string | null
           photo_urls?: string[]
           preventive_visit_number?: number | null
@@ -609,6 +611,7 @@ export type Database = {
           id?: string
           is_on_call?: boolean
           maintenance_remarks?: string
+          modified_after_erp?: boolean
           other_equipment_label?: string | null
           photo_urls?: string[]
           preventive_visit_number?: number | null
