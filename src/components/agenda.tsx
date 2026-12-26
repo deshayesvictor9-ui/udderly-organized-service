@@ -2,6 +2,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Lock, MoonStar, Pencil, Plus, 
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Page } from "@/components/page";
+import { CarteRelais } from "@/components/relais-astreinte";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAgenda, usePlanningAlobees } from "@/lib/agenda";
 import type { EtatAgenda } from "@/lib/agenda.functions";
@@ -393,6 +394,7 @@ function PlanningAstreintes({ donnees, depuis, regler }: { donnees: Donnees; dep
 
   return (
     <>
+      <CarteRelais />
       <section aria-label="Roulement" className="panel flex flex-col gap-2 p-3">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
           <h2 className="text-xl font-bold">Roulement{cycle.length > 0 && ` sur ${cycle.length} semaine${cycle.length > 1 ? "s" : ""}`}</h2>

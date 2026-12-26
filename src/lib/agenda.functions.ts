@@ -1,10 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { CYCLE_MAX, estLundi, NOM_MAX } from "./agenda-regles";
+import { CYCLE_MAX, estLundi, lundiDe, NOM_MAX } from "./agenda-regles";
 import { accesAgenda, attribuerJour, BaseAgendaAbsente, enregistrerRoulement, lireAgenda, remplacerSemaine, type AccesAgenda, type ContenuAgenda } from "./agenda.server";
 import { accesAFaire } from "./a-faire.server";
 import { alobeesConfigure, lirePlanningAlobees, type PlanningAlobees } from "./alobees.server";
+import { jourParis, rangDuJour } from "./relais-regles";
+import { prevenirRelais } from "./relais.server";
 
 export type EtatAgenda =
   | ({ etat: "ok"; ecriture: boolean; gestion: boolean; /** La clé Alobees est enregistrée côté serveur (jamais transmise). */ alobees: boolean } & ContenuAgenda)
@@ -65,22 +67,31 @@ async function ecrire(context: { supabase: Parameters<typeof accesAgenda>[0]; us
   }
 }
 
+/**
+ * Quand la garde d'aujourd'hui vient de changer, le téléphone relais d'astreinte est prévenu (s'il est réglé).
+ * L'enregistrement est déjà fait : un téléphone qui ne répond pas ne le fait jamais échouer.
+ */
+async function apresChangement(acces: AccesAgenda, fait: boolean | void, concerne: (aujourdhui: string) => boolean): Promise<boolean | void> {
+  if (fait !== false && concerne(jourParis())) await prevenirRelais(acces.concessionId);
+  return fait;
+}
+
 /** Roulement cyclique de la concession : administrateurs et secrétariat seulement. */
 export const definirRoulement = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ reference: lundi, creneaux: z.array(equipe).min(1).max(CYCLE_MAX) }).parse(d))
-  .handler(({ data, context }) => ecrire(context, true, (acces) => enregistrerRoulement(acces, data.reference, data.creneaux), INDISPONIBLE));
+  .handler(({ data, context }) => ecrire(context, true, (acces) => enregistrerRoulement(acces, data.reference, data.creneaux).then((r) => apresChangement(acces, r, () => true)), INDISPONIBLE));
 
 /** Remplacement exceptionnel de l'équipe d'une semaine (`techs` null : retour au roulement), sans décaler le cycle. */
 export const remplacerSemaineAstreinte = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ semaine: lundi, techs: equipe.nullable() }).parse(d))
-  .handler(({ data, context }) => ecrire(context, true, (acces) => remplacerSemaine(acces, data.semaine, data.techs), INDISPONIBLE));
+  .handler(({ data, context }) => ecrire(context, true, (acces) => remplacerSemaine(acces, data.semaine, data.techs).then((r) => apresChangement(acces, r, (jour) => lundiDe(jour) === data.semaine)), INDISPONIBLE));
 
 /** Garde d'un jour en binôme : Technicien 1, Technicien 2 ou « À définir » (null). */
 export const attribuerJourAstreinte = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ semaine: lundi, jour: z.number().int().min(0).max(6), garde: z.union([z.literal(1), z.literal(2), z.null()]) }).parse(d))
   .handler(({ data, context }) =>
-    ecrire(context, false, (acces) => attribuerJour(acces, data.semaine, data.jour, data.garde), "Seuls les deux techniciens de cette semaine et l'administration peuvent régler les jours de garde."),
+    ecrire(context, false, (acces) => attribuerJour(acces, data.semaine, data.jour, data.garde).then((r) => apresChangement(acces, r, (jour) => lundiDe(jour) === data.semaine && rangDuJour(jour) === data.jour)), "Seuls les deux techniciens de cette semaine et l'administration peuvent régler les jours de garde."),
   );

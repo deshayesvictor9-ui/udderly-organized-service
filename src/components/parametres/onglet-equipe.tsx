@@ -1,13 +1,14 @@
 import { estAdminConcession } from "@/lib/traite";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Building2, Copy, Eye, EyeOff, LogOut, Trash2, UserPlus, UserRound } from "lucide-react";
+import { Building2, Copy, Eye, EyeOff, LogOut, Phone, Trash2, UserPlus, UserRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { chargerEquipe } from "@/lib/donnees";
-import { ajouterMembre, changerRoleMembre, retirerMembre } from "@/lib/equipe.functions";
+import { ajouterMembre, changerRoleMembre, chargerTelephonesEquipe, definirTelephoneMembre, retirerMembre } from "@/lib/equipe.functions";
+import { nettoyerTelephone, telephoneValide } from "@/lib/relais-regles";
 import { useStore } from "@/lib/store";
 import { LIBELLE_ROLE, type Membre, type Role } from "@/lib/traite";
 
@@ -21,6 +22,38 @@ function messageEchec(e: unknown): string {
   return `Le serveur n'a pas répondu correctement : ${detail || "réseau indisponible"}`;
 }
 
+/** « Téléphone mobile » d'un membre, réglé par l'administrateur : sert au renvoi d'appels de l'astreinte. */
+function ChampTelephone({ membre, valeur, enregistrer }: { membre: Membre; valeur: string; enregistrer: (telephone: string) => Promise<boolean> }) {
+  const [saisie, setSaisie] = useState(valeur);
+  const [envoi, setEnvoi] = useState(false);
+  const propre = nettoyerTelephone(saisie);
+  const valide = telephoneValide(propre);
+  const id = `telephone-${membre.id}`;
+  async function valider(e: FormEvent) {
+    e.preventDefault();
+    if (!valide || envoi) return;
+    setEnvoi(true);
+    // Les espaces sont retirés à l'enregistrement : le champ montre ce qui est gardé.
+    if (await enregistrer(propre)) setSaisie(propre);
+    setEnvoi(false);
+  }
+  return (
+    <form onSubmit={(e) => void valider(e)} className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="flex items-center gap-1.5 text-sm font-semibold">
+        <Phone className="size-4" aria-hidden />
+        Téléphone mobile
+      </label>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+        <input id={id} type="tel" inputMode="tel" autoComplete="off" className="field font-normal" placeholder="0612345678" maxLength={30} value={saisie} onChange={(e) => setSaisie(e.target.value)} aria-invalid={!valide} />
+        <button type="submit" className="tap tap-outline px-4" disabled={!valide || envoi || propre === valeur}>
+          {envoi ? "Envoi…" : "Enregistrer"}
+        </button>
+      </div>
+      {!valide && <span className="text-sm text-destructive-text">Numéro invalide : par exemple 0612345678.</span>}
+    </form>
+  );
+}
+
 export function OngletEquipe({ email: emailCompte }: { email: string }) {
   const { profil } = useStore();
   const deconnexion = useDeconnexion();
@@ -29,6 +62,8 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
   const ajouter = useServerFn(ajouterMembre);
   const changerRole = useServerFn(changerRoleMembre);
   const retirer = useServerFn(retirerMembre);
+  const lireTelephones = useServerFn(chargerTelephonesEquipe);
+  const ecrireTelephone = useServerFn(definirTelephoneMembre);
   const [nomComplet, setNomComplet] = useState("");
   const [email, setEmail] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
@@ -38,6 +73,24 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
   const [aRetirer, setARetirer] = useState<Membre | null>(null);
   // Le Super-Admin n'est jamais bloqué, même avec un rôle de base technicien.
   const admin = estAdminConcession(profil);
+  const cleTelephones = ["equipe-telephones", profil.id, profil.concessionId];
+  const telephones = useQuery({ queryKey: cleTelephones, queryFn: () => lireTelephones(), enabled: admin });
+  const numeros = telephones.data?.ok && telephones.data.colonne ? telephones.data.telephones : null;
+  async function enregistrerTelephone(m: Membre, telephone: string): Promise<boolean> {
+    try {
+      const resultat = await ecrireTelephone({ data: { id: m.id, telephone } });
+      if (!resultat.ok) {
+        toast.error(resultat.erreur);
+        return false;
+      }
+      toast.success(telephone ? `Téléphone de ${m.nomComplet || "ce membre"} enregistré : ${telephone}` : `Téléphone de ${m.nomComplet || "ce membre"} retiré`);
+      await qc.invalidateQueries({ queryKey: cleTelephones });
+      return true;
+    } catch (e) {
+      toast.error(messageEchec(e));
+      return false;
+    }
+  }
   const rafraichir = () => qc.invalidateQueries({ queryKey: ["equipe", profil.id] });
   const echec = (message: string) => {
     setErreur(message);
@@ -131,6 +184,9 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
           L'équipe n'a pas pu être chargée.
         </p>
       )}
+      {admin && telephones.data?.ok && !telephones.data.colonne && (
+        <p className="panel mt-3 p-4 text-muted-foreground">Les numéros de téléphone mobile (renvoi d'appels de l'astreinte) ne sont pas encore activés dans la base.</p>
+      )}
       <ul className="mt-3 flex flex-col gap-3">
         {equipe.data?.map((m) => {
           const moi = m.id === profil.id;
@@ -173,6 +229,7 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
                   </button>
                 </div>
               )}
+              {admin && numeros && <ChampTelephone key={numeros[m.id] ?? ""} membre={m} valeur={numeros[m.id] ?? ""} enregistrer={(t) => enregistrerTelephone(m, t)} />}
             </li>
           );
         })}

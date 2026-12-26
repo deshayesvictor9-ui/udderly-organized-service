@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { creerCompteRattache, type Resultat } from "./equipe.server";
+import { nettoyerTelephone, telephoneValide } from "./relais-regles";
 
 const ROLES = z.enum(["tech", "secretaire", "admin"]);
 
@@ -83,4 +84,42 @@ export const retirerMembre = createServerFn({ method: "POST" })
       return { ok: false, erreur: `Le membre n'a pas pu être retiré : ${suppression.error.message}` };
     }
     return { ok: true };
+  });
+
+export type TelephonesEquipe = { ok: true; /** Faux tant que la colonne des numéros n'existe pas dans la base. */ colonne: boolean; telephones: Record<string, string> } | { ok: false; erreur: string };
+
+/** Numéros de téléphone mobile de l'équipe (utilisés par le relais d'astreinte) : lus par les administrateurs. */
+export const chargerTelephonesEquipe = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<TelephonesEquipe> => {
+    const appelant = await concessionAdmin(context.supabase, context.userId, "consulter les numéros");
+    if ("erreur" in appelant) return { ok: false, erreur: appelant.erreur };
+    try {
+      const { telephonesDe } = await import("./relais.server");
+      return { ok: true, ...(await telephonesDe(appelant.concessionId)) };
+    } catch {
+      return { ok: false, erreur: "Les numéros n'ont pas pu être chargés." };
+    }
+  });
+
+/** Téléphone mobile d'un membre de la concession de l'admin (le sien compris) ; espaces et points retirés, vide = retiré. */
+export const definirTelephoneMembre = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => cible.extend({ telephone: z.string().max(40) }).parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const appelant = await concessionAdmin(context.supabase, context.userId, "modifier les numéros");
+    if ("erreur" in appelant) return { ok: false, erreur: appelant.erreur };
+    const telephone = nettoyerTelephone(data.telephone);
+    if (!telephoneValide(telephone)) return { ok: false, erreur: "Numéro invalide : saisissez par exemple 0612345678." };
+    try {
+      const { BaseRelaisAbsente, ecrireTelephone } = await import("./relais.server");
+      try {
+        const fait = await ecrireTelephone(appelant.concessionId, data.id, telephone || null);
+        return fait ? { ok: true } : { ok: false, erreur: "Ce membre ne fait pas partie de votre concession." };
+      } catch (e) {
+        return { ok: false, erreur: e instanceof BaseRelaisAbsente ? "Les numéros de téléphone ne sont pas encore activés dans la base." : "Le numéro n'a pas pu être enregistré. Réessayez." };
+      }
+    } catch {
+      return { ok: false, erreur: "Le numéro n'a pas pu être enregistré. Réessayez." };
+    }
   });

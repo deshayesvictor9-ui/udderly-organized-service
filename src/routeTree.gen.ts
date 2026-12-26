@@ -26,8 +26,12 @@ import { Route as AuthenticatedSecretariatRouteImport } from './routes/_authenti
 import { Route as AuthenticatedStatsRouteImport } from './routes/_authenticated/stats'
 import { Route as AuthenticatedStockCamionRouteImport } from './routes/_authenticated/stock-camion'
 import { Route as AuthenticatedSuperAdminRouteImport } from './routes/_authenticated/super-admin'
+import { Route as ApiAstreinteRelaisRouteImport } from './routes/api/astreinte-relais'
+import { Route as ApiAstreinteRelaisAckRouteImport } from './routes/api/astreinte-relais-ack'
 import { Route as AuthenticatedEquipementsEquipementIdRouteImport } from './routes/_authenticated/equipements.$equipementId'
 import { Route as AuthenticatedFermesFermeIdRouteImport } from './routes/_authenticated/fermes.$fermeId'
+import { Route as ApiPublicAstreinteRelaisRouteImport } from './routes/api/public/astreinte-relais'
+import { Route as ApiPublicAstreinteRelaisAckRouteImport } from './routes/api/public/astreinte-relais-ack'
 import { Route as AuthenticatedEquipementsEquipementIdInterventionRouteImport } from './routes/_authenticated/equipements.$equipementId_.intervention'
 import { Route as AuthenticatedFermesFermeIdInterventionRouteImport } from './routes/_authenticated/fermes.$fermeId_.intervention'
 
@@ -119,6 +123,16 @@ const AuthenticatedSuperAdminRoute = AuthenticatedSuperAdminRouteImport.update({
   path: '/super-admin',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiAstreinteRelaisRoute = ApiAstreinteRelaisRouteImport.update({
+  id: '/api/astreinte-relais',
+  path: '/api/astreinte-relais',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAstreinteRelaisAckRoute = ApiAstreinteRelaisAckRouteImport.update({
+  id: '/api/astreinte-relais-ack',
+  path: '/api/astreinte-relais-ack',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedEquipementsEquipementIdRoute =
   AuthenticatedEquipementsEquipementIdRouteImport.update({
     id: '/equipements/$equipementId',
@@ -130,6 +144,18 @@ const AuthenticatedFermesFermeIdRoute =
     id: '/fermes/$fermeId',
     path: '/fermes/$fermeId',
     getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const ApiPublicAstreinteRelaisRoute =
+  ApiPublicAstreinteRelaisRouteImport.update({
+    id: '/api/public/astreinte-relais',
+    path: '/api/public/astreinte-relais',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicAstreinteRelaisAckRoute =
+  ApiPublicAstreinteRelaisAckRouteImport.update({
+    id: '/api/public/astreinte-relais-ack',
+    path: '/api/public/astreinte-relais-ack',
+    getParentRoute: () => rootRouteImport,
   } as any)
 const AuthenticatedEquipementsEquipementIdInterventionRoute =
   AuthenticatedEquipementsEquipementIdInterventionRouteImport.update({
@@ -161,8 +187,12 @@ export interface FileRoutesByFullPath {
   '/stats': typeof AuthenticatedStatsRoute
   '/stock-camion': typeof AuthenticatedStockCamionRoute
   '/super-admin': typeof AuthenticatedSuperAdminRoute
+  '/api/astreinte-relais': typeof ApiAstreinteRelaisRoute
+  '/api/astreinte-relais-ack': typeof ApiAstreinteRelaisAckRoute
   '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
+  '/api/public/astreinte-relais': typeof ApiPublicAstreinteRelaisRoute
+  '/api/public/astreinte-relais-ack': typeof ApiPublicAstreinteRelaisAckRoute
   '/equipements/$equipementId/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
   '/fermes/$fermeId/intervention': typeof AuthenticatedFermesFermeIdInterventionRoute
 }
@@ -182,9 +212,13 @@ export interface FileRoutesByTo {
   '/stats': typeof AuthenticatedStatsRoute
   '/stock-camion': typeof AuthenticatedStockCamionRoute
   '/super-admin': typeof AuthenticatedSuperAdminRoute
+  '/api/astreinte-relais': typeof ApiAstreinteRelaisRoute
+  '/api/astreinte-relais-ack': typeof ApiAstreinteRelaisAckRoute
   '/': typeof AuthenticatedIndexRoute
   '/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
+  '/api/public/astreinte-relais': typeof ApiPublicAstreinteRelaisRoute
+  '/api/public/astreinte-relais-ack': typeof ApiPublicAstreinteRelaisAckRoute
   '/equipements/$equipementId/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
   '/fermes/$fermeId/intervention': typeof AuthenticatedFermesFermeIdInterventionRoute
 }
@@ -206,9 +240,13 @@ export interface FileRoutesById {
   '/_authenticated/stats': typeof AuthenticatedStatsRoute
   '/_authenticated/stock-camion': typeof AuthenticatedStockCamionRoute
   '/_authenticated/super-admin': typeof AuthenticatedSuperAdminRoute
+  '/api/astreinte-relais': typeof ApiAstreinteRelaisRoute
+  '/api/astreinte-relais-ack': typeof ApiAstreinteRelaisAckRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/equipements/$equipementId': typeof AuthenticatedEquipementsEquipementIdRoute
   '/_authenticated/fermes/$fermeId': typeof AuthenticatedFermesFermeIdRoute
+  '/api/public/astreinte-relais': typeof ApiPublicAstreinteRelaisRoute
+  '/api/public/astreinte-relais-ack': typeof ApiPublicAstreinteRelaisAckRoute
   '/_authenticated/equipements/$equipementId_/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
   '/_authenticated/fermes/$fermeId_/intervention': typeof AuthenticatedFermesFermeIdInterventionRoute
 }
@@ -231,8 +269,12 @@ export interface FileRouteTypes {
     | '/stats'
     | '/stock-camion'
     | '/super-admin'
+    | '/api/astreinte-relais'
+    | '/api/astreinte-relais-ack'
     | '/equipements/$equipementId'
     | '/fermes/$fermeId'
+    | '/api/public/astreinte-relais'
+    | '/api/public/astreinte-relais-ack'
     | '/equipements/$equipementId/intervention'
     | '/fermes/$fermeId/intervention'
   fileRoutesByTo: FileRoutesByTo
@@ -252,9 +294,13 @@ export interface FileRouteTypes {
     | '/stats'
     | '/stock-camion'
     | '/super-admin'
+    | '/api/astreinte-relais'
+    | '/api/astreinte-relais-ack'
     | '/'
     | '/equipements/$equipementId'
     | '/fermes/$fermeId'
+    | '/api/public/astreinte-relais'
+    | '/api/public/astreinte-relais-ack'
     | '/equipements/$equipementId/intervention'
     | '/fermes/$fermeId/intervention'
   id:
@@ -275,9 +321,13 @@ export interface FileRouteTypes {
     | '/_authenticated/stats'
     | '/_authenticated/stock-camion'
     | '/_authenticated/super-admin'
+    | '/api/astreinte-relais'
+    | '/api/astreinte-relais-ack'
     | '/_authenticated/'
     | '/_authenticated/equipements/$equipementId'
     | '/_authenticated/fermes/$fermeId'
+    | '/api/public/astreinte-relais'
+    | '/api/public/astreinte-relais-ack'
     | '/_authenticated/equipements/$equipementId_/intervention'
     | '/_authenticated/fermes/$fermeId_/intervention'
   fileRoutesById: FileRoutesById
@@ -285,6 +335,10 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ApiAstreinteRelaisRoute: typeof ApiAstreinteRelaisRoute
+  ApiAstreinteRelaisAckRoute: typeof ApiAstreinteRelaisAckRoute
+  ApiPublicAstreinteRelaisRoute: typeof ApiPublicAstreinteRelaisRoute
+  ApiPublicAstreinteRelaisAckRoute: typeof ApiPublicAstreinteRelaisAckRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -408,6 +462,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSuperAdminRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/astreinte-relais': {
+      id: '/api/astreinte-relais'
+      path: '/api/astreinte-relais'
+      fullPath: '/api/astreinte-relais'
+      preLoaderRoute: typeof ApiAstreinteRelaisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/astreinte-relais-ack': {
+      id: '/api/astreinte-relais-ack'
+      path: '/api/astreinte-relais-ack'
+      fullPath: '/api/astreinte-relais-ack'
+      preLoaderRoute: typeof ApiAstreinteRelaisAckRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/equipements/$equipementId': {
       id: '/_authenticated/equipements/$equipementId'
       path: '/equipements/$equipementId'
@@ -421,6 +489,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/fermes/$fermeId'
       preLoaderRoute: typeof AuthenticatedFermesFermeIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/public/astreinte-relais': {
+      id: '/api/public/astreinte-relais'
+      path: '/api/public/astreinte-relais'
+      fullPath: '/api/public/astreinte-relais'
+      preLoaderRoute: typeof ApiPublicAstreinteRelaisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/astreinte-relais-ack': {
+      id: '/api/public/astreinte-relais-ack'
+      path: '/api/public/astreinte-relais-ack'
+      fullPath: '/api/public/astreinte-relais-ack'
+      preLoaderRoute: typeof ApiPublicAstreinteRelaisAckRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_authenticated/equipements/$equipementId_/intervention': {
       id: '/_authenticated/equipements/$equipementId_/intervention'
@@ -492,6 +574,10 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ApiAstreinteRelaisRoute: ApiAstreinteRelaisRoute,
+  ApiAstreinteRelaisAckRoute: ApiAstreinteRelaisAckRoute,
+  ApiPublicAstreinteRelaisRoute: ApiPublicAstreinteRelaisRoute,
+  ApiPublicAstreinteRelaisAckRoute: ApiPublicAstreinteRelaisAckRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

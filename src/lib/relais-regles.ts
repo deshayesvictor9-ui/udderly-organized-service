@@ -1,0 +1,82 @@
+// Règles du relais téléphonique d'astreinte (téléphone Android + MacroDroid) : qui est de garde aujourd'hui,
+// numéro à renvoyer, voyant de la carte « Relais téléphonique ». Rien ici ne touche au réseau ni à la base.
+import { lundiDe, personneDuJour, semaineAstreinte, type Creneau, type Personne, type Surcharge } from "./agenda-regles";
+import { jourSemaine } from "./traite";
+
+/** Réponse lue par MacroDroid. `a_definir` vrai : ne rien changer au renvoi en place. */
+export type ReponseRelais = { telephone: string; nom: string; date: string; a_definir: boolean };
+export type VoyantRelais = "attente" | "vert" | "orange";
+
+/** Au-delà de ce délai sans confirmation du téléphone relais, le voyant passe à l'orange. */
+export const DELAI_CONFIRMATION_MS = 2 * 60 * 60 * 1000;
+export const TELEPHONE_MAX = 16;
+
+/** Date du jour à Paris (« 2026-12-26 »), quel que soit le fuseau du serveur. */
+export function jourParis(maintenant: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(maintenant);
+}
+
+/** 0 = lundi … 6 = dimanche. */
+export const rangDuJour = (date: string): number => (jourSemaine(date) + 6) % 7;
+
+/** « 06 12 34 56 78 » ou « 06.12.34.56.78 » → « 0612345678 » ; le « + » de tête est gardé. */
+export function nettoyerTelephone(brut: string): string {
+  const t = brut.trim();
+  return (t.startsWith("+") ? "+" : "") + t.replace(/\D/g, "");
+}
+/** Vide (numéro retiré) ou 6 à 15 chiffres, avec ou sans « + ». */
+export const telephoneValide = (propre: string): boolean => propre === "" || /^\+?\d{6,15}$/.test(propre);
+
+/** Technicien de garde ce jour-là, d'après le roulement, le remplacement de la semaine et la garde du jour en binôme. */
+export function gardeDuJour(date: string, creneaux: readonly Creneau[], surcharges: readonly Surcharge[]): Personne | null {
+  return personneDuJour(semaineAstreinte(lundiDe(date), creneaux, surcharges), rangDuJour(date));
+}
+
+/** « Victor Deshayes » → « Victor D » ; « Aurélien Leroy (Junior) » → « Aurélien L ». */
+export function nomRelais(nom: string): string {
+  const [prenom, suite] = nom.replace(/\([^)]*\)/g, " ").trim().split(/\s+/);
+  return prenom ? (suite ? `${prenom} ${suite.charAt(0).toUpperCase()}` : prenom) : "";
+}
+
+/** Sans technicien désigné ou sans numéro : téléphone vide et `a_definir` vrai, pour ne pas casser un renvoi existant. */
+export function reponseRelais(date: string, personne: Personne | null, telephone: string | null | undefined): ReponseRelais {
+  const numero = personne ? nettoyerTelephone(telephone ?? "") : "";
+  const utilisable = numero !== "" && telephoneValide(numero);
+  return { telephone: utilisable ? numero : "", nom: personne ? nomRelais(personne.nom) : "", date, a_definir: !utilisable };
+}
+
+/** Comparaison sans sortie anticipée ; un jeton attendu vide ne correspond jamais. */
+export function jetonValide(recu: string | null | undefined, attendu: string | null | undefined): boolean {
+  if (!recu || !attendu) return false;
+  const a = new TextEncoder().encode(recu);
+  const b = new TextEncoder().encode(attendu);
+  let ecart = a.length ^ b.length;
+  for (let n = 0; n < b.length; n++) ecart |= (a[n] ?? 0) ^ (b[n] ?? 0);
+  return ecart === 0;
+}
+
+/** Seule une adresse sécurisée de MacroDroid est acceptée : le serveur n'appelle jamais une autre destination. */
+export function webhookValide(url: string): boolean {
+  try {
+    const u = new URL(url.trim());
+    return u.protocol === "https:" && (u.hostname === "macrodroid.com" || u.hostname.endsWith(".macrodroid.com")) && u.pathname.length > 1 && url.trim().length <= 500;
+  } catch {
+    return false;
+  }
+}
+
+/** Gris tant qu'aucun téléphone relais n'est réglé ; vert si confirmé depuis moins de 2 heures ; orange sinon. */
+export function voyantRelais(configure: boolean, confirmation: string | null, maintenant: Date = new Date()): VoyantRelais {
+  if (!configure) return "attente";
+  const quand = confirmation ? new Date(confirmation).getTime() : Number.NaN;
+  return !Number.isNaN(quand) && maintenant.getTime() - quand <= DELAI_CONFIRMATION_MS ? "vert" : "orange";
+}
+
+/** « confirmé à 08:05 », ou « confirmé le 25/12 à 08:05 » si ce n'est pas aujourd'hui (heure de l'appareil). */
+export function libelleConfirmation(confirmation: string | null, maintenant: Date = new Date()): string {
+  const d = confirmation ? new Date(confirmation) : null;
+  if (!d || Number.isNaN(d.getTime())) return "aucune confirmation reçue";
+  const deux = (n: number) => String(n).padStart(2, "0");
+  const heure = `${deux(d.getHours())}:${deux(d.getMinutes())}`;
+  return d.toDateString() === maintenant.toDateString() ? `confirmé à ${heure}` : `confirmé le ${deux(d.getDate())}/${deux(d.getMonth() + 1)} à ${heure}`;
+}
