@@ -959,6 +959,42 @@ export type Database = {
           },
         ]
       }
+      on_call_relay: {
+        Row: {
+          concession_id: string
+          macrodroid_webhook_url: string | null
+          relais_dernier_nom: string | null
+          relais_dernier_numero: string | null
+          relais_derniere_confirmation: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          macrodroid_webhook_url?: string | null
+          relais_dernier_nom?: string | null
+          relais_dernier_numero?: string | null
+          relais_derniere_confirmation?: string | null
+          updated_at?: string
+        }
+        Update: {
+          concession_id?: string
+          macrodroid_webhook_url?: string | null
+          relais_dernier_nom?: string | null
+          relais_dernier_numero?: string | null
+          relais_derniere_confirmation?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "on_call_relay_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: true
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       on_call_rotation: {
         Row: {
           concession_id: string
@@ -1248,6 +1284,7 @@ export type Database = {
           nav_preferences: NonNullable<Json>
           notification_prompt_shown: boolean
           role: string | null
+          telephone: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1259,6 +1296,7 @@ export type Database = {
           nav_preferences?: NonNullable<Json>
           notification_prompt_shown?: boolean
           role?: string | null
+          telephone?: string | null
         }
         Update: {
           concession_id?: string
@@ -1269,6 +1307,7 @@ export type Database = {
           nav_preferences?: NonNullable<Json>
           notification_prompt_shown?: boolean
           role?: string | null
+          telephone?: string | null
         }
         Relationships: [
           {
