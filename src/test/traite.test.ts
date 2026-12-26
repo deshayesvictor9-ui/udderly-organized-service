@@ -3,7 +3,7 @@ import { barreParDefaut, basculerOngletBarre, deplacerOngletBarre, ongletsAutori
 import { ciblePiece, concerneRobot, etatPiece, interventionsDuRobot, nomEquipementDe, piecesAEnregistrer, posePrecedente, robotsDe, type Piece, ARRETS_MAX_TOURNEE, clesFermes, detecterFermes, fermeReconnue, lienTournee, ordonnerTournee, tourneeDe } from "@/lib/traite";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
 import { classerPieces, devinerColonnesCodial, motifRecherche, motsRecherche, preRemplissagePiece, surlignerRecherche, tableauCsv } from "@/lib/traite";
-import { compteRendu, libellePeriodicite, MENTION_ARCHIVE_EXCEL, peutModifierIntervention, texteCompteRendu, textePiecesACommander, confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, grouperPieces, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, idEquipementDepuisScan, pannesRecurrentes, urlEquipement } from "@/lib/traite";
+import { compteRendu, libellePeriodicite, MENTION_ARCHIVE_EXCEL, peutModifierIntervention, texteCompteRendu, textePiecesACommander, confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, grouperPieces, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, pannesRecurrentes } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
   it("affiche la durée pour un dépannage", () => {
@@ -68,19 +68,6 @@ describe("détecteur de pannes récurrentes", () => {
   it("ne signale rien pour une pièce posée une seule fois, même en plusieurs exemplaires", () => {
     const interventions = [{ date: "2026-12-02", technicien: "A", pieces: [{ ...piece("30014455"), quantite: 4 }] }];
     expect(pannesRecurrentes(interventions, "2026-12-16")).toEqual([]);
-  });
-});
-
-describe("QR code d'équipement", () => {
-  const id = "3f2b8c1e-9a4d-4e7b-8c2f-1a2b3c4d5e6f";
-
-  it("le scan retrouve l'équipement encodé dans l'étiquette", () => {
-    expect(idEquipementDepuisScan(urlEquipement("https://exemple.app", id))).toBe(id);
-  });
-
-  it("refuse un code qui n'est pas une étiquette d'équipement", () => {
-    expect(idEquipementDepuisScan("https://exemple.app/fermes/" + id)).toBeNull();
-    expect(idEquipementDepuisScan("3017620422003")).toBeNull();
   });
 });
 

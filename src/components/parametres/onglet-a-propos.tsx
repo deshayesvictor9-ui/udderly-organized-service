@@ -13,7 +13,7 @@ const FONCTIONS: { titre: string; icon: LucideIcon; texte: string }[] = [
   { titre: "Pièces, garanties & prêts", icon: PackageSearch, texte: "Catalogue avec recherche, scan et import Codial. Suivi par robot, alerte « Pièce < 1 an », pièces à redonner entre collègues, pièces à recevoir et stock camion personnel." },
   { titre: "Liste dépannage & tournée GPS", icon: ListChecks, texte: "Attribution par couleur, ferme reconnue, rappels « Tant que tu y es », itinéraire à étapes, fiche créée en 1 clic." },
   { titre: "Entretiens programmés", icon: CalendarClock, texte: "Préventifs kits 1 à 12, contrôle Optitraite annuel, compresseurs tous les ans, rappels pour la prochaine visite." },
-  { titre: "Fermes & équipements", icon: Tractor, texte: "Fiches ferme et robot, accès et « Y aller », étiquettes QR, documents techniques, historique et chronologie." },
+  { titre: "Fermes & équipements", icon: Tractor, texte: "Fiches ferme et robot, accès et « Y aller », documents techniques, historique et chronologie." },
   { titre: "Secrétariat & clients", icon: ClipboardList, texte: "Validation Codial rapide, commandes et garanties, rapports PDF et mail, feuilles d'astreinte." },
   { titre: "Statistiques & bilans", icon: BarChart3, texte: "Vue du parc, pannes récurrentes, bilan annuel et bilans par client, en PDF ou CSV." },
   { titre: "Équipe & confort", icon: MessagesSquare, texte: "Chats avec photos et notifications, rôles, plusieurs concessions cloisonnées, menu et barre mobile réglables, mode sombre, texte agrandi." },

@@ -1,16 +1,15 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRight, MapPin, Plus, QrCode, Search } from "lucide-react";
+import { ChevronRight, MapPin, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { BandeauBrouillons } from "@/components/brouillons-attente";
 import { FermeDialog } from "@/components/fiche-dialogs";
 import { Page } from "@/components/page";
 import { ResumeRobots } from "@/components/parc-robots";
-import { ScannerDialog } from "@/components/qr-dialogs";
 import { useStore } from "@/lib/store";
 import { correspondAuFiltre, dansSecteur, estDeLaFerme, fermeCorrespond, SANS_SECTEUR, secteursConnus, FILTRES_PARC, filtreParcDepuisUrl, formatDate, parcRobots, trierParDateDesc, type Equipement, type FiltreParc } from "@/lib/traite";
 
 const DESCRIPTION =
-  "Retrouvez vos fermes, scannez un équipement et saisissez vos interventions sur robots de traite depuis le terrain.";
+  "Retrouvez vos fermes et saisissez vos interventions sur robots de traite depuis le terrain.";
 
 export const Route = createFileRoute("/_authenticated/")({
   // Filtre rapide par modèle de robot, gardé dans l'adresse.
@@ -35,7 +34,6 @@ export const Route = createFileRoute("/_authenticated/")({
 function Accueil() {
   const { fermes, equipements, interventions, debutHistorique } = useStore();
   const [recherche, setRecherche] = useState("");
-  const [scanner, setScanner] = useState(false);
   const [ajout, setAjout] = useState(false);
   const navigate = useNavigate();
   const search = Route.useSearch();
@@ -71,23 +69,16 @@ function Accueil() {
 
       <BandeauBrouillons />
 
-      {/* Téléphone : le scanner est à côté de la recherche, pour ne plus masquer la liste. */}
-      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-4 top-1/2 size-6 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <input
-            type="search"
-            value={recherche}
-            onChange={(e) => setRecherche(e.target.value)}
-            placeholder="Ferme, commune, robot, n° de série…"
-            aria-label="Rechercher une ferme par nom, commune, secteur, robot ou numéro de série"
-            className="field pl-13"
-          />
-        </div>
-        <button type="button" onClick={() => setScanner(true)} className="tap tap-action px-4 lg:hidden" aria-label="Scanner un QR Code">
-          <QrCode className="size-8" aria-hidden />
-          <span className="max-[400px]:sr-only">Scanner</span>
-        </button>
+      <div className="relative mt-4">
+        <Search className="pointer-events-none absolute left-4 top-1/2 size-6 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <input
+          type="search"
+          value={recherche}
+          onChange={(e) => setRecherche(e.target.value)}
+          placeholder="Ferme, commune, robot, n° de série…"
+          aria-label="Rechercher une ferme par nom, commune, secteur, robot ou numéro de série"
+          className="field pl-13"
+        />
       </div>
       {(secteurs.length > 0 || secteur) && (
         <label className="mt-3 flex flex-col gap-1.5 font-semibold">
@@ -175,18 +166,6 @@ function Accueil() {
         </p>
       )}
 
-      {/* Grand écran : bouton flottant en bas à droite. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 hidden justify-end p-8 lg:flex">
-        <button
-          type="button"
-          onClick={() => setScanner(true)}
-          className="tap tap-action pointer-events-auto min-h-18 rounded-2xl px-8 text-2xl shadow-fab"
-        >
-          <QrCode className="size-9" aria-hidden />
-          Scanner un QR Code
-        </button>
-      </div>
-      <ScannerDialog open={scanner} onOpenChange={setScanner} />
       <FermeDialog
         open={ajout}
         onOpenChange={setAjout}

@@ -1,7 +1,7 @@
 import { HorairesIntervention } from "@/components/horaires-intervention";
 import { BoutonModifierIntervention } from "@/components/modifier-intervention";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CalendarCheck, CalendarClock, Copy, Lock, Pencil, Plus, QrCode, TriangleAlert, Wrench } from "lucide-react";
+import { CalendarCheck, CalendarClock, Copy, Lock, Pencil, Plus, TriangleAlert, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
@@ -14,7 +14,6 @@ import { ListeDocs } from "@/components/lien-doc";
 import { LigneOptitraite } from "@/components/optitraite";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { PhotosIntervention } from "@/components/photos";
-import { QrCodeDialog } from "@/components/qr-dialogs";
 import { EncartRappels } from "@/components/rappels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
@@ -109,7 +108,6 @@ function FicheEquipement() {
   const { dupliquer } = Route.useSearch();
   const navigate = Route.useNavigate();
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
-  const [qr, setQr] = useState(false);
   const [modif, setModif] = useState(false);
   // L'historique peut compter plusieurs centaines de lignes : affichage par 30.
   const [visibles, setVisibles] = useState(PAS_HISTORIQUE);
@@ -160,15 +158,9 @@ function FicheEquipement() {
       <EncartRappels equipementId={eq.id} />
 
       <section className="panel p-5">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
-          <div className="min-w-0">
-            <h1 className="text-4xl font-bold leading-tight">{eq.nom}</h1>
-            <p className="mt-1 inline-block rounded-full bg-secondary px-3 py-1 font-semibold">{eq.categorie}</p>
-          </div>
-          <button type="button" className="tap tap-outline shrink-0 px-4" onClick={() => setQr(true)}>
-            <QrCode className="size-7" aria-hidden />
-            QR Code
-          </button>
+        <div className="min-w-0">
+          <h1 className="text-4xl font-bold leading-tight">{eq.nom}</h1>
+          <p className="mt-1 inline-block rounded-full bg-secondary px-3 py-1 font-semibold">{eq.categorie}</p>
         </div>
         <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
           <p className="text-muted-foreground">
@@ -360,7 +352,6 @@ function FicheEquipement() {
 
       <EquipementDialog open={modif} onOpenChange={setModif} fermeId={eq.fermeId} fermeNom={ferme?.nom ?? ""} equipement={eq} />
       <DupliquerDialog intervention={aDupliquer} onOpenChange={(o) => !o && void navigate({ to: ".", search: {}, replace: true })} />
-      <QrCodeDialog open={qr} onOpenChange={setQr} equipement={eq} fermeNom={ferme?.nom ?? ""} />
     </Page>
   );
 }

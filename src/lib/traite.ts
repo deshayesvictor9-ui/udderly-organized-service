@@ -886,17 +886,6 @@ export function pannesRecurrentes(
     .sort((a, b) => b.nombre - a.nombre || a.reference.localeCompare(b.reference));
 }
 
-/** Adresse encodée dans le QR code d'un équipement. */
-export function urlEquipement(origine: string, equipementId: string): string {
-  return `${origine}/equipements/${equipementId}`;
-}
-
-/** Identifiant d'équipement lu dans un QR code Lait's Track, ou null si ce n'en est pas un. */
-export function idEquipementDepuisScan(texte: string): string | null {
-  const m = /\/equipements\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]|$)/i.exec(texte.trim());
-  return m?.[1]?.toLowerCase() ?? null;
-}
-
 /** Texte sans accents ni majuscules, pour les recherches. */
 export function sansAccents(s: string): string {
   return s

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/store", () => ({ useStore: () => ({ catalogue: [] }), useRecherchePieces: () => ({ resultats: [], actif: false, chargement: false }) }));
 vi.mock("@/lib/preferences", () => ({ usePreferences: () => ({ preferences: { recommanderParDefaut: false } }) }));
-vi.mock("@/components/qr-dialogs", () => ({ ScanPieceDialog: () => null }));
+vi.mock("@/components/scan-piece-dialog", () => ({ ScanPieceDialog: () => null }));
 vi.mock("@/components/piece-catalogue-dialog", () => ({ PieceCatalogueDialog: () => null }));
 
 import { SelecteurPieces } from "@/components/pieces-intervention";

@@ -5,7 +5,7 @@ import { ChampSuggere } from "@/components/champ-suggere";
 import { EmpruntPiece } from "@/components/emprunt-piece";
 import { PieceCatalogueDialog } from "@/components/piece-catalogue-dialog";
 import { RecherchePieces } from "@/components/recherche-pieces";
-import { ScanPieceDialog } from "@/components/qr-dialogs";
+import { ScanPieceDialog } from "@/components/scan-piece-dialog";
 import { usePreferences } from "@/lib/preferences";
 import { useStore } from "@/lib/store";
 import {
