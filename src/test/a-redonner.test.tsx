@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { useState, type ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const etat = vi.hoisted(() => ({ redonner: vi.fn(), remettre: vi.fn(), ecriture: true }));
+const etat = vi.hoisted(() => ({ ajouter: vi.fn(), redonner: vi.fn(), remettre: vi.fn(), ecriture: true }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: { component: ComponentType }) => ({ options, useSearch: () => ({}), useNavigate: () => vi.fn() }),
 }));
@@ -27,10 +27,11 @@ const EQUIPE = [
 ];
 const ligne = (plus: Partial<PieceARedonner> = {}): PieceARedonner => ({ id: "l1", emprunteurId: "victor", emprunteur: "Victor Deshayes", preteurId: "aurelien", preteur: "Aurélien Martin", reference: "92745101", designation: "Électrovanne", quantite: 2, rendue: false, creeLe: "2026-12-20T10:00:00Z", rendueLe: null, interventionId: "i1", fermeNom: "GAEC LE BRETON", ...plus });
 const refus = () => Promise.reject(new Error("non"));
-const valeur = (lignes: PieceARedonner[]): ValeurARedonner => ({ charge: true, disponible: true, ecriture: etat.ecriture, lignes, equipe: EQUIPE, couleurs: {}, aRendre: 0, ajouter: refus, redonner: etat.redonner, remettre: etat.remettre });
+const valeur = (lignes: PieceARedonner[]): ValeurARedonner => ({ charge: true, disponible: true, ecriture: etat.ecriture, lignes, equipe: EQUIPE, couleurs: {}, aRendre: 0, ajouter: etat.ajouter, redonner: etat.redonner, remettre: etat.remettre });
 
 beforeEach(() => {
   etat.ecriture = true;
+  etat.ajouter.mockReset().mockResolvedValue(undefined);
   etat.redonner.mockReset().mockResolvedValue(undefined);
   etat.remettre.mockReset().mockResolvedValue(undefined);
 });
@@ -133,6 +134,31 @@ describe("Page « Pièces à redonner »", () => {
         <Page />
       </ContexteARedonner.Provider>,
     );
+
+  it("valide le nom tapé dans la recherche sans référence ni création au catalogue", async () => {
+    afficher([]);
+    fireEvent.click(screen.getByRole("button", { name: "Ajout manuel" }));
+    const fenetre = within(screen.getByRole("dialog"));
+    const bouton = fenetre.getByRole("button", { name: "Ajouter à redonner" });
+    expect(bouton).toBeDisabled();
+    fireEvent.change(fenetre.getByRole("combobox"), { target: { value: "  Flexible inconnu  " } });
+    fireEvent.click(fenetre.getByRole("radio", { name: "Aurélien Martin" }));
+    expect(bouton).toBeEnabled();
+    fireEvent.click(bouton);
+    expect(etat.ajouter).toHaveBeenCalledExactlyOnceWith({ reference: "", designation: "Flexible inconnu", quantite: 1, preteurId: "aurelien" });
+    await screen.findByRole("heading", { name: "Pièces à redonner" });
+  });
+
+  it("effacer la recherche ne permet pas d'ajouter une pièce vide", () => {
+    afficher([]);
+    fireEvent.click(screen.getByRole("button", { name: "Ajout manuel" }));
+    const fenetre = within(screen.getByRole("dialog"));
+    fireEvent.change(fenetre.getByRole("combobox"), { target: { value: "Joint" } });
+    fireEvent.click(fenetre.getByRole("radio", { name: "Aurélien Martin" }));
+    fireEvent.click(fenetre.getByRole("button", { name: "Effacer la recherche" }));
+    expect(fenetre.getByRole("button", { name: "Ajouter à redonner" })).toBeDisabled();
+    expect(etat.ajouter).not.toHaveBeenCalled();
+  });
 
   it("« Redonnée » ne valide jamais seul : il faut confirmer avec « Valider »", () => {
     afficher([ligne()]);

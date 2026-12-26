@@ -29,6 +29,8 @@ export function RecherchePieces({
   onAjouter,
   onCreer,
   prefixe,
+  onTexteChange,
+  libelleCreation = "Créer une nouvelle pièce",
 }: {
   /** Pièces déjà dans l'intervention, pour signaler celles qui y sont. */
   pieces: Piece[];
@@ -36,6 +38,9 @@ export function RecherchePieces({
   /** « Créer une nouvelle pièce », avec le texte tapé. */
   onCreer: (texte: string) => void;
   prefixe: string;
+  /** Permet à l'ajout manuel de conserver un nom libre sans sélectionner le catalogue. */
+  onTexteChange?: (texte: string) => void;
+  libelleCreation?: string;
 }) {
   const [texte, setTexte] = useState("");
   const champ = useRef<HTMLInputElement>(null);
@@ -44,9 +49,14 @@ export function RecherchePieces({
   const mots = motsRecherche(texte);
   const dejaLa = (reference: string) => pieces.find((p) => normaliserReference(p.reference) === normaliserReference(reference))?.quantite ?? 0;
 
+  function changerTexte(valeur: string) {
+    setTexte(valeur);
+    onTexteChange?.(valeur);
+  }
+
   function choisir(piece: PieceCatalogue) {
     onAjouter(piece);
-    setTexte("");
+    changerTexte("");
     champ.current?.focus();
   }
 
@@ -73,11 +83,11 @@ export function RecherchePieces({
           className="field-sm pl-9 pr-11 font-normal"
           placeholder="Rechercher une pièce (nom ou référence)"
           value={texte}
-          onChange={(e) => setTexte(e.target.value)}
+          onChange={(e) => changerTexte(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape" && texte) {
               e.stopPropagation();
-              setTexte("");
+              changerTexte("");
             }
             // Entrée ajoute le premier résultat, et ne valide jamais le formulaire d'intervention.
             if (e.key === "Enter") {
@@ -94,7 +104,7 @@ export function RecherchePieces({
             aria-label="Effacer la recherche"
             onPointerDown={(e) => e.preventDefault()}
             onClick={() => {
-              setTexte("");
+              changerTexte("");
               champ.current?.focus();
             }}
           >
@@ -145,11 +155,11 @@ export function RecherchePieces({
           onPointerDown={(e) => e.preventDefault()}
           onClick={() => {
             onCreer(texte);
-            setTexte("");
+            changerTexte("");
           }}
         >
           <Plus className="size-5 shrink-0" aria-hidden />
-          Créer une nouvelle pièce
+          {libelleCreation}
         </button>
       </div>
     </div>

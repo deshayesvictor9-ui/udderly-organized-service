@@ -9,7 +9,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useARedonner } from "@/lib/a-redonner";
 import { useStore } from "@/lib/store";
-import { colleguesPret, filtrerARedonner, formatDate, libellePieceARedonner, phraseRestitution, preRemplissagePiece, prenomDe, quantiteAjustee, teinteDe, type FiltreARedonner, type PieceARedonner } from "@/lib/traite";
+import { colleguesPret, filtrerARedonner, formatDate, libellePieceARedonner, phraseRestitution, prenomDe, quantiteAjustee, teinteDe, type FiltreARedonner, type PieceARedonner } from "@/lib/traite";
 
 const DESCRIPTION = "Pièces empruntées entre collègues : qui doit redonner quoi, à qui.";
 const FILTRES: { id: FiltreARedonner; label: string }[] = [
@@ -223,15 +223,17 @@ function AjoutManuel({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
   const { equipe, ajouter } = useARedonner();
   const [reference, setReference] = useState("");
   const [designation, setDesignation] = useState("");
+  const [texteLibre, setTexteLibre] = useState("");
   const [quantite, setQuantite] = useState(1);
   const [preteurId, setPreteurId] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const collegues = colleguesPret(equipe, profil.id);
-  const complet = Boolean((reference.trim() || designation.trim()) && preteurId);
+  const complet = Boolean((texteLibre.trim() || reference.trim() || designation.trim()) && preteurId);
 
   function fermer() {
     setReference("");
     setDesignation("");
+    setTexteLibre("");
     setQuantite(1);
     setPreteurId("");
     onOpenChange(false);
@@ -243,7 +245,7 @@ function AjoutManuel({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
     if (!complet || envoi) return;
     setEnvoi(true);
     try {
-      await ajouter({ reference: reference.trim(), designation: designation.trim(), quantite: Math.max(1, quantite || 1), preteurId });
+      await ajouter({ reference: texteLibre.trim() ? "" : reference.trim(), designation: texteLibre.trim() || designation.trim(), quantite: Math.max(1, quantite || 1), preteurId });
       toast.success("Pièce ajoutée à redonner");
       fermer();
     } catch (err) {
@@ -265,16 +267,18 @@ function AjoutManuel({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
             <RecherchePieces
               pieces={[]}
               prefixe="pret"
+              onTexteChange={setTexteLibre}
+              libelleCreation="Utiliser ce nom sans référence"
               onAjouter={(p) => {
                 setReference(p.reference);
                 setDesignation(p.designation);
               }}
               onCreer={(texte) => {
-                const p = preRemplissagePiece(texte);
-                setReference(p.reference);
-                setDesignation(p.designation);
+                setReference("");
+                setDesignation(texte.trim());
               }}
             />
+            <p className="mt-1 text-sm text-muted-foreground">Un simple nom suffit : choisissez le collègue puis ajoutez la pièce, sans référence ni création au catalogue.</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <label className="flex flex-col gap-0.5 text-xs font-semibold text-muted-foreground">
                 Référence (facultative)
