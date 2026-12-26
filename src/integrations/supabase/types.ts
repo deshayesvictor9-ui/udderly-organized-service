@@ -884,6 +884,143 @@ export type Database = {
           },
         ]
       }
+      on_call_overrides: {
+        Row: {
+          assigned: number | null
+          concession_id: string
+          created_at: string
+          day: number
+          id: string
+          tech1_id: string | null
+          tech1_label: string | null
+          tech2_id: string | null
+          tech2_label: string | null
+          updated_at: string
+          updated_by: string | null
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned?: number | null
+          concession_id?: string
+          created_at?: string
+          day?: number
+          id?: string
+          tech1_id?: string | null
+          tech1_label?: string | null
+          tech2_id?: string | null
+          tech2_label?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          week_start: string
+        }
+        Update: {
+          assigned?: number | null
+          concession_id?: string
+          created_at?: string
+          day?: number
+          id?: string
+          tech1_id?: string | null
+          tech1_label?: string | null
+          tech2_id?: string | null
+          tech2_label?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "on_call_overrides_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "on_call_overrides_tech1_id_fkey"
+            columns: ["tech1_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "on_call_overrides_tech2_id_fkey"
+            columns: ["tech2_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "on_call_overrides_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      on_call_rotation: {
+        Row: {
+          concession_id: string
+          created_at: string
+          id: string
+          position: number
+          reference_monday: string
+          tech1_id: string | null
+          tech1_label: string
+          tech2_id: string | null
+          tech2_label: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id?: string
+          created_at?: string
+          id?: string
+          position: number
+          reference_monday: string
+          tech1_id?: string | null
+          tech1_label: string
+          tech2_id?: string | null
+          tech2_label?: string | null
+          updated_at?: string
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          id?: string
+          position?: number
+          reference_monday?: string
+          tech1_id?: string | null
+          tech1_label?: string
+          tech2_id?: string | null
+          tech2_label?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "on_call_rotation_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "on_call_rotation_tech1_id_fkey"
+            columns: ["tech1_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "on_call_rotation_tech2_id_fkey"
+            columns: ["tech2_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       optitraite_checks: {
         Row: {
           check_date: string
