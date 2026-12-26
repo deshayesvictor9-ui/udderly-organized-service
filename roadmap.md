@@ -59,3 +59,7 @@
 
 - [x] Correctifs ciblés du 26/12 : réseau faible et hors ligne, économie d'appels, suivi « Modifié après saisie », confirmations et nettoyages ; 373 tests réussis. Limite d'appels mails/dictée : refusée par le propriétaire.
 - [ ] (attend le propriétaire : colonne `interventions.modified_after_erp` à ajouter dans Supabase) Badge « Modifié après saisie » ; d'ici là le rapport repasse bien « À saisir ».
+
+- [x] Onglet Agenda (Mon agenda, Équipe, Astreintes) : roulement cyclique, remplacements, garde jour par jour, emplacement Alobees côté serveur ; tests du roulement.
+- [ ] (attend le propriétaire : script `agenda-astreinte.sql` à lancer dans Supabase) Activation du planning d'astreinte, puis vérification en étant connecté.
+- [ ] (attend le propriétaire : clé et documentation de l'API Alobees) Lecture des interventions planifiées dans `alobees.server.ts`.
