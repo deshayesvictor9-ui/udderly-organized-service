@@ -291,6 +291,8 @@ export type Profil = {
   inspection: { id: string; nom: string } | null;
   /** L'invitation à activer les notifications a déjà reçu une réponse (sur n'importe quel appareil). */
   inviteNotificationsVue: boolean;
+  /** Case « Voir valeur des pièces » de ce compte ; absente tant que le réglage n'existe pas dans la base. */
+  valeurPieces?: boolean;
 };
 
 export type EtatAcces = Pick<Profil, "nomComplet" | "role" | "concessionId" | "concessionNom" | "superAdmin" | "suspendue" | "inspection"> & {
@@ -1064,6 +1066,11 @@ export type ChampsDictes = {
   travaux: string;
   remarques: string;
   pieces: Piece[];
+  /** Rien de ce qui est dicté ne dit s'il s'agit d'un dépannage ou d'un préventif : le type du formulaire est gardé. */
+  sansType?: true;
+  /** Créneau dit à l'oral (« de 9 h à 11 h 15 »), "HH:MM". */
+  heureDebut?: string;
+  heureFin?: string;
 };
 
 const texteDicte = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
@@ -1076,13 +1083,20 @@ const texteDicte = (v: unknown): string => (typeof v === "string" ? v.trim() : "
 export function champsDepuisDictee(brut: unknown): ChampsDictes | null {
   if (typeof brut !== "object" || brut === null) return null;
   const r = brut as Record<string, unknown>;
-  if (r["type"] !== "depannage" && r["type"] !== "preventif") return null;
-  const type: TypeIntervention = r["type"];
+  if (r["type"] !== "depannage" && r["type"] !== "preventif" && r["type"] !== "inconnu") return null;
+  const sansType = r["type"] === "inconnu";
+  const type: TypeIntervention = r["type"] === "preventif" ? "preventif" : "depannage";
   const depannage = type === "depannage";
 
-  // Jamais de temps passé sur une maintenance préventive.
-  const duree = depannage ? Number(r["duration_minutes"]) : NaN;
-  const dureeValide = r["duration_minutes"] !== null && Number.isFinite(duree) && duree > 0;
+  // Créneau dit à l'oral : gardé seulement s'il est complet et possible.
+  const debut = reconnaitreHeure(texteDicte(r["start_time"]));
+  const fin = reconnaitreHeure(texteDicte(r["end_time"]));
+  const creneau = debut && fin && debut !== fin ? { heureDebut: debut, heureFin: fin } : null;
+
+  // Jamais de temps passé sur une maintenance préventive. Sans durée dite, celle du créneau ; sinon rien (jamais devinée).
+  const dite = depannage && r["duration_minutes"] !== null && r["duration_minutes"] !== undefined ? Number(r["duration_minutes"]) : NaN;
+  const duree = Number.isFinite(dite) && dite > 0 ? dite : depannage && creneau ? (dureeHoraire(creneau.heureDebut, creneau.heureFin) ?? NaN) : NaN;
+  const dureeValide = Number.isFinite(duree) && duree > 0 && duree <= 24 * 60;
   const total = dureeValide ? Math.round(duree) : 0;
 
   const lignes: unknown[] = Array.isArray(r["parts"]) ? r["parts"] : [];
@@ -1110,7 +1124,65 @@ export function champsDepuisDictee(brut: unknown): ChampsDictes | null {
     travaux: "",
     remarques: depannage ? "" : texteDicte(r["maintenance_remarks"]),
     pieces,
+    ...(sansType ? { sansType: true as const } : {}),
+    ...(creneau ?? {}),
   };
+}
+
+/** Ce que le formulaire a déjà, et que la dictée ne doit jamais effacer. */
+export type AvantDictee = Pick<ChampsDictes, "type" | "heures" | "minutes" | "probleme" | "remarques" | "pieces"> & { heureDebut: string; heureFin: string };
+export type RempliParDictee = "type" | "temps" | "horaires" | "compteRendu" | "remarques" | "pieces";
+
+/** La dictée contient-elle au moins une information exploitable (un temps seul suffit) ? */
+export function dicteeExploitable(c: ChampsDictes): boolean {
+  return Boolean(c.probleme || c.travaux || c.remarques || c.pieces.length > 0 || c.heures || c.minutes || c.heureDebut);
+}
+
+/**
+ * Report de la dictée dans le formulaire : seuls les champs réellement dictés changent. Sans durée dite, le temps
+ * déjà saisi reste ; un temps seul ne touche pas au compte-rendu, et un travail seul ne touche pas au temps.
+ * `pieces` : pièces dictées, déjà complétées d'après le catalogue.
+ */
+export function fusionDictee(avant: AvantDictee, c: ChampsDictes, pieces: Piece[] = c.pieces): { champs: Partial<AvantDictee>; remplis: RempliParDictee[] } {
+  const champs: Partial<AvantDictee> = {};
+  const remplis: RempliParDictee[] = [];
+  if (!c.sansType) {
+    champs.type = c.type;
+    if (c.type !== avant.type) remplis.push("type");
+  }
+  // Jamais de temps passé sur un préventif, même quand le type vient du formulaire.
+  if ((champs.type ?? avant.type) === "depannage" && (c.heures || c.minutes)) {
+    champs.heures = c.heures;
+    champs.minutes = c.minutes;
+    remplis.push("temps");
+  }
+  if (c.heureDebut && c.heureFin && !avant.heureDebut.trim() && !avant.heureFin.trim()) {
+    champs.heureDebut = c.heureDebut;
+    champs.heureFin = c.heureFin;
+    remplis.push("horaires");
+  }
+  if (c.probleme) {
+    champs.probleme = c.probleme;
+    remplis.push("compteRendu");
+  }
+  if (c.remarques) {
+    champs.remarques = c.remarques;
+    remplis.push("remarques");
+  }
+  if (pieces.length > 0) {
+    champs.pieces = pieces;
+    remplis.push("pieces");
+  }
+  return { champs, remplis };
+}
+
+/** Message affiché après la dictée : dit ce qui a été rempli, et rien d'autre. */
+export function messageDictee(remplis: readonly RempliParDictee[]): string {
+  const temps = remplis.includes("temps") || remplis.includes("horaires");
+  const texte = remplis.includes("compteRendu") || remplis.includes("remarques") || remplis.includes("pieces");
+  if (temps && !texte) return "Temps passé pré-rempli. Le compte-rendu n'a pas été modifié.";
+  if (texte && !temps) return "Rapport pré-rempli (le temps passé n'a pas été dicté : il n'a pas été modifié). Relisez puis enregistrez.";
+  return "Rapport pré-rempli. Relisez, corrigez si besoin, puis enregistrez.";
 }
 
 // ---------------------------------------------------------------------------
@@ -2681,6 +2753,29 @@ export function estAdminConcession(p: Pick<Profil, "role" | "superAdmin">): bool
   return p.role === "admin" || p.superAdmin;
 }
 
+/** « Aurélien Leroy », « LEROY Aurelien », « Aurélien Leroy (Junior) » : sans tenir compte des accents, de la casse ni de l'ordre. */
+export function estAurelienLeroy(nom: string | null | undefined): boolean {
+  const mots = sansAccents(nom ?? "").toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  return mots.includes("aurelien") && mots.includes("leroy");
+}
+
+type CompteValeur = Pick<Profil, "role" | "superAdmin"> & { nomComplet?: string | undefined; valeurPieces?: boolean | undefined };
+
+/**
+ * Valeur en € des pièces posées (Stats) : administrateurs et Super-Admin toujours ; un technicien seulement si la case
+ * « Voir valeur des pièces » est cochée pour lui (sans réglage connu : Aurélien Leroy seul) ; jamais le secrétariat.
+ */
+export function voitValeurPieces(p: CompteValeur): boolean {
+  if (estAdminConcession(p)) return true;
+  if (p.role !== "tech") return false;
+  return p.valeurPieces ?? estAurelienLeroy(p.nomComplet);
+}
+
+/** Onglet Stats : l'administration, et le technicien autorisé à voir la valeur des pièces (il n'y voit que cela). */
+export function voitStats(p: CompteValeur): boolean {
+  return estAdminConcession(p) || voitValeurPieces(p);
+}
+
 /** Lien « Secrétariat » du menu : secrétaire, admin et Super-Admin ; masqué pour un technicien standard. */
 export function voitSecretariat(p: Pick<Profil, "role" | "superAdmin">): boolean {
   return p.superAdmin || p.role !== "tech";
@@ -3251,11 +3346,11 @@ export type ReglageBarre = { onglets: OngletBarre[]; plus: boolean };
 export const BARRE_MIN = 3;
 export const BARRE_MAX = 6;
 
-type CompteBarre = Pick<Profil, "role" | "superAdmin">;
+type CompteBarre = Pick<Profil, "role" | "superAdmin"> & { nomComplet?: string | undefined; valeurPieces?: boolean | undefined };
 
 /** Onglets que ce compte a le droit d'ouvrir : Secrétariat et Stats suivent les mêmes règles que le menu. */
 export function ongletsAutorises(p: CompteBarre, menu?: readonly string[]): OngletBarre[] {
-  const droits = ONGLETS_BARRE.map((o) => o.id).filter((id) => (id !== "secretariat" || voitSecretariat(p)) && (id !== "stats" || estAdminConcession(p)));
+  const droits = ONGLETS_BARRE.map((o) => o.id).filter((id) => (id !== "secretariat" || voitSecretariat(p)) && (id !== "stats" || voitStats(p)));
   // Sans réglage du menu connu : les onglets masqués d'origine (Stock camion) ne sont pas proposés.
   if (!menu) return droits.filter((id) => !MENU_MASQUES_DEFAUT.includes(id));
   // Avec « Mes onglets & menu » : seuls les onglets affichés, dans l'ordre choisi ; « Pièces » (catalogue des Paramètres) reste proposé.
@@ -3345,7 +3440,7 @@ export type LigneMenu = { id: OngletMenu; label: string; visible: boolean; verro
 
 /** Onglets que ce compte a le droit d'ouvrir, dans l'ordre d'origine (son espace en tête pour la secrétaire). */
 export function menuAutorise(p: CompteBarre): OngletMenu[] {
-  const ids = ONGLETS_MENU.map((o) => o.id).filter((id) => (id !== "secretariat" || voitSecretariat(p)) && (id !== "stats" || estAdminConcession(p)) && (id !== "super-admin" || p.superAdmin));
+  const ids = ONGLETS_MENU.map((o) => o.id).filter((id) => (id !== "secretariat" || voitSecretariat(p)) && (id !== "stats" || voitStats(p)) && (id !== "super-admin" || p.superAdmin));
   const secretaire = p.role === "secretaire" && !p.superAdmin;
   return secretaire ? [...MENU_SECRETARIAT.filter((id) => ids.includes(id)), ...ids.filter((id) => !MENU_SECRETARIAT.includes(id))] : ids;
 }

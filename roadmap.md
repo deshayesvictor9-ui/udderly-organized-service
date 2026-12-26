@@ -63,3 +63,8 @@
 - [x] Onglet Agenda (Mon agenda, Équipe, Astreintes) : roulement cyclique, remplacements, garde jour par jour, emplacement Alobees côté serveur ; tests du roulement.
 - [ ] (attend le propriétaire : script `agenda-astreinte.sql` à lancer dans Supabase) Activation du planning d'astreinte, puis vérification en étant connecté.
 - [ ] (attend le propriétaire : clé et documentation de l'API Alobees) Lecture des interventions planifiées dans `alobees.server.ts`.
+- [x] Dictée fiabilisée (température 0, lexique métier, rien d'inventé) et temps passé séparé du travail effectué
+- [x] Stats : valeur en € HT des pièces posées par robot, accès restreint (admins, Super-Admin, techniciens autorisés), case « Voir valeur des pièces » dans Équipe
+- [x] Agenda → Astreintes : carte « Transfert d'appel » en un clic, prioritaire sur le planning pour le téléphone relais
+- [ ] (attend le script `valeur-pieces-transfert-appel.sql` lancé par l'utilisateur) Activer la case « Voir valeur des pièces » et le transfert d'appel manuel dans la base
+

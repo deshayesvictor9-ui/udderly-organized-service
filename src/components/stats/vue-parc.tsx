@@ -2,6 +2,7 @@ import { ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Barres, BoutonCsv, EnTeteTri, Kpi, pluriel, Section, TABLE, TD, TH, VIDE, type ContexteStats } from "@/components/stats/commun";
 import { GraphiqueHeures, GraphiqueInterventions, Repartition } from "@/components/stats/graphiques";
+import { ValeurPiecesParc } from "@/components/stats/valeur-pieces";
 import {
   comparerSeries,
   csvClassement,
@@ -130,6 +131,8 @@ export function VueParc({ contexte, onFerme }: { contexte: ContexteStats; onFerm
           </button>
         )}
       </Section>
+
+      <ValeurPiecesParc contexte={contexte} onFerme={onFerme} />
 
       <Section
         titre="Top pièces globales"

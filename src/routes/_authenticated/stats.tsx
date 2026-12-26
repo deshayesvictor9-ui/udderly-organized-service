@@ -4,11 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Interrupteur } from "@/components/parametres/onglet-alertes";
 import { Page } from "@/components/page";
 import type { ContexteStats } from "@/components/stats/commun";
-import { VueClient } from "@/components/stats/vue-client";
+import { ValeurPiecesClient, ValeurPiecesParc } from "@/components/stats/valeur-pieces";
+import { ChoixFerme, VueClient } from "@/components/stats/vue-client";
 import { VueParc } from "@/components/stats/vue-parc";
 import { bornesPeriode, classementFermes, moyennesParc, PERIODES_BILAN, periodeBilanDepuisUrl, periodePrecedente, selectionner } from "@/lib/stats";
 import { useStore } from "@/lib/store";
-import { aujourdhui, estAdminConcession, formatDateCourte } from "@/lib/traite";
+import { aujourdhui, estAdminConcession, formatDateCourte, voitStats } from "@/lib/traite";
 
 const DESCRIPTION = "Statistiques de la concession : vue globale du parc et bilan par client pour le renouvellement de contrat.";
 
@@ -52,11 +53,14 @@ function Stats() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const admin = estAdminConcession(profil);
+  // Technicien autorisé à voir la valeur des pièces : il ouvre la page, mais n'y voit que cette valeur.
+  const acces = voitStats(profil);
 
   const jour = useMemo(() => aujourdhui(), []);
   const periode = periodeBilanDepuisUrl(search.periode);
   const archives = search.archives !== 0;
-  const comparer = search.comparer !== 0;
+  // La comparaison ne sert qu'aux indicateurs de l'administration : sans elle, pas d'historique chargé pour rien.
+  const comparer = estAdminConcession(profil) && search.comparer !== 0;
   // « Tout l'historique » part de la plus ancienne intervention, connue une fois l'historique complet chargé.
   const premiere = useMemo(() => interventions.reduce<string | null>((min, i) => (min === null || i.date < min ? i.date : min), null), [interventions]);
   const duDefaut = bornesPeriode("12m", jour).debut;
@@ -66,7 +70,7 @@ function Stats() {
   // Le cache de l'application ne contient que les 12 derniers mois : dès que la période (ou sa comparaison) remonte
   // plus loin, tout l'historique est chargé par lots, puis gardé en mémoire pour la session.
   const besoin = precedente && precedente.debut < bornes.debut ? precedente.debut : bornes.debut;
-  const manque = admin && debutHistorique !== null && (periode === "tout" || besoin < debutHistorique);
+  const manque = acces && debutHistorique !== null && (periode === "tout" || besoin < debutHistorique);
   // `tente` : un chargement s'est terminé ; si l'historique manque encore, c'est qu'il a échoué (bouton Réessayer).
   const [tente, setTente] = useState(false);
   const chargerTout = useCallback(() => {
@@ -83,7 +87,7 @@ function Stats() {
     return { jour, bornes, precedente, archives, situees, situeesPrecedentes: precedente ? selectionner(interventions, equipements, precedente, archives) : null, classement, moyennes: moyennesParc(classement, bornes) };
   }, [interventions, equipements, fermes, bornes, precedente, archives, jour]);
 
-  if (!admin) {
+  if (!acces) {
     return (
       <Page>
         <div className="panel p-6 text-center">
@@ -123,7 +127,7 @@ function Stats() {
           Vue globale (parc)
         </button>
         <button type="button" role="tab" aria-selected={vueClient} className={ONGLET + (vueClient ? "tap-primary" : "text-primary hover:bg-secondary")} onClick={() => regler({ vue: "client" })}>
-          Par client (bilan contrat)
+          {admin ? "Par client (bilan contrat)" : "Par client"}
         </button>
       </div>
 
@@ -163,6 +167,7 @@ function Stats() {
             actif={archives}
             onChange={(actif) => regler({ archives: actif ? undefined : 0 })}
           />
+          {admin && (
           <Interrupteur
             libelle="Comparer à la période précédente / N-1"
             aide={
@@ -175,6 +180,7 @@ function Stats() {
             actif={comparer && periode !== "tout"}
             onChange={(actif) => regler({ comparer: actif ? undefined : 0 })}
           />
+          )}
         </div>
       </div>
 
@@ -197,6 +203,15 @@ function Stats() {
             </>
           )}
         </div>
+      ) : !admin ? (
+        vueClient ? (
+          <>
+            <ChoixFerme fermeId={search.ferme ?? null} onFerme={(id) => regler({ ferme: id ?? undefined })} />
+            {search.ferme && fermes.some((f) => f.id === search.ferme) && <ValeurPiecesClient contexte={contexte} fermeId={search.ferme} />}
+          </>
+        ) : (
+          <ValeurPiecesParc contexte={contexte} onFerme={(id) => regler({ vue: "client", ferme: id })} />
+        )
       ) : vueClient ? (
         <VueClient contexte={contexte} fermeId={search.ferme ?? null} onFerme={(id) => regler({ ferme: id ?? undefined })} />
       ) : (

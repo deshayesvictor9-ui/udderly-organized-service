@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Creneau, Surcharge } from "@/lib/agenda-regles";
-import { gardeDuJour, jetonValide, jourParis, libelleConfirmation, nettoyerTelephone, nomRelais, rangDuJour, reponseRelais, telephoneValide, voyantRelais, webhookValide } from "@/lib/relais-regles";
+import { destinataireAppels, reponseDuJour, telephoneLisible, transfertActif, gardeDuJour, jetonValide, jourParis, libelleConfirmation, nettoyerTelephone, nomRelais, rangDuJour, reponseRelais, telephoneValide, voyantRelais, webhookValide } from "@/lib/relais-regles";
 
 const REF = "2026-12-14";
 const victor = { id: "victor", nom: "Victor Deshayes" };
@@ -83,5 +83,33 @@ describe("relais téléphonique d'astreinte", () => {
     const maintenant = new Date(2026, 11, 26, 12, 0);
     expect(libelleConfirmation(new Date(2026, 11, 26, 8, 5).toISOString(), maintenant)).toBe("confirmé à 08:05");
     expect(libelleConfirmation(new Date(2026, 11, 25, 18, 30).toISOString(), maintenant)).toBe("confirmé le 25/12 à 18:30");
+  });
+
+  describe("transfert d'appel manuel (GET /api/astreinte-relais)", () => {
+    const MARDI = "2026-12-29"; // semaine de Pierre Papillon, seul
+    const numeros = { pierre: "0611111111", victor: "06 22 22 22 22" };
+    const versVictor = { userId: "victor", nom: "Victor Deshayes", jour: MARDI };
+
+    it("sans transfert, renvoie le numéro du technicien prévu au planning", () => {
+      expect(reponseDuJour(MARDI, CYCLE, [], null, numeros)).toEqual({ telephone: "0611111111", nom: "Pierre P", date: MARDI, a_definir: false });
+    });
+    it("un transfert manuel du jour prime sur le roulement et sur un remplacement de la semaine", () => {
+      expect(reponseDuJour(MARDI, CYCLE, [], versVictor, numeros)).toEqual({ telephone: "0622222222", nom: "Victor D", date: MARDI, a_definir: false });
+      const remplacement: Surcharge[] = [{ semaine: "2026-12-28", jour: -1, techs: [desvages], garde: null }];
+      expect(destinataireAppels(MARDI, CYCLE, remplacement, null)).toEqual({ personne: desvages, manuel: false });
+      expect(destinataireAppels(MARDI, CYCLE, remplacement, versVictor)).toEqual({ personne: { id: "victor", nom: "Victor Deshayes" }, manuel: true });
+    });
+    it("ne vaut que pour sa journée : le lendemain, le planning reprend tout seul", () => {
+      expect(transfertActif(versVictor, "2026-12-30")).toBeNull();
+      expect(reponseDuJour("2026-12-30", CYCLE, [], versVictor, numeros).nom).toBe("Pierre P");
+    });
+    it("personne choisie sans numéro : téléphone vide et a_definir vrai, pour ne pas casser le renvoi en place", () => {
+      expect(reponseDuJour(MARDI, CYCLE, [], { userId: "desvages", nom: "Aurélien Desvages", jour: MARDI }, numeros)).toEqual({ telephone: "", nom: "Aurélien D", date: MARDI, a_definir: true });
+    });
+    it("affiche le numéro par paires", () => {
+      expect(telephoneLisible("0612345678")).toBe("06 12 34 56 78");
+      expect(telephoneLisible("+33612345678")).toBe("+33612345678");
+      expect(telephoneLisible(null)).toBe("");
+    });
   });
 });

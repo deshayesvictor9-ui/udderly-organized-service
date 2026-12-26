@@ -3,11 +3,26 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { accesAFaire } from "./a-faire.server";
 import { webhookValide } from "./relais-regles";
-import { BaseRelaisAbsente, declencherRelais, lireRelais, reglerWebhook } from "./relais.server";
+import { appelsDuJour, BaseRelaisAbsente, canalRelais, declencherRelais, lireRelais, prevenirRelais, reglerWebhook, signalerTransfert, transfererAppels, type AppelsDuJour } from "./relais.server";
 
 /** L'adresse du téléphone relais n'est jamais renvoyée au navigateur : seulement « réglé » ou non. */
 export type EtatRelais =
-  | { etat: "ok"; configure: boolean; nom: string | null; confirmation: string | null; ecriture: boolean; admin: boolean }
+  | {
+      etat: "ok";
+      configure: boolean;
+      nom: string | null;
+      confirmation: string | null;
+      ecriture: boolean;
+      admin: boolean;
+      /** Qui a les appels aujourd'hui ; null si le planning n'a pas pu être lu. */
+      appels: AppelsDuJour | null;
+      /** Faux tant que le transfert manuel n'est pas activé dans la base. */
+      transfertPossible: boolean;
+      /** Compte connecté, pour « Prendre les appels moi-même ». */
+      moi: string;
+      /** Canal temps réel (sans contenu) qui annonce un changement à toute l'équipe ; "" si indisponible. */
+      canal: string;
+    }
   | { etat: "base-absente"; admin: boolean }
   | { etat: "indisponible" };
 export type ResultatRelais = { ok: true } | { ok: false; erreur: string };
@@ -29,7 +44,8 @@ export const chargerRelais = createServerFn({ method: "GET" })
       if (!acces) return { etat: "indisponible" };
       admin = acces.admin;
       const relais = await lireRelais(acces.concessionId);
-      return { etat: "ok", configure: relais.webhook !== null, nom: relais.nom, confirmation: relais.confirmation, ecriture: acces.ecriture, admin };
+      const [appels, canal] = await Promise.all([appelsDuJour(acces.concessionId, relais).catch(() => null), canalRelais(acces.concessionId).catch(() => "")]);
+      return { etat: "ok", configure: relais.webhook !== null, nom: relais.nom, confirmation: relais.confirmation, ecriture: acces.ecriture, admin, appels, transfertPossible: relais.transfertPossible, moi: context.userId, canal };
     } catch (e) {
       return e instanceof BaseRelaisAbsente ? { etat: "base-absente", admin } : { etat: "indisponible" };
     }
@@ -62,4 +78,28 @@ export const forcerBasculeRelais = createServerFn({ method: "POST" })
     const resultat = await declencherRelais(acces.concessionId);
     if (resultat === "ok") return { ok: true };
     return { ok: false, erreur: resultat === "non-configure" ? "Aucun téléphone relais n'est réglé." : "Le téléphone relais n'a pas répondu. Vérifiez qu'il est allumé et connecté." };
+  });
+
+/**
+ * « Transfert d'appel » en un clic : les appels d'astreinte d'aujourd'hui vont à ce technicien (`userId` null : retour
+ * au planning automatique). Ouvert à toute l'équipe de la concession. Le téléphone relais est prévenu s'il est réglé ;
+ * sinon l'état est simplement enregistré.
+ */
+export const transfererAppelsAstreinte = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ userId: z.string().uuid().nullable() }).parse(d))
+  .handler(async ({ data, context }): Promise<ResultatRelais> => {
+    try {
+      const acces = await accesRelais(context);
+      if (!acces) return { ok: false, erreur: "Transfert indisponible pour le moment. Réessayez." };
+      if (!acces.ecriture) return { ok: false, erreur: "Mode Super-Admin : le transfert se fait depuis un compte de la concession." };
+      if (!(await lireRelais(acces.concessionId)).transfertPossible) return { ok: false, erreur: "Le transfert d'appel manuel n'est pas encore activé dans la base." };
+      const fait = await transfererAppels(acces.concessionId, data.userId, context.userId);
+      if (fait === "inconnu") return { ok: false, erreur: "Cette personne ne fait pas partie des techniciens de votre concession." };
+      // L'enregistrement est fait : ni le téléphone relais ni le signal à l'équipe ne peuvent le faire échouer.
+      await Promise.all([prevenirRelais(acces.concessionId), signalerTransfert(acces.concessionId)]);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, erreur: e instanceof BaseRelaisAbsente ? "Le relais téléphonique n'est pas encore activé dans la base." : "Transfert non enregistré. Réessayez." };
+    }
   });

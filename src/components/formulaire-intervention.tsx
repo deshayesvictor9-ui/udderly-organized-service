@@ -42,6 +42,8 @@ import {
   minutesDeHeure,
   segmentsAstreinte,
   completerDesignations,
+  fusionDictee,
+  messageDictee,
   texteCompteRendu,
   LIBELLE_TYPE,
   prochaineVisite,
@@ -435,9 +437,10 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         <DicteeVocale
           onChamps={(champs) => {
             // Pré-remplissage seulement : rien n'est enregistré tant que le technicien ne valide pas.
-            const pieces = completerDesignations(champs.pieces, catalogue);
-            setB((p) => ({ ...p, ...champs, travaux: "", pieces: pieces.length > 0 ? pieces : p.pieces }));
-            toast.success("Rapport pré-rempli. Relisez, corrigez si besoin, puis enregistrez.");
+            // Seuls les champs réellement dictés changent : un temps seul ne touche pas au compte-rendu, et inversement.
+            const dicte = fusionDictee(b, champs, completerDesignations(champs.pieces, catalogue));
+            setB((p) => ({ ...p, ...fusionDictee(p, champs, completerDesignations(champs.pieces, catalogue)).champs, travaux: "" }));
+            toast.success(messageDictee(dicte.remplis));
           }}
         />
 

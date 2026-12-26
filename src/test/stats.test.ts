@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { eurosHt, mentionSansTarif, tarifsParReference, totalValeur, valeurPiecesParRobot } from "@/lib/stats";
+import { estAurelienLeroy, menuAutorise, ongletsAutorises, voitStats, voitValeurPieces } from "@/lib/traite";
 import { bornesPeriode, categorieDe, classementFermes, comparaisonParc, csvPieces, estArchiveExcel, evolution, indicateurs, moyennesParc, periodePrecedente, piecesPosees, poseRecurrente, presenceClient, selectionner, serieMensuelle, suiviPreventifs, versCsv } from "@/lib/stats";
 import { actionPrise, couleurListeValide, couleursEquipe, MENTION_ARCHIVE_EXCEL, ONGLETS_BARRE, preneursListe, vueListe, type Intervention } from "@/lib/traite";
 
@@ -127,5 +130,71 @@ describe("liste dépannage : attribution et couleurs", () => {
     expect(couleurListeValide("#059669")).toBe("#059669");
     expect(couleurListeValide("red")).toBeNull();
     expect(couleursEquipe([{ id: "a", couleur: null }, { id: "b", couleur: "#004b93" }, { id: "c", couleur: "javascript:1" }])).toEqual({ a: "#059669", b: "#004B93", c: "#D97706" });
+  });
+});
+
+describe("statistiques : valeur des pièces posées par robot", () => {
+  const equipements = [{ id: "e1", fermeId: "f1" }, { id: "e2", fermeId: "f1" }, { id: "e3", fermeId: "f2" }];
+  const b = { debut: "2026-01-01", fin: "2026-12-31" };
+  const tarifs = tarifsParReference([["AB 1", 12.5], ["ab1", 99], ["CD2", 100], ["SANSPRIX", null], ["ZERO", 0]]);
+  const liste = [
+    inter({ id: "a", date: "2026-02-10", equipementId: "e1", pieces: [piece("AB1", 2), piece("XX9", 3)] }),
+    inter({ id: "b", date: "2026-03-10", equipementId: "e1", equipementIds: ["e1", "e2"], pieces: [{ ...piece("CD2", 1), equipementId: "e2" }, { ...piece("ab 1", 1), equipementId: "e1" }, piece("CD2", 1)] }),
+    inter({ id: "c", date: "2026-04-10", equipementId: "e3", pieces: [piece("CD 2", 4), { ...piece("", 1), designation: "Collier" }] }),
+    inter({ id: "d", date: "2025-04-10", equipementId: "e1", pieces: [piece("CD2", 50)] }),
+  ];
+  const lignes = valeurPiecesParRobot(selectionner(liste, equipements, b, true), tarifs);
+
+  it("prend le premier prix d'une référence, sans tenir compte des espaces ni de la casse", () => {
+    expect(tarifs.get("AB1")).toBe(12.5);
+    expect(tarifs.has("SANSPRIX")).toBe(false);
+    expect(tarifs.has("ZERO")).toBe(false);
+  });
+  it("calcule quantité × prix HT par robot sur la période, du plus coûteux au moins coûteux", () => {
+    expect(lignes.map((l) => [l.equipementId, l.fermeId, l.valeur])).toEqual([["e3", "f2", 400], ["e2", "f1", 100], [null, "f1", 100], ["e1", "f1", 37.5]]);
+  });
+  it("compte à 0 € les pièces sans tarif et les signale, sans bloquer le calcul", () => {
+    const e1 = lignes.find((l) => l.equipementId === "e1");
+    expect(e1).toMatchObject({ valeur: 37.5, pieces: 6, sansTarif: 3 });
+    expect(lignes.find((l) => l.equipementId === "e3")).toMatchObject({ pieces: 5, sansTarif: 1 });
+    expect(mentionSansTarif(3)).toBe("dont 3 pièces sans tarif");
+    expect(mentionSansTarif(1)).toBe("dont 1 pièce sans tarif");
+    expect(mentionSansTarif(0)).toBe("");
+  });
+  it("rappelle le total de la ferme", () => {
+    expect(totalValeur(lignes.filter((l) => l.fermeId === "f1"))).toEqual({ valeur: 237.5, pieces: 8, sansTarif: 3 });
+    expect(eurosHt(1234.5)).toBe("1 234,50 € HT");
+  });
+});
+
+describe("statistiques : qui voit la valeur des pièces", () => {
+  const tech = (nomComplet: string, valeurPieces?: boolean) => ({ role: "tech" as const, superAdmin: false, nomComplet, ...(valeurPieces === undefined ? {} : { valeurPieces }) });
+  it("reconnaît Aurélien Leroy sans accents, casse ni ordre", () => {
+    for (const nom of ["Aurélien Leroy", "Aurelien Leroy", "LEROY AURELIEN", "aurélien leroy (Junior)"]) expect(estAurelienLeroy(nom)).toBe(true);
+    for (const nom of ["Aurélien Desvages", "Aurelien Duval", "Pierre Leroy", "", null]) expect(estAurelienLeroy(nom)).toBe(false);
+  });
+  it("admin et Super-Admin toujours ; technicien seulement avec la case, pré-activée pour Aurélien Leroy", () => {
+    expect(voitValeurPieces({ role: "admin", superAdmin: false })).toBe(true);
+    expect(voitValeurPieces({ role: "tech", superAdmin: true })).toBe(true);
+    expect(voitValeurPieces(tech("Aurelien Leroy"))).toBe(true);
+    expect(voitValeurPieces(tech("Andy Viot"))).toBe(false);
+    expect(voitValeurPieces(tech("Andy Viot", true))).toBe(true);
+    expect(voitValeurPieces(tech("Aurelien Leroy", false))).toBe(false);
+  });
+  it("reste masquée pour le secrétariat, même case cochée ou nom identique", () => {
+    expect(voitValeurPieces({ role: "secretaire", superAdmin: false, nomComplet: "Aurélien Leroy", valeurPieces: true })).toBe(false);
+    expect(voitStats({ role: "secretaire", superAdmin: false, nomComplet: "Elodie Renouf" })).toBe(false);
+  });
+  it("n'ouvre l'onglet Stats qu'aux comptes autorisés", () => {
+    expect(menuAutorise(tech("Aurelien Leroy"))).toContain("stats");
+    expect(ongletsAutorises(tech("Aurelien Leroy"))).toContain("stats");
+    expect(menuAutorise(tech("Andy Viot"))).not.toContain("stats");
+    expect(menuAutorise({ role: "tech", superAdmin: false })).not.toContain("stats");
+    expect(menuAutorise({ role: "admin", superAdmin: false })).toContain("stats");
+  });
+  it("n'entre dans aucun PDF ni export destiné aux éleveurs", () => {
+    for (const fichier of ["bilan-pdf.ts", "bilan-contrat-pdf.ts", "rapport-pdf.ts"]) {
+      expect(readFileSync(`src/lib/${fichier}`, "utf8")).not.toMatch(/eurosHt|valeurPieces|ValeurRobot|prix_ht|prixHt|tarifsParReference/);
+    }
   });
 });

@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { chargerEquipe } from "@/lib/donnees";
-import { ajouterMembre, changerRoleMembre, chargerTelephonesEquipe, definirTelephoneMembre, retirerMembre } from "@/lib/equipe.functions";
+import { ajouterMembre, changerRoleMembre, chargerDroitsValeurEquipe, chargerTelephonesEquipe, definirTelephoneMembre, definirValeurPiecesMembre, retirerMembre } from "@/lib/equipe.functions";
 import { nettoyerTelephone, telephoneValide } from "@/lib/relais-regles";
 import { useStore } from "@/lib/store";
 import { LIBELLE_ROLE, type Membre, type Role } from "@/lib/traite";
@@ -73,6 +73,25 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
   const [aRetirer, setARetirer] = useState<Membre | null>(null);
   // Le Super-Admin n'est jamais bloqué, même avec un rôle de base technicien.
   const admin = estAdminConcession(profil);
+  const lireDroitsValeur = useServerFn(chargerDroitsValeurEquipe);
+  const ecrireDroitValeur = useServerFn(definirValeurPiecesMembre);
+  const cleValeur = ["equipe-valeur-pieces", profil.id, profil.concessionId];
+  const valeur = useQuery({ queryKey: cleValeur, queryFn: () => lireDroitsValeur(), enabled: estAdminConcession(profil) });
+  const droitsValeur = valeur.data?.ok ? valeur.data : null;
+  const [valeurEnCours, setValeurEnCours] = useState<string | null>(null);
+  async function reglerValeur(m: Membre, actif: boolean) {
+    setValeurEnCours(m.id);
+    try {
+      const r = await ecrireDroitValeur({ data: { id: m.id, actif } });
+      if (r.ok) toast.success(actif ? `${m.nomComplet || "Ce membre"} voit maintenant la valeur des pièces.` : `${m.nomComplet || "Ce membre"} ne voit plus la valeur des pièces.`);
+      else toast.error(r.erreur);
+    } catch {
+      toast.error("Le réglage n'a pas pu être enregistré. Réessayez.");
+    } finally {
+      setValeurEnCours(null);
+      void qc.invalidateQueries({ queryKey: cleValeur });
+    }
+  }
   const cleTelephones = ["equipe-telephones", profil.id, profil.concessionId];
   const telephones = useQuery({ queryKey: cleTelephones, queryFn: () => lireTelephones(), enabled: admin });
   const numeros = telephones.data?.ok && telephones.data.colonne ? telephones.data.telephones : null;
@@ -228,6 +247,23 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
                     <Trash2 className="size-6" aria-hidden />
                   </button>
                 </div>
+              )}
+              {admin && m.role === "tech" && droitsValeur && (
+                <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 border-border bg-background px-3 py-2">
+                  <input
+                    type="checkbox"
+                    className="size-6 shrink-0 accent-primary"
+                    checked={droitsValeur.droits[m.id] === true}
+                    disabled={!droitsValeur.colonne || valeurEnCours === m.id}
+                    onChange={(e) => void reglerValeur(m, e.target.checked)}
+                  />
+                  <span className="min-w-0">
+                    <span className="block font-semibold">Voir valeur des pièces</span>
+                    <span className="block text-sm text-muted-foreground">
+                      {droitsValeur.colonne ? "Montant en € HT des pièces posées par robot, dans les Stats." : "Réglage pas encore activé dans la base."}
+                    </span>
+                  </span>
+                </label>
               )}
               {admin && numeros && <ChampTelephone key={numeros[m.id] ?? ""} membre={m} valeur={numeros[m.id] ?? ""} enregistrer={(t) => enregistrerTelephone(m, t)} />}
             </li>

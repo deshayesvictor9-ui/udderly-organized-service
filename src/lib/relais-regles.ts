@@ -32,6 +32,31 @@ export function gardeDuJour(date: string, creneaux: readonly Creneau[], surcharg
   return personneDuJour(semaineAstreinte(lundiDe(date), creneaux, surcharges), rangDuJour(date));
 }
 
+/** Transfert d'appel choisi à la main dans Agenda → Astreintes ; il ne vaut que pour son jour (heure de Paris). */
+export type Transfert = { userId: string | null; nom: string; jour: string };
+
+export function transfertActif(transfert: Transfert | null | undefined, date: string): Transfert | null {
+  return transfert && transfert.jour === date && transfert.nom.trim() ? transfert : null;
+}
+
+/** Qui reçoit les appels ce jour-là : le transfert manuel du jour prime toujours sur le planning (roulement et remplacements). */
+export function destinataireAppels(date: string, creneaux: readonly Creneau[], surcharges: readonly Surcharge[], transfert: Transfert | null | undefined): { personne: Personne | null; manuel: boolean } {
+  const manuel = transfertActif(transfert, date);
+  return manuel ? { personne: { id: manuel.userId, nom: manuel.nom }, manuel: true } : { personne: gardeDuJour(date, creneaux, surcharges), manuel: false };
+}
+
+/** Ce que renvoie GET /api/astreinte-relais : le numéro de la personne qui a les appels (transfert manuel d'abord). */
+export function reponseDuJour(date: string, creneaux: readonly Creneau[], surcharges: readonly Surcharge[], transfert: Transfert | null | undefined, telephones: Readonly<Record<string, string>>): ReponseRelais {
+  const { personne } = destinataireAppels(date, creneaux, surcharges, transfert);
+  return reponseRelais(date, personne, personne?.id ? telephones[personne.id] : null);
+}
+
+/** « 0612345678 » → « 06 12 34 56 78 » pour l'affichage ; un autre format est laissé tel quel. */
+export function telephoneLisible(numero: string | null | undefined): string {
+  const n = (numero ?? "").trim();
+  return /^0\d{9}$/.test(n) ? n.replace(/(\d{2})(?=\d)/g, "$1 ") : n;
+}
+
 /** « Victor Deshayes » → « Victor D » ; « Aurélien Leroy (Junior) » → « Aurélien L ». */
 export function nomRelais(nom: string): string {
   const [prenom, suite] = nom.replace(/\([^)]*\)/g, " ").trim().split(/\s+/);

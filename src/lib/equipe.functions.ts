@@ -123,3 +123,36 @@ export const definirTelephoneMembre = createServerFn({ method: "POST" })
       return { ok: false, erreur: "Le numéro n'a pas pu être enregistré. Réessayez." };
     }
   });
+
+export type DroitsValeurEquipe = { ok: true; /** Faux tant que la case n'existe pas dans la base. */ colonne: boolean; droits: Record<string, boolean> } | { ok: false; erreur: string };
+
+/** Case « Voir valeur des pièces » de chaque technicien : lue par les administrateurs. */
+export const chargerDroitsValeurEquipe = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<DroitsValeurEquipe> => {
+    const appelant = await concessionAdmin(context.supabase, context.userId, "consulter ce réglage");
+    if ("erreur" in appelant) return { ok: false, erreur: appelant.erreur };
+    try {
+      const { droitsValeurDe } = await import("./valeur-pieces.server");
+      return { ok: true, ...(await droitsValeurDe(appelant.concessionId)) };
+    } catch {
+      return { ok: false, erreur: "Le réglage n'a pas pu être chargé." };
+    }
+  });
+
+/** Coche ou décoche « Voir valeur des pièces » pour un technicien de la concession de l'admin. */
+export const definirValeurPiecesMembre = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => cible.extend({ actif: z.boolean() }).parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const appelant = await concessionAdmin(context.supabase, context.userId, "modifier ce réglage");
+    if ("erreur" in appelant) return { ok: false, erreur: appelant.erreur };
+    try {
+      const { ecrireDroitValeur } = await import("./valeur-pieces.server");
+      const fait = await ecrireDroitValeur(appelant.concessionId, data.id, data.actif);
+      if (fait === "ok") return { ok: true };
+      return { ok: false, erreur: fait === "absente" ? "Ce réglage n'est pas encore activé dans la base." : "Ce membre ne fait pas partie de votre concession." };
+    } catch {
+      return { ok: false, erreur: "Le réglage n'a pas pu être enregistré. Réessayez." };
+    }
+  });

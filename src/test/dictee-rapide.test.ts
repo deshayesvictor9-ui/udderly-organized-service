@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { analyserAvecGemini } from "@/lib/dictee.server";
+import { analyserAvecGemini, LEXIQUE_METIER } from "@/lib/dictee.server";
+import { champsDepuisDictee, dicteeExploitable, fusionDictee, messageDictee, type AvantDictee } from "@/lib/traite";
 import { attendreAnalyse } from "@/lib/dictee";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -46,5 +47,63 @@ describe("Dictée rapide", () => {
     const resultat = attendreAnalyse(() => new Promise(() => {}), new AbortController().signal);
     const verification = expect(resultat).rejects.toThrow("prend trop de temps");
     await vi.advanceTimersByTimeAsync(50_000); await verification;
+  });
+  it("demande une transcription fidèle : température 0, lexique métier, temps et travail séparés", async () => {
+    const fetch = vi.fn().mockResolvedValue(reponse()); vi.stubGlobal("fetch", fetch);
+    await analyserAvecGemini("YQ==", "audio/webm", "fictive");
+    const corps = JSON.parse(String((fetch.mock.calls[0]?.[1] as RequestInit).body));
+    expect(corps.generationConfig.temperature).toBe(0);
+    const consigne: string = corps.systemInstruction.parts[0].text;
+    for (const mot of ["DeLaval", "VMS", "V300", "pulsateur", "pompe à vide", "électrovanne", "débitmètre", "lactoduc", "Optitraite", "détartrage", "carte électronique"]) {
+      expect(LEXIQUE_METIER).toContain(mot);
+      expect(consigne).toContain(mot);
+    }
+    expect(consigne).toMatch(/N'invente jamais/);
+    expect(consigne).toMatch(/inaudible/);
+    expect(consigne).toMatch(/AUCUNE mention du temps passé/);
+    expect(Object.keys(corps.generationConfig.responseSchema.properties)).toEqual(expect.arrayContaining(["duration_minutes", "start_time", "end_time", "work_done"]));
+    expect(corps.generationConfig.responseSchema.properties.type.enum).toContain("inconnu");
+  });
+});
+
+describe("Dictée : temps passé et travail effectué séparés", () => {
+  const brut = (p: Record<string, unknown>) => ({ type: "depannage", duration_minutes: null, start_time: "", end_time: "", problem_description: "", work_done: "", maintenance_remarks: "", parts: [], ...p });
+  const avant: AvantDictee = { type: "depannage", heures: "2", minutes: "15", probleme: "Fuite déjà notée.", remarques: "", pieces: [], heureDebut: "", heureFin: "" };
+
+  it("un travail dicté sans durée ne touche pas au temps déjà saisi et ne devine aucun temps", () => {
+    const c = champsDepuisDictee(brut({ work_done: "Remplacement du pulsateur du robot 2." }));
+    expect(c).toMatchObject({ heures: "", minutes: "", probleme: "Remplacement du pulsateur du robot 2." });
+    const { champs, remplis } = fusionDictee(avant, c!);
+    expect(champs).not.toHaveProperty("heures");
+    expect(champs).not.toHaveProperty("minutes");
+    expect(champs.probleme).toBe("Remplacement du pulsateur du robot 2.");
+    expect(remplis).toEqual(["compteRendu"]);
+    expect(messageDictee(remplis)).toMatch(/temps passé n'a pas été dicté/);
+  });
+
+  it("une durée dictée seule remplit le temps sans effacer le compte-rendu ni changer le type", () => {
+    const c = champsDepuisDictee(brut({ type: "inconnu", duration_minutes: 90 }));
+    expect(c).toMatchObject({ heures: "1", minutes: "30", probleme: "", sansType: true });
+    expect(dicteeExploitable(c!)).toBe(true);
+    const { champs, remplis } = fusionDictee(avant, c!);
+    expect(champs).toEqual({ heures: "1", minutes: "30" });
+    expect(remplis).toEqual(["temps"]);
+    expect(messageDictee(remplis)).toMatch(/compte-rendu n'a pas été modifié/);
+  });
+
+  it("« de 9 h à 11 h 15 » donne les horaires et 2 h 15, sans écraser des horaires déjà saisis", () => {
+    const c = champsDepuisDictee(brut({ start_time: "9h", end_time: "11:15", work_done: "Détartrage." }));
+    expect(c).toMatchObject({ heures: "2", minutes: "15", heureDebut: "09:00", heureFin: "11:15" });
+    expect(fusionDictee({ ...avant, heures: "", minutes: "" }, c!).champs).toMatchObject({ heures: "2", minutes: "15", heureDebut: "09:00", heureFin: "11:15", probleme: "Détartrage." });
+    expect(fusionDictee({ ...avant, heureDebut: "08:00", heureFin: "10:00" }, c!).champs).not.toHaveProperty("heureDebut");
+  });
+
+  it("jamais de temps sur un préventif, même quand le type vient du formulaire, et rien d'exploitable sur un enregistrement vide", () => {
+    const duree = champsDepuisDictee(brut({ type: "inconnu", duration_minutes: 45 }));
+    expect(fusionDictee({ ...avant, type: "preventif", heures: "", minutes: "" }, duree!)).toEqual({ champs: {}, remplis: [] });
+    expect(champsDepuisDictee(brut({ type: "preventif", duration_minutes: 60, work_done: "Kit 3." }))).toMatchObject({ heures: "", minutes: "" });
+    const vide = champsDepuisDictee(brut({ type: "inconnu" }));
+    expect(dicteeExploitable(vide!)).toBe(false);
+    expect(champsDepuisDictee(brut({ duration_minutes: 5000 }))).toMatchObject({ heures: "", minutes: "" });
   });
 });

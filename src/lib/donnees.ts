@@ -25,6 +25,9 @@ export async function chargerProfil(userId: string): Promise<Profil | null> {
   if (c?.error) throw new Error(c.error.message);
   // Sans réponse de la base, on considère l'invitation aux notifications déjà vue plutôt que de la reposer.
   const moi = await supabase.from("profiles").select("notification_prompt_shown").eq("id", userId).maybeSingle();
+  // Case « Voir valeur des pièces » : simple affichage du menu, le serveur revérifie. Sans la colonne, le nom décide.
+  const droit = await (supabase as unknown as { from: (t: string) => { select: (c: string) => { eq: (c: string, v: string) => { maybeSingle: () => PromiseLike<{ data: { voir_valeur_pieces?: boolean | null } | null; error: unknown }> } } } })
+    .from("profiles").select("voir_valeur_pieces").eq("id", userId).maybeSingle();
   const concessionId = c?.data?.id ?? etat.concessionId;
   const nom = c?.data?.name ?? etat.concessionNom;
   return {
@@ -47,6 +50,7 @@ export async function chargerProfil(userId: string): Promise<Profil | null> {
     suspendue: etat.suspendue,
     inspection: etat.inspection,
     inviteNotificationsVue: moi.error ? true : moi.data?.notification_prompt_shown === true,
+    ...(!droit.error && droit.data ? { valeurPieces: droit.data.voir_valeur_pieces === true } : {}),
   };
 }
 

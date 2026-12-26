@@ -4,14 +4,26 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { lireAgenda } from "./agenda.server";
-import { gardeDuJour, jetonValide, jourParis, nettoyerTelephone, reponseRelais, telephoneValide, TELEPHONE_MAX, type ReponseRelais } from "./relais-regles";
+import { BaseAgendaAbsente, lireAgenda, type ContenuAgenda } from "./agenda.server";
+import { destinataireAppels, jetonValide, jourParis, nettoyerTelephone, nomRelais, reponseDuJour, telephoneValide, TELEPHONE_MAX, transfertActif, type ReponseRelais, type Transfert } from "./relais-regles";
 
 // La table et la colonne sont créées par le propriétaire et ne figurent pas dans les types générés.
 const base = supabaseAdmin as unknown as SupabaseClient;
 
-export type EtatRelaisBase = { webhook: string | null; numero: string | null; nom: string | null; confirmation: string | null };
+export type EtatRelaisBase = {
+  webhook: string | null;
+  numero: string | null;
+  nom: string | null;
+  confirmation: string | null;
+  /** Transfert d'appel manuel enregistré (peut dater d'un autre jour : voir `transfertActif`). */
+  transfert: Transfert | null;
+  /** Faux tant que les colonnes du transfert manuel n'existent pas dans la base. */
+  transfertPossible: boolean;
+};
 type LigneRelais = { macrodroid_webhook_url: string | null; relais_dernier_numero: string | null; relais_dernier_nom: string | null; relais_derniere_confirmation: string | null };
+type LigneTransfert = { transfert_user_id: string | null; transfert_nom: string | null; transfert_jour: string | null; transfert_par: string | null; transfert_le: string | null };
+const COLONNES_RELAIS = "macrodroid_webhook_url, relais_dernier_numero, relais_dernier_nom, relais_derniere_confirmation";
+const colonneAbsente = (e: Erreur) => e?.code === "42703" || e?.code === "PGRST204";
 type Erreur = { code?: string; message: string } | null;
 
 /** La table ou la colonne n'existe pas encore dans la base (script SQL pas encore lancé). */
@@ -26,13 +38,18 @@ function verifier(erreur: Erreur, quoi: string): void {
 }
 
 export async function lireRelais(concessionId: string): Promise<EtatRelaisBase> {
-  const lu = await base.from("on_call_relay").select("macrodroid_webhook_url, relais_dernier_numero, relais_dernier_nom, relais_derniere_confirmation").eq("concession_id", concessionId).maybeSingle();
+  const lire = (colonnes: string) => base.from("on_call_relay").select(colonnes).eq("concession_id", concessionId).maybeSingle();
+  let lu = await lire(`${COLONNES_RELAIS}, transfert_user_id, transfert_nom, transfert_jour`);
+  // Colonnes du transfert manuel pas encore créées : le relais continue de marcher d'après le planning seul.
+  const transfertPossible = !colonneAbsente(lu.error);
+  if (!transfertPossible) lu = await lire(COLONNES_RELAIS);
   verifier(lu.error, "lecture");
-  const l = lu.data as LigneRelais | null;
-  return { webhook: l?.macrodroid_webhook_url?.trim() || null, numero: l?.relais_dernier_numero ?? null, nom: l?.relais_dernier_nom ?? null, confirmation: l?.relais_derniere_confirmation ?? null };
+  const l = lu.data as unknown as (LigneRelais & Partial<LigneTransfert>) | null;
+  const transfert = l?.transfert_jour && l.transfert_nom ? { userId: l.transfert_user_id ?? null, nom: l.transfert_nom, jour: l.transfert_jour } : null;
+  return { webhook: l?.macrodroid_webhook_url?.trim() || null, numero: l?.relais_dernier_numero ?? null, nom: l?.relais_dernier_nom ?? null, confirmation: l?.relais_derniere_confirmation ?? null, transfert, transfertPossible };
 }
 
-async function ecrire(concessionId: string, valeurs: Partial<LigneRelais>, quoi: string): Promise<void> {
+async function ecrire(concessionId: string, valeurs: Partial<LigneRelais & LigneTransfert>, quoi: string): Promise<void> {
   const ligne = { concession_id: concessionId, ...valeurs, updated_at: new Date().toISOString() };
   verifier((await base.from("on_call_relay").upsert(ligne, { onConflict: "concession_id" })).error, quoi);
 }
@@ -56,13 +73,104 @@ export async function ecrireTelephone(concessionId: string, membreId: string, te
   return (maj.data ?? []).length === 1;
 }
 
-/** Qui est de garde aujourd'hui (heure de Paris) dans cette concession, et à quel numéro renvoyer. */
+/** Transfert d'appel manuel pour aujourd'hui (`cible` null : retour au planning automatique). */
+export async function ecrireTransfert(concessionId: string, cible: { userId: string; nom: string } | null, par: string, maintenant: Date = new Date()): Promise<void> {
+  const valeurs: LigneTransfert = cible
+    ? { transfert_user_id: cible.userId, transfert_nom: cible.nom, transfert_jour: jourParis(maintenant), transfert_par: par, transfert_le: maintenant.toISOString() }
+    : { transfert_user_id: null, transfert_nom: null, transfert_jour: null, transfert_par: par, transfert_le: maintenant.toISOString() };
+  await ecrire(concessionId, valeurs, "transfert d'appel");
+}
+
+/** Planning de la concession ; vide tant que ses tables n'existent pas. */
+async function planning(concessionId: string): Promise<ContenuAgenda> {
+  try {
+    return await lireAgenda({ concessionId, userId: "", ecriture: false, gestion: false });
+  } catch (e) {
+    if (e instanceof BaseAgendaAbsente) return { membres: [], creneaux: [], surcharges: [] };
+    throw e;
+  }
+}
+
+/** Transfert manuel enregistré ; aucun tant que la table du relais n'existe pas. */
+async function transfertDe(concessionId: string): Promise<Transfert | null> {
+  try {
+    return (await lireRelais(concessionId)).transfert;
+  } catch (e) {
+    if (e instanceof BaseRelaisAbsente) return null;
+    throw e;
+  }
+}
+
+/** Qui a les appels aujourd'hui (heure de Paris) dans cette concession, et à quel numéro renvoyer : le transfert manuel du jour prime sur le planning. */
 export async function astreinteDuJour(concessionId: string, maintenant: Date = new Date()): Promise<ReponseRelais> {
   const date = jourParis(maintenant);
-  const agenda = await lireAgenda({ concessionId, userId: "", ecriture: false, gestion: false });
-  const personne = gardeDuJour(date, agenda.creneaux, agenda.surcharges);
-  const telephones = personne?.id ? (await telephonesDe(concessionId)).telephones : {};
-  return reponseRelais(date, personne, personne?.id ? telephones[personne.id] : null);
+  const [agenda, transfert, numeros] = await Promise.all([planning(concessionId), transfertDe(concessionId), telephonesDe(concessionId)]);
+  return reponseDuJour(date, agenda.creneaux, agenda.surcharges, transfert, numeros.telephones);
+}
+
+export type AppelsDuJour = {
+  /** Personne qui reçoit les appels maintenant ; null : personne de désigné (« À définir »). */
+  personne: { id: string | null; nom: string; court: string; telephone: string } | null;
+  /** Vrai : choisi à la main aujourd'hui ; faux : d'après le planning. */
+  manuel: boolean;
+  /** Ce que donnerait le planning sans transfert manuel. */
+  prevu: string | null;
+  membres: { id: string; nom: string }[];
+};
+
+/** Pour la carte « Transfert d'appel » : qui a les appels, d'où vient ce choix, et les techniciens proposés. */
+export async function appelsDuJour(concessionId: string, relais: EtatRelaisBase, maintenant: Date = new Date()): Promise<AppelsDuJour> {
+  const date = jourParis(maintenant);
+  const [agenda, numeros] = await Promise.all([planning(concessionId), telephonesDe(concessionId)]);
+  const { personne, manuel } = destinataireAppels(date, agenda.creneaux, agenda.surcharges, relais.transfert);
+  const prevu = destinataireAppels(date, agenda.creneaux, agenda.surcharges, null).personne;
+  return {
+    personne: personne ? { id: personne.id, nom: personne.nom, court: nomRelais(personne.nom), telephone: (personne.id && numeros.telephones[personne.id]) || "" } : null,
+    manuel,
+    prevu: prevu ? nomRelais(prevu.nom) : null,
+    membres: agenda.membres.filter((m) => m.terrain).map((m) => ({ id: m.id, nom: m.nom })),
+  };
+}
+
+/**
+ * Enregistre le transfert d'appel du jour vers un membre de la concession (null : retour au planning).
+ * "inconnu" : la personne n'est pas un technicien de cette concession ; "inutile" : rien à annuler.
+ */
+export async function transfererAppels(concessionId: string, userId: string | null, par: string): Promise<"ok" | "inconnu" | "inutile"> {
+  if (userId === null) {
+    if (!transfertActif(await transfertDe(concessionId), jourParis())) return "inutile";
+    await ecrireTransfert(concessionId, null, par);
+    return "ok";
+  }
+  const membre = (await planning(concessionId)).membres.find((m) => m.id === userId && m.terrain);
+  if (!membre) return "inconnu";
+  await ecrireTransfert(concessionId, { userId: membre.id, nom: membre.nom }, par);
+  return "ok";
+}
+
+/** Canal temps réel du transfert d'appel, dérivé avec la clé du serveur : impossible à deviner, et sans aucun contenu. */
+export async function canalRelais(concessionId: string): Promise<string> {
+  const secret = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  if (!secret) throw new Error("relais_indisponible");
+  const texte = new TextEncoder();
+  const cle = await crypto.subtle.importKey("raw", texte.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", cle, texte.encode(`relais:${concessionId}`)));
+  return `lf-relais-${Array.from(signature.slice(0, 20), (o) => o.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Signal temps réel : le transfert d'appel a changé. Un échec ne bloque jamais l'enregistrement. */
+export async function signalerTransfert(concessionId: string): Promise<void> {
+  const url = process.env["SUPABASE_URL"];
+  const cle = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  if (!url || !cle) return;
+  try {
+    const entetes = new Headers({ apikey: cle, "Content-Type": "application/json" });
+    if (!cle.startsWith("sb_")) entetes.set("Authorization", `Bearer ${cle}`);
+    const res = await fetch(`${url}/realtime/v1/api/broadcast`, { method: "POST", headers: entetes, signal: AbortSignal.timeout(4000), body: JSON.stringify({ messages: [{ topic: await canalRelais(concessionId), event: "transfert", payload: {} }] }) });
+    if (!res.ok) console.error("relais (signal):", res.status);
+  } catch (e) {
+    console.error("relais (signal):", e instanceof Error ? e.message : e);
+  }
 }
 
 /** Demande au téléphone relais de relire qui est d'astreinte. Ne lève jamais d'erreur. */

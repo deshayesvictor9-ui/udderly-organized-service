@@ -10,6 +10,7 @@ import {
   MENTION_ARCHIVE_EXCEL,
   nomEquipementDe,
   normaliserReference,
+  robotDePiece,
   texteCompteRendu,
   type Equipement,
   type Ferme,
@@ -334,6 +335,66 @@ export function trierPieces(pieces: readonly PieceBilan[], tri: TriPieces): Piec
     return ecart || b.quantite - a.quantite || a.reference.localeCompare(b.reference);
   });
 }
+
+// ---------------------------------------------------------------------------
+// Valeur des pièces posées par robot (donnée financière interne : jamais dans un PDF, un CSV ni un mail)
+// ---------------------------------------------------------------------------
+
+/** Tarif € HT par référence normalisée. Plusieurs articles pour une référence : le premier qui a un prix. */
+export function tarifsParReference(articles: readonly (readonly [reference: string, prixHt: number | null])[]): Map<string, number> {
+  const tarifs = new Map<string, number>();
+  for (const [reference, prix] of articles) {
+    const ref = normaliserReference(reference);
+    if (ref && typeof prix === "number" && Number.isFinite(prix) && prix > 0 && !tarifs.has(ref)) tarifs.set(ref, prix);
+  }
+  return tarifs;
+}
+
+export type ValeurRobot = {
+  /** null : pièces posées hors robot, ou sur une fiche à plusieurs robots sans robot précisé. */
+  equipementId: string | null;
+  fermeId: string;
+  /** € HT : quantité × prix unitaire du catalogue ; une pièce sans tarif compte pour 0 €. */
+  valeur: number;
+  /** Nombre de pièces posées (quantités). */
+  pieces: number;
+  /** Dont pièces sans prix au catalogue. */
+  sansTarif: number;
+};
+
+type AvecPieces = Pick<Intervention, "equipementId" | "equipementIds" | "autreLibelle" | "pieces">;
+const centimes = (n: number): number => Math.round(n * 100) / 100;
+
+/** Valeur des pièces posées sur la période, robot par robot (le robot est celui noté sur la pièce), de la plus élevée à la plus faible. */
+export function valeurPiecesParRobot(situees: readonly { i: AvecPieces; fermeId: string }[], tarifs: ReadonlyMap<string, number>): ValeurRobot[] {
+  const parRobot = new Map<string, ValeurRobot>();
+  for (const { i, fermeId } of situees) {
+    for (const p of i.pieces) {
+      const equipementId = robotDePiece(p, i) ?? null;
+      const cle = `${fermeId}|${equipementId ?? ""}`;
+      const ligne = parRobot.get(cle) ?? { equipementId, fermeId, valeur: 0, pieces: 0, sansTarif: 0 };
+      const quantite = quantiteDe(p.quantite);
+      const prix = tarifs.get(normaliserReference(p.reference));
+      ligne.pieces += quantite;
+      if (prix === undefined) ligne.sansTarif += quantite;
+      else ligne.valeur += quantite * prix;
+      parRobot.set(cle, ligne);
+    }
+  }
+  return [...parRobot.values()].map((l) => ({ ...l, valeur: centimes(l.valeur) })).sort((a, b) => b.valeur - a.valeur || b.pieces - a.pieces);
+}
+
+export function totalValeur(lignes: readonly ValeurRobot[]): Pick<ValeurRobot, "valeur" | "pieces" | "sansTarif"> {
+  return { valeur: centimes(lignes.reduce((n, l) => n + l.valeur, 0)), pieces: lignes.reduce((n, l) => n + l.pieces, 0), sansTarif: lignes.reduce((n, l) => n + l.sansTarif, 0) };
+}
+
+/** « 1 234,50 € HT ». */
+export function eurosHt(montant: number): string {
+  return `${new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(montant).replace(/[\u202f\u00a0]/g, " ")} € HT`;
+}
+
+/** « dont 2 pièces sans tarif », ou rien. */
+export const mentionSansTarif = (n: number): string => (n > 0 ? `dont ${n} pièce${n > 1 ? "s" : ""} sans tarif` : "");
 
 // ---------------------------------------------------------------------------
 // Suivi d'entretien et qualité de contrat

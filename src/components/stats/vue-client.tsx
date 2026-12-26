@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { DetailIntervention } from "@/components/detail-intervention";
 import { BadgeParc, BoutonCsv, Kpi, pluriel, Section, TABLE, TD, TH, VIDE, EnTeteTri, type ContexteStats } from "@/components/stats/commun";
 import { GraphiqueHeures, GraphiqueInterventions, Repartition } from "@/components/stats/graphiques";
+import { ValeurPiecesClient } from "@/components/stats/valeur-pieces";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   comparaisonParc,
@@ -36,7 +37,7 @@ import { compteRendu, formatDateCourte, formatDuree, libelleIntervention, nomEqu
 const PAS = 50;
 
 /** Choix du client : recherche instantanée sur le nom et la commune. */
-function ChoixFerme({ fermeId, onFerme }: { fermeId: string | null; onFerme: (id: string | null) => void }) {
+export function ChoixFerme({ fermeId, onFerme }: { fermeId: string | null; onFerme: (id: string | null) => void }) {
   const { fermes, equipements } = useStore();
   const [texte, setTexte] = useState("");
   const choisie = fermes.find((f) => f.id === fermeId);
@@ -192,6 +193,8 @@ export function VueClient({ contexte, fermeId, onFerme }: { contexte: ContexteSt
         />
       </div>
       <p className="mt-2 text-sm text-muted-foreground">Chiffres regroupés pour toute la ferme : les anciennes fiches Excel n'indiquent pas toujours le bon robot.</p>
+
+      <ValeurPiecesClient contexte={contexte} fermeId={ferme.id} />
 
       <Section titre="Interventions par mois" aide={precedente ? `Courbe rouge : total du ${formatDateCourte(precedente.debut)} au ${formatDateCourte(precedente.fin)}.` : undefined}>
         <div className="panel mt-3 p-3">

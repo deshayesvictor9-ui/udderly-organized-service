@@ -1,6 +1,6 @@
 // Dictée vocale côté téléphone : enregistrement du micro et préparation de l'envoi.
 import type { ResultatDictee } from "@/lib/dictee.functions";
-import type { ChampsDictes } from "@/lib/traite";
+import { dicteeExploitable, type ChampsDictes } from "@/lib/traite";
 
 /** Erreur dont le message peut être montré tel quel au technicien. */
 export class ErreurDictee extends Error {}
@@ -123,7 +123,7 @@ export async function analyserDictee(audio: Blob, envoyer: Envoi): Promise<Champ
   }
   if (!resultat.ok) throw new ErreurDictee(MESSAGES[resultat.erreur] ?? MESSAGE_ANALYSE);
   const c = resultat.champs;
-  if (!c.travaux && !c.probleme && !c.remarques && c.pieces.length === 0) {
+  if (!dicteeExploitable(c)) {
     throw new ErreurDictee("Rien d'exploitable dans l'enregistrement. Rapprochez-vous du micro et recommencez.");
   }
   return c;
