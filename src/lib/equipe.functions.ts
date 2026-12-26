@@ -148,6 +148,10 @@ export const definirValeurPiecesMembre = createServerFn({ method: "POST" })
     const appelant = await concessionAdmin(context.supabase, context.userId, "modifier ce réglage");
     if ("erreur" in appelant) return { ok: false, erreur: appelant.erreur };
     try {
+      // Super-Admin en simple consultation d'une concession cliente : lecture seule.
+      const { accesAFaire } = await import("./a-faire.server");
+      const acces = await accesAFaire(context.supabase);
+      if (!acces?.ecriture) return { ok: false, erreur: "Mode Super-Admin : ce réglage se modifie depuis un compte de la concession." };
       const { ecrireDroitValeur } = await import("./valeur-pieces.server");
       const fait = await ecrireDroitValeur(appelant.concessionId, data.id, data.actif);
       if (fait === "ok") return { ok: true };

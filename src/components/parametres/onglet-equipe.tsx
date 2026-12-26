@@ -254,7 +254,7 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
                     type="checkbox"
                     className="size-6 shrink-0 accent-primary"
                     checked={droitsValeur.droits[m.id] === true}
-                    disabled={!droitsValeur.colonne || valeurEnCours === m.id}
+                    disabled={!droitsValeur.colonne || valeurEnCours === m.id || profil.inspection !== null}
                     onChange={(e) => void reglerValeur(m, e.target.checked)}
                   />
                   <span className="min-w-0">
