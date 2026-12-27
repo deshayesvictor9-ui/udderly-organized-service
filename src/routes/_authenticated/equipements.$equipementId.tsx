@@ -358,6 +358,13 @@ function FicheEquipement() {
 
         <TabsContent value="docs" className="mt-4">
           {(docsEquipement.length > 0 || nombreSchemas === 0) && <ListeDocs docs={docsEquipement} charge={docsCharges} />}
+          {eq.categorie === "Station de traite" && stockage.isPending && <p role="status" className="mt-3 text-muted-foreground">Chargement des schémas du stockage…</p>}
+          {eq.categorie === "Station de traite" && (stockage.isError || stockage.data?.etat === "erreur") && (
+            <div className="panel mt-3 p-4" role="status">
+              <p>Schémas non chargés. Vérifiez le réseau et réessayez.</p>
+              <button type="button" className="tap tap-outline mt-2" onClick={() => void stockage.refetch()}>Réessayer les schémas</button>
+            </div>
+          )}
           {schemas && nombreSchemas > 0 && (
             <div className={docsEquipement.length > 0 ? "mt-4" : undefined}>
               <SchemasRobot key={eq.id} documents={schemas} modele={eq.modele} />

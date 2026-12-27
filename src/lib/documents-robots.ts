@@ -53,7 +53,8 @@ export function lirePeriode(nom: string): { periode: Periode; precise: boolean }
     else if (mot === "apres" || mot === ">") bornes.push({ debut: p.fin + 1, fin: Infinity });
     else bornes.push({ debut: p.debut, fin: Infinity });
   }
-  for (const m of texte.matchAll(new RegExp(`${POINT} ?(?:\\+|et \\+|et plus\\b|et apres\\b)`, "g"))) bornes.push({ debut: point(m[1], m[2], m[3]!).debut, fin: Infinity });
+  for (const m of texte.matchAll(new RegExp(`${POINT} ?(?:\\+|et \\+|et plus\\b|et apres\\b|et superieur(?:e)?\\b)`, "g"))) bornes.push({ debut: point(m[1], m[2], m[3]!).debut, fin: Infinity });
+  for (const m of texte.matchAll(new RegExp(`${POINT} ?et anterieur(?:e)?\\b`, "g"))) bornes.push({ debut: -Infinity, fin: point(m[1], m[2], m[3]!).fin });
   if (bornes.length > 0) return { periode: enveloppe(bornes)!, precise: true };
 
   const seules = [...texte.matchAll(new RegExp(POINT, "g"))].map((m) => point(m[1], m[2], m[3]!));

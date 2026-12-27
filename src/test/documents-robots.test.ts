@@ -56,6 +56,28 @@ describe("documents de chaque robot", () => {
     expect(docsPourEquipement([doc], { ...robot, miseEnRoute: "2024-03-01" }, undefined)).toHaveLength(0);
   });
 
+  it("reconnaît les noms réels des dossiers de schémas V300", () => {
+    const de = "04. Schémas VMS/V300/Schémas électriques/";
+    const fichiers = [
+      de + "1. V300 avant 2021 - antérieur à JM-802740580001-TU/VMS V300 Electrical Schematics v1.6.pdf",
+      de + "2. V300  2021-2022/V300_CHU_ElSchemav2.pdf",
+      de + "3. V300 - 2023-juin 2025/02. VMS V300 avec ALIO5 (sauf carte Vacuum @41)/VMS V300  CHU V.02.pdf",
+      de + "4. V300 - Juin 2025 et +/VMS V300 Electrical Schematics v3_0 2.pdf",
+      de + "_Autres/Liste des Entrées Sorties - V300.pdf",
+    ].map(fichier);
+    for (const [date, index] of [["2020-01-01", 0], ["2022-01-01", 1], ["2024-01-01", 2], ["2025-07-01", 3]] as const) {
+      const d = documentsDuRobot(fichiers, { modele: "VMS V300", generation: null, miseEnRoute: date });
+      expect(d.selonAnnee).toEqual([fichiers[index]]);
+      expect(d.communs).toEqual([fichiers[4]]);
+    }
+  });
+
+  it("lit supérieur et antérieur dans les vrais noms Classic", () => {
+    const fichiers = ["Classic/Schéma hydraulique 2007 et supérieur.tif", "Classic/schéma hydraulique 2006 et antérieur.jpg"].map(fichier);
+    expect(documentsDuRobot(fichiers, { modele: "VMS Classic", generation: null, miseEnRoute: "2014-01-01" }).selonAnnee).toEqual([fichiers[0]]);
+    expect(documentsDuRobot(fichiers, { modele: "VMS Classic", generation: null, miseEnRoute: "2006-01-01" }).selonAnnee).toEqual([fichiers[1]]);
+  });
+
   it("lit les façons courantes d'écrire les années", () => {
     const annees = (chemin: string) => {
       const p = cibleDocument(chemin).periode;
