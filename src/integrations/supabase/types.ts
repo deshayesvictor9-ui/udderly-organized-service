@@ -201,6 +201,7 @@ export type Database = {
           logo_url: string | null
           name: string
           phone: string | null
+          r2_prefix: string | null
           secretary_email: string | null
         }
         ComputedFields: never
@@ -214,6 +215,7 @@ export type Database = {
           logo_url?: string | null
           name: string
           phone?: string | null
+          r2_prefix?: string | null
           secretary_email?: string | null
         }
         Update: {
@@ -226,6 +228,7 @@ export type Database = {
           logo_url?: string | null
           name?: string
           phone?: string | null
+          r2_prefix?: string | null
           secretary_email?: string | null
         }
         Relationships: []
@@ -652,6 +655,42 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id", "concession_id"]
+          },
+        ]
+      }
+      liens_documents: {
+        Row: {
+          categorie: string
+          concession_id: string
+          created_at: string
+          id: string
+          titre: string
+          url: string
+        }
+        ComputedFields: never
+        Insert: {
+          categorie?: string
+          concession_id?: string
+          created_at?: string
+          id?: string
+          titre: string
+          url: string
+        }
+        Update: {
+          categorie?: string
+          concession_id?: string
+          created_at?: string
+          id?: string
+          titre?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "liens_documents_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
           },
         ]
       }
