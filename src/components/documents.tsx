@@ -1,21 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronRight, CloudOff, Download, ExternalLink, File, FileImage, FileText, Folder, FolderLock, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { ChevronRight, CloudOff, ExternalLink, Folder, FolderLock, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
+import { LigneDocument, signaler, useOuvertureDocument } from "@/components/ligne-document";
 import { Page } from "@/components/page";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ajouterLienDocument, chargerLiensDocuments, lienDocument, listerDocuments, supprimerLienDocument, type EtatDocuments, type EtatLiens } from "@/lib/documents.functions";
-import { CATEGORIE_MAX, contenuDossier, filAriane, formatTaille, grouperLiens, rechercherDocuments, TITRE_MAX, typeAffichable, URL_MAX, type FichierDocument, type LienDocument } from "@/lib/documents-regles";
+import { ajouterLienDocument, chargerLiensDocuments, listerDocuments, supprimerLienDocument, type EtatDocuments, type EtatLiens } from "@/lib/documents.functions";
+import { CATEGORIE_MAX, contenuDossier, filAriane, grouperLiens, rechercherDocuments, TITRE_MAX, URL_MAX, type LienDocument } from "@/lib/documents-regles";
 import { useStore } from "@/lib/store";
-import { formatDate } from "@/lib/traite";
 
 export type ReglageDocuments = { vue?: "liens" | null; dossier?: string | null; q?: string | null };
 
 const RESULTATS_MAX = 200;
-const ECHEC = "Action impossible. Vérifiez le réseau et réessayez.";
-const signaler = (message: string) => void toast.error(message, { id: "documents" });
 
 export function Documents({ vue, dossier, q, regler }: { vue: "fichiers" | "liens"; dossier: string; q: string; regler: (r: ReglageDocuments, remplacer?: boolean) => void }) {
   const { profil } = useStore();
@@ -131,80 +129,11 @@ function Fichiers({ etat, erreur, enCours, recharger, dossier, q, regler }: { et
   return <Arborescence etat={etat} enCours={enCours} recharger={recharger} dossier={dossier} q={q} regler={regler} />;
 }
 
-const icone = (nom: string) => {
-  const type = typeAffichable(nom);
-  return type?.startsWith("image/") ? FileImage : type ? FileText : File;
-};
-
 function Arborescence({ etat, enCours, recharger, dossier, q, regler }: { etat: Extract<EtatDocuments, { etat: "ok" }>; enCours: boolean; recharger: () => void; dossier: string; q: string; regler: (r: ReglageDocuments) => void }) {
   const resultats = useMemo(() => rechercherDocuments(etat.fichiers, q), [etat.fichiers, q]);
   const contenu = useMemo(() => contenuDossier(etat.fichiers, etat.dossiersVides, dossier), [etat.fichiers, etat.dossiersVides, dossier]);
-  const signer = useServerFn(lienDocument);
-  const [occupe, setOccupe] = useState<string | null>(null);
-  // Fenêtre bloquée par le navigateur : un vrai lien à toucher prend le relais.
-  const [pret, setPret] = useState<{ nom: string; url: string } | null>(null);
-
-  async function demander(f: FichierDocument, telecharger: boolean): Promise<string | null> {
-    try {
-      const r = await signer({ data: { cle: f.cle, telecharger } });
-      if (r.ok) return r.url;
-      signaler(r.erreur);
-    } catch {
-      signaler(ECHEC);
-    }
-    return null;
-  }
-
-  async function telecharger(f: FichierDocument) {
-    setOccupe(f.cle);
-    const url = await demander(f, true);
-    setOccupe(null);
-    if (!url) return;
-    const a = document.createElement("a");
-    a.href = url;
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  }
-
-  async function ouvrir(f: FichierDocument) {
-    if (!typeAffichable(f.nom)) return void telecharger(f);
-    // Ouvert dès le toucher : un téléphone bloque une fenêtre ouverte après l'attente du serveur.
-    const fenetre = window.open("", "_blank");
-    if (fenetre) {
-      fenetre.opener = null;
-      fenetre.document.title = f.nom;
-      fenetre.document.body.textContent = "Ouverture du document…";
-    }
-    setOccupe(f.cle);
-    const url = await demander(f, false);
-    setOccupe(null);
-    if (!url) return void fenetre?.close();
-    if (fenetre && !fenetre.closed) fenetre.location.replace(url);
-    else setPret({ nom: f.nom, url });
-  }
-
-  const ligne = (f: FichierDocument, avecDossier: boolean) => {
-    const Icone = icone(f.nom);
-    const parent = f.chemin.slice(0, -f.nom.length - 1);
-    return (
-      <li key={f.cle} className="panel grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 p-1">
-        <button type="button" onClick={() => void ouvrir(f)} disabled={occupe === f.cle} className="flex min-h-14 min-w-0 items-center gap-3 rounded-lg p-2 text-left hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring disabled:opacity-60">
-          <Icone className="size-7 shrink-0 text-primary-text" aria-hidden />
-          <span className="min-w-0">
-            <span className="block break-words font-semibold leading-tight">{f.nom}</span>
-            <span className="block break-words text-sm text-muted-foreground">
-              {occupe === f.cle ? "Ouverture…" : [avecDossier ? parent.replaceAll("/", " / ") : "", formatTaille(f.taille), f.date ? formatDate(f.date.slice(0, 10)) : ""].filter(Boolean).join(" · ")}
-            </span>
-          </span>
-        </button>
-        <button type="button" onClick={() => void telecharger(f)} disabled={occupe === f.cle} aria-label={`Télécharger ${f.nom}`} title="Télécharger" className="flex size-14 shrink-0 items-center justify-center rounded-lg text-primary-text hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring disabled:opacity-60">
-          <Download className="size-6" aria-hidden />
-        </button>
-      </li>
-    );
-  };
+  const actions = useOuvertureDocument();
+  const ligne = (f: (typeof resultats)[number], avecDossier: boolean) => <LigneDocument key={f.cle} fichier={f} avecDossier={avecDossier} actions={actions} />;
 
   const miette = "min-h-11 rounded-md px-1.5 font-semibold text-primary-text underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-ring";
 
@@ -265,20 +194,7 @@ function Arborescence({ etat, enCours, recharger, dossier, q, regler }: { etat: 
         </>
       )}
 
-      <Dialog open={pret !== null} onOpenChange={(o) => !o && setPret(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="font-display text-2xl">Document prêt</DialogTitle>
-            <DialogDescription className="break-words">{pret?.nom}</DialogDescription>
-          </DialogHeader>
-          {pret && (
-            <a href={pret.url} target="_blank" rel="noopener noreferrer" className="tap tap-primary w-full" onClick={() => setPret(null)}>
-              <ExternalLink className="size-6" aria-hidden />
-              Ouvrir le document
-            </a>
-          )}
-        </DialogContent>
-      </Dialog>
+      {actions.dialogue}
     </div>
   );
 }

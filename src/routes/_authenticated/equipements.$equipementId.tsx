@@ -1,6 +1,8 @@
 import { HorairesIntervention } from "@/components/horaires-intervention";
 import { BoutonModifierIntervention } from "@/components/modifier-intervention";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { CalendarCheck, CalendarClock, Copy, Lock, Pencil, Plus, TriangleAlert, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
@@ -14,9 +16,12 @@ import { ListeDocs } from "@/components/lien-doc";
 import { LigneOptitraite } from "@/components/optitraite";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { PhotosIntervention } from "@/components/photos";
+import { SchemasRobot } from "@/components/schemas-robot";
 import { EncartRappels } from "@/components/rappels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
+import { listerDocuments } from "@/lib/documents.functions";
+import { documentsDuRobot } from "@/lib/documents-robots";
 import { useHistoriqueDe, useStore } from "@/lib/store";
 import { aujourdhui, interventionsDuRobot, nomEquipementDe, robotDePiece, robotsDe, compteRendu, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
 
@@ -102,7 +107,7 @@ const PAS_HISTORIQUE = 30;
 
 function FicheEquipement() {
   const { equipementId } = Route.useParams();
-  const { equipements, fermes, concession, docs, docsCharges, catalogue } = useStore();
+  const { equipements, fermes, concession, docs, docsCharges, catalogue, profil } = useStore();
   // La fiche garde tout l'historique du robot : les archives de plus de 12 mois sont lues pour lui seul.
   const { interventions, chargement: archivesEnCours } = useHistoriqueDe([equipementId]);
   const { dupliquer } = Route.useSearch();
@@ -113,12 +118,18 @@ function FicheEquipement() {
   const [visibles, setVisibles] = useState(PAS_HISTORIQUE);
   useEffect(() => setVisibles(PAS_HISTORIQUE), [equipementId]);
 
+  // Documents du stockage : même liste (et même cache) que l'onglet Documents.
+  const chargerFichiers = useServerFn(listerDocuments);
+  const stockage = useQuery({ queryKey: ["documents", profil.id, profil.concessionId], queryFn: () => chargerFichiers(), staleTime: 5 * 60_000 });
+
   const eq = equipements.find((e) => e.id === equipementId);
   if (!eq) return <Introuvable quoi="Équipement" />;
   const ferme = fermes.find((f) => f.id === eq.fermeId);
   const historique = trierParDateDesc(interventions);
   const suivi = suiviPreventif(historique);
   const docsEquipement = docsPourEquipement(docs, eq, ferme);
+  const schemas = eq.categorie === "Station de traite" && stockage.data?.etat === "ok" ? documentsDuRobot(stockage.data.fichiers, eq) : null;
+  const nombreSchemas = schemas ? schemas.selonAnnee.length + schemas.communs.length : 0;
   const jour = aujourdhui();
   const recurrences = pannesRecurrentes(interventionsDuRobot(historique, equipementId), jour, { min: concession.alerteMin, jours: concession.alerteJours }, remplacements);
   const echeance = eq.categorie === "Station de traite" ? echeanceEntretien(eq, historique, jour) : null;
@@ -240,7 +251,7 @@ function FicheEquipement() {
             Notes entre techs
           </TabsTrigger>
           <TabsTrigger value="docs" className={ONGLET}>
-            Docs ({docsEquipement.length})
+            Docs ({docsEquipement.length + nombreSchemas})
           </TabsTrigger>
         </TabsList>
 
@@ -346,7 +357,12 @@ function FicheEquipement() {
         </TabsContent>
 
         <TabsContent value="docs" className="mt-4">
-          <ListeDocs docs={docsEquipement} charge={docsCharges} />
+          {(docsEquipement.length > 0 || nombreSchemas === 0) && <ListeDocs docs={docsEquipement} charge={docsCharges} />}
+          {schemas && nombreSchemas > 0 && (
+            <div className={docsEquipement.length > 0 ? "mt-4" : undefined}>
+              <SchemasRobot key={eq.id} documents={schemas} modele={eq.modele} />
+            </div>
+          )}
         </TabsContent>
       </Tabs>
 

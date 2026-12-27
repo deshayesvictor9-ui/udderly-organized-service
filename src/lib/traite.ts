@@ -106,17 +106,30 @@ function optionPresente(option: OptionDoc | null, optionsRobot: readonly OptionE
   return optionsRobot.includes(option) || (ferme?.options.includes(option) ?? false);
 }
 
-/** Documents qui concernent cet équipement : catégorie, modèle, année exacte, puis option requise (robot ou ferme). */
+/** Tranche d'années d'une date de mise en route (« 2021-05-10 ») ; null hors des années du modèle. */
+export function generationDepuisMiseEnRoute(modele: Modele | null, date: string | null | undefined): Generation | null {
+  const mois = /^\d{4}-\d{2}/.exec(date ?? "")?.[0];
+  if (!modele || !mois) return null;
+  const tranches: [string, string, Generation][] =
+    modele === "VMS Classic"
+      ? [["2006-01", "2011-12", "2006-2011"], ["2012-01", "2013-12", "2012-2013"], ["2014-01", "2015-12", "2014-2015"], ["2016-01", "2017-12", "2016-2017"]]
+      : [["2018-01", "2020-12", "2018-2020 (Avant 2021)"], ["2021-01", "2022-12", "2021-2022"], ["2023-01", "2025-06", "2023-juin 2025"], ["2025-07", "9999-12", "Après juin 2025"]];
+  return tranches.find(([debut, fin]) => mois >= debut && mois <= fin)?.[2] ?? null;
+}
+
+/** Documents qui concernent cet équipement : catégorie, modèle, années, puis option requise (robot ou ferme). */
 export function docsPourEquipement<T extends CibleDeDoc>(
   docs: T[],
-  eq: Pick<Equipement, "categorie" | "modele" | "generation" | "options">,
+  eq: Pick<Equipement, "categorie" | "modele" | "generation" | "options"> & { miseEnRoute?: string | null | undefined },
   ferme: OptionsFerme | undefined,
 ): T[] {
+  // Sans tranche choisie sur la fiche, la date de mise en route la donne.
+  const generation = generationPourModele(eq.modele, eq.generation) ?? generationDepuisMiseEnRoute(eq.modele, eq.miseEnRoute) ?? eq.generation;
   return docs.filter(
     (d) =>
       (d.categorieCible === "Toutes" || d.categorieCible === eq.categorie) &&
       (d.modeleCible === "Tous" || d.modeleCible === eq.modele) &&
-      (d.generations.length === 0 || (eq.generation !== null && d.generations.includes(eq.generation))) &&
+      (d.generations.length === 0 || (generation !== null && d.generations.includes(generation))) &&
       optionPresente(d.optionRequise, eq.options, ferme),
   );
 }

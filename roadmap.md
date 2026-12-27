@@ -69,3 +69,5 @@
 - [ ] (connexion de test indisponible) Vérification connectée de « Voir valeur des pièces » et du transfert d'appel
 - [x] Onglet Documents (manuels et schémas du stockage Cloudflare R2, recherche, dossiers, raccourcis SharePoint, dossier par concession) ; essayé avec un faux stockage local.
 - [ ] (attend le propriétaire : script `documents-r2.sql` à lancer dans Supabase et les 4 accès R2) Vérification avec le vrai stockage et un compte connecté.
+- [x] Fiche robot : documents triés par modèle et année de mise en route (noms des dossiers et fichiers)
+- [ ] (attend les 4 accès R2) Vérifier le tri avec les vrais noms de fichiers du stockage
