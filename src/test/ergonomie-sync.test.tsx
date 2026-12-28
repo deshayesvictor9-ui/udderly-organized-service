@@ -164,6 +164,14 @@ describe("Note entre techniciens", () => {
     expect(base.tables["equipements"]![0]!["tech_notes"]).toBe("Version réunie");
   });
 
+  it("une longue note enregistrée par deux techniciens en même temps n'est écrite qu'une fois", async () => {
+    const longue = "é".repeat(2000);
+    base.tables["equipements"] = [{ id: "r1", tech_notes: longue }];
+    const essais = await Promise.allSettled([enregistrerNote("r1", `${longue} Paul`, longue), enregistrerNote("r1", `${longue} moi`, longue)]);
+    expect(essais.map((e) => e.status).sort()).toEqual(["fulfilled", "rejected"]);
+    await expect(enregistrerNote("r1", "é".repeat(3000), longue)).rejects.toThrow("note_trop_longue");
+  });
+
   it("affiche les deux textes et n'enregistre la fusion que sur demande", async () => {
     notes.enregistrer.mockRejectedValueOnce(new NoteModifiee("Version de Paul")).mockResolvedValue(undefined);
     render(<NotesTechs equipementId="r1" initial="" userId="moi" />);

@@ -2523,6 +2523,13 @@ export class NoteModifiee extends Error {
   }
 }
 
+/** La note entre techniciens dépasse la taille qui peut être enregistrée sans risque d'écrasement. */
+export class NoteTropLongue extends Error {
+  constructor() {
+    super("note_trop_longue");
+  }
+}
+
 /** Le canal des techniciens : techniciens et Super-Admin seulement ; ni les admins de concession ni le secrétariat. */
 export function accesCanalTechniciens(compte: { role: Role; superAdmin: boolean }): boolean {
   return compte.superAdmin || compte.role === "tech";

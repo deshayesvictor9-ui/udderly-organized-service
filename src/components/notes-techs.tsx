@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import { NoteModifiee } from "@/lib/traite";
+import { NoteModifiee, NoteTropLongue } from "@/lib/traite";
 
 /** Saisie pas encore enregistrée, gardée sur l'appareil avec la version d'où elle est partie. */
 const cleNote = (userId: string, equipementId: string) => `laitsfix:note-en-cours:${userId}:${equipementId}`;
@@ -36,7 +36,7 @@ export function NotesTechs({ equipementId, initial, userId }: { equipementId: st
     return s && s.texte !== initial ? s : null;
   });
   const [texte, setTexte] = useState(reprise?.texte ?? initial);
-  const [etat, setEtat] = useState<"ok" | "saisie" | "erreur">("ok");
+  const [etat, setEtat] = useState<"ok" | "saisie" | "erreur" | "longue">("ok");
   /** Version du collègue quand elle s'oppose à la saisie ; null sans conflit. */
   const [collegue, setCollegue] = useState<string | null>(null);
   const conflit = useRef(false);
@@ -65,7 +65,7 @@ export function NotesTechs({ equipementId, initial, userId }: { equipementId: st
         enregistre.current = e.version;
         garderSaisie(cle, e.version, e.version);
         setEtat("ok");
-      } else setEtat("erreur");
+      } else setEtat(e instanceof NoteTropLongue ? "longue" : "erreur");
     } finally {
       enVol.current = false;
     }
@@ -134,8 +134,8 @@ export function NotesTechs({ equipementId, initial, userId }: { equipementId: st
         onBlur={() => void sauver()}
         placeholder="Astuces, points de vigilance, historique non officiel…"
       />
-      <p className={"mt-2 text-sm " + (etat === "erreur" || collegue !== null ? "font-semibold text-destructive" : "text-muted-foreground")} aria-live="polite">
-        {collegue !== null ? "Pas encore enregistré." : etat === "ok" ? "Enregistré." : etat === "saisie" ? "Enregistrement…" : "Non enregistré : vérifiez le réseau, puis modifiez la note pour réessayer."}
+      <p className={"mt-2 text-sm " + (etat === "erreur" || etat === "longue" || collegue !== null ? "font-semibold text-destructive" : "text-muted-foreground")} aria-live="polite">
+        {collegue !== null ? "Pas encore enregistré." : etat === "ok" ? "Enregistré." : etat === "saisie" ? "Enregistrement…" : etat === "longue" ? "Non enregistré : la note est trop longue. Raccourcissez-la." : "Non enregistré : vérifiez le réseau, puis modifiez la note pour réessayer."}
       </p>
     </>
   );
