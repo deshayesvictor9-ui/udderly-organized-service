@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { eurosHt, mentionSansTarif, tarifsParReference, totalValeur, valeurPiecesParRobot } from "@/lib/stats";
 import { estAurelienLeroy, menuAutorise, ongletsAutorises, voitStats, voitValeurPieces } from "@/lib/traite";
 import { bornesPeriode, categorieDe, classementFermes, comparaisonParc, csvPieces, estArchiveExcel, evolution, indicateurs, moyennesParc, periodePrecedente, piecesPosees, poseRecurrente, presenceClient, selectionner, serieMensuelle, suiviPreventifs, versCsv } from "@/lib/stats";
-import { actionPrise, couleurListeValide, couleursEquipe, MENTION_ARCHIVE_EXCEL, ONGLETS_BARRE, preneursListe, vueListe, type Intervention } from "@/lib/traite";
+import { actionPrise, couleurListeValide, couleursEquipe, MENTION_ARCHIVE_EXCEL, ONGLETS_BARRE, PALETTE_LISTE, preneursListe, vueListe, type Intervention } from "@/lib/traite";
 
 const inter = (p: Partial<Intervention> & { id: string; date: string }): Intervention => ({
   techId: "t1", equipementId: "e1", type: "depannage", technicien: "Victor", dureeMinutes: 60, probleme: "", travaux: "", remarques: "", pieces: [], saisiCodial: false, numeroVisite: null, photos: [], astreinte: false, heureDebut: null, heureFin: null, ...p,
@@ -130,6 +130,20 @@ describe("liste dépannage : attribution et couleurs", () => {
     expect(couleurListeValide("#059669")).toBe("#059669");
     expect(couleurListeValide("red")).toBeNull();
     expect(couleursEquipe([{ id: "a", couleur: null }, { id: "b", couleur: "#004b93" }, { id: "c", couleur: "javascript:1" }])).toEqual({ a: "#059669", b: "#004B93", c: "#D97706" });
+  });
+  it("propose treize couleurs uniques, dont six teintes franchement différentes", () => {
+    expect(PALETTE_LISTE).toHaveLength(13);
+    expect(new Set(PALETTE_LISTE.map((c) => c.hex)).size).toBe(13);
+    expect(new Set(PALETTE_LISTE.map((c) => c.sombre)).size).toBe(13);
+    expect(PALETTE_LISTE.slice(7).map((c) => [c.nom, c.hex])).toEqual([
+      ["Rouge", "#B91C1C"],
+      ["Fuchsia", "#C026D3"],
+      ["Vert lime", "#65A30D"],
+      ["Cyan", "#0891B2"],
+      ["Marron", "#92400E"],
+      ["Ardoise", "#475569"],
+    ]);
+    expect(couleurListeValide("#65a30d")).toBe("#65A30D");
   });
 });
 

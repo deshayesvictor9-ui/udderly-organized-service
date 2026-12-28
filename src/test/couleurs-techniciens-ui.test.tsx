@@ -63,7 +63,7 @@ describe("réglage des couleurs des techniciens", () => {
     expect(screen.getByText("Victor Deshayes")).toBeVisible();
     expect(screen.queryByText("Sophie Bureau")).not.toBeInTheDocument();
     expect(screen.queryByText("Administrateur")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: "Victor Deshayes : Violet" }));
-    await waitFor(() => expect(etat.choisir).toHaveBeenCalledWith({ data: { technicienId: "t1", couleur: "#7C3AED" } }));
+    fireEvent.click(screen.getByRole("radio", { name: "Victor Deshayes : Fuchsia" }));
+    await waitFor(() => expect(etat.choisir).toHaveBeenCalledWith({ data: { technicienId: "t1", couleur: "#C026D3" } }));
   });
 });

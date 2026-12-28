@@ -3141,6 +3141,12 @@ export const PALETTE_LISTE = [
   { nom: "Corail", hex: "#E11D48", sombre: "#FB7185" },
   { nom: "Teal", hex: "#0D9488", sombre: "#2DD4BF" },
   { nom: "Indigo", hex: "#4F46E5", sombre: "#818CF8" },
+  { nom: "Rouge", hex: "#B91C1C", sombre: "#F87171" },
+  { nom: "Fuchsia", hex: "#C026D3", sombre: "#E879F9" },
+  { nom: "Vert lime", hex: "#65A30D", sombre: "#A3E635" },
+  { nom: "Cyan", hex: "#0891B2", sombre: "#22D3EE" },
+  { nom: "Marron", hex: "#92400E", sombre: "#D4A373" },
+  { nom: "Ardoise", hex: "#475569", sombre: "#94A3B8" },
 ] as const;
 export type TeinteListe = (typeof PALETTE_LISTE)[number];
 
