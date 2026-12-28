@@ -1,4 +1,6 @@
 import { useServerFn } from "@tanstack/react-start";
+import { AGENDA_EXTERNE_BRANCHE } from "./agenda-tant-quon-y-est";
+import { synchroniserAgendaTantQuOnYEst } from "./agenda-tant-quon-y-est.functions";
 import { importerLotArticles } from "./catalogue.functions";
 import { appliquerFermes } from "./fermes-import.functions";
 import { ImportFermesInterrompu, LOT_FERMES, type BilanFermes, type OperationFerme } from "./fermes-import-regles";
@@ -245,20 +247,27 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
 
   // Les rappels ne bloquent rien non plus : sans eux, les fiches s'affichent sans encart.
   const rappels = useQuery({ queryKey: CLES.rappels, queryFn: donnees.chargerRappels, enabled: pret, staleTime: CACHE_LENT });
+  // Un point ajouté ou terminé se répercute sur les rendez-vous préventifs de l'agenda externe, s'il est branché.
+  const synchroAgenda = useServerFn(synchroniserAgendaTantQuOnYEst);
+  const rafraichirAgenda = useCallback(() => {
+    if (AGENDA_EXTERNE_BRANCHE) void synchroAgenda().then(() => qc.invalidateQueries({ queryKey: ["agenda-tant-quon-y-est"] })).catch(() => {});
+  }, [qc, synchroAgenda]);
   const ajouterRappel = useCallback(
     async (equipementId: string, description: string) => {
       const rappel = await donnees.ajouterRappel(equipementId, description);
       qc.setQueryData<Rappel[]>(CLES.rappels, (prev) => (prev ? [...prev, rappel] : prev));
       void qc.invalidateQueries({ queryKey: CLES.rappels });
+      rafraichirAgenda();
     },
-    [qc, CLES],
+    [qc, CLES, rafraichirAgenda],
   );
   const marquerRappelFait = useCallback(
     async (id: string) => {
       await donnees.marquerRappelFait(id);
       qc.setQueryData<Rappel[]>(CLES.rappels, (prev) => prev?.filter((r) => r.id !== id));
+      rafraichirAgenda();
     },
-    [qc, CLES],
+    [qc, CLES, rafraichirAgenda],
   );
   const envoyerPhoto = useCallback(
     async (photo: Blob) => {
@@ -644,14 +653,17 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
           );
         }
       }
-      if (i.aPrevoir.trim()) void qc.invalidateQueries({ queryKey: CLES.rappels });
+      if (i.aPrevoir.trim()) {
+        void qc.invalidateQueries({ queryKey: CLES.rappels });
+        rafraichirAgenda();
+      }
       if (i.astreinte) void qc.invalidateQueries({ queryKey: CLES.astreintes });
       // Un premier chargement démarré avant la création ne doit pas livrer une liste sans le nouveau rapport.
       await qc.cancelQueries({ queryKey: CLES.interventions });
       await qc.invalidateQueries({ queryKey: CLES.interventions });
       return id;
     },
-    [qc, CLES, enInspection, ecrireSuivi, creerEtCompleter],
+    [qc, CLES, enInspection, ecrireSuivi, creerEtCompleter, rafraichirAgenda],
   );
   const modifierIntervention = useCallback(
     async (m: SaisieModification) => {

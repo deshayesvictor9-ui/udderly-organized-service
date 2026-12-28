@@ -13,6 +13,7 @@ vi.mock("@/lib/suppressions.functions", () => ({ supprimerFerme: vi.fn().mockRes
 vi.mock("@/lib/interventions.functions", () => ({ modifierIntervention: vi.fn().mockResolvedValue([]), enregistrerIntervention: etat.enregistrer }));
 vi.mock("@/lib/optitraite.functions", () => ({ listerOptitraite: etat.optitraite, supprimerControleOptitraite: vi.fn().mockResolvedValue([]), validerOptitraite: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/lib/preventifs.functions", () => ({ enregistrerSuiviFerme: etat.suivi }));
+vi.mock("@/lib/agenda-tant-quon-y-est.functions", () => ({ synchroniserAgendaTantQuOnYEst: vi.fn() }));
 import { StoreProvider, useStore, useRecherchePieces } from "@/lib/store";
 import { ChargementInterventions } from "@/components/chargement-interventions";
 const profil: Profil = { id: "victor", nomComplet: "Victor", role: "tech", concessionId: "c", concessionNom: "ALDS", concession: { id: "c", nom: "ALDS", logoChemin: "", adresse: "", telephone: "", emailSecretariat: "", alerteMin: 2, alerteJours: 90 }, superAdmin: false, suspendue: false, inspection: null, inviteNotificationsVue: true };

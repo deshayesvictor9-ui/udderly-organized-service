@@ -94,3 +94,9 @@
 - [ ] (attend le propriétaire) Exécuter assistant-ia-depannage.sql dans Supabase, puis publier et indexer les documents.
 - [ ] (connexion de test indisponible pour Supabase externe) Poser une vraie question et indexer un dossier avec un compte connecté.
 - [ ] (attend le propriétaire) Passer la clé Gemini en offre payante : recherche web refusée aujourd'hui, réponses d'environ 15 s.
+
+## Tant que tu y es : préventifs et agenda (28 décembre)
+- [x] Liste dépannage : retour à l'alerte orangée d'origine.
+- [x] Préventifs : points ouverts par ferme, clôture avec confirmation.
+- [x] Agenda : règles d'injection dans les rendez-vous préventifs, aperçu à copier, tests ; essayé dans le navigateur avec des données de test.
+- [ ] (attend le propriétaire : aucun agenda externe relié) Brancher `agendaExterne()` sur Google, Outlook ou Alobees.

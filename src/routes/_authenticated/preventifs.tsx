@@ -8,8 +8,9 @@ import { OngletsEntretien } from "@/components/compresseurs";
 import { Page } from "@/components/page";
 import { ResumeRobots } from "@/components/parc-robots";
 import { MarquerFaitDialog, ModifierSuiviDialog } from "@/components/preventifs-ferme";
+import { AlertePreventif } from "@/components/tant-que-tu-y-es";
 import { useStore } from "@/lib/store";
-import { aujourdhui, dansSecteur, SANS_SECTEUR, secteursConnus, decalerMois, formatDateCourte, libelleMois, parcRobots, preventifEnRetard, robotTypeDeFerme, sansAccents, vuePreventifs, vuePreventifsDepuisUrl, type Equipement, type Ferme } from "@/lib/traite";
+import { aujourdhui, dansSecteur, SANS_SECTEUR, secteursConnus, decalerMois, formatDateCourte, libelleMois, parcRobots, preventifEnRetard, robotTypeDeFerme, sansAccents, tantQueTuYEs, vuePreventifs, vuePreventifsDepuisUrl, type Equipement, type Ferme } from "@/lib/traite";
 
 const DESCRIPTION = "Échéancier des entretiens préventifs par ferme, tous les 4 mois, avec le prochain kit et la validation des entretiens faits.";
 
@@ -37,7 +38,7 @@ export const Route = createFileRoute("/_authenticated/preventifs")({
 const BADGE = "inline-flex items-center rounded-full px-2.5 py-0.5 text-sm font-bold leading-tight";
 
 function Preventifs() {
-  const { equipements, fermes, profil } = useStore();
+  const { equipements, fermes, profil, rappels, rappelsNonCharges, marquerRappelFait } = useStore();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [recherche, setRecherche] = useState("");
@@ -94,6 +95,8 @@ function Preventifs() {
         <Pencil className="size-6" aria-hidden />
       </button>
     );
+  // Lus en direct sur les rappels des robots : terminés ici, ils disparaissent partout.
+  const aPenser = (f: Ferme) => <AlertePreventif ferme={f.nom} rappels={tantQueTuYEs(f, equipements, rappels, jour).rappels} onCloturer={ecriture ? marquerRappelFait : undefined} />;
   const kit = (f: Ferme) => {
     const stations = stationsDe.get(f.id) ?? [];
     return <BoutonKit visite={f.prochainKit} prefixe="Prochain : " equipement={robotTypeDeFerme(f.nom, stations)} ferme={f} />;
@@ -108,6 +111,12 @@ function Preventifs() {
       {profil.inspection && (
         <p role="status" className="mt-3 rounded-xl border-2 border-border bg-secondary px-4 py-3 font-semibold leading-snug text-secondary-foreground">
           Mode Super-Admin : consultation seule. Les préventifs se valident depuis un compte de la concession.
+        </p>
+      )}
+
+      {rappelsNonCharges && (
+        <p role="status" className="mt-3 rounded-xl border-2 border-dashed border-warning px-4 py-3 font-semibold leading-snug">
+          Rappels « Tant que tu y es » : non chargés. Vérifiez le réseau.
         </p>
       )}
 
@@ -209,6 +218,7 @@ function Preventifs() {
                   </div>
                 </dl>
                 <div className="mt-3">{kit(f)}</div>
+                <div className="mt-3 empty:hidden">{aPenser(f)}</div>
                 {f.notesEntretien && <p className="mt-2 text-sm leading-snug text-muted-foreground">Notes entretien : {f.notesEntretien}</p>}
                 <div className={"mt-3 grid gap-2 " + (ecriture ? "grid-cols-[auto_minmax(0,1fr)]" : "")}>
                   <BoutonYAller ferme={f} className="tap tap-outline px-4" icone="size-6" />
@@ -248,6 +258,7 @@ function Preventifs() {
                   </div>
                   {crayon(f)}
                 </div>
+                <div className="mt-2 empty:hidden">{aPenser(f)}</div>
               </li>
             ))}
           </ul>

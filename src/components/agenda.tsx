@@ -5,6 +5,7 @@ import { Page } from "@/components/page";
 import { CarteRelais, CarteTransfert } from "@/components/relais-astreinte";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAgenda, usePlanningAlobees } from "@/lib/agenda";
+import { ApercuAgendaTantQuOnYEst, TantQuOnYEstRendezVous } from "@/components/agenda-tant-quon-y-est";
 import type { EtatAgenda } from "@/lib/agenda.functions";
 import {
   CYCLE_MAX,
@@ -101,6 +102,7 @@ export function Agenda({ vue, semaine, tech, depuis, regler }: { vue: VueAgenda;
             {vue === "astreintes" && <PlanningAstreintes donnees={etat} depuis={depuis} regler={regler} />}
           </>
         )}
+        {vue !== "astreintes" && <ApercuAgendaTantQuOnYEst />}
       </div>
     </Page>
   );
@@ -180,6 +182,7 @@ function ListeRendezVous({ liste }: { liste: RendezVous[] }) {
           </span>{" "}
           {r.titre}
           {r.lieu && <span className="block text-xs opacity-80">{r.lieu}</span>}
+          <TantQuOnYEstRendezVous rendezVous={r} />
         </li>
       ))}
     </ul>
