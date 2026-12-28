@@ -90,12 +90,12 @@ describe("menu du secrétariat et barre du PC", () => {
   it("ouvre le menu d'un compte secrétariat dans l'ordre demandé, les autres onglets à la suite", () => {
     const menu = menuAutorise(secretaire);
     expect(menu.slice(0, 7)).toEqual(["fermes", "secretariat", "preventifs", "compresseurs", "optitraite", "chronologie", "messages"]);
-    expect(menu.slice(7)).toEqual(["a-faire", "a-redonner", "stock-camion", "agenda", "astreinte", "parametres"]);
+    expect(menu.slice(7)).toEqual(["a-faire", "assistant", "a-redonner", "stock-camion", "agenda", "astreinte", "parametres"]);
     expect(reglageMenu(null, secretaire).map((l) => l.id)).toEqual(menu);
   });
 
   it("ne change pas l'ordre des techniciens ni un menu déjà personnalisé", () => {
-    expect(menuAutorise(tech).slice(0, 4)).toEqual(["fermes", "preventifs", "a-faire", "a-redonner"]);
+    expect(menuAutorise(tech).slice(0, 5)).toEqual(["fermes", "preventifs", "a-faire", "assistant", "a-redonner"]);
     const perso = { ordre: ["messages", "secretariat", "fermes"], masques: [], actifs: [] };
     expect(reglageMenu(perso, secretaire).map((l) => l.id).filter((id) => perso.ordre.includes(id))).toEqual(["messages", "secretariat", "fermes"]);
   });

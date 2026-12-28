@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { DossierDocuments } from "@/components/parametres/dossier-documents";
 import { ImportFermes } from "@/components/parametres/import-fermes";
+import { ReglagesSuperAdmin } from "@/components/parametres/reglages-super-admin";
 import { peutImporterCatalogue } from "@/lib/catalogue-regles";
 import { imageEnPng } from "@/lib/images";
 import { useStore } from "@/lib/store";
@@ -157,6 +158,7 @@ export function OngletConcession() {
         )}
       </form>
       {admin && <DossierDocuments />}
+      {profil.superAdmin && <ReglagesSuperAdmin />}
       {/* Admin, secrétariat et Super-Admin, jamais pendant la consultation d'une concession cliente. */}
       {peutImporterCatalogue(profil) && (
         <div className="panel p-4">

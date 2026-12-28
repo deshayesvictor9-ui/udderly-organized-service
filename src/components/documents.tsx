@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronRight, CloudOff, ExternalLink, Folder, FolderLock, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Bot, ChevronRight, CloudOff, ExternalLink, Folder, FolderLock, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
+import { estPdf, IndexerDossier, IndexerFichier, ProgressionIndexation, useIndexationIa, type IndexationIa } from "@/components/indexation-ia";
 import { LigneDocument, signaler, useOuvertureDocument } from "@/components/ligne-document";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ajouterLienDocument, chargerLiensDocuments, listerDocuments, supprimerLienDocument, type EtatDocuments, type EtatLiens } from "@/lib/documents.functions";
@@ -28,6 +29,8 @@ export function Documents({ vue, dossier, q, regler }: { vue: "fichiers" | "lien
     regler({ q: valeur || null, vue: null }, true);
   };
   const nombreLiens = liens.data?.etat === "ok" ? liens.data.liens.length : 0;
+  // Gardée ici : changer de dossier pendant une indexation ne l'interrompt pas.
+  const indexation = useIndexationIa();
 
   const onglet = (id: "fichiers" | "liens", label: string) => (
     <button
@@ -62,7 +65,10 @@ export function Documents({ vue, dossier, q, regler }: { vue: "fichiers" | "lien
         {vue === "liens" ? (
           <Raccourcis etat={liens.data} erreur={liens.isError} recharger={() => void liens.refetch()} />
         ) : (
-          <Fichiers etat={fichiers.data} erreur={fichiers.isError} enCours={fichiers.isFetching} recharger={() => void fichiers.refetch()} dossier={dossier} q={texte.trim()} regler={regler} />
+          <div className="flex flex-col gap-3">
+            <ProgressionIndexation indexation={indexation} />
+            <Fichiers etat={fichiers.data} erreur={fichiers.isError} enCours={fichiers.isFetching} recharger={() => void fichiers.refetch()} dossier={dossier} q={texte.trim()} regler={regler} indexation={indexation} />
+          </div>
         )}
       </div>
     </section>
@@ -86,7 +92,7 @@ const Reessayer = ({ recharger }: { recharger: () => void }) => (
   </button>
 );
 
-function Fichiers({ etat, erreur, enCours, recharger, dossier, q, regler }: { etat: EtatDocuments | undefined; erreur: boolean; enCours: boolean; recharger: () => void; dossier: string; q: string; regler: (r: ReglageDocuments) => void }) {
+function Fichiers({ etat, erreur, enCours, recharger, dossier, q, regler, indexation }: { etat: EtatDocuments | undefined; erreur: boolean; enCours: boolean; recharger: () => void; dossier: string; q: string; regler: (r: ReglageDocuments) => void; indexation: IndexationIa }) {
   if (!etat) {
     if (erreur)
       return (
@@ -125,14 +131,15 @@ function Fichiers({ etat, erreur, enCours, recharger, dossier, q, regler }: { et
         <Reessayer recharger={recharger} />
       </Message>
     );
-  return <Arborescence etat={etat} enCours={enCours} recharger={recharger} dossier={dossier} q={q} regler={regler} />;
+  return <Arborescence etat={etat} enCours={enCours} recharger={recharger} dossier={dossier} q={q} regler={regler} indexation={indexation} />;
 }
 
-function Arborescence({ etat, enCours, recharger, dossier, q, regler }: { etat: Extract<EtatDocuments, { etat: "ok" }>; enCours: boolean; recharger: () => void; dossier: string; q: string; regler: (r: ReglageDocuments) => void }) {
+function Arborescence({ etat, enCours, recharger, dossier, q, regler, indexation }: { etat: Extract<EtatDocuments, { etat: "ok" }>; enCours: boolean; recharger: () => void; dossier: string; q: string; regler: (r: ReglageDocuments) => void; indexation: IndexationIa }) {
   const resultats = useMemo(() => rechercherDocuments(etat.fichiers, q), [etat.fichiers, q]);
   const contenu = useMemo(() => contenuDossier(etat.fichiers, etat.dossiersVides, dossier), [etat.fichiers, etat.dossiersVides, dossier]);
   const actions = useOuvertureDocument();
-  const ligne = (f: (typeof resultats)[number], avecDossier: boolean) => <LigneDocument key={f.cle} fichier={f} avecDossier={avecDossier} actions={actions} />;
+  const ligne = (f: (typeof resultats)[number], avecDossier: boolean) => <LigneDocument key={f.cle} fichier={f} avecDossier={avecDossier} actions={actions} complement={indexation.admin && indexation.etat?.etat === "ok" && estPdf(f) ? <IndexerFichier fichier={f} indexation={indexation} /> : undefined} />;
+  const sousDossier = (chemin: string) => etat.fichiers.filter((f) => !chemin || f.chemin.startsWith(`${chemin}/`));
 
   const miette = "min-h-11 rounded-md px-1.5 font-semibold text-primary-text underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-ring";
 
@@ -169,6 +176,8 @@ function Arborescence({ etat, enCours, recharger, dossier, q, regler }: { etat: 
             </button>
           </div>
 
+          <IndexerDossier fichiers={sousDossier(dossier)} indexation={indexation} libelle={dossier ? "Ce dossier" : "Tous les documents"} />
+
           {contenu.dossiers.length + contenu.fichiers.length === 0 ? (
             <p className="panel p-6 text-center text-muted-foreground">{dossier ? "Ce dossier est vide ou n'existe plus." : "Aucun document pour le moment."}</p>
           ) : (
@@ -185,6 +194,12 @@ function Arborescence({ etat, enCours, recharger, dossier, q, regler }: { etat: 
                     </span>
                     <ChevronRight className="size-6 shrink-0 text-muted-foreground" aria-hidden />
                   </button>
+                  {indexation.admin && indexation.etat?.etat === "ok" && sousDossier(d.chemin).some(estPdf) && (
+                    <button type="button" disabled={indexation.progression !== null} onClick={() => void indexation.lancer(sousDossier(d.chemin), false)} aria-label={`Indexer le dossier ${d.nom} pour l'IA`} className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold text-primary-text hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring disabled:opacity-60">
+                      <Bot className="size-5 shrink-0" aria-hidden />
+                      Indexer ce dossier pour l'IA
+                    </button>
+                  )}
                 </li>
               ))}
               {contenu.fichiers.map((f) => ligne(f, false))}

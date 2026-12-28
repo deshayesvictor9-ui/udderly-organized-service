@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { accesAFaire } from "./a-faire.server";
 import { emailValide, htmlRapport, objetRapport, rapportMail, type ResultatEnvoiRapport } from "./rapport-mail";
 import { envoyerParBrevo } from "./rapport-mail.server";
+import { optionsDe } from "./options-concession.server";
 
 const saisie = z.object({
   interventionId: z.string().uuid(),
@@ -27,6 +28,8 @@ export const envoyerRapportMail = createServerFn({ method: "POST" })
     try {
       const acces = await accesAFaire(context.supabase);
       if (!acces?.ecriture) return { ok: false, erreur: "Envoi impossible pendant la consultation d'une concession." };
+      // Coupé par le Super-Admin pour cette concession : rien ne part, quel que soit l'écran qui le demande.
+      if (!(await optionsDe(acces.concessionId)).envoiMail) return { ok: false, erreur: "L'envoi des rapports aux clients par e-mail est désactivé pour votre concession." };
       const lue = await context.supabase.from("interventions").select("id, ferme_id, equipement_id").eq("id", data.interventionId).eq("concession_id", acces.concessionId).maybeSingle();
       if (lue.error || !lue.data) return { ok: false, erreur: "Le rapport n'a pas été envoyé : intervention introuvable dans votre concession." };
       let fermeId = lue.data.ferme_id;

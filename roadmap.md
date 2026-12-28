@@ -88,3 +88,9 @@
 - [x] TypeScript sans erreur et 474 tests réussis ; navigateur PC/téléphone avec réponses de test (accueil avant interventions, recherche sans catalogue complet, erreur et réessai).
 - [ ] (connexion de test indisponible) Mesurer le gain réel au démarrage avec un compte de la concession et scanner un sachet avec la caméra du téléphone.
 - [ ] (attend le propriétaire : modifications SQL désactivées) Exécuter optimisation-demarrage-index.sql.
+
+## Assistant IA Dépannage (28 décembre)
+- [x] Onglet IA Dépannage, indexation des PDF, quota, historique, réglages Super-Admin (e-mails clients, quota) ; tests et script vérifié sur une base jetable.
+- [ ] (attend le propriétaire) Exécuter assistant-ia-depannage.sql dans Supabase, puis publier et indexer les documents.
+- [ ] (connexion de test indisponible pour Supabase externe) Poser une vraie question et indexer un dossier avec un compte connecté.
+- [ ] (attend le propriétaire) Passer la clé Gemini en offre payante : recherche web refusée aujourd'hui, réponses d'environ 15 s.

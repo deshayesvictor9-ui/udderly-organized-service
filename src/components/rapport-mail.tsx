@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { noterSuiviEnvoi, oublierDemandeEnvoi, useDemandeEnvoi, useSuiviEnvoi } from "@/lib/envoi-rapport";
 import { emailValide, PDF_JOINT_MAX, type ResultatEnvoiRapport } from "@/lib/rapport-mail";
 import { envoyerRapportMail } from "@/lib/rapport-mail.functions";
+import { useOptionsConcession } from "@/lib/options-concession";
 import { photosDuRapport, useStore } from "@/lib/store";
 import { donneesRapport, fermeIdDe, type Intervention } from "@/lib/traite";
 
@@ -175,7 +176,9 @@ export function BoutonRapportClient({ intervention }: { intervention: Interventi
   const { profil } = useStore();
   const suivi = useSuiviEnvoi(intervention.id);
   const [ouvert, setOuvert] = useState(false);
+  const options = useOptionsConcession();
   if (profil.inspection) return null;
+  if (options.data?.etat === "ok" && !options.data.envoiMail) return <p className="text-base text-muted-foreground">L'envoi des rapports aux clients par e-mail est désactivé.</p>;
   return (
     <div className="flex flex-col gap-1.5">
       {suivi?.etat === "envoye" && (
@@ -212,14 +215,18 @@ export function EnvoiRapportAuto() {
   const envoyer = useEnvoiRapport();
   const intervention = demande ? (interventions.find((i) => i.id === demande) ?? null) : null;
   const ferme = useFermeDe(intervention);
+  const options = useOptionsConcession();
+  // Hors ligne ou réglage illisible : on continue, le serveur refuse lui-même si l'envoi est coupé.
+  const reglageConnu = !options.isPending;
+  const coupe = options.data?.etat === "ok" && !options.data.envoiMail;
   const [aDemander, setADemander] = useState<{ intervention: Intervention; apresValidation: boolean } | null>(null);
   const traitee = useRef("");
 
   useEffect(() => {
-    if (!intervention || traitee.current === intervention.id) return;
+    if (!intervention || !reglageConnu || traitee.current === intervention.id) return;
     traitee.current = intervention.id;
     oublierDemandeEnvoi(intervention.id);
-    if (profil.inspection) return;
+    if (profil.inspection || coupe) return;
     const email = ferme?.email?.trim() ?? "";
     if (!emailValide(email)) {
       setADemander({ intervention, apresValidation: true });
@@ -231,7 +238,7 @@ export function EnvoiRapportAuto() {
       if (resultat.ok) toast.success(`Intervention enregistrée et rapport envoyé à ${resultat.email}`, { id: cle, duration: 8000 });
       else toast.error(`Intervention enregistrée. ${resultat.erreur}`, { id: cle, duration: 20000, action: { label: "Renvoyer", onClick: () => setADemander({ intervention, apresValidation: false }) } });
     });
-  }, [intervention, ferme, profil.inspection, envoyer]);
+  }, [intervention, ferme, profil.inspection, envoyer, reglageConnu, coupe]);
 
   return <DialogueEnvoiRapport intervention={aDemander?.intervention ?? null} open={aDemander !== null} onOpenChange={(o) => !o && setADemander(null)} apresValidation={aDemander?.apresValidation ?? false} />;
 }

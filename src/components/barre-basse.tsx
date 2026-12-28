@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate, useParams } from "@tanstack/react-router";
-import { ArrowLeftRight, BarChart3, CalendarClock, CalendarDays, ChevronRight, ClipboardList, Fan, Gauge, History, ListChecks, MessagesSquare, MoonStar, Plus, ScanBarcode, Search, Tractor, Truck, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, BarChart3, Bot, CalendarClock, CalendarDays, ChevronRight, ClipboardList, Fan, Gauge, History, ListChecks, MessagesSquare, MoonStar, Plus, ScanBarcode, Search, Tractor, Truck, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PastilleNonLus } from "@/components/chat";
@@ -22,6 +22,7 @@ const DESTINATION = {
   fermes: { to: "/", icon: Tractor },
   preventifs: { to: "/preventifs", icon: CalendarClock },
   "a-faire": { to: "/a-faire", icon: ListChecks },
+  assistant: { to: "/assistant", icon: Bot },
   "a-redonner": { to: "/a-redonner", icon: ArrowLeftRight },
   "stock-camion": { to: "/stock-camion", icon: Truck },
   chronologie: { to: "/chronologie", icon: History },

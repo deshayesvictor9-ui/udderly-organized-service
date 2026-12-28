@@ -1,7 +1,7 @@
 // Une ligne de document du stockage (ouvrir / télécharger), commune à l'onglet Documents et aux fiches robots.
 import { useServerFn } from "@tanstack/react-start";
 import { Download, ExternalLink, File, FileImage, FileText } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { lienDocument } from "@/lib/documents.functions";
@@ -47,7 +47,8 @@ export function useOuvertureDocument() {
     a.remove();
   }
 
-  async function ouvrir(f: FichierDocument) {
+  /** `repere` : position dans le document (« #page=3 »), comprise par les lecteurs PDF des navigateurs. */
+  async function ouvrir(f: FichierDocument, repere = "") {
     if (!typeAffichable(f.nom)) return void telecharger(f);
     // Ouvert dès le toucher : un téléphone bloque une fenêtre ouverte après l'attente du serveur.
     const fenetre = window.open("", "_blank");
@@ -60,8 +61,8 @@ export function useOuvertureDocument() {
     const url = await demander(f, false);
     setOccupe(null);
     if (!url) return void fenetre?.close();
-    if (fenetre && !fenetre.closed) fenetre.location.replace(url);
-    else setPret({ nom: f.nom, url });
+    if (fenetre && !fenetre.closed) fenetre.location.replace(url + repere);
+    else setPret({ nom: f.nom, url: url + repere });
   }
 
   const dialogue = (
@@ -84,7 +85,7 @@ export function useOuvertureDocument() {
   return { occupe, ouvrir, telecharger, dialogue };
 }
 
-export function LigneDocument({ fichier: f, avecDossier, actions }: { fichier: FichierDocument; avecDossier: boolean; actions: ReturnType<typeof useOuvertureDocument> }) {
+export function LigneDocument({ fichier: f, avecDossier, actions, complement }: { fichier: FichierDocument; avecDossier: boolean; actions: ReturnType<typeof useOuvertureDocument>; /** Ligne ajoutée sous le document (indexation pour l'IA). */ complement?: ReactNode }) {
   const Icone = icone(f.nom);
   const parent = f.chemin.slice(0, -f.nom.length - 1);
   const occupe = actions.occupe === f.cle;
@@ -102,6 +103,7 @@ export function LigneDocument({ fichier: f, avecDossier, actions }: { fichier: F
       <button type="button" onClick={() => void actions.telecharger(f)} disabled={occupe} aria-label={`Télécharger ${f.nom}`} title="Télécharger" className="flex size-14 shrink-0 items-center justify-center rounded-lg text-primary-text hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring disabled:opacity-60">
         <Download className="size-6" aria-hidden />
       </button>
+      {complement && <div className="col-span-2">{complement}</div>}
     </li>
   );
 }

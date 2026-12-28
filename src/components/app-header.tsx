@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeftRight, BarChart3, CalendarClock, CalendarDays, ChevronDown, Fan, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor, Truck, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, BarChart3, Bot, CalendarClock, CalendarDays, ChevronDown, Fan, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor, Truck, type LucideIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { PastilleNonLus } from "@/components/chat";
 import { ActionsEnEchec, BadgeReseau, BandeReseau } from "@/components/compresseurs";
@@ -19,6 +19,7 @@ const LIENS = {
   fermes: { to: "/", icon: Tractor },
   preventifs: { to: "/preventifs", icon: CalendarClock },
   "a-faire": { to: "/a-faire", icon: ListChecks },
+  assistant: { to: "/assistant", icon: Bot },
   "a-redonner": { to: "/a-redonner", icon: ArrowLeftRight, icone: true },
   "stock-camion": { to: "/stock-camion", icon: Truck, icone: true },
   compresseurs: { to: "/compresseurs", icon: Fan },

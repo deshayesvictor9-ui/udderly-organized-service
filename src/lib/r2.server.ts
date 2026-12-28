@@ -1,6 +1,6 @@
 // Stockage Cloudflare R2 des manuels et schémas. Les clés R2_* sont lues ici seulement et ne quittent jamais le serveur.
 // Chaque fonction reçoit le dossier de la concession (lu en base, jamais du navigateur) et refuse d'en sortir.
-import { GetObjectCommand, ListObjectsV2Command, S3Client, type ListObjectsV2CommandOutput } from "@aws-sdk/client-s3";
+import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, S3Client, type ListObjectsV2CommandOutput } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { cleAutorisee, disposition, normaliserPrefixe, typeAffichable, type FichierDocument } from "./documents-regles";
 
@@ -74,6 +74,22 @@ export async function signerR2(config: ConfigurationR2, prefixe: string, cle: st
   const type = typeAffichable(nom);
   const commande = new GetObjectCommand({ Bucket: config.bucket, Key: cle, ResponseContentDisposition: disposition(nom, telecharger), ...(type ? { ResponseContentType: type } : {}) });
   return getSignedUrl(client(config), commande, { expiresIn: DUREE_LIEN_S });
+}
+
+/** Taille d'un fichier du dossier de la concession ; null : hors du dossier. */
+export async function tailleR2(config: ConfigurationR2, prefixe: string, cle: string): Promise<number | null> {
+  if (!cleAutorisee(cle, prefixe)) return null;
+  const tete = await client(config).send(new HeadObjectCommand({ Bucket: config.bucket, Key: cle }), { abortSignal: AbortSignal.timeout(DELAI_MS) });
+  return tete.ContentLength ?? 0;
+}
+
+/** Contenu d'un fichier (ou d'une tranche d'octets), lu par le serveur pour l'indexation ; refus hors du dossier. */
+export async function lireR2(config: ConfigurationR2, prefixe: string, cle: string, tranche?: { debut: number; fin: number }): Promise<Uint8Array> {
+  if (!cleAutorisee(cle, prefixe)) throw new Error("fichier_hors_dossier");
+  const commande = new GetObjectCommand({ Bucket: config.bucket, Key: cle, ...(tranche ? { Range: `bytes=${tranche.debut}-${tranche.fin - 1}` } : {}) });
+  const objet = await client(config).send(commande, { abortSignal: AbortSignal.timeout(DELAI_MS * 2) });
+  if (!objet.Body) throw new Error("fichier_vide");
+  return objet.Body.transformToByteArray();
 }
 
 /** Cause lisible d'un échec, sans rien révéler des clés. */
