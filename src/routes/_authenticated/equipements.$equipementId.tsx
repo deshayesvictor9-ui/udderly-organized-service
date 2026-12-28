@@ -107,7 +107,7 @@ const PAS_HISTORIQUE = 30;
 
 function FicheEquipement() {
   const { equipementId } = Route.useParams();
-  const { equipements, fermes, concession, docs, docsCharges, catalogue, profil } = useStore();
+  const { equipements, fermes, concession, docs, docsCharges, catalogue, profil } = useStore({ catalogue: true });
   // La fiche garde tout l'historique du robot : les archives de plus de 12 mois sont lues pour lui seul.
   const { interventions, chargement: archivesEnCours } = useHistoriqueDe([equipementId]);
   const { dupliquer } = Route.useSearch();

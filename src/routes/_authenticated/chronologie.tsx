@@ -1,3 +1,4 @@
+import { ChargementInterventions } from "@/components/chargement-interventions";
 import { createFileRoute } from "@tanstack/react-router";
 import { ChevronRight, Search, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -44,7 +45,7 @@ const TYPES = [
 ] as const;
 
 function Chronologie() {
-  const { interventions, equipements, fermes } = useStore();
+  const { interventions, interventionsEnChargement, interventionsEnErreur, equipements, fermes } = useStore();
   const s = Route.useSearch();
   const navigate = Route.useNavigate();
   const [visibles, setVisibles] = useState(PAS);
@@ -89,6 +90,8 @@ function Chronologie() {
   const techniciens = [...new Set(interventions.map((i) => i.technicien))].sort((a, b) => a.localeCompare(b));
   const filtre = f.q !== "" || f.ferme !== "" || f.tech !== "" || f.type !== "" || f.astreinte;
   const etiquette = "flex flex-col gap-1.5 font-semibold";
+
+  if (interventionsEnChargement || interventionsEnErreur) return <ChargementInterventions titre="Chronologie" />;
 
   return (
     <Page className="max-w-4xl">

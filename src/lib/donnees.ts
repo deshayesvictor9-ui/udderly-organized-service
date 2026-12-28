@@ -20,15 +20,14 @@ export async function chargerProfil(userId: string): Promise<Profil | null> {
   const etat = lireEtatAcces(brut.data);
   if (!etat) return null;
   // La concession visible est celle du compte, ou celle que le Super-Admin consulte ; aucune si l'accès est suspendu.
-  const c = etat.concessionEffectiveId
-    ? await supabase.from("concessions").select("id, name, logo_url, address, phone, secretary_email, alert_min_count, alert_days_window").eq("id", etat.concessionEffectiveId).maybeSingle()
-    : null;
+  const [c, moi] = await Promise.all([
+    etat.concessionEffectiveId
+      ? supabase.from("concessions").select("id, name, logo_url, address, phone, secretary_email, alert_min_count, alert_days_window").eq("id", etat.concessionEffectiveId).maybeSingle()
+      : Promise.resolve(null),
+    supabase.from("profiles").select("notification_prompt_shown, voir_valeur_pieces").eq("id", userId).maybeSingle(),
+  ]);
   if (c?.error) throw new Error(c.error.message);
-  // Sans réponse de la base, on considère l'invitation aux notifications déjà vue plutôt que de la reposer.
-  const moi = await supabase.from("profiles").select("notification_prompt_shown").eq("id", userId).maybeSingle();
-  // Case « Voir valeur des pièces » : simple affichage du menu, le serveur revérifie. Sans la colonne, le nom décide.
-  const droit = await (supabase as unknown as { from: (t: string) => { select: (c: string) => { eq: (c: string, v: string) => { maybeSingle: () => PromiseLike<{ data: { voir_valeur_pieces?: boolean | null } | null; error: unknown }> } } } })
-    .from("profiles").select("voir_valeur_pieces").eq("id", userId).maybeSingle();
+  // Lecture facultative : sans réponse, ne pas reposer l'invitation ; les droits sont revérifiés côté serveur.
   const concessionId = c?.data?.id ?? etat.concessionId;
   const nom = c?.data?.name ?? etat.concessionNom;
   return {
@@ -51,7 +50,7 @@ export async function chargerProfil(userId: string): Promise<Profil | null> {
     suspendue: etat.suspendue,
     inspection: etat.inspection,
     inviteNotificationsVue: moi.error ? true : moi.data?.notification_prompt_shown === true,
-    ...(!droit.error && droit.data ? { valeurPieces: droit.data.voir_valeur_pieces === true } : {}),
+    ...(!moi.error && moi.data ? { valeurPieces: moi.data.voir_valeur_pieces === true } : {}),
   };
 }
 
@@ -293,6 +292,13 @@ export class CodeBarresDejaPris extends Error {}
 type LigneCatalogueBase = { id: string; barcode: string; part_ref: string; part_name: string; old_refs: string };
 const versPiece = (l: LigneCatalogueBase): PieceCatalogue => ({ id: l.id, codeBarres: l.barcode, reference: l.part_ref, designation: l.part_name, anciennesRefs: l.old_refs });
 const COLONNES_CATALOGUE = "id, barcode, part_ref, part_name, old_refs";
+
+/** Code exact pour un scan fait avant la fin du chargement du catalogue. */
+export async function chercherPieceParCode(code: string): Promise<PieceCatalogue | null> {
+  const res = await supabase.from("parts_catalog").select(COLONNES_CATALOGUE).eq("barcode", code.trim()).maybeSingle();
+  if (res.error) throw new Error(res.error.message);
+  return res.data ? versPiece(res.data) : null;
+}
 
 export async function chargerCatalogue(): Promise<PieceCatalogue[]> {
   const lignes = await toutLire((d, f) => supabase.from("parts_catalog").select(COLONNES_CATALOGUE).order("part_ref").order("id").range(d, f));

@@ -134,7 +134,7 @@ const SECTION = "text-xs font-bold uppercase tracking-wide text-muted-foreground
  * Le brouillon reste rattaché à la cible d'ouverture (robot ou ferme) et conserve toute la sélection sur l'appareil.
  */
 export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: string; equipementId: string | null }) {
-  const { equipements, fermes, ajouterIntervention, envoyerPhoto, profil, catalogue, rappels, rappelsNonCharges, marquerRappelFait } = useStore();
+  const { equipements, fermes, ajouterIntervention, envoyerPhoto, profil, catalogue, rappels, rappelsNonCharges, marquerRappelFait } = useStore({ catalogue: true });
   /** Cible du brouillon : l'équipement d'ouverture, ou la ferme pour « Autre (hors robot) ». */
   const cible = equipementId ?? cibleFerme(fermeId);
   // Champs obligatoires signalés en rouge après une tentative de validation.

@@ -81,3 +81,10 @@
 
 - [ ] (attend le propriétaire : modifications Supabase désactivées) Exécuter contact-prive-super-admin.sql pour activer les conversations privées.
 - [ ] (connexion de test indisponible pour Supabase externe) Vérifier Paramètres → Docs techniques et un échange privé réel ; dossiers/rappels/contact testés dans le navigateur avec des données de test.
+
+## Optimisation du démarrage
+- [x] Profil en parallèle, accueil débloqué avec états de chargement et dernières dates en un passage.
+- [x] Catalogue et Optitraite à la demande, cache de 5 minutes, inscription push évitée si déjà confirmée.
+- [x] TypeScript sans erreur et 474 tests réussis ; navigateur PC/téléphone avec réponses de test (accueil avant interventions, recherche sans catalogue complet, erreur et réessai).
+- [ ] (connexion de test indisponible) Mesurer le gain réel au démarrage avec un compte de la concession et scanner un sachet avec la caméra du téléphone.
+- [ ] (attend le propriétaire : modifications SQL désactivées) Exécuter optimisation-demarrage-index.sql.

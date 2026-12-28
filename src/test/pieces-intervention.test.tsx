@@ -2,9 +2,10 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/store", () => ({ useStore: () => ({ catalogue: [] }), useRecherchePieces: () => ({ resultats: [], actif: false, chargement: false }) }));
+const scanTest = vi.hoisted(() => ({ chercher: vi.fn() }));
+vi.mock("@/lib/store", () => ({ useStore: () => ({ catalogue: [], catalogueCharge: false, chercherPieceScannee: scanTest.chercher }), useRecherchePieces: () => ({ resultats: [], actif: false, chargement: false }) }));
 vi.mock("@/lib/preferences", () => ({ usePreferences: () => ({ preferences: { recommanderParDefaut: false } }) }));
-vi.mock("@/components/scan-piece-dialog", () => ({ ScanPieceDialog: () => null }));
+vi.mock("@/components/scan-piece-dialog", () => ({ ScanPieceDialog: ({ open, onReference }: { open: boolean; onReference: (code: string) => void }) => open ? <button onClick={() => onReference("123456")}>Simuler code-barres</button> : null }));
 vi.mock("@/components/piece-catalogue-dialog", () => ({ PieceCatalogueDialog: () => null }));
 
 import { SelecteurPieces } from "@/components/pieces-intervention";
@@ -28,6 +29,23 @@ const ouvrir = () => fireEvent.click(screen.getByRole("button", { name: "Modifie
 const robotsPiece = () => within(screen.getByRole("group", { name: "Robots de la pièce 1" }));
 
 describe("Pièces d'une intervention", () => {
+  it("reconnaît une pièce scannée avant le catalogue complet et augmente sa quantité au second scan", async () => {
+    const piece = { id: "p", codeBarres: "123456", reference: "AB12", designation: "Joint", anciennesRefs: "" };
+    scanTest.chercher.mockResolvedValue(piece);
+    function EssaiScan() {
+      const [pieces, setPieces] = useState<Piece[]>([]);
+      return <><SelecteurPieces pieces={pieces} onChange={setPieces} garantie={false} /><p>Quantité scannée : {pieces[0]?.quantite ?? 0}</p></>;
+    }
+    render(<EssaiScan />);
+    fireEvent.click(screen.getByRole("button", { name: "Scanner un sachet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simuler code-barres" }));
+    await screen.findByText("Quantité scannée : 1");
+    expect(scanTest.chercher).toHaveBeenCalledWith("123456");
+    fireEvent.click(screen.getByRole("button", { name: "Scanner un sachet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simuler code-barres" }));
+    await screen.findByText("Quantité scannée : 2");
+  });
+
   it("affiche une pièce déjà saisie en petit, et « Valider la pièce » la replie de nouveau", () => {
     render(<Essai robots={vms} />);
     expect(screen.queryByRole("button", { name: "Valider la pièce" })).not.toBeInTheDocument();

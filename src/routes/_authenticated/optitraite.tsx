@@ -49,7 +49,7 @@ function Compteur({ nombre, label, ton }: { nombre: number; label: string; ton: 
 }
 
 function Optitraite() {
-  const { equipements, fermes, optitraite, profil } = useStore();
+  const { equipements, fermes, optitraite, optitraiteCharge, profil } = useStore({ optitraite: true });
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const ecriture = useEcritureOptitraite();
@@ -138,7 +138,7 @@ function Optitraite() {
           )}
           <button type="button" className="tap tap-outline" aria-label={`Historique Optitraite de ${e.nom}${ferme ? ` — ${ferme.nom}` : ""}`} onClick={() => setHistorique(e.id)}>
             <History className="size-6 shrink-0" aria-hidden />
-            {ecriture ? n : `Historique (${n})`}
+            {!optitraiteCharge ? "Chargement…" : ecriture ? n : `Historique (${n})`}
           </button>
         </div>
       </>

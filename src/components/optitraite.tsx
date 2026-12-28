@@ -118,7 +118,7 @@ export function ValiderOptitraiteDialog({ cible, onOpenChange }: { cible: CibleV
 
 /** Historique des contrôles d'un robot, correction manuelle de la date et de la note, suppression d'une entrée erronée. */
 export function HistoriqueOptitraiteDialog({ equipement, fermeNom, onOpenChange }: { equipement: Equipement | null; fermeNom: string; onOpenChange: (o: boolean) => void }) {
-  const { optitraite, optitraiteCharge, corrigerOptitraite, supprimerControleOptitraite } = useStore();
+  const { optitraite, optitraiteCharge, corrigerOptitraite, supprimerControleOptitraite } = useStore({ optitraite: equipement !== null });
   const ecriture = useEcritureOptitraite();
   const [date, setDate] = useState("");
   const [notes, setNotes] = useState("");

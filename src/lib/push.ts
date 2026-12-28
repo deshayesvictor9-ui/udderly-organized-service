@@ -64,8 +64,26 @@ async function abonnementActuel(): Promise<PushSubscription | null> {
   return (await enregistrement?.pushManager.getSubscription()) ?? null;
 }
 
+const CLE_CONFIRMATION = "laits-track-push-confirme";
+const VALIDITE_CONFIRMATION = 24 * 60 * 60_000;
+
+/** Un abonnement navigateur seul ne prouve pas qu'il est enregistré pour ce compte côté serveur. */
+export function inscriptionPushConfirmee(brut: string | null, userId: string, endpoint: string, maintenant = Date.now()): boolean {
+  try {
+    const r: unknown = brut ? JSON.parse(brut) : null;
+    return typeof r === "object" && r !== null && "userId" in r && r.userId === userId &&
+      "endpoint" in r && r.endpoint === endpoint && "date" in r && typeof r.date === "number" &&
+      maintenant >= r.date && maintenant - r.date < VALIDITE_CONFIRMATION;
+  } catch { return false; }
+}
+
+function confirmerInscription(userId: string, endpoint: string): void {
+  try { localStorage.setItem(CLE_CONFIRMATION, JSON.stringify({ userId, endpoint, date: Date.now() })); } catch { /* Sans stockage, réinscrire reste sûr. */ }
+}
+
 /** À la déconnexion : retire l'appareil du compte, puis résilie l'abonnement. Ne lève jamais d'erreur. */
 export async function desinscrireAppareil(retirer: (endpoint: string) => Promise<unknown>): Promise<void> {
+  try { localStorage.removeItem(CLE_CONFIRMATION); } catch { /* Stockage indisponible. */ }
   try {
     const abonnement = await abonnementActuel();
     if (!abonnement) return;
@@ -109,25 +127,38 @@ export function useAppareilPush(userId: string, actif = true): AppareilPush {
         const auth = json.keys?.["auth"];
         if (!json.endpoint || !p256dh || !auth) return echec("Le navigateur n'a pas fourni d'abonnement complet. Réessayez.");
         const r = await inscrireServeur({ data: { endpoint: json.endpoint, p256dh, auth, userAgent: navigator.userAgent.slice(0, 400) } });
+        if (r.ok) confirmerInscription(userId, json.endpoint);
         setInscrit(r.ok);
         return r;
       } catch {
         return echec("L'inscription de cet appareil a échoué. Vérifiez le réseau et réessayez.");
       }
     },
-    [config, inscrireServeur],
+    [config, inscrireServeur, userId],
   );
 
   useEffect(() => {
+    let annule = false;
     setInscrit(false);
     // Notifications coupées dans Paramètres : l'appareil est retiré du compte, plus rien ne lui est envoyé.
     if (!actif) {
       void desinscrireAppareil((endpoint) => retirer({ data: { endpoint } }));
       return;
     }
-    void enregistrerServiceWorker().then(() => {
-      if (pushSupporte() && Notification.permission === "granted") void inscrire(false);
+    void enregistrerServiceWorker().then(async () => {
+      if (!pushSupporte() || Notification.permission !== "granted" || annule) return;
+      try {
+        const abonnement = await abonnementActuel();
+        const cle = cleLocale();
+        if (abonnement && (!cle || memeCle(abonnement.options.applicationServerKey, octetsBase64Url(cle))) &&
+          inscriptionPushConfirmee(localStorage.getItem(CLE_CONFIRMATION), userId, abonnement.endpoint)) {
+          if (!annule) setInscrit(true);
+          return;
+        }
+      } catch { /* Réinscrire si l'abonnement ou le reçu ne peut pas être lu. */ }
+      if (!annule) void inscrire(false);
     });
+    return () => { annule = true; };
   }, [userId, inscrire, actif, retirer]);
 
   const tester = useCallback(async (): Promise<ResultatPush> => {

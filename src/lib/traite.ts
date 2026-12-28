@@ -458,6 +458,20 @@ export function estDeLaFerme(i: Robots & Pick<Intervention, "fermeId">, fermeId:
   return ids.length > 0 ? ids.some((id) => idsEquipements.has(id)) : i.fermeId === fermeId;
 }
 
+/** Dernière date par ferme en un passage, avec la même règle que estDeLaFerme (multi-robots et hors robot). */
+export function dernieresDatesParFerme(interventions: readonly (Robots & Pick<Intervention, "fermeId" | "date">)[], equipements: readonly Pick<Equipement, "id" | "fermeId">[]): Map<string, string> {
+  const fermes = new Map(equipements.map((e) => [e.id, e.fermeId]));
+  const dates = new Map<string, string>();
+  for (const i of interventions) {
+    const robots = robotsDe(i);
+    const lieux = robots.length ? robots.map((id) => fermes.get(id)) : [i.fermeId];
+    for (const ferme of lieux) {
+      if (ferme && i.date > (dates.get(ferme) ?? "")) dates.set(ferme, i.date);
+    }
+  }
+  return dates;
+}
+
 /** Équipement, ferme et libellés d'une intervention, sans jamais échouer quand elle n'a pas d'équipement. */
 export function situerIntervention<E extends Pick<Equipement, "id" | "nom" | "fermeId">, F extends Pick<Ferme, "id" | "nom">>(
   i: Pick<Intervention, "equipementId" | "equipementIds" | "fermeId" | "autreLibelle">,

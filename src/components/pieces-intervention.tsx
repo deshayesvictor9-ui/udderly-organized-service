@@ -30,7 +30,7 @@ const CASE = "flex min-h-10 cursor-pointer items-center gap-1.5 text-sm font-sem
 
 /** Pastille "Ancienne réf → remplacée par ..." quand la référence tapée figure dans les anciennes références d'une pièce. */
 function AncienneReference({ reference, onAppliquer }: { reference: string; onAppliquer: (piece: { reference: string; designation: string }) => void }) {
-  const { catalogue } = useStore();
+  const { catalogue } = useStore({ catalogue: true });
   const nouvelle = remplacementDe(catalogue, reference);
   if (!nouvelle) return null;
   return (
@@ -56,7 +56,7 @@ function AncienneReference({ reference, onAppliquer }: { reference: string; onAp
  * `garantie` (sans contexte) : le robot est sous garantie constructeur ; chaque pièce la suit tant que sa case n'a pas été touchée.
  */
 export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece", contexte }: { pieces: Piece[]; onChange: (pieces: Piece[]) => void; garantie: boolean; prefixe?: string; contexte?: ContextePieces }) {
-  const { catalogue } = useStore();
+  const { catalogue, catalogueCharge, chercherPieceScannee } = useStore({ catalogue: true });
   const { preferences } = usePreferences();
   // Scan d'un sachet : `ligne` vaut le numéro de la ligne à remplir, ou null pour une nouvelle pièce.
   const [scan, setScan] = useState<{ ligne: number | null } | null>(null);
@@ -130,8 +130,12 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
     else toast.success(`${piece.reference} ajoutée`);
   }
 
-  function traiterCode(code: string, ligne: number | null) {
-    const connue = trouverParCodeBarres(catalogue, code);
+  async function traiterCode(code: string, ligne: number | null) {
+    let connue = trouverParCodeBarres(catalogue, code);
+    if (!connue && !catalogueCharge) {
+      try { connue = (await chercherPieceScannee(code)) ?? undefined; }
+      catch { /* Sans réseau, conserver l’identification manuelle existante. */ }
+    }
     if (connue) return ajouterPiece(connue, ligne);
     // Code inconnu, ou catalogue pas encore chargé (pas de réseau) : le technicien identifie la pièce,
     // qui rejoint l'intervention même si le catalogue n'a pas pu être mis à jour.
@@ -359,7 +363,7 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
           onReference={(code) => {
             const ligne = scan?.ligne ?? null;
             setScan(null);
-            traiterCode(code, ligne);
+            void traiterCode(code, ligne);
           }}
         />
         <PieceCatalogueDialog

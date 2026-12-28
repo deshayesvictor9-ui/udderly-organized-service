@@ -98,7 +98,7 @@ function depuis(i: Intervention): Saisie {
  * Même présentation compacte et mêmes règles (robots, robot par pièce, pièce de moins d'un an) qu'à la création.
  */
 export function BoutonModifierIntervention({ intervention: i, className = "" }: { intervention: Intervention; className?: string }) {
-  const { profil, equipements, catalogue, modifierIntervention, envoyerPhoto } = useStore();
+  const { profil, equipements, catalogue, modifierIntervention, envoyerPhoto } = useStore({ catalogue: true });
   const [ouvert, setOuvert] = useState(false);
   const [s, setS] = useState<Saisie>(() => depuis(i));
   const [nouvelles, setNouvelles] = useState<PhotoChoisie[]>([]);

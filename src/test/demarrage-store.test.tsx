@@ -1,0 +1,81 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Profil } from "@/lib/traite";
+const etat = vi.hoisted(() => ({ profil: vi.fn(), fermes: vi.fn(), equipements: vi.fn(), interventions: vi.fn(), catalogue: vi.fn(), optitraite: vi.fn(), rechercher: vi.fn(), scan: vi.fn(), enregistrer: vi.fn(), suivi: vi.fn() }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock("@/lib/donnees", () => ({ chargerProfil: etat.profil, chargerFermes: etat.fermes, chargerEquipements: etat.equipements, chargerInterventions: etat.interventions, chargerInterventionsAnciennes: async () => [], chargerCatalogue: etat.catalogue, chercherPieceParCode: etat.scan, rechercherPieces: etat.rechercher, chargerDocs: async () => [], chargerRappels: async () => [], chargerAstreintes: async () => [], chargerEquipe: async () => [] }));
+vi.mock("@/lib/catalogue.functions", () => ({ importerLotArticles: vi.fn().mockResolvedValue([]) }));
+vi.mock("@/lib/fermes-import.functions", () => ({ appliquerFermes: vi.fn().mockResolvedValue([]) }));
+vi.mock("@/lib/astreinte.functions", () => ({ corrigerHoraires: vi.fn().mockResolvedValue([]), marquerFeuilleEnvoyee: vi.fn().mockResolvedValue([]) }));
+vi.mock("@/lib/equipements.functions", () => ({ supprimerEquipement: vi.fn().mockResolvedValue([]) }));
+vi.mock("@/lib/suppressions.functions", () => ({ supprimerFerme: vi.fn().mockResolvedValue([]), supprimerIntervention: vi.fn().mockResolvedValue([]) }));
+vi.mock("@/lib/interventions.functions", () => ({ modifierIntervention: vi.fn().mockResolvedValue([]), enregistrerIntervention: etat.enregistrer }));
+vi.mock("@/lib/optitraite.functions", () => ({ listerOptitraite: etat.optitraite, supprimerControleOptitraite: vi.fn().mockResolvedValue([]), validerOptitraite: vi.fn().mockResolvedValue([]) }));
+vi.mock("@/lib/preventifs.functions", () => ({ enregistrerSuiviFerme: etat.suivi }));
+import { StoreProvider, useStore, useRecherchePieces } from "@/lib/store";
+import { ChargementInterventions } from "@/components/chargement-interventions";
+const profil: Profil = { id: "victor", nomComplet: "Victor", role: "tech", concessionId: "c", concessionNom: "ALDS", concession: { id: "c", nom: "ALDS", logoChemin: "", adresse: "", telephone: "", emailSecretariat: "", alerteMin: 2, alerteJours: 90 }, superAdmin: false, suspendue: false, inspection: null, inviteNotificationsVue: true };
+function Ecran() {
+ const s = useStore();
+ const recherche = useRecherchePieces("joint");
+ return <><h1>Fermes prêtes</h1><p>{s.interventionsEnChargement ? "Attente interventions" : s.interventionsEnErreur ? "Erreur interventions" : `${s.interventions.length} rapports`}</p><button onClick={() => void s.ajouterIntervention({ equipementId: "r", fermeId: "f", date: "2026-12-28", type: "depannage", technicien: "Victor", dureeMinutes: 30, probleme: "Joint", travaux: "", remarques: "", pieces: [], numeroVisite: null, photos: [], aPrevoir: "", astreinte: false, heureDebut: null, heureFin: null, motifAstreinte: "", demande: "test-demarrage" })}>Enregistrer un rapport</button><button onClick={s.demanderCatalogue}>Pièces</button><button onClick={s.demanderOptitraite}>Optitraite</button><button onClick={() => void s.validerPreventifFerme({ fermeId: "f", date: "2026-12-28", kit: null, creerRapport: true })}>Valider le préventif</button><span>Catalogue : {s.catalogue.length}</span><span>Contrôles : {s.optitraite.length}</span><span>Recherche : {recherche.resultats.length}</span>{s.interventionsEnErreur && <ChargementInterventions titre="Chronologie" />}</>;
+}
+let qc: QueryClient;
+beforeEach(() => {
+ vi.clearAllMocks();
+ qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+ etat.profil.mockResolvedValue(profil); etat.fermes.mockResolvedValue([]); etat.equipements.mockResolvedValue([]);
+ etat.catalogue.mockResolvedValue([{ id: "p", reference: "A", designation: "Joint", codeBarres: "123", anciennesRefs: "" }]);
+ etat.suivi.mockResolvedValue({ ok: true });
+ etat.enregistrer.mockResolvedValue({ ok: true, id: "nouveau", complete: true, pieces: { ok: true }, emprunts: true });
+ etat.optitraite.mockResolvedValue([{ id: "o" }]);
+ etat.rechercher.mockResolvedValue([{ id: "p", reference: "A", designation: "Joint", codeBarres: "123", anciennesRefs: "" }]);
+});
+afterEach(() => { cleanup(); qc.clear(); });
+const ouvrir = () => render(<QueryClientProvider client={qc}><StoreProvider userId="victor" onDeconnexion={() => {}}><Ecran /></StoreProvider></QueryClientProvider>);
+describe("Démarrage progressif", () => {
+ it("affiche les fermes sans attendre les interventions et ne lit les listes lourdes qu’à la demande", async () => {
+  let finir!: (r: never[]) => void;
+  etat.interventions.mockImplementation(() => new Promise<never[]>((r) => { finir = r; }));
+  ouvrir();
+  await screen.findByRole("heading", { name: "Fermes prêtes" });
+  expect(screen.getByText("Attente interventions")).toBeVisible();
+  expect(etat.catalogue).not.toHaveBeenCalled(); expect(etat.optitraite).not.toHaveBeenCalled();
+  await screen.findByText("Recherche : 1");
+  fireEvent.click(screen.getByRole("button", { name: "Pièces" }));
+  await screen.findByText("Catalogue : 1");
+  fireEvent.click(screen.getByRole("button", { name: "Optitraite" }));
+  await screen.findByText("Contrôles : 1");
+  fireEvent.click(screen.getByRole("button", { name: "Pièces" }));
+  expect(etat.catalogue).toHaveBeenCalledTimes(1);
+  finir([]); await screen.findByText("0 rapports");
+ });
+ it("relit les rapports après une création pendant le premier chargement", async () => {
+  let finir!: (r: never[]) => void;
+  etat.interventions.mockImplementationOnce(() => new Promise<never[]>((r) => { finir = r; })).mockResolvedValueOnce([{ id: "nouveau" }]);
+  ouvrir(); await screen.findByText("Attente interventions");
+  fireEvent.click(screen.getByRole("button", { name: "Enregistrer un rapport" }));
+  await screen.findByText("1 rapports");
+  expect(etat.interventions).toHaveBeenCalledTimes(2);
+  finir([]);
+  expect(screen.getByText("1 rapports")).toBeVisible();
+ });
+ it("attend les rapports avant de déduire le kit d’un préventif", async () => {
+  let finir!: (r: never[]) => void;
+  etat.interventions.mockImplementationOnce(() => new Promise<never[]>((r) => { finir = r; })).mockResolvedValue([]);
+  ouvrir(); await screen.findByText("Attente interventions");
+  fireEvent.click(screen.getByRole("button", { name: "Valider le préventif" }));
+  expect(etat.suivi).not.toHaveBeenCalled();
+  finir([]);
+  await waitFor(() => expect(etat.suivi).toHaveBeenCalledTimes(1));
+ });
+ it("ne bloque pas l’application sur une panne des interventions et permet de réessayer", async () => {
+  etat.interventions.mockRejectedValueOnce(new Error("réseau")).mockResolvedValueOnce([]);
+  ouvrir(); await screen.findByText("Erreur interventions");
+  expect(screen.queryByText("0 rapports")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+  await screen.findByText("0 rapports");
+  await waitFor(() => expect(etat.interventions).toHaveBeenCalledTimes(2));
+ });
+});

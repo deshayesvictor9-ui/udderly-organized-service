@@ -40,7 +40,7 @@ const FAB =
 
 function FicheFerme() {
   const { fermeId } = Route.useParams();
-  const { fermes, equipements, concession, docs, docsCharges, catalogue, profil } = useStore();
+  const { fermes, equipements, concession, docs, docsCharges, catalogue, profil } = useStore({ catalogue: true });
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
   const regle = { min: concession.alerteMin, jours: concession.alerteJours };
   const [ajout, setAjout] = useState(false);

@@ -36,7 +36,7 @@ function BadgeStock({ stock }: { stock: number | null }) {
 }
 
 export function OngletPieces({ recherche, onRecherche }: { recherche: string; onRecherche: (q: string) => void }) {
-  const { catalogue, catalogueCharge, importerCatalogue, supprimerPieceCatalogue, profil } = useStore();
+  const { catalogue, catalogueCharge, importerCatalogue, supprimerPieceCatalogue, profil } = useStore({ catalogue: true });
   const [ajout, setAjout] = useState(false);
   const [aModifier, setAModifier] = useState<PieceCatalogue | null>(null);
   const [aSupprimer, setASupprimer] = useState<PieceCatalogue | null>(null);

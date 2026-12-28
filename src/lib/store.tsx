@@ -28,6 +28,9 @@ type Store = {
   equipements: Equipement[];
   /** Interventions chargées : les 12 derniers mois à l'ouverture (plus les rapports non saisis), tout l'historique après `chargerHistoriqueComplet`. */
   interventions: Intervention[];
+  interventionsEnChargement: boolean;
+  interventionsEnErreur: boolean;
+  reessayerInterventions: () => void;
   /** Première date chargée (AAAA-MM-JJ) ; null quand tout l'historique est chargé. */
   debutHistorique: string | null;
   chargementHistorique: boolean;
@@ -56,6 +59,8 @@ type Store = {
   /** Catalogue de pièces de la concession ; vide tant qu'il n'est pas chargé. */
   catalogue: PieceCatalogue[];
   catalogueCharge: boolean;
+  demanderCatalogue: () => void;
+  chercherPieceScannee: (code: string) => Promise<PieceCatalogue | null>;
   enregistrerPieceCatalogue: (p: SaisiePieceCatalogue) => Promise<PieceCatalogue>;
   supprimerPieceCatalogue: (id: string) => Promise<void>;
   importerCatalogue: (lignes: LigneCatalogue[]) => Promise<number>;
@@ -92,6 +97,7 @@ type Store = {
   /** Historique des contrôles Optitraite de la concession ; vide tant qu'il n'est pas chargé. */
   optitraite: ControleOptitraite[];
   optitraiteCharge: boolean;
+  demanderOptitraite: () => void;
   /** Enregistre le même contrôle pour un ou plusieurs robots ; l'erreur porte le motif du refus. */
   validerOptitraite: (v: { equipementIds: string[]; date: string; technicien: string; notes: string }) => Promise<void>;
   /** Corrige à la main la date ("" : aucune) et la note du dernier Optitraite d'un robot. */
@@ -173,13 +179,17 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const suiviServeur = useServerFn(enregistrerSuiviServeur);
   const CLES = useMemo(() => cles(userId), [userId]);
   const profil = useQuery({ queryKey: CLES.profil, queryFn: () => donnees.chargerProfil(userId) });
+  const [catalogueDemande, setCatalogueDemande] = useState(false);
+  const [optitraiteDemande, setOptitraiteDemande] = useState(false);
+  const demanderCatalogue = useCallback(() => setCatalogueDemande(true), []);
+  const demanderOptitraite = useCallback(() => setOptitraiteDemande(true), []);
   const pret = profil.data?.id === userId && !profil.data.suspendue;
   const concessionVue = profil.data?.concessionId ?? "";
   const enInspection = Boolean(profil.data?.inspection);
   // Fermes et catalogue changent peu : gardés quelques minutes, ils ne sont pas relus à chaque retour sur l'application
   // (chaque écriture les relit d'elle-même).
   const fermes = useQuery({ queryKey: CLES.fermes, queryFn: donnees.chargerFermes, enabled: pret, staleTime: CACHE_LENT });
-  const equipements = useQuery({ queryKey: CLES.equipements, queryFn: donnees.chargerEquipements, enabled: pret });
+  const equipements = useQuery({ queryKey: CLES.equipements, queryFn: donnees.chargerEquipements, enabled: pret, staleTime: CACHE_LENT });
   // À l'ouverture : les 12 derniers mois seulement (léger sur téléphone) ; tout l'historique une fois demandé, relectures comprises.
   const debutRecent = useMemo(() => debutHistoriqueRecent(aujourdhui()), []);
   const toutDemande = useRef(false);
@@ -189,7 +199,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     toutDemande.current = false;
     setHistoriqueComplet(false);
   }, [userId]);
-  const interventions = useQuery({ queryKey: CLES.interventions, queryFn: () => donnees.chargerInterventions(toutDemande.current ? null : debutRecent), enabled: pret });
+  const interventions = useQuery({ queryKey: CLES.interventions, queryFn: () => donnees.chargerInterventions(toutDemande.current ? null : debutRecent), enabled: pret, staleTime: CACHE_LENT });
+  const reessayerInterventions = useCallback(() => { void interventions.refetch(); }, [interventions.refetch]);
   const chargerHistoriqueComplet = useCallback(async () => {
     if (toutDemande.current) return;
     toutDemande.current = true;
@@ -208,7 +219,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   }, [qc, CLES]);
 
   // Le catalogue et le logo ne bloquent jamais l'application : sans eux, tout le reste fonctionne.
-  const catalogue = useQuery({ queryKey: CLES.catalogue, queryFn: donnees.chargerCatalogue, enabled: pret, staleTime: CACHE_LENT });
+  const catalogue = useQuery({ queryKey: CLES.catalogue, queryFn: donnees.chargerCatalogue, enabled: pret && catalogueDemande, staleTime: CACHE_LENT });
+  const chercherPieceScannee = useCallback((code: string) => donnees.chercherPieceParCode(code), []);
   const logoChemin = profil.data?.concession.logoChemin ?? "";
   const logo = useQuery({
     queryKey: [...CLES.logo, logoChemin],
@@ -220,7 +232,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
 
   // Les documents non plus ne bloquent rien. Leurs liens d'ouverture sont temporaires : ils sont
   // préparés d'avance (un vrai lien s'ouvre partout, même sur iPhone) et renouvelés avant d'expirer.
-  const docs = useQuery({ queryKey: CLES.docs, queryFn: donnees.chargerDocs, enabled: pret });
+  const docs = useQuery({ queryKey: CLES.docs, queryFn: donnees.chargerDocs, enabled: pret, staleTime: CACHE_LENT });
   const chemins = useMemo(() => (docs.data ?? []).map((d) => d.chemin).sort(), [docs.data]);
   const liens = useQuery({
     queryKey: [...CLES.liensDocs, chemins.join("|")],
@@ -228,12 +240,11 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     enabled: pret && chemins.length > 0,
     staleTime: 20 * 60_000,
     refetchInterval: 20 * 60_000,
-    refetchIntervalInBackground: true,
     placeholderData: keepPreviousData,
   });
 
   // Les rappels ne bloquent rien non plus : sans eux, les fiches s'affichent sans encart.
-  const rappels = useQuery({ queryKey: CLES.rappels, queryFn: donnees.chargerRappels, enabled: pret });
+  const rappels = useQuery({ queryKey: CLES.rappels, queryFn: donnees.chargerRappels, enabled: pret, staleTime: CACHE_LENT });
   const ajouterRappel = useCallback(
     async (equipementId: string, description: string) => {
       const rappel = await donnees.ajouterRappel(equipementId, description);
@@ -257,10 +268,10 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [concession],
   );
   // La feuille d'astreinte et la liste de l'équipe ne bloquent rien non plus.
-  const astreintes = useQuery({ queryKey: CLES.astreintes, queryFn: donnees.chargerAstreintes, enabled: pret });
-  const equipe = useQuery({ queryKey: CLES.equipe, queryFn: () => donnees.chargerEquipe(concessionVue), enabled: pret });
+  const astreintes = useQuery({ queryKey: CLES.astreintes, queryFn: donnees.chargerAstreintes, enabled: pret, staleTime: CACHE_LENT });
+  const equipe = useQuery({ queryKey: CLES.equipe, queryFn: () => donnees.chargerEquipe(concessionVue), enabled: pret, staleTime: CACHE_LENT });
   // L'historique Optitraite ne bloque rien : sans lui, les dates des fiches restent affichées.
-  const optitraite = useQuery({ queryKey: CLES.optitraite, queryFn: () => lireOptitraite(), enabled: pret });
+  const optitraite = useQuery({ queryKey: CLES.optitraite, queryFn: () => lireOptitraite(), enabled: pret && optitraiteDemande, staleTime: CACHE_LENT });
   const rechargerOptitraite = useCallback(
     () => Promise.all([qc.invalidateQueries({ queryKey: CLES.equipements }), qc.invalidateQueries({ queryKey: CLES.optitraite })]),
     [qc, CLES],
@@ -531,6 +542,10 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         toast.error(PREVENTIF_EN_VISITE);
         throw new Error(PREVENTIF_EN_VISITE);
       }
+      // Le démarrage ne bloque plus sur les rapports : attendre leur lecture seulement si le kit doit en être déduit.
+      if (v.creerRapport && v.kit === null && qc.getQueryData(CLES.interventions) === undefined) {
+        await qc.ensureQueryData({ queryKey: CLES.interventions, queryFn: () => donnees.chargerInterventions(toutDemande.current ? null : debutRecent) });
+      }
       await ecrireSuivi(v.fermeId, suiviApresEntretien(v.date, v.kit));
       if (!v.creerRapport) return;
       // Un rapport par robot coché dans « Marquer fait » : c'est par robot que le secrétariat saisit dans Codial.
@@ -585,6 +600,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       } catch {
         throw new Error("Le préventif est validé, mais le rapport d'intervention n'a pas pu être créé pour tous les robots. Saisissez-le depuis la fiche du robot.");
       } finally {
+        await qc.cancelQueries({ queryKey: CLES.interventions });
         await qc.invalidateQueries({ queryKey: CLES.interventions });
       }
     },
@@ -630,6 +646,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       }
       if (i.aPrevoir.trim()) void qc.invalidateQueries({ queryKey: CLES.rappels });
       if (i.astreinte) void qc.invalidateQueries({ queryKey: CLES.astreintes });
+      // Un premier chargement démarré avant la création ne doit pas livrer une liste sans le nouveau rapport.
+      await qc.cancelQueries({ queryKey: CLES.interventions });
       await qc.invalidateQueries({ queryKey: CLES.interventions });
       return id;
     },
@@ -689,15 +707,18 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [qc, CLES],
   );
 
-  const nonAJour = profil.isRefetchError || fermes.isRefetchError || equipements.isRefetchError || interventions.isRefetchError;
+  const nonAJour = profil.isRefetchError || fermes.isRefetchError || equipements.isRefetchError || interventions.isError;
   const value = useMemo<Store | null>(
     () =>
-      profil.data?.id === userId && fermes.data && equipements.data && interventions.data
+      profil.data?.id === userId && fermes.data && equipements.data
         ? {
             profil: profil.data,
             fermes: fermes.data,
             equipements: equipements.data,
-            interventions: interventions.data,
+            interventions: interventions.data ?? [],
+            interventionsEnChargement: interventions.data === undefined && !interventions.isError,
+            interventionsEnErreur: interventions.data === undefined && interventions.isError,
+            reessayerInterventions,
             debutHistorique: historiqueComplet ? null : debutRecent,
             chargementHistorique,
             chargerHistoriqueComplet,
@@ -714,6 +735,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             logoUrl: logoChemin ? (logo.data ?? null) : null,
             catalogue: catalogue.data ?? [],
             catalogueCharge: catalogue.isSuccess,
+            demanderCatalogue,
+            chercherPieceScannee,
             enregistrerPieceCatalogue,
             supprimerPieceCatalogue,
             importerCatalogue,
@@ -744,6 +767,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             modifierIntervention,
             optitraite: optitraite.data ?? [],
             optitraiteCharge: optitraite.isSuccess,
+            demanderOptitraite,
             validerOptitraite,
             corrigerOptitraite,
             supprimerControleOptitraite,
@@ -751,12 +775,12 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             validerPreventifFerme,
           }
         : null,
-    [userId, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, importerFermes, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerArticles, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, rappels.isError, nonAJour, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
+    [userId, demanderCatalogue, demanderOptitraite, chercherPieceScannee, interventions.isError, reessayerInterventions, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, importerFermes, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerArticles, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, rappels.isError, nonAJour, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
   );
 
   // Écran bloquant seulement au tout premier chargement, quand il n'y a rien à montrer. Une relecture qui échoue
   // (réseau faible) laisse les données déjà affichées, avec le bandeau « Données non à jour ».
-  if (profil.isLoadingError || fermes.isLoadingError || equipements.isLoadingError || interventions.isLoadingError) {
+  if (profil.isLoadingError || fermes.isLoadingError || equipements.isLoadingError) {
     return (
       <Etat>
         <p role="alert" className="font-semibold">
@@ -805,8 +829,14 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
 
-export function useStore(): Store {
+export function useStore(besoin?: { catalogue?: boolean; optitraite?: boolean }): Store {
   const ctx = useContext(StoreContext);
+  const catalogue = besoin?.catalogue === true;
+  const optitraite = besoin?.optitraite === true;
+  const demanderCatalogue = ctx?.demanderCatalogue;
+  const demanderOptitraite = ctx?.demanderOptitraite;
+  useEffect(() => { if (catalogue) demanderCatalogue?.(); }, [catalogue, demanderCatalogue]);
+  useEffect(() => { if (optitraite) demanderOptitraite?.(); }, [optitraite, demanderOptitraite]);
   if (!ctx) throw new Error("useStore doit être utilisé dans StoreProvider");
   return ctx;
 }
@@ -863,7 +893,7 @@ export async function photosDuRapport(chemins: readonly string[]): Promise<strin
  * complétées par les plus anciennes lues à la demande pour ces équipements seulement. `actif: false` : rien n'est lu.
  */
 export function useHistoriqueDe(equipementIds: string[], actif = true, /** Fiche ferme : ajoute les interventions « Autre (hors robot) » de cette ferme. */ fermeId?: string): { interventions: Intervention[]; chargement: boolean; erreur: boolean } {
-  const { interventions, debutHistorique, profil } = useStore();
+  const { interventions, interventionsEnChargement, interventionsEnErreur, debutHistorique, profil } = useStore();
   const ids = useMemo(() => [...equipementIds].sort(), [equipementIds.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   const aLire = actif && debutHistorique !== null && (ids.length > 0 || Boolean(fermeId));
   // Sous la clé des interventions : toute relecture des interventions (ajout, suppression) relit aussi ces archives.
@@ -884,7 +914,7 @@ export function useHistoriqueDe(equipementIds: string[], actif = true, /** Fiche
       anciennes ?? [],
     );
   }, [interventions, anciennes, ids, fermeId]);
-  return { interventions: toutes, chargement: aLire && q.isPending, erreur: aLire && q.isError };
+  return { interventions: toutes, chargement: actif && (interventionsEnChargement || (aLire && q.isPending)), erreur: actif && (interventionsEnErreur || (aLire && q.isError)) };
 }
 
 /**

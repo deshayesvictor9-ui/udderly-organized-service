@@ -21,7 +21,7 @@ export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: s
     <section className="mt-7" aria-labelledby="historique-ferme">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 id="historique-ferme" className="text-3xl font-bold">
-          Historique ({historique.length})
+          Historique {chargement || erreur ? "" : `(${historique.length})`}
         </h2>
         {historique.length > 0 && (
           <Link to="/chronologie" search={{ ferme: fermeId }} className="flex min-h-12 items-center gap-1 font-semibold text-primary-text underline underline-offset-4">
@@ -32,16 +32,16 @@ export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: s
       </div>
       {chargement && (
         <p role="status" className="mt-2 text-muted-foreground">
-          Chargement des interventions de plus de 12 mois…
+          Chargement de l’historique des interventions…
         </p>
       )}
       {erreur && (
         <p role="alert" className="mt-2 font-semibold text-destructive">
-          Les interventions de plus de 12 mois n'ont pas pu être chargées. Vérifiez le réseau.
+          L’historique des interventions n’a pas pu être chargé. Vérifiez le réseau.
         </p>
       )}
       {historique.length === 0 ? (
-        <p className="panel mt-3 p-6 text-center text-lg">{chargement ? "Chargement de l'historique…" : "Aucune intervention enregistrée sur cette ferme."}</p>
+        <p className="panel mt-3 p-6 text-center text-lg">{chargement ? "Chargement de l'historique…" : erreur ? "Historique indisponible." : "Aucune intervention enregistrée sur cette ferme."}</p>
       ) : (
         <ol className="mt-3 flex flex-col gap-3">
           {historique.slice(0, visibles).map((i) => {

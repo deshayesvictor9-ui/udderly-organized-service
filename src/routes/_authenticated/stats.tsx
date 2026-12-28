@@ -1,3 +1,4 @@
+import { ChargementInterventions } from "@/components/chargement-interventions";
 import { createFileRoute } from "@tanstack/react-router";
 import { Loader2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -49,7 +50,7 @@ export const Route = createFileRoute("/_authenticated/stats")({
 });
 
 function Stats() {
-  const { profil, interventions, equipements, fermes, debutHistorique, chargementHistorique, chargerHistoriqueComplet } = useStore();
+  const { profil, interventions, interventionsEnChargement, interventionsEnErreur, equipements, fermes, debutHistorique, chargementHistorique, chargerHistoriqueComplet } = useStore();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const admin = estAdminConcession(profil);
@@ -117,6 +118,8 @@ function Stats() {
     });
   const vueClient = search.vue === "client";
   const ONGLET = "tap min-h-14 px-3 text-center text-lg leading-tight ";
+
+  if (!manque && (interventionsEnChargement || interventionsEnErreur)) return <ChargementInterventions titre="Stats" />;
 
   return (
     <Page className="max-w-6xl">

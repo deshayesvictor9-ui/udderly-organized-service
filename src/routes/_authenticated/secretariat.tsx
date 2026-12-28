@@ -1,3 +1,4 @@
+import { ChargementInterventions } from "@/components/chargement-interventions";
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { CheckCheck, ClipboardCopy, Eye, Search, ShoppingCart, X } from "lucide-react";
 import { ActionCodial } from "@/components/action-codial";
@@ -241,7 +242,7 @@ function ValidationGroupee({ lignes, open, onOpenChange, onValidee }: { lignes: 
 }
 
 function Secretariat() {
-  const { interventions, equipements, fermes, basculerCodial, profil } = useStore();
+  const { interventions, interventionsEnChargement, interventionsEnErreur, equipements, fermes, basculerCodial, profil } = useStore();
   const f = Route.useSearch();
   const navigate = Route.useNavigate();
   const maj = (patch: Partial<typeof SANS_FILTRE>) => void navigate({ to: ".", search: (prev) => ({ ...prev, ...patch }), replace: true });
@@ -294,6 +295,8 @@ function Secretariat() {
 
   const etiquette = "flex flex-col gap-1.5 font-semibold";
   const coche = "flex min-h-12 cursor-pointer items-center gap-3 font-semibold";
+
+  if (interventionsEnChargement || interventionsEnErreur) return <ChargementInterventions titre="Secrétariat" />;
 
   return (
     <Page className="max-w-7xl">
