@@ -190,6 +190,36 @@ export type Database = {
           },
         ]
       }
+      concession_options: {
+        Row: {
+          concession_id: string
+          envoi_mail_client: boolean
+          quota_ia_jour: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          envoi_mail_client?: boolean
+          quota_ia_jour?: number
+          updated_at?: string
+        }
+        Update: {
+          concession_id?: string
+          envoi_mail_client?: boolean
+          quota_ia_jour?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "concession_options_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: true
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       concessions: {
         Row: {
           address: string | null
@@ -232,6 +262,96 @@ export type Database = {
           secretary_email?: string | null
         }
         Relationships: []
+      }
+      documents_ia_chunks: {
+        Row: {
+          chemin: string
+          concession_id: string
+          contenu: string
+          created_at: string
+          embedding: string | null
+          id: string
+          morceau: number
+          nom: string
+          page: number
+          recherche: unknown
+        }
+        ComputedFields: never
+        Insert: {
+          chemin: string
+          concession_id?: string
+          contenu: string
+          created_at?: string
+          embedding?: string | null
+          id?: string
+          morceau?: number
+          nom: string
+          page: number
+          recherche?: never
+        }
+        Update: {
+          chemin?: string
+          concession_id?: string
+          contenu?: string
+          created_at?: string
+          embedding?: string | null
+          id?: string
+          morceau?: number
+          nom?: string
+          page?: number
+          recherche?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documents_ia_chunks_concession_id_chemin_fkey"
+            columns: ["concession_id", "chemin"]
+            isOneToOne: false
+            referencedRelation: "documents_ia_fichiers"
+            referencedColumns: ["concession_id", "chemin"]
+          },
+        ]
+      }
+      documents_ia_fichiers: {
+        Row: {
+          chemin: string
+          concession_id: string
+          etat: string
+          indexe_le: string
+          morceaux: number
+          nom: string
+          pages: number
+          taille: number
+        }
+        ComputedFields: never
+        Insert: {
+          chemin: string
+          concession_id?: string
+          etat?: string
+          indexe_le?: string
+          morceaux?: number
+          nom: string
+          pages?: number
+          taille?: number
+        }
+        Update: {
+          chemin?: string
+          concession_id?: string
+          etat?: string
+          indexe_le?: string
+          morceaux?: number
+          nom?: string
+          pages?: number
+          taille?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documents_ia_fichiers_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       equipements: {
         Row: {
@@ -481,6 +601,118 @@ export type Database = {
             columns: ["concession_id"]
             isOneToOne: false
             referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ia_conversations: {
+        Row: {
+          concession_id: string
+          created_at: string
+          id: string
+          titre: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          created_at?: string
+          id?: string
+          titre: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          id?: string
+          titre?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ia_conversations_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ia_conversations_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ia_messages: {
+        Row: {
+          concession_id: string
+          contenu: string
+          conversation_id: string
+          created_at: string
+          id: string
+          role: string
+          sources: Json | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          contenu: string
+          conversation_id: string
+          created_at?: string
+          id?: string
+          role: string
+          sources?: Json | null
+          user_id: string
+        }
+        Update: {
+          concession_id?: string
+          contenu?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          role?: string
+          sources?: Json | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ia_messages_conversation_id_user_id_concession_id_fkey"
+            columns: ["conversation_id", "user_id", "concession_id"]
+            isOneToOne: false
+            referencedRelation: "ia_conversations"
+            referencedColumns: ["id", "user_id", "concession_id"]
+          },
+        ]
+      }
+      ia_usage: {
+        Row: {
+          jour: string
+          questions: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          jour: string
+          questions?: number
+          user_id: string
+        }
+        Update: {
+          jour?: string
+          questions?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ia_usage_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1847,6 +2079,52 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      ia_chercher_documents: {
+        Args: {
+          p_concession: string
+          p_embedding?: string
+          p_limite?: number
+          p_prefixe: string
+          p_question: string
+        }
+        Returns: {
+          chemin: string
+          contenu: string
+          nom: string
+          page: number
+          score: number
+        }[]
+      }
+      ia_chercher_interventions: {
+        Args: {
+          p_concession: string
+          p_limite?: number
+          p_modele?: string
+          p_question: string
+        }
+        Returns: {
+          categorie: string
+          date_intervention: string
+          ferme: string
+          generation: string
+          id: string
+          modele: string
+          pieces: Json
+          probleme: string
+          remarques: string
+          score: number
+          travaux: string
+          type_intervention: string
+        }[]
+      }
+      ia_consommer_question: {
+        Args: { p_jour: string; p_limite: number; p_user: string }
+        Returns: number
+      }
+      ia_rendre_question: {
+        Args: { p_jour: string; p_user: string }
+        Returns: undefined
       }
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       modifier_horaires_intervention: {
