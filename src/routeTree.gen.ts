@@ -36,6 +36,7 @@ import { Route as ApiPublicAstreinteRelaisRouteImport } from './routes/api/publi
 import { Route as ApiPublicAstreinteRelaisAckRouteImport } from './routes/api/public/astreinte-relais-ack'
 import { Route as AuthenticatedEquipementsEquipementIdInterventionRouteImport } from './routes/_authenticated/equipements.$equipementId_.intervention'
 import { Route as AuthenticatedFermesFermeIdInterventionRouteImport } from './routes/_authenticated/fermes.$fermeId_.intervention'
+import { Route as ApiWorkflowsWorkflowIdStepsRouteImport } from './routes/api/workflows/$workflowId/steps'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -181,6 +182,12 @@ const AuthenticatedFermesFermeIdInterventionRoute =
     path: '/fermes/$fermeId/intervention',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiWorkflowsWorkflowIdStepsRoute =
+  ApiWorkflowsWorkflowIdStepsRouteImport.update({
+    id: '/api/workflows/$workflowId/steps',
+    path: '/api/workflows/$workflowId/steps',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -209,6 +216,7 @@ export interface FileRoutesByFullPath {
   '/api/public/astreinte-relais-ack': typeof ApiPublicAstreinteRelaisAckRoute
   '/equipements/$equipementId/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
   '/fermes/$fermeId/intervention': typeof AuthenticatedFermesFermeIdInterventionRoute
+  '/api/workflows/$workflowId/steps': typeof ApiWorkflowsWorkflowIdStepsRoute
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
@@ -237,6 +245,7 @@ export interface FileRoutesByTo {
   '/api/public/astreinte-relais-ack': typeof ApiPublicAstreinteRelaisAckRoute
   '/equipements/$equipementId/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
   '/fermes/$fermeId/intervention': typeof AuthenticatedFermesFermeIdInterventionRoute
+  '/api/workflows/$workflowId/steps': typeof ApiWorkflowsWorkflowIdStepsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -267,6 +276,7 @@ export interface FileRoutesById {
   '/api/public/astreinte-relais-ack': typeof ApiPublicAstreinteRelaisAckRoute
   '/_authenticated/equipements/$equipementId_/intervention': typeof AuthenticatedEquipementsEquipementIdInterventionRoute
   '/_authenticated/fermes/$fermeId_/intervention': typeof AuthenticatedFermesFermeIdInterventionRoute
+  '/api/workflows/$workflowId/steps': typeof ApiWorkflowsWorkflowIdStepsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -297,6 +307,7 @@ export interface FileRouteTypes {
     | '/api/public/astreinte-relais-ack'
     | '/equipements/$equipementId/intervention'
     | '/fermes/$fermeId/intervention'
+    | '/api/workflows/$workflowId/steps'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
@@ -325,6 +336,7 @@ export interface FileRouteTypes {
     | '/api/public/astreinte-relais-ack'
     | '/equipements/$equipementId/intervention'
     | '/fermes/$fermeId/intervention'
+    | '/api/workflows/$workflowId/steps'
   id:
     | '__root__'
     | '/_authenticated'
@@ -354,6 +366,7 @@ export interface FileRouteTypes {
     | '/api/public/astreinte-relais-ack'
     | '/_authenticated/equipements/$equipementId_/intervention'
     | '/_authenticated/fermes/$fermeId_/intervention'
+    | '/api/workflows/$workflowId/steps'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -363,6 +376,7 @@ export interface RootRouteChildren {
   ApiAstreinteRelaisAckRoute: typeof ApiAstreinteRelaisAckRoute
   ApiPublicAstreinteRelaisRoute: typeof ApiPublicAstreinteRelaisRoute
   ApiPublicAstreinteRelaisAckRoute: typeof ApiPublicAstreinteRelaisAckRoute
+  ApiWorkflowsWorkflowIdStepsRoute: typeof ApiWorkflowsWorkflowIdStepsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -556,6 +570,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFermesFermeIdInterventionRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/workflows/$workflowId/steps': {
+      id: '/api/workflows/$workflowId/steps'
+      path: '/api/workflows/$workflowId/steps'
+      fullPath: '/api/workflows/$workflowId/steps'
+      preLoaderRoute: typeof ApiWorkflowsWorkflowIdStepsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -620,6 +641,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAstreinteRelaisAckRoute: ApiAstreinteRelaisAckRoute,
   ApiPublicAstreinteRelaisRoute: ApiPublicAstreinteRelaisRoute,
   ApiPublicAstreinteRelaisAckRoute: ApiPublicAstreinteRelaisAckRoute,
+  ApiWorkflowsWorkflowIdStepsRoute: ApiWorkflowsWorkflowIdStepsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

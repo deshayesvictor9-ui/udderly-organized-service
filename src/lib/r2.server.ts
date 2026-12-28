@@ -27,6 +27,7 @@ function client(c: ConfigurationR2): S3Client {
   const endpoint = new URL(c.endpoint.includes("://") ? c.endpoint : `https://${c.endpoint}`).origin;
   return new S3Client({
     region: "auto",
+    maxAttempts: 1,
     endpoint,
     forcePathStyle: true,
     credentials: { accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey },
@@ -44,8 +45,9 @@ export async function listerR2(config: ConfigurationR2, prefixe: string): Promis
   const dossiersVides: string[] = [];
   let suite: string | undefined;
   let pages = 0;
+  const signal = AbortSignal.timeout(10_000);
   do {
-    const page: ListObjectsV2CommandOutput = await s3.send(new ListObjectsV2Command({ Bucket: config.bucket, Prefix: prefixe, ...(suite ? { ContinuationToken: suite } : {}) }), { abortSignal: AbortSignal.timeout(DELAI_MS) });
+    const page: ListObjectsV2CommandOutput = await s3.send(new ListObjectsV2Command({ Bucket: config.bucket, Prefix: prefixe, ...(suite ? { ContinuationToken: suite } : {}) }), { abortSignal: signal });
     for (const objet of page.Contents ?? []) {
       const cle = objet.Key ?? "";
       if (!cle.startsWith(prefixe)) continue;
@@ -59,7 +61,7 @@ export async function listerR2(config: ConfigurationR2, prefixe: string): Promis
       const nom = chemin.slice(chemin.lastIndexOf("/") + 1);
       // Fichiers cachés (.DS_Store…) et clés qu'on refuserait d'ouvrir.
       if (nom.startsWith(".") || !cleAutorisee(cle, prefixe)) continue;
-      fichiers.push({ cle, chemin, nom, taille: objet.Size ?? 0, date: objet.LastModified?.toISOString() ?? null });
+      fichiers.push({ cle, chemin, nom, taille: objet.Size ?? 0, date: objet.LastModified?.toISOString() ?? null, etag: objet.ETag ?? "" });
     }
     suite = page.IsTruncated ? page.NextContinuationToken : undefined;
     pages += 1;
@@ -84,10 +86,10 @@ export async function tailleR2(config: ConfigurationR2, prefixe: string, cle: st
 }
 
 /** Contenu d'un fichier (ou d'une tranche d'octets), lu par le serveur pour l'indexation ; refus hors du dossier. */
-export async function lireR2(config: ConfigurationR2, prefixe: string, cle: string, tranche?: { debut: number; fin: number }): Promise<Uint8Array> {
+export async function lireR2(config: ConfigurationR2, prefixe: string, cle: string, tranche?: { debut: number; fin: number }, signal?: AbortSignal, etag?: string): Promise<Uint8Array> {
   if (!cleAutorisee(cle, prefixe)) throw new Error("fichier_hors_dossier");
-  const commande = new GetObjectCommand({ Bucket: config.bucket, Key: cle, ...(tranche ? { Range: `bytes=${tranche.debut}-${tranche.fin - 1}` } : {}) });
-  const objet = await client(config).send(commande, { abortSignal: AbortSignal.timeout(DELAI_MS * 2) });
+  const commande = new GetObjectCommand({ Bucket: config.bucket, Key: cle, ...(etag ? { IfMatch: etag } : {}), ...(tranche ? { Range: `bytes=${tranche.debut}-${tranche.fin - 1}` } : {}) });
+  const objet = await client(config).send(commande, { abortSignal: signal ?? AbortSignal.timeout(DELAI_MS * 2) });
   if (!objet.Body) throw new Error("fichier_vide");
   return objet.Body.transformToByteArray();
 }

@@ -1,7 +1,7 @@
 // Onglet Documents : règles pures (dossier de la concession, arborescence, recherche, raccourcis).
 import { sansAccents } from "./traite";
 
-export type FichierDocument = { /** Clé complète dans le stockage. */ cle: string; /** Chemin à partir du dossier de la concession. */ chemin: string; nom: string; taille: number; date: string | null };
+export type FichierDocument = { /** Clé complète dans le stockage. */ cle: string; /** Chemin à partir du dossier de la concession. */ chemin: string; nom: string; taille: number; date: string | null; etag?: string };
 export type DossierDocument = { chemin: string; nom: string; /** Fichiers contenus, sous-dossiers compris. */ fichiers: number };
 export type LienDocument = { id: string; titre: string; categorie: string; url: string };
 

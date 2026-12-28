@@ -100,3 +100,9 @@
 - [x] Préventifs : points ouverts par ferme, clôture avec confirmation.
 - [x] Agenda : règles d'injection dans les rendez-vous préventifs, aperçu à copier, tests ; essayé dans le navigateur avec des données de test.
 - [ ] (attend le propriétaire : aucun agenda externe relié) Brancher `agendaExterne()` sur Google, Outlook ou Alobees.
+
+## Refonte indexation PDF
+- [ ] File persistante, publication atomique et déduplication : script à exécuter (modifications Supabase désactivées).
+- [x] Préparation avec dernière année présélectionnée, suivi et commandes pause/reprise/erreurs ; essai PC/téléphone avec données simulées.
+- [x] Traitement durable autonome sans embeddings séquentiels ; 510 tests et SQL de reprise/déduplication/RLS vérifiés sur base jetable, lecture réelle de 25 pages du PDF 104 Mo en 1,9 s.
+- [ ] (attend le script SQL et la publication) Vérifier un dossier complet en arrière-plan sur le site publié ; pas de cron ni de travail côté navigateur.

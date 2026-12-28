@@ -129,8 +129,8 @@ export function BarreBasse() {
   const ouvrirAjout = () => {
     if (!listeDepannage) {
       // Sur une fiche ferme ou la fiche d'un de ses équipements : le formulaire s'ouvre tout de suite. Ailleurs : choix de la ferme.
-      const fermeEcran = params.fermeId ?? equipements.find((e) => e.id === params.equipementId)?.fermeId;
-      return fermeEcran ? ouvrirIntervention(fermeEcran, undefined, params.equipementId) : setNouvelle(true);
+      const fermeEcran = params["fermeId"] ?? equipements.find((e) => e.id === params["equipementId"])?.fermeId;
+      return fermeEcran ? ouvrirIntervention(fermeEcran, undefined, params["equipementId"]) : setNouvelle(true);
     }
     const champ = document.getElementById("ajout-depannage");
     // Focus dans le geste du clic : le clavier du téléphone s'ouvre directement.

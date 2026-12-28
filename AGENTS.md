@@ -53,3 +53,5 @@ use the editor.
 - Chat (`src/lib/chat.tsx`): its tables only via `chat.functions.ts`; live updates are a data-free Realtime broadcast to an HMAC topic. Why: table policies are too wide for browser grants.
 - Farm, equipment and intervention deletions are server functions that re-check `droitsDe()` (`suppressions.server.ts`) and the typed confirmation; screens gate with `droitsSuppression()`. Why: a hidden button is not a permission.
 - « IA Dépannage » (`assistant.server.ts`, `indexation.server.ts`): the server derives the concession and calls the `ia_*` SQL search and quota functions with the service role, the only role allowed to; documents stay on R2 and only their text is indexed; per-concession owner settings live in `concession_options`, writable by the Super-Admin only. Why: full-text indexes are not used under RLS, and concession admins can update `concessions` from the browser.
+
+- PDF AI indexing uses an event-started App Workflow and tenant-scoped persistent queue, with leased page staging and atomic publication; no browser worker or per-chunk Gemini calls. Why: closing the page or failing a PDF must not lose progress or delete other documents.
