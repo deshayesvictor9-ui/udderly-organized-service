@@ -1,8 +1,9 @@
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, Mic, Square, TriangleAlert } from "lucide-react";
+import { Loader2, Mic, RefreshCw, Square, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { analyserDictee, attendreAnalyse, demarrerEnregistrement, ErreurDictee, MESSAGE_CONNEXION, type Enregistrement } from "@/lib/dictee";
+import { analyserDictee, attendreAnalyse, demarrerEnregistrement, DicteeSansSuite, ErreurDictee, MESSAGE_CONNEXION, type Enregistrement } from "@/lib/dictee";
 import { analyserAudioIntervention } from "@/lib/dictee.functions";
+import { garderPhotosBrouillon, lirePhotosBrouillon, type PhotoGardee } from "@/lib/photos-brouillon";
 import type { ChampsDictes } from "@/lib/traite";
 
 const DUREE_MAX_S = 300;
@@ -11,13 +12,44 @@ type Etat = "repos" | "demarrage" | "ecoute" | "analyse";
 
 const chrono = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-export function DicteeVocale({ onChamps }: { onChamps: (champs: ChampsDictes) => void }) {
+/** Les enregistrements pas encore transcrits sont rangés sur l'appareil, à côté des photos du brouillon. */
+const cleEnregistrements = (cleBrouillon: string) => `${cleBrouillon}:dictee`;
+export const oublierDictee = (cleBrouillon: string) => garderPhotosBrouillon(cleEnregistrements(cleBrouillon), []);
+
+export type EtatDictee = { occupee: boolean; enAttente: number };
+
+export function DicteeVocale({ onChamps, cleAudio, onEtat }: { onChamps: (champs: ChampsDictes) => void; /** Brouillon auquel rattacher l'audio : il survit à une fermeture de l'écran. */ cleAudio?: string; onEtat?: (etat: EtatDictee) => void }) {
   const envoyer = useServerFn(analyserAudioIntervention);
   const [etat, setEtat] = useState<Etat>("repos");
   const [secondes, setSecondes] = useState(0);
   const [erreur, setErreur] = useState("");
+  // Audio gardé jusqu'à une transcription réussie, du plus ancien au plus récent.
+  const [attente, setAttente] = useState<PhotoGardee[]>([]);
+  const file = useRef<PhotoGardee[]>([]);
   const enregistrement = useRef<Enregistrement | null>(null);
   const analyse = useRef<AbortController | null>(null);
+  const remplir = useRef(onChamps);
+  remplir.current = onChamps;
+
+  function changerAttente(liste: PhotoGardee[]) {
+    file.current = liste;
+    setAttente(liste);
+    if (cleAudio) void garderPhotosBrouillon(cleEnregistrements(cleAudio), liste);
+  }
+
+  useEffect(() => {
+    if (!cleAudio) return;
+    let actif = true;
+    void lirePhotosBrouillon(cleEnregistrements(cleAudio)).then((gardes) => {
+      if (actif && gardes.length > 0) changerAttente([...gardes.filter((g) => !file.current.some((a) => a.id === g.id)), ...file.current]);
+    });
+    return () => {
+      actif = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cleAudio]);
+
+  useEffect(() => onEtat?.({ occupee: etat !== "repos", enAttente: attente.length }), [etat, attente.length, onEtat]);
 
   // Coupe le micro si l'on quitte l'écran en cours de dictée.
   useEffect(() => () => { enregistrement.current?.annuler(); analyse.current?.abort(); }, []);
@@ -41,21 +73,38 @@ export function DicteeVocale({ onChamps }: { onChamps: (champs: ChampsDictes) =>
     }
   }
 
-  async function arreter() {
-    const enCours = enregistrement.current;
-    if (!enCours) return;
-    enregistrement.current = null;
+  /** Transcrit les enregistrements en attente, dans l'ordre ; chacun n'est effacé qu'une fois son texte reçu. */
+  async function transcrire(preparer?: () => Promise<Blob>) {
     const controle = new AbortController();
     analyse.current = controle;
+    setErreur("");
     setEtat("analyse");
     try {
-      const champs = await attendreAnalyse(async () => analyserDictee(await enCours.arreter(), envoyer), controle.signal);
-      if (!controle.signal.aborted) onChamps(champs);
+      if (preparer) changerAttente([...file.current, { id: crypto.randomUUID(), image: await preparer() }]);
+      for (let suivant = file.current[0]; suivant && !controle.signal.aborted; suivant = file.current[0]) {
+        const { id, image } = suivant;
+        try {
+          const champs = await attendreAnalyse(() => analyserDictee(image, envoyer), controle.signal);
+          if (controle.signal.aborted) return;
+          changerAttente(file.current.filter((a) => a.id !== id));
+          remplir.current(champs);
+        } catch (e) {
+          if (e instanceof DicteeSansSuite && !controle.signal.aborted) changerAttente(file.current.filter((a) => a.id !== id));
+          throw e;
+        }
+      }
     } catch (e) {
       if (!controle.signal.aborted) setErreur(e instanceof ErreurDictee ? e.message : MESSAGE_CONNEXION);
     } finally {
       if (analyse.current === controle) { analyse.current = null; setEtat("repos"); }
     }
+  }
+
+  async function arreter() {
+    const enCours = enregistrement.current;
+    if (!enCours) return;
+    enregistrement.current = null;
+    await transcrire(() => enCours.arreter());
   }
 
   function annulerAnalyse() {
@@ -107,6 +156,20 @@ export function DicteeVocale({ onChamps }: { onChamps: (champs: ChampsDictes) =>
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           {erreur}
         </p>
+      )}
+      {etat === "repos" && attente.length > 0 && (
+        <div className="flex flex-col gap-1.5 rounded-lg border-2 border-warning bg-warning-soft p-2 text-warning-soft-foreground">
+          <p role="status" className="text-sm font-semibold">
+            {attente.length > 1 ? `${attente.length} dictées gardées sur cet appareil, pas encore transcrites.` : "Dictée gardée sur cet appareil, pas encore transcrite."}
+          </p>
+          <button type="button" className="tap-sm tap-primary w-full" onClick={() => void transcrire()}>
+            <RefreshCw className="size-4" aria-hidden />
+            Réessayer la transcription
+          </button>
+          <button type="button" className="min-h-9 text-sm underline underline-offset-4" onClick={() => { setErreur(""); changerAttente([]); }}>
+            {attente.length > 1 ? "Supprimer ces enregistrements" : "Supprimer cet enregistrement"}
+          </button>
+        </div>
       )}
     </section>
   );

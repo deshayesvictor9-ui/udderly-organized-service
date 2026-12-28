@@ -6,7 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { apercuMessage, BUCKET_CHAT_PHOTOS, erreurPhotoChat, lireCorpsPhotos, photoDuFil } from "./chat-photos";
 import { envoyerPush } from "./push.server";
 import { chargeMessage } from "./push-regles";
-import { accesCanalTechniciens, compterNonLus, TITRE_CANAL_GENERAL, TITRE_CANAL_TECHNICIENS, type MessageChat, type SalonChat, type TypeSalon } from "./traite";
+import { accesCanalTechniciens, TITRE_CANAL_GENERAL, TITRE_CANAL_TECHNICIENS, type MessageChat, type SalonChat, type TypeSalon } from "./traite";
 
 type Client = SupabaseClient<Database>;
 export type AccesChat = { concessionId: string; peutTechniciens: boolean };
@@ -74,26 +74,43 @@ async function filsDirects(concessionId: string, userId: string): Promise<{ id: 
   return salons.map((s) => ({ id: s.id, autreId: autres.find((a) => a.room_id === s.id)?.user_id ?? null }));
 }
 
+/** Date de lecture envoyée par l'appareil, gardée telle quelle (microsecondes comprises) si elle en est bien une. */
+const DATE_LECTURE = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/;
+
+/**
+ * Dernier message d'un fil et nombre de non lus, demandés à la base pour CE fil : l'activité des autres fils
+ * ne peut jamais les masquer.
+ */
+async function etatDuFil(salonId: string, moi: string, lu: string | undefined) {
+  const dernier = verifier(
+    await supabaseAdmin.from("chat_messages").select("room_id, sender_id, body, created_at").eq("room_id", salonId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    "dernier message",
+  );
+  const depuis = lu && DATE_LECTURE.test(lu) ? lu : null;
+  if (!dernier || (depuis && Date.parse(dernier.created_at) <= Date.parse(depuis))) return { dernier, nonLus: 0 };
+  const base = supabaseAdmin.from("chat_messages").select("id", { count: "exact", head: true }).eq("room_id", salonId).neq("sender_id", moi);
+  const comptage = await (depuis ? base.gt("created_at", depuis) : base);
+  verifier(comptage, "non lus");
+  return { dernier, nonLus: comptage.count ?? 0 };
+}
+
 /** Tous les fils visibles par ce compte, avec leur dernier message et le nombre de non lus (d'après les lectures de l'appareil). */
 export async function chargerSalons(acces: AccesChat, userId: string, lus: Record<string, string>): Promise<SalonChat[]> {
   const [general, canal] = await Promise.all([salonCanal(acces.concessionId, userId, "general"), acces.peutTechniciens ? salonCanal(acces.concessionId, userId, "technicians") : null]);
   // Un seul fil par interlocuteur : le plus ancien si deux ont été ouverts en même temps.
   const directs = (await filsDirects(acces.concessionId, userId)).filter((d, i, tous) => tous.findIndex((x) => x.autreId === d.autreId) === i);
   const ids = [general, ...(canal ? [canal] : []), ...directs.map((d) => d.id)];
-  const recents = ids.length
-    ? verifier(await supabaseAdmin.from("chat_messages").select("room_id, sender_id, body, created_at").in("room_id", ids).order("created_at", { ascending: false }).limit(300), "messages récents")
-    : [];
-  const nom = await noms([...directs.flatMap((d) => (d.autreId ? [d.autreId] : [])), ...recents.map((r) => r.sender_id)]);
-  const nonLus = compterNonLus(recents.map((r) => ({ salonId: r.room_id, auteurId: r.sender_id, date: r.created_at })), userId, lus);
+  const etats = new Map(await Promise.all(ids.map(async (id) => [id, await etatDuFil(id, userId, lus[id])] as const)));
+  const nom = await noms([...directs.flatMap((d) => (d.autreId ? [d.autreId] : [])), ...[...etats.values()].flatMap((e) => (e.dernier ? [e.dernier.sender_id] : []))]);
   const salon = (id: string, type: TypeSalon, autreId: string | null): SalonChat => {
-    const d = recents.find((r) => r.room_id === id);
+    const d = etats.get(id)?.dernier;
     return {
       id,
       type,
       autreId,
       titre: type === "technicians" ? TITRE_CANAL_TECHNICIENS : type === "general" ? TITRE_CANAL_GENERAL : (nom.get(autreId ?? "") ?? "Ancien membre"),
       dernier: d ? { corps: apercuMessage(d.body), date: d.created_at, auteurId: d.sender_id, auteurNom: nom.get(d.sender_id) ?? "Ancien membre" } : null,
-      nonLus: nonLus[id] ?? 0,
+      nonLus: etats.get(id)?.nonLus ?? 0,
     };
   };
   return [salon(general, "general", null), ...(canal ? [salon(canal, "technicians", null)] : []), ...directs.map((d) => salon(d.id, "direct", d.autreId))];

@@ -76,7 +76,7 @@ describe("Dictée : temps passé et travail effectué séparés", () => {
     const { champs, remplis } = fusionDictee(avant, c!);
     expect(champs).not.toHaveProperty("heures");
     expect(champs).not.toHaveProperty("minutes");
-    expect(champs.probleme).toBe("Remplacement du pulsateur du robot 2.");
+    expect(champs.probleme).toBe("Fuite déjà notée.\nRemplacement du pulsateur du robot 2.");
     expect(remplis).toEqual(["compteRendu"]);
     expect(messageDictee(remplis)).toMatch(/temps passé n'a pas été dicté/);
   });
@@ -94,7 +94,7 @@ describe("Dictée : temps passé et travail effectué séparés", () => {
   it("« de 9 h à 11 h 15 » donne les horaires et 2 h 15, sans écraser des horaires déjà saisis", () => {
     const c = champsDepuisDictee(brut({ start_time: "9h", end_time: "11:15", work_done: "Détartrage." }));
     expect(c).toMatchObject({ heures: "2", minutes: "15", heureDebut: "09:00", heureFin: "11:15" });
-    expect(fusionDictee({ ...avant, heures: "", minutes: "" }, c!).champs).toMatchObject({ heures: "2", minutes: "15", heureDebut: "09:00", heureFin: "11:15", probleme: "Détartrage." });
+    expect(fusionDictee({ ...avant, heures: "", minutes: "" }, c!).champs).toMatchObject({ heures: "2", minutes: "15", heureDebut: "09:00", heureFin: "11:15", probleme: "Fuite déjà notée.\nDétartrage." });
     expect(fusionDictee({ ...avant, heureDebut: "08:00", heureFin: "10:00" }, c!).champs).not.toHaveProperty("heureDebut");
   });
 

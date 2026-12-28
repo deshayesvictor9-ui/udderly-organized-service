@@ -34,7 +34,7 @@ vi.mock("@/lib/store", () => ({
   },
 }));
 vi.mock("@/lib/photos-brouillon", () => ({ lirePhotosBrouillon: vi.fn().mockResolvedValue([]), garderPhotosBrouillon: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("@/components/dictee-vocale", () => ({ DicteeVocale: () => null }));
+vi.mock("@/components/dictee-vocale", () => ({ DicteeVocale: () => null, oublierDictee: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/components/pieces-intervention", () => ({ SelecteurPieces: () => null }));
 vi.mock("@/components/photos", () => ({ SelecteurPhotos: () => null }));
 vi.mock("@/components/page", () => ({
@@ -65,6 +65,25 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+describe("Envoi en cours", () => {
+  it("verrouille toute la saisie tant que la requête n'est pas terminée, puis la rend après un échec", async () => {
+    let echouer!: (e: Error) => void;
+    etat.ajouter.mockImplementation(() => new Promise((_, refus) => { echouer = refus; }));
+    render(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" />);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Robot 1" })).toBeChecked());
+    const texte = screen.getByRole("textbox", { name: "Compte-rendu / Travaux effectués" });
+    fireEvent.change(texte, { target: { value: "Pulsateur changé" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Valider l'intervention" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Oui/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Envoi…" })).toBeDisabled());
+    for (const champ of [texte, screen.getByLabelText("Minutes"), screen.getByLabelText("Date"), screen.getByRole("checkbox", { name: "Robot 1" }), screen.getByRole("switch"), screen.getByRole("button", { name: "Vider le brouillon" })]) expect(champ).toBeDisabled();
+    echouer(new Error("Failed to fetch"));
+    await waitFor(() => expect(texte).toBeEnabled());
+    expect(texte).toHaveValue("Pulsateur changé");
+  });
 });
 
 describe("Choix du brouillon en quittant une intervention", () => {

@@ -52,3 +52,30 @@ export async function compteSurAppareil(): Promise<CompteLocal | null> {
     return null;
   }
 }
+
+export const DELAI_DECONNEXION_MS = 4_000;
+
+/**
+ * Ferme la session de CET appareil seulement (les autres appareils de la personne restent connectés), réseau ou pas :
+ * hors ligne, ou si le serveur ne répond pas, la session est retirée de l'appareil sans l'attendre.
+ */
+export async function fermerSessionLocale(delai = DELAI_DECONNEXION_MS): Promise<void> {
+  const auth = supabase.auth as unknown as { _removeSession?: () => Promise<void>; storageKey?: string; storage?: { removeItem: (k: string) => void | Promise<void> } };
+  const enLigne = typeof navigator === "undefined" || navigator.onLine;
+  if (enLigne) await bornerAttente(Promise.resolve().then(() => supabase.auth.signOut({ scope: "local" })), delai).catch(() => undefined);
+  if (enLigne && !(await compteSurAppareil())) return;
+  try {
+    // Retrait par la bibliothèque : l'application est prévenue et un renouvellement en cours ne recrée pas la session.
+    if (auth._removeSession) await bornerAttente(auth._removeSession(), delai);
+  } catch {
+    // Le retrait direct ci-dessous reste possible.
+  }
+  try {
+    const cle = auth.storageKey;
+    if (!cle) return;
+    window.localStorage.removeItem(cle);
+    if (auth.storage) await bornerAttente(Promise.resolve(auth.storage.removeItem(cle)), delai);
+  } catch {
+    // Stockage indisponible : la session disparaît avec l'onglet.
+  }
+}

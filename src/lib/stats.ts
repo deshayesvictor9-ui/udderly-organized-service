@@ -40,21 +40,34 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MOIS_GLISSANTS: Partial<Record<PeriodeBilan, number>> = { "12m": 12, "24m": 24, "36m": 36 };
 const tempsDe = (iso: string): number => Date.parse(`${iso}T00:00:00Z`);
 
+export const ANNEE_MIN = 2000;
+
+/**
+ * Date utilisable dans un calcul : complète, réelle et à partir de 2000. Pendant la frappe d'une année, un champ date
+ * passe par « 0002 », « 0020 »… : rien n'est calculé avant qu'elle soit entière.
+ */
+export function dateSaisieValide(iso: string | null | undefined): iso is string {
+  if (!iso || !DATE.test(iso) || Number(iso.slice(0, 4)) < ANNEE_MIN) return false;
+  const temps = tempsDe(iso);
+  return !Number.isNaN(temps) && new Date(temps).toISOString().slice(0, 10) === iso;
+}
+
 /** Nombre de jours de la première date à la seconde (0 pour le même jour). */
 export function joursEntre(debut: string, fin: string): number {
   return Math.round((tempsDe(fin) - tempsDe(debut)) / 86_400_000);
 }
 
 /**
- * Bornes de la période choisie. `premiere` : date de la plus ancienne intervention connue (pour « Tout l'historique »).
- * Une plage personnalisée incomplète ou à l'envers retombe sur les 12 derniers mois.
+ * Bornes de la période choisie. `premiere` : date de la plus ancienne intervention connue (pour « Tout l'historique »),
+ * celle de la ferme seule pour le bilan d'un client.
+ * Une plage personnalisée incomplète, à l'envers ou antérieure à 2000 retombe sur les 12 derniers mois.
  */
 export function bornesPeriode(periode: PeriodeBilan, jour: string, perso: { du?: string | undefined; au?: string | undefined } = {}, premiere: string | null = null): Bornes {
   const annee = Number(jour.slice(0, 4));
   if (periode === "annee") return { debut: `${annee}-01-01`, fin: jour };
   if (periode === "n-1") return { debut: `${annee - 1}-01-01`, fin: `${annee - 1}-12-31` };
-  if (periode === "tout") return { debut: premiere && premiere < jour ? premiere : ajouterJours(ajouterMois(jour, -12), 1), fin: jour };
-  if (periode === "perso" && perso.du && perso.au && DATE.test(perso.du) && DATE.test(perso.au) && perso.du <= perso.au) return { debut: perso.du, fin: perso.au };
+  if (periode === "tout") return { debut: premiere && premiere <= jour ? premiere : ajouterJours(ajouterMois(jour, -12), 1), fin: jour };
+  if (periode === "perso" && dateSaisieValide(perso.du) && dateSaisieValide(perso.au) && perso.du <= perso.au) return { debut: perso.du, fin: perso.au };
   return { debut: ajouterJours(ajouterMois(jour, -(MOIS_GLISSANTS[periode] ?? 12)), 1), fin: jour };
 }
 
@@ -80,6 +93,8 @@ export function anneesDe(b: Bornes): number {
 /** Mois "AAAA-MM" couverts par la période, dans l'ordre. */
 export function moisDeLaPeriode(b: Bornes): string[] {
   const mois: string[] = [];
+  // Garde-fou : une année à un ou deux chiffres ferait défiler des milliers de mois.
+  if (Number(b.debut.slice(0, 4)) < 1900 || Number(b.fin.slice(0, 4)) < 1900) return mois;
   for (let m = b.debut.slice(0, 7); m <= b.fin.slice(0, 7); m = ajouterMois(`${m}-01`, 1).slice(0, 7)) mois.push(m);
   return mois;
 }
@@ -456,19 +471,36 @@ export type LigneClassement = {
   pieces: number;
   /** null pour une ferme sans robot. */
   heuresRobotAn: number | null;
+  /** Durée propre à cette ferme quand sa période commence à sa première intervention (« Tout l'historique »). */
+  annees?: number;
 };
+
+/** Date de la première intervention enregistrée de chaque ferme (jusqu'à `jour`). */
+export function debutsParFerme(interventions: readonly Inter[], equipements: readonly Pick<Equipement, "id" | "fermeId">[], jour: string, archives: boolean): Map<string, string> {
+  const debuts = new Map<string, string>();
+  for (const { i, fermeId } of selectionner(interventions, equipements, { debut: "", fin: jour }, archives)) {
+    const connu = debuts.get(fermeId);
+    if (connu === undefined || i.date < connu) debuts.set(fermeId, i.date);
+  }
+  return debuts;
+}
 
 export const estRobot = (e: Pick<Equipement, "categorie">): boolean => e.categorie === "Station de traite";
 
-/** Une ligne par ferme de la concession (même sans intervention sur la période, pour une moyenne honnête). */
-export function classementFermes(situees: readonly Situee[], fermes: readonly Pick<Ferme, "id" | "nom">[], equipements: readonly Pick<Equipement, "fermeId" | "categorie">[], b: Bornes): LigneClassement[] {
+/**
+ * Une ligne par ferme de la concession (même sans intervention sur la période, pour une moyenne honnête).
+ * `debuts` (« Tout l'historique ») : les moyennes d'une ferme partent de sa première intervention.
+ */
+export function classementFermes(situees: readonly Situee[], fermes: readonly Pick<Ferme, "id" | "nom">[], equipements: readonly Pick<Equipement, "fermeId" | "categorie">[], b: Bornes, debuts?: ReadonlyMap<string, string>): LigneClassement[] {
   const parFerme = new Map<string, Inter[]>();
   for (const { i, fermeId } of situees) parFerme.set(fermeId, [...(parFerme.get(fermeId) ?? []), i]);
   return fermes.map((f) => {
     const robots = equipements.filter((e) => e.fermeId === f.id && estRobot(e)).length;
     const liste = parFerme.get(f.id) ?? [];
-    const ind = indicateurs(liste, b, robots);
-    return { fermeId: f.id, nom: f.nom, robots, interventions: ind.total, depannages: liste.filter((i) => i.type === "depannage").length, minutes: ind.minutes, astreintes: ind.astreintes, pieces: ind.pieces, heuresRobotAn: ind.heuresRobotAn };
+    const debut = debuts?.get(f.id);
+    const periode = debut ? { debut, fin: b.fin } : b;
+    const ind = indicateurs(liste, periode, robots);
+    return { fermeId: f.id, nom: f.nom, robots, interventions: ind.total, depannages: liste.filter((i) => i.type === "depannage").length, minutes: ind.minutes, astreintes: ind.astreintes, pieces: ind.pieces, heuresRobotAn: ind.heuresRobotAn, ...(debut ? { annees: anneesDe(periode) } : {}) };
   });
 }
 
@@ -477,8 +509,9 @@ export function moyennesParc(classement: readonly LigneClassement[], b: Bornes):
   const equipees = classement.filter((l) => l.robots > 0);
   const robots = equipees.reduce((n, l) => n + l.robots, 0);
   if (robots === 0) return { robots: 0, heuresRobotAn: null, depannagesRobotAn: null };
-  const annees = anneesDe(b);
-  return { robots, heuresRobotAn: equipees.reduce((n, l) => n + l.minutes, 0) / 60 / robots / annees, depannagesRobotAn: equipees.reduce((n, l) => n + l.depannages, 0) / robots / annees };
+  // Somme des années-robot : chaque ferme pèse le temps pendant lequel elle a été suivie.
+  const robotsAns = equipees.reduce((n, l) => n + l.robots * (l.annees ?? anneesDe(b)), 0);
+  return { robots, heuresRobotAn: equipees.reduce((n, l) => n + l.minutes, 0) / 60 / robotsAns, depannagesRobotAn: equipees.reduce((n, l) => n + l.depannages, 0) / robotsAns };
 }
 
 export const TRIS_CLASSEMENT = [

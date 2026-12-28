@@ -2,7 +2,7 @@ import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { Check, CloudOff, Loader2, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { DicteeVocale } from "@/components/dictee-vocale";
+import { DicteeVocale, oublierDictee, type EtatDictee } from "@/components/dictee-vocale";
 import { QuestionClientPresent } from "@/components/client-present";
 import { demanderEnvoiRapport } from "@/lib/envoi-rapport";
 import { ChoixRobots } from "@/components/choix-robots";
@@ -157,7 +157,12 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const sortieConfirmee = useRef(false);
   const sauvegardePhotos = useRef(Promise.resolve());
   const [sortieEnCours, setSortieEnCours] = useState(false);
-  const aGarder = charge && (photos.length > 0 || brouillonEnAttente(cible, b) !== null);
+  // Dictée en cours, ou audio gardé qui attend sa transcription ; la version repart de zéro après « Vider le brouillon ».
+  const [dictee, setDictee] = useState<EtatDictee>({ occupee: false, enAttente: 0 });
+  const [versionDictee, setVersionDictee] = useState(0);
+  /** Ce qui est rangé sur l'appareil, avec le nombre de photos et de dictées en attente. */
+  const aRanger = { ...b, nombrePhotos: photos.length, nombreAudios: dictee.enAttente };
+  const aGarder = charge && (photos.length > 0 || dictee.occupee || brouillonEnAttente(cible, aRanger) !== null);
   const blocage = useBlocker({
     shouldBlockFn: () => !sortieConfirmee.current && (envoi || preparation || aGarder),
     enableBeforeUnload: () => !sortieConfirmee.current && (envoi || preparation || aGarder),
@@ -224,12 +229,13 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   useEffect(() => {
     if (!charge || sortieConfirmee.current) return;
     try {
-      if (brouillonEnAttente(cible, { ...b, nombrePhotos: photos.length })) window.localStorage.setItem(cle(cible), JSON.stringify({ ...b, nombrePhotos: photos.length }));
+      if (brouillonEnAttente(cible, aRanger)) window.localStorage.setItem(cle(cible), JSON.stringify(aRanger));
       else window.localStorage.removeItem(cle(cible));
     } catch {
       // Stockage indisponible : la saisie reste à l'écran.
     }
-  }, [b, charge, cible, photos.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [b, charge, cible, photos.length, dictee.enAttente]);
 
   async function quitter(garder: boolean) {
     if (blocage.status !== "blocked" || envoi || preparation || sortieEnCours) return;
@@ -237,12 +243,13 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     sortieConfirmee.current = true;
     try {
       await sauvegardePhotos.current;
-      if (garder && brouillonEnAttente(cible, { ...b, nombrePhotos: photos.length })) {
-        window.localStorage.setItem(cle(cible), JSON.stringify({ ...b, nombrePhotos: photos.length, conserve: true }));
+      if (garder && brouillonEnAttente(cible, aRanger)) {
+        window.localStorage.setItem(cle(cible), JSON.stringify({ ...aRanger, conserve: true }));
         await garderPhotosBrouillon(cle(cible), photos);
       } else {
         window.localStorage.removeItem(cle(cible));
         await garderPhotosBrouillon(cle(cible), []);
+        await oublierDictee(cle(cible));
       }
       toast.success(garder ? "Brouillon conservé : retrouvez-le sur l’accueil, dans les rapports en attente." : "Brouillon supprimé de cet appareil.");
       blocage.proceed();
@@ -319,6 +326,11 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   function enregistrer(e: FormEvent) {
     e.preventDefault();
     if (envoi) return;
+    // La réponse arriverait pendant l'envoi : son texte serait perdu.
+    if (dictee.occupee) {
+      toast.error("La dictée n'est pas terminée : attendez son texte, ou annulez l'analyse, avant de valider.");
+      return;
+    }
     if (b.pieces.some((p) => !p.reference.trim())) {
       toast.error("Renseignez la référence de chaque pièce ou supprimez la ligne avant de valider.");
       return;
@@ -408,6 +420,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     effacer();
     await sauvegardePhotos.current;
     await garderPhotosBrouillon(cle(cible), []);
+    await oublierDictee(cle(cible));
     for (const p of photos) URL.revokeObjectURL(p.apercu);
     setCharge(false);
     // L'intervention est en base : le rapport part au client (ou son adresse est demandée) hors du formulaire.
@@ -440,9 +453,14 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         </span>
       </p>
 
-      <form onSubmit={enregistrer} noValidate className="mt-2 flex flex-col gap-3 pb-8">
+      <form onSubmit={enregistrer} noValidate className="mt-2 pb-8">
+        {/* Pendant l'envoi, tout est verrouillé : une saisie faite à ce moment-là ne partirait pas. */}
+        <fieldset disabled={envoi} className="flex min-w-0 flex-col gap-3">
         {/* Dictée : tout en haut, en petit ; elle pré-remplit le reste du formulaire. */}
         <DicteeVocale
+          key={`${cible}-${versionDictee}`}
+          cleAudio={cle(cible)}
+          onEtat={setDictee}
           onChamps={(champs) => {
             // Pré-remplissage seulement : rien n'est enregistré tant que le technicien ne valide pas.
             // Seuls les champs réellement dictés changent : un temps seul ne touche pas au compte-rendu, et inversement.
@@ -653,10 +671,12 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
             for (const p of photos) URL.revokeObjectURL(p.apercu);
             setPhotos([]);
             setRepris(false);
+            void oublierDictee(cle(cible)).then(() => setVersionDictee((v) => v + 1));
           }}
         >
           Vider le brouillon
         </button>
+        </fieldset>
       </form>
       <QuestionClientPresent open={question} onOpenChange={setQuestion} onReponse={(present) => void envoyer(present)} />
       <Dialog open={blocage.status === "blocked"} onOpenChange={(ouverte) => { if (!ouverte && !sortieEnCours) blocage.reset?.(); }}>

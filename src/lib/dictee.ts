@@ -4,6 +4,8 @@ import { dicteeExploitable, type ChampsDictes } from "@/lib/traite";
 
 /** Erreur dont le message peut être montré tel quel au technicien. */
 export class ErreurDictee extends Error {}
+/** Renvoyer le même enregistrement ne servirait à rien (trop court, trop long, rien d'audible). */
+export class DicteeSansSuite extends ErreurDictee {}
 
 const FORMATS = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
 
@@ -113,8 +115,8 @@ export function attendreAnalyse<T>(action: () => Promise<T>, signal: AbortSignal
 
 /** Envoie l'enregistrement à l'analyse et renvoie les champs du formulaire. */
 export async function analyserDictee(audio: Blob, envoyer: Envoi): Promise<ChampsDictes> {
-  if (audio.size < 1024) throw new ErreurDictee("Enregistrement trop court. Recommencez en parlant quelques secondes.");
-  if (audio.size > 5_500_000) throw new ErreurDictee("L'enregistrement est trop long. Dictez le rapport en moins de 5 minutes.");
+  if (audio.size < 1024) throw new DicteeSansSuite("Enregistrement trop court. Recommencez en parlant quelques secondes.");
+  if (audio.size > 5_500_000) throw new DicteeSansSuite("L'enregistrement est trop long. Dictez le rapport en moins de 5 minutes.");
   let resultat: ResultatDictee;
   try {
     resultat = await envoyer({ data: { audio: await enBase64(audio), mimeType: audio.type || "audio/webm" } });
@@ -124,7 +126,7 @@ export async function analyserDictee(audio: Blob, envoyer: Envoi): Promise<Champ
   if (!resultat.ok) throw new ErreurDictee(MESSAGES[resultat.erreur] ?? MESSAGE_ANALYSE);
   const c = resultat.champs;
   if (!dicteeExploitable(c)) {
-    throw new ErreurDictee("Rien d'exploitable dans l'enregistrement. Rapprochez-vous du micro et recommencez.");
+    throw new DicteeSansSuite("Rien d'exploitable dans l'enregistrement. Rapprochez-vous du micro et recommencez.");
   }
   return c;
 }

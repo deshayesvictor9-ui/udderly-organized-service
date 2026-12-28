@@ -1160,9 +1160,21 @@ export function dicteeExploitable(c: ChampsDictes): boolean {
   return Boolean(c.probleme || c.travaux || c.remarques || c.pieces.length > 0 || c.heures || c.minutes || c.heureDebut);
 }
 
+/** Le texte dicté se place à la suite de ce qui est déjà saisi. */
+const aLaSuite = (avant: string, ajout: string): string => (avant.trim() ? `${avant.trimEnd()}\n${ajout}` : ajout);
+
+/** Une pièce dictée déjà présente dans le formulaire : même référence, ou même nom quand aucune référence n'a été dite. */
+function dejaSaisie(presentes: readonly Piece[], p: Piece): boolean {
+  const ref = normaliserReference(p.reference);
+  if (ref) return presentes.some((x) => normaliserReference(x.reference) === ref);
+  const nom = sansAccents(p.designation).trim();
+  return presentes.some((x) => sansAccents(x.designation).trim() === nom);
+}
+
 /**
  * Report de la dictée dans le formulaire : seuls les champs réellement dictés changent. Sans durée dite, le temps
  * déjà saisi reste ; un temps seul ne touche pas au compte-rendu, et un travail seul ne touche pas au temps.
+ * Le texte dicté s'ajoute à la suite du texte saisi et les nouvelles pièces s'ajoutent à la liste : rien n'est écrasé.
  * `pieces` : pièces dictées, déjà complétées d'après le catalogue.
  */
 export function fusionDictee(avant: AvantDictee, c: ChampsDictes, pieces: Piece[] = c.pieces): { champs: Partial<AvantDictee>; remplis: RempliParDictee[] } {
@@ -1184,15 +1196,16 @@ export function fusionDictee(avant: AvantDictee, c: ChampsDictes, pieces: Piece[
     remplis.push("horaires");
   }
   if (c.probleme) {
-    champs.probleme = c.probleme;
+    champs.probleme = aLaSuite(avant.probleme, c.probleme);
     remplis.push("compteRendu");
   }
   if (c.remarques) {
-    champs.remarques = c.remarques;
+    champs.remarques = aLaSuite(avant.remarques, c.remarques);
     remplis.push("remarques");
   }
-  if (pieces.length > 0) {
-    champs.pieces = pieces;
+  const nouvelles = pieces.filter((p) => !dejaSaisie(avant.pieces, p));
+  if (nouvelles.length > 0) {
+    champs.pieces = [...avant.pieces, ...nouvelles];
     remplis.push("pieces");
   }
   return { champs, remplis };
@@ -2487,6 +2500,29 @@ export const TITRE_CANAL_TECHNICIENS = "Chat Techniciens";
 export const TITRE_CANAL_GENERAL = "Chat Général";
 export const LONGUEUR_MAX_MESSAGE = 4000;
 
+/** Défait à l'écran le seul changement refusé (`avant` → `apres`), sans toucher aux autres lignes reçues entre-temps. */
+export function annulerChangement<L extends { id: string }>(actuelles: readonly L[], avant: readonly L[], apres: readonly L[]): L[] {
+  const anciennes = new Map(avant.map((l) => [l.id, l]));
+  const nouvelles = new Map(apres.map((l) => [l.id, l]));
+  const resultat = actuelles.flatMap((l) => {
+    const ancienne = anciennes.get(l.id);
+    if (!ancienne) return nouvelles.has(l.id) ? [] : [l];
+    return [nouvelles.get(l.id) === ancienne ? l : ancienne];
+  });
+  // Lignes retirées à l'écran et toujours absentes : remises à leur place.
+  avant.forEach((l, rang) => {
+    if (!nouvelles.has(l.id) && !resultat.some((x) => x.id === l.id)) resultat.splice(rang, 0, l);
+  });
+  return resultat;
+}
+
+/** Un collègue a modifié la note depuis sa lecture : rien n'a été écrit. `version` : le texte actuellement enregistré. */
+export class NoteModifiee extends Error {
+  constructor(readonly version: string) {
+    super("note_modifiee");
+  }
+}
+
 /** Le canal des techniciens : techniciens et Super-Admin seulement ; ni les admins de concession ni le secrétariat. */
 export function accesCanalTechniciens(compte: { role: Role; superAdmin: boolean }): boolean {
   return compte.superAdmin || compte.role === "tech";
@@ -2904,7 +2940,9 @@ export function brouillonEnAttente(equipementId: string, brut: unknown): Brouill
   const avecPiece = pieces.some((p) => typeof p === "object" && p !== null && (rempli((p as Record<string, unknown>)["reference"]) || rempli((p as Record<string, unknown>)["designation"])));
   const nonEnvoye = b["nonEnvoye"] === true;
   const avecPhotos = typeof b["nombrePhotos"] === "number" && b["nombrePhotos"] > 0;
-  if (!nonEnvoye && !avecPiece && !avecPhotos && !["probleme", "travaux", "remarques", "aPrevoir", "heures", "minutes", "heureDebut", "heureFin"].some((c) => rempli(b[c]))) return null;
+  // Une dictée pas encore transcrite est une vraie saisie, même si le formulaire est vide.
+  const avecAudio = typeof b["nombreAudios"] === "number" && b["nombreAudios"] > 0;
+  if (!nonEnvoye && !avecPiece && !avecPhotos && !avecAudio && !["probleme", "travaux", "remarques", "aPrevoir", "heures", "minutes", "heureDebut", "heureFin"].some((c) => rempli(b[c]))) return null;
   return { equipementId, date: rempli(b["date"]) ? String(b["date"]) : "", type: b["type"] === "depannage" ? "depannage" : "preventif", nonEnvoye };
 }
 

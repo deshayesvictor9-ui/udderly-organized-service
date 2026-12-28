@@ -145,6 +145,21 @@ export async function destinatairesSupport(fil: FilSupport, moi: string): Promis
     (id) => id !== moi,
   );
 }
+const MESSAGES_LUS = 1000;
+
+/** Dernier message et non lus d'un seul fil, avec les droits du compte. */
+async function etatDuFil(c: SupabaseClient, filId: string, moi: string, lu: string | undefined) {
+  const d = await client(c).from("support_messages").select("id,thread_id,sender_id,body,created_at").eq("thread_id", filId).order("created_at", { ascending: false }).limit(1);
+  verifier(d.error);
+  const dernier = (d.data?.[0] ?? undefined) as Ligne | undefined;
+  const depuis = lu && !Number.isNaN(Date.parse(lu)) && /^\d{4}-\d{2}-\d{2}T/.test(lu) ? lu : null;
+  if (!dernier || (depuis && Date.parse(dernier.created_at) <= Date.parse(depuis))) return { dernier, nonLus: 0 };
+  const base = client(c).from("support_messages").select("id", { count: "exact", head: true }).eq("thread_id", filId).neq("sender_id", moi);
+  const n = await (depuis ? base.gt("created_at", depuis) : base);
+  verifier(n.error);
+  return { dernier, nonLus: n.count ?? 0 };
+}
+
 export async function salonsSupport(
   c: SupabaseClient,
   moi: string,
@@ -173,12 +188,15 @@ export async function salonsSupport(
       visibles.map((f) => f.id),
     )
     .order("created_at", { ascending: false })
-    .limit(3000);
+    .limit(MESSAGES_LUS);
   verifier(m.error);
   const messages = (m.data ?? []) as Ligne[];
+  // Liste tronquée : les fils qu'elle ne couvre pas entièrement sont comptés un par un.
+  const exacts = messages.length < MESSAGES_LUS ? null : new Map(await Promise.all(visibles.map(async (f) => [f.id, await etatDuFil(c, f.id, moi, lus[f.id])] as const)));
   const noms = await nomsDe([
     ...visibles.map((f) => f.user_id),
     ...messages.map((m) => m.sender_id),
+    ...[...(exacts?.values() ?? [])].flatMap((e) => (e.dernier ? [e.dernier.sender_id] : [])),
   ]);
   const concessions = superAdmin
     ? await supabaseAdmin
@@ -194,7 +212,7 @@ export async function salonsSupport(
     lus,
   );
   return visibles.map((f) => {
-    const dernier = messages.find((m) => m.thread_id === f.id);
+    const dernier = exacts ? exacts.get(f.id)?.dernier : messages.find((m) => m.thread_id === f.id);
     return {
       id: f.id,
       type: "support",
@@ -203,7 +221,7 @@ export async function salonsSupport(
         superAdmin && f.user_id !== moi
           ? `${noms.get(f.user_id) ?? "Ancien membre"} · ${nomConcession.get(f.concession_id) ?? "Concession"}`
           : TITRE_SUPPORT,
-      nonLus: nonLus[f.id] ?? 0,
+      nonLus: (exacts ? exacts.get(f.id)?.nonLus : nonLus[f.id]) ?? 0,
       dernier: dernier
         ? {
             corps: apercuMessage(dernier.body),

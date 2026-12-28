@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { CalendarCheck, CalendarClock, Copy, Lock, Pencil, Plus, TriangleAlert, Wrench } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { DupliquerDialog } from "@/components/dupliquer-dialog";
@@ -17,6 +17,7 @@ import { LigneOptitraite } from "@/components/optitraite";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { PhotosIntervention } from "@/components/photos";
 import { SchemasRobot } from "@/components/schemas-robot";
+import { NotesTechs } from "@/components/notes-techs";
 import { EncartRappels } from "@/components/rappels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
@@ -47,61 +48,6 @@ export const Route = createFileRoute("/_authenticated/equipements/$equipementId"
 
 const ONGLET =
   "h-auto min-h-12 flex-1 whitespace-normal rounded-lg px-1.5 font-display text-lg font-bold leading-tight text-primary sm:text-xl data-[state=active]:bg-primary data-[state=active]:text-primary-foreground";
-
-/** Notes privées de l'équipe : enregistrées peu après la dernière frappe, et dès qu'on quitte le champ. */
-function NotesTechs({ equipementId, initial }: { equipementId: string; initial: string }) {
-  const { enregistrerNote } = useStore();
-  const [texte, setTexte] = useState(initial);
-  const [etat, setEtat] = useState<"ok" | "saisie" | "erreur">("ok");
-  const enregistre = useRef(initial); // dernier texte confirmé par la base
-  const voulu = useRef(initial); // dernier texte tapé
-  const enVol = useRef(false);
-
-  // Une seule écriture à la fois ; à chaque retour, on revérifie le texte voulu.
-  async function sauver() {
-    if (enVol.current) return;
-    enVol.current = true;
-    try {
-      while (voulu.current !== enregistre.current) {
-        const valeur = voulu.current;
-        await enregistrerNote(equipementId, valeur);
-        enregistre.current = valeur;
-      }
-      setEtat("ok");
-    } catch {
-      setEtat("erreur");
-    } finally {
-      enVol.current = false;
-    }
-  }
-
-  useEffect(() => {
-    voulu.current = texte;
-    if (texte === enregistre.current && !enVol.current) return;
-    setEtat("saisie");
-    const t = setTimeout(() => void sauver(), 700);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [texte]);
-
-  return (
-    <>
-      <textarea
-        id="notes-techs"
-        className="field mt-1.5 min-h-48"
-        value={texte}
-        onChange={(e) => setTexte(e.target.value)}
-        onBlur={() => void sauver()}
-        placeholder="Astuces, points de vigilance, historique non officiel…"
-      />
-      <p className={"mt-2 text-sm " + (etat === "erreur" ? "font-semibold text-destructive" : "text-muted-foreground")} aria-live="polite">
-        {etat === "ok" && "Enregistré."}
-        {etat === "saisie" && "Enregistrement…"}
-        {etat === "erreur" && "Non enregistré : vérifiez le réseau, puis modifiez la note pour réessayer."}
-      </p>
-    </>
-  );
-}
 
 const PAS_HISTORIQUE = 30;
 
@@ -356,7 +302,7 @@ function FicheEquipement() {
             <label htmlFor="notes-techs" className="mt-4 block font-semibold">
               Notes entre techniciens
             </label>
-            <NotesTechs key={eq.id} equipementId={eq.id} initial={eq.notes} />
+            <NotesTechs key={eq.id} equipementId={eq.id} initial={eq.notes} userId={profil.id} />
           </div>
         </TabsContent>
 

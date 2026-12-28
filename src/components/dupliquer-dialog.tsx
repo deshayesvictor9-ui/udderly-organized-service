@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { brouillonExiste, cleBrouillon, deposerCopie } from "@/lib/brouillon";
 import { garderPhotosBrouillon } from "@/lib/photos-brouillon";
+import { oublierDictee } from "@/components/dictee-vocale";
 import { useStore } from "@/lib/store";
 import { copieIntervention, fermeIdDe, libelleIntervention, libelleModele, type Intervention } from "@/lib/traite";
 
@@ -24,6 +25,7 @@ export function DupliquerDialog({ intervention, onOpenChange }: { intervention: 
     }
     // Les photos ne sont jamais copiées : celles d'un ancien brouillon de ce robot sont retirées avec lui.
     void garderPhotosBrouillon(cleBrouillon(equipementId), []);
+    void oublierDictee(cleBrouillon(equipementId));
     toast.success("Intervention copiée : ajustez, puis enregistrez.");
     void navigate({ to: "/equipements/$equipementId/intervention", params: { equipementId } });
   }

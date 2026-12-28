@@ -5,7 +5,7 @@ import { docTechniqueObsolete } from "./documents-regles";
 import type { InfosArticle } from "./catalogue-regles";
 import { enDataUrl } from "./images";
 import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
-import { classerPieces, motifRecherche, motsRecherche, ALERTE_DEFAUT, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, motifReferenceExacte, pieceEnDoublon, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase } from "./traite";
+import { classerPieces, NoteModifiee, motifRecherche, motsRecherche, ALERTE_DEFAUT, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, motifReferenceExacte, pieceEnDoublon, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (res.error) throw new Error(res.error.message);
@@ -263,8 +263,31 @@ export async function corrigerOptitraite(equipementId: string, date: string, not
   verifier(await supabase.from("equipements").update({ last_optitraite_date: date || null, optitraite_notes: notes.trim() || null }).eq("id", equipementId).select("id").single());
 }
 
-export async function enregistrerNote(equipementId: string, texte: string): Promise<void> {
-  verifier(await supabase.from("equipements").update({ tech_notes: texte }).eq("id", equipementId).select("id").single());
+/** Au-delà, l'ancien texte ne tient plus dans l'adresse de la requête : il est relu juste avant d'écrire. */
+const CONDITION_NOTE_MAX = 6000;
+
+async function lireNote(equipementId: string): Promise<string> {
+  return verifier(await supabase.from("equipements").select("tech_notes").eq("id", equipementId).single()).tech_notes;
+}
+
+/**
+ * Contrôle de version de la note entre techniciens : elle n'est remplacée que si elle contient encore `base`, le texte lu
+ * avant la saisie (la condition fait partie de la mise à jour). Sinon `NoteModifiee` rend la version du collègue.
+ */
+export async function enregistrerNote(equipementId: string, texte: string, base: string): Promise<void> {
+  const conditionCourte = encodeURIComponent(base).length <= CONDITION_NOTE_MAX;
+  if (!conditionCourte) {
+    const actuelle = await lireNote(equipementId);
+    if (actuelle !== base && actuelle !== texte) throw new NoteModifiee(actuelle);
+  }
+  let requete = supabase.from("equipements").update({ tech_notes: texte }).eq("id", equipementId);
+  if (conditionCourte) requete = requete.eq("tech_notes", base);
+  if (verifier(await requete.select("id")).length > 0) return;
+  const actuelle = await lireNote(equipementId);
+  // Déjà enregistrée par un premier envoi dont la réponse s'est perdue.
+  if (actuelle === texte) return;
+  if (actuelle === base) throw new Error("La note n'a pas pu être enregistrée.");
+  throw new NoteModifiee(actuelle);
 }
 
 export type { SaisieIntervention } from "./traite";

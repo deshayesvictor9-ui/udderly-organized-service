@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
 import { cleEnvoiPreventif, demandeEnvoiPreventif, oublierEnvoisPreventif } from "./envois-preventif";
-import { argumentsCreation, fusionnerRecherche, classerPieces, motsRecherche, RECHERCHE_PIECES_MIN, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, estSupprime, pieceEnDoublon, SUFFIXE_SUPPRIME, suiviNouveauPreventif, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
+import { argumentsCreation, NoteModifiee, fusionnerRecherche, classerPieces, motsRecherche, RECHERCHE_PIECES_MIN, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, estSupprime, pieceEnDoublon, SUFFIXE_SUPPRIME, suiviNouveauPreventif, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 const ECHEANCE_NON_RECALCULEE = "Enregistré, mais l'échéance préventive de la ferme n'a pas pu être recalculée. Vérifiez-la dans « Préventifs ».";
@@ -55,7 +55,8 @@ type Store = {
   modifierIntervention: (m: SaisieModification) => Promise<void>;
   /** Renvoie l'identifiant de l'intervention enregistrée. */
   ajouterIntervention: (i: SaisieIntervention) => Promise<string>;
-  enregistrerNote: (equipementId: string, texte: string) => Promise<void>;
+  /** `base` : la version lue avant la saisie ; lève `NoteModifiee` si un collègue l'a changée entre-temps. */
+  enregistrerNote: (equipementId: string, texte: string, base: string) => Promise<void>;
   basculerCodial: (interventionId: string) => void;
   /** Validation groupée : marque les rapports donnés « saisis dans Codial » ; lève une erreur si l'enregistrement échoue. */
   validerCodialGroupe: (interventionIds: string[]) => Promise<void>;
@@ -692,11 +693,16 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [qc, CLES, modifierInter],
   );
   const enregistrerNote = useCallback(
-    async (equipementId: string, texte: string) => {
-      await donnees.enregistrerNote(equipementId, texte);
-      qc.setQueryData<Equipement[]>(CLES.equipements, (prev) =>
-        prev?.map((e) => (e.id === equipementId ? { ...e, notes: texte } : e)),
-      );
+    async (equipementId: string, texte: string, base: string) => {
+      const garder = (notes: string) => qc.setQueryData<Equipement[]>(CLES.equipements, (prev) => prev?.map((e) => (e.id === equipementId ? { ...e, notes } : e)));
+      try {
+        await donnees.enregistrerNote(equipementId, texte, base);
+      } catch (e) {
+        // Version du collègue : la fiche est rechargée avec elle.
+        if (e instanceof NoteModifiee) garder(e.version);
+        throw e;
+      }
+      garder(texte);
     },
     [qc, CLES],
   );

@@ -8,7 +8,8 @@ import type { ContexteStats } from "@/components/stats/commun";
 import { ValeurPiecesClient, ValeurPiecesParc } from "@/components/stats/valeur-pieces";
 import { ChoixFerme, VueClient } from "@/components/stats/vue-client";
 import { VueParc } from "@/components/stats/vue-parc";
-import { bornesPeriode, classementFermes, moyennesParc, PERIODES_BILAN, periodeBilanDepuisUrl, periodePrecedente, selectionner } from "@/lib/stats";
+import { ChampDateBorne } from "@/components/stats/champ-date";
+import { bornesPeriode, classementFermes, debutsParFerme, moyennesParc, PERIODES_BILAN, periodeBilanDepuisUrl, periodePrecedente, selectionner } from "@/lib/stats";
 import { useStore } from "@/lib/store";
 import { aujourdhui, estAdminConcession, formatDateCourte, voitStats } from "@/lib/traite";
 
@@ -65,7 +66,11 @@ function Stats() {
   // « Tout l'historique » part de la plus ancienne intervention, connue une fois l'historique complet chargé.
   const premiere = useMemo(() => interventions.reduce<string | null>((min, i) => (min === null || i.date < min ? i.date : min), null), [interventions]);
   const duDefaut = bornesPeriode("12m", jour).debut;
-  const bornes = useMemo(() => bornesPeriode(periode, jour, { du: search.du ?? duDefaut, au: search.au ?? jour }, premiere), [periode, jour, search.du, search.au, duDefaut, premiere]);
+  const bornesParc = useMemo(() => bornesPeriode(periode, jour, { du: search.du ?? duDefaut, au: search.au ?? jour }, premiere), [periode, jour, search.du, search.au, duDefaut, premiere]);
+  // « Tout l'historique » : chaque ferme part de sa propre première intervention, pas du début de la concession.
+  const debuts = useMemo(() => (periode === "tout" ? debutsParFerme(interventions, tousEquipements, jour, archives) : undefined), [periode, interventions, tousEquipements, jour, archives]);
+  const fermeChoisie = search.vue === "client" && search.ferme ? search.ferme : null;
+  const bornes = useMemo(() => (debuts && fermeChoisie ? bornesPeriode("tout", jour, {}, debuts.get(fermeChoisie) ?? null) : bornesParc), [debuts, fermeChoisie, jour, bornesParc]);
   const precedente = useMemo(() => (comparer ? periodePrecedente(periode, bornes) : null), [comparer, periode, bornes]);
 
   // Le cache de l'application ne contient que les 12 derniers mois : dès que la période (ou sa comparaison) remonte
@@ -84,9 +89,10 @@ function Stats() {
 
   const contexte = useMemo<ContexteStats>(() => {
     const situees = selectionner(interventions, tousEquipements, bornes, archives);
-    const classement = classementFermes(situees, fermes, equipements, bornes);
-    return { jour, bornes, precedente, archives, situees, situeesPrecedentes: precedente ? selectionner(interventions, tousEquipements, precedente, archives) : null, classement, moyennes: moyennesParc(classement, bornes) };
-  }, [interventions, equipements, tousEquipements, fermes, bornes, precedente, archives, jour]);
+    // Le classement et la moyenne du parc portent sur toute la concession, même quand l'écran montre un seul client.
+    const classement = classementFermes(bornes === bornesParc ? situees : selectionner(interventions, tousEquipements, bornesParc, archives), fermes, equipements, bornesParc, debuts);
+    return { jour, bornes, precedente, archives, situees, situeesPrecedentes: precedente ? selectionner(interventions, tousEquipements, precedente, archives) : null, classement, moyennes: moyennesParc(classement, bornesParc) };
+  }, [interventions, equipements, tousEquipements, fermes, bornes, bornesParc, debuts, precedente, archives, jour]);
 
   if (!acces) {
     return (
@@ -150,11 +156,11 @@ function Stats() {
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1.5 font-semibold">
                 Du
-                <input type="date" className="field font-normal" value={search.du ?? duDefaut} max={search.au ?? jour} onChange={(e) => DATE.test(e.target.value) && regler({ du: e.target.value, au: search.au ?? jour })} />
+                <ChampDateBorne valeur={search.du ?? duDefaut} max={search.au ?? jour} onValide={(du) => regler({ du, au: search.au ?? jour })} />
               </label>
               <label className="flex flex-col gap-1.5 font-semibold">
                 Au
-                <input type="date" className="field font-normal" value={search.au ?? jour} min={search.du ?? duDefaut} max={jour} onChange={(e) => DATE.test(e.target.value) && regler({ au: e.target.value, du: search.du ?? duDefaut })} />
+                <ChampDateBorne valeur={search.au ?? jour} min={search.du ?? duDefaut} max={jour} onValide={(au) => regler({ au, du: search.du ?? duDefaut })} />
               </label>
             </div>
           ) : (

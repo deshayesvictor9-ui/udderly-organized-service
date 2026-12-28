@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ajouterAFaire, chargerAFaire, choisirCouleurListe, cocherAFaire, effacerCocheesAFaire, lierFermeAFaire, modifierAFaire, prendreAFaire, supprimerAFaire, type EtatAFaire, type ResultatAFaire } from "./a-faire.functions";
 import { useStore } from "./store";
-import { couleursEquipe, type LigneAFaire } from "./traite";
+import { annulerChangement, couleursEquipe, type LigneAFaire } from "./traite";
 
 export function useAFaire() {
   const { profil } = useStore();
@@ -37,16 +37,28 @@ export function useAFaire() {
     };
   }, [canal, qc, cle]);
 
-  // L'écran réagit tout de suite ; la relecture qui suit chaque écriture rétablit toujours ce que contient la base.
+  // L'écran réagit tout de suite ; en cas d'échec le changement est aussitôt défait (la relecture est impossible sans réseau).
   const executer = useCallback(
-    async (changer: (lignes: LigneAFaire[]) => LigneAFaire[], appel: () => Promise<ResultatAFaire>) => {
+    async (changer: (lignes: LigneAFaire[]) => LigneAFaire[], appel: () => Promise<ResultatAFaire>, coupure = "Pas de réseau ? La modification n'a pas été enregistrée : elle est annulée à l'écran.") => {
       await qc.cancelQueries({ queryKey: cle });
-      qc.setQueryData<EtatAFaire>(cle, (avant) => (avant?.etat === "ok" ? { ...avant, lignes: changer(avant.lignes) } : avant));
+      const etat = qc.getQueryData<EtatAFaire>(cle);
+      const avant = etat?.etat === "ok" ? etat.lignes : [];
+      const apres = changer(avant);
+      qc.setQueryData<EtatAFaire>(cle, (actuel) => (actuel?.etat === "ok" ? { ...actuel, lignes: apres } : actuel));
       try {
-        const r = await appel();
+        let r: ResultatAFaire;
+        try {
+          r = await appel();
+        } catch {
+          throw new Error(coupure);
+        }
         if (!r.ok) throw new Error(r.erreur);
+      } catch (e) {
+        qc.setQueryData<EtatAFaire>(cle, (actuel) => (actuel?.etat === "ok" ? { ...actuel, lignes: annulerChangement(actuel.lignes, avant, apres) } : actuel));
+        throw e;
       } finally {
-        await qc.invalidateQueries({ queryKey: cle });
+        // Non attendue : le message d'échec ne doit pas patienter derrière une relecture sur un réseau faible.
+        void qc.invalidateQueries({ queryKey: cle });
       }
     },
     [qc, cle],
@@ -85,6 +97,7 @@ export function useAFaire() {
       executer(
         (lignes) => lignes.map((l) => (l.id === ligne.id ? { ...l, prisParId: pris ? profil.id : null, prisPar: pris ? profil.nomComplet : "", prisLe: pris ? new Date().toISOString() : null } : l)),
         () => prendreServeur({ data: { ligneId: ligne.id, pris, attendu: ligne.prisParId } }),
+        pris ? "« Je prends » n'a pas été enregistré (réseau coupé ou erreur) : le dépannage revient comme avant." : "La libération n'a pas été enregistrée (réseau coupé ou erreur) : le dépannage reste à votre nom.",
       ),
     [executer, prendreServeur, profil.id, profil.nomComplet],
   );

@@ -1,19 +1,28 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useCallback, useEffect } from "react";
 import { useDesinscriptionPush } from "@/lib/push";
+import { fermerSessionLocale } from "@/lib/session-locale";
 
 export function useDeconnexion() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const router = useRouter({ warn: false });
   const desinscrire = useDesinscriptionPush();
+
+  // La page de connexion est préparée tant que le réseau est là : elle doit s'ouvrir même hors ligne.
+  useEffect(() => {
+    const connexion = router?.routesByPath?.["/auth"];
+    if (connexion) void Promise.resolve(router.loadRouteChunk(connexion)).catch(() => undefined);
+  }, [router]);
+
   return useCallback(async () => {
     await qc.cancelQueries();
     qc.clear();
     // Tant que la session existe encore : cet appareil ne doit plus recevoir les messages de ce compte.
     await desinscrire().catch(() => undefined);
-    await supabase.auth.signOut();
+    await fermerSessionLocale();
+    qc.clear();
     void navigate({ to: "/auth", replace: true });
   }, [qc, navigate, desinscrire]);
 }
