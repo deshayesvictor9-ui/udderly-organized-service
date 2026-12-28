@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Bell, BellOff, BellRing, ImagePlus, SendHorizontal, UserRound, UsersRound, X } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, BellRing, ImagePlus, Lightbulb, SendHorizontal, UserRound, UsersRound, X } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import { useChat, useFil } from "@/lib/chat";
@@ -135,16 +135,18 @@ export function LigneConversation({
   actif,
   onClick,
   occupe,
+  support,
 }: {
   titre: string;
   sousTitre: string;
   canal?: boolean;
+  support?: boolean;
   nonLus: number;
   actif: boolean;
   onClick: () => void;
   occupe?: boolean;
 }) {
-  const Icone = canal ? UsersRound : UserRound;
+  const Icone = support ? Lightbulb : canal ? UsersRound : UserRound;
   return (
     <button
       type="button"
@@ -153,15 +155,15 @@ export function LigneConversation({
       aria-current={actif ? "true" : undefined}
       className={cn(
         "grid min-h-16 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border-2 p-3 text-left focus-visible:outline-3 focus-visible:outline-ring",
-        actif ? "border-primary bg-secondary" : "border-border bg-card hover:bg-secondary",
+        actif || support ? "border-primary bg-secondary" : "border-border bg-card hover:bg-secondary",
       )}
     >
       <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-full", canal ? "bg-primary text-primary-foreground" : "bg-muted text-foreground")}>
         <Icone className="size-6" aria-hidden />
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-lg font-semibold">{titre}</span>
-        <span className={cn("block truncate text-sm", nonLus > 0 ? "font-semibold text-foreground" : "text-muted-foreground")}>{sousTitre}</span>
+        <span className={cn("block text-lg font-semibold", support ? "break-words" : "truncate")}>{titre}</span>
+        <span className={cn("block text-sm", support ? "break-words" : "truncate", nonLus > 0 ? "font-semibold text-foreground" : "text-muted-foreground")}>{sousTitre}</span>
       </span>
       <PastilleNonLus nombre={nonLus} />
     </button>

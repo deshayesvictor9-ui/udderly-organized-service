@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { chargerChat, envoyerMessage, listerMessages, marquerInviteNotifications, ouvrirDirect as ouvrirDirectServeur, preparerEnvoiPhoto, type EtatChat, type ResultatFil } from "./chat.functions";
+import { chargerChat, envoyerMessage, listerMessages, marquerInviteNotifications, ouvrirContactSupport, ouvrirDirect as ouvrirDirectServeur, preparerEnvoiPhoto, type EtatChat, type ResultatFil } from "./chat.functions";
 import { BUCKET_CHAT_PHOTOS, erreurPhotoChat, MAX_PHOTOS_CHAT, TYPES_PHOTOS_CHAT } from "./chat-photos";
 import { useStore } from "./store";
 import { usePreferences } from "./preferences";
@@ -34,6 +34,7 @@ type Valeur = {
   envoyer: (salonId: string, corps: string, photos?: Blob[]) => Promise<void>;
   /** Renvoie l'identifiant du fil privé avec ce membre. */
   ouvrirDirect: (membreId: string) => Promise<string>;
+  ouvrirSupport: () => Promise<string>;
   notifications: EtatNotifications;
   inviteVisible: boolean;
   /** Demande l'autorisation au navigateur ; l'invitation est close quelle que soit la réponse. */
@@ -68,6 +69,7 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
   const envoyerServeur = useServerFn(envoyerMessage);
   const preparerEnvoi = useServerFn(preparerEnvoiPhoto);
   const ouvrirServeur = useServerFn(ouvrirDirectServeur);
+  const ouvrirSupportServeur = useServerFn(ouvrirContactSupport);
   const marquerInvite = useServerFn(marquerInviteNotifications);
   const cle = useMemo(() => ["chat", userId, profil.concessionId] as const, [userId, profil.concessionId]);
   // Le signal temps réel rafraîchit la liste ; la relecture périodique rattrape un signal manqué (réseau coupé).
@@ -253,6 +255,13 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
     [ouvrirServeur, qc, cle],
   );
 
+  const ouvrirSupport = useCallback(async () => {
+    const r = await ouvrirSupportServeur();
+    if (!r.ok) throw new Error(r.erreur);
+    await qc.invalidateQueries({ queryKey: cle });
+    return r.salonId;
+  }, [ouvrirSupportServeur, qc, cle]);
+
   const salons = chat.data?.disponible ? chat.data.salons : undefined;
   const valeur = useMemo<Valeur>(
     () => ({
@@ -265,6 +274,7 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
       marquerLu,
       envoyer,
       ouvrirDirect,
+      ouvrirSupport,
       notifications,
       inviteVisible,
       activerNotifications,
@@ -273,7 +283,7 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
       activerAppareil,
       testerPush: appareil.tester,
     }),
-    [userId, chat.data?.disponible, chat.isSuccess, chat.isError, salons, definirFilActif, marquerLu, envoyer, ouvrirDirect, notifications, inviteVisible, activerNotifications, cloreInvite, push, activerAppareil, appareil.tester],
+    [userId, chat.data?.disponible, chat.isSuccess, chat.isError, salons, definirFilActif, marquerLu, envoyer, ouvrirDirect, ouvrirSupport, notifications, inviteVisible, activerNotifications, cloreInvite, push, activerAppareil, appareil.tester],
   );
   return <Contexte.Provider value={valeur}>{children}</Contexte.Provider>;
 }

@@ -30,6 +30,8 @@ const PAR_DEFAUT = { onglet: "pieces", q: "" };
 const recherche = z.object({
   onglet: z.string().default("pieces").catch("pieces"),
   q: z.string().default("").catch(""),
+  vue: z.string().optional(),
+  dossier: z.string().optional(),
 });
 
 export const Route = createFileRoute("/_authenticated/parametres")({
@@ -52,7 +54,7 @@ export const Route = createFileRoute("/_authenticated/parametres")({
 const espace = getRouteApi("/_authenticated");
 
 function Parametres() {
-  const { onglet: demande, q } = Route.useSearch();
+  const { onglet: demande, q, vue, dossier } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { email, userId } = espace.useRouteContext();
   const actif: Onglet = ONGLETS.find((o) => o.id === demande)?.id ?? "pieces";
@@ -83,7 +85,7 @@ function Parametres() {
         {actif === "pieces" && (
           <OngletPieces recherche={q} onRecherche={(texte) => void navigate({ to: ".", search: (avant) => ({ ...avant, q: texte }), replace: true })} />
         )}
-        {actif === "docs" && <OngletDocs />}
+        {actif === "docs" && <OngletDocs vue={vue === "liens" ? "liens" : "fichiers"} dossier={dossier ?? ""} q={q} regler={(r, remplacer) => void navigate({ to: ".", replace: remplacer ?? false, search: (avant) => ({ ...avant, q: r.q === undefined ? avant.q : r.q ?? "", vue: r.vue === undefined ? avant.vue : r.vue ?? undefined, dossier: r.dossier === undefined ? avant.dossier : r.dossier ?? undefined }) })} />}
         {actif === "concession" && <OngletConcession />}
         {actif === "alertes" && <OngletAlertes />}
         {actif === "menu" && <OngletMenu />}

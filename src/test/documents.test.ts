@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { adresseLien, cleAutorisee, contenuDossier, normaliserPrefixe, rechercherDocuments, type FichierDocument } from "@/lib/documents-regles";
+import { adresseLien, cleAutorisee, contenuDossier, docTechniqueObsolete, normaliserPrefixe, rechercherDocuments, type FichierDocument } from "@/lib/documents-regles";
+import { reglageMenu, reglageBarre } from "@/lib/traite";
 import { listerR2, signerR2, type ConfigurationR2 } from "@/lib/r2.server";
 
 const PREFIXE = "duval-services/";
@@ -9,6 +10,11 @@ const CONFIG: ConfigurationR2 = { endpoint: "https://compte.r2.cloudflarestorage
 const fichier = (chemin: string): FichierDocument => ({ cle: PREFIXE + chemin, chemin, nom: chemin.slice(chemin.lastIndexOf("/") + 1), taille: 1, date: null });
 
 afterEach(() => vi.restoreAllMocks());
+
+it("retire les mémos obsolètes et conserve la fiche lavage Classic", () => {
+  for (const titre of ["MEMO CLASSIC", "MEMO V300", "V300 mémo", "Classic"]) expect(docTechniqueObsolete(titre)).toBe(true);
+  expect(docTechniqueObsolete("Recherche de pannes Lavage Classic")).toBe(false);
+});
 
 describe("cloisonnement des documents par concession", () => {
   const INTERDITES = [
@@ -91,4 +97,13 @@ describe("recherche et dossiers", () => {
     expect(adresseLien("javascript:alert(1)")).toBeNull();
     expect(adresseLien("http://delaval.sharepoint.com")).toBeNull();
   });
+});
+
+it("retire Documents des anciens réglages du menu et de la barre sans changer les autres onglets", () => {
+  const compte = { role: "tech", superAdmin: false } as const;
+  const menu = reglageMenu({ ordre: ["documents", "messages", "fermes"], masques: [], actifs: [] }, compte);
+  expect(menu.map((l) => l.id)).not.toContain("documents");
+  // Les autres onglets manquants sont complétés par la règle existante ; l'ordre choisi reste conservé.
+  expect(menu.map((l) => l.id).filter((id) => id === "messages" || id === "fermes")).toEqual(["messages", "fermes"]);
+  expect(reglageBarre({ onglets: ["documents", "messages", "fermes", "preventifs"], plus: true }, compte).onglets).toEqual(["messages", "fermes", "preventifs"]);
 });

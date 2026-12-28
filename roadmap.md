@@ -72,3 +72,12 @@
 - [ ] (connexion de test indisponible) Vérification des Documents depuis une fiche robot connectée.
 - [x] Fiche robot : documents triés par modèle et année de mise en route (noms des dossiers et fichiers)
 - [x] Tri vérifié sur les vrais noms de schémas V300 et Classic du stockage
+
+## Demande du 28 décembre
+- [x] Fusionner Documents dans les Docs techniques, conserver la fiche lavage Classic et naviguer par dossiers sur les robots.
+- [x] Mettre les rappels de la Liste dépannage en rouge vif.
+- [x] Ajouter les fils privés Idées, questions & bugs et leur script de protection ; confidentialité et réponse vérifiées sur une base locale jetable.
+- [x] Vérifier compilation et 464 tests ; dossiers, recherche, rappel rouge et contact lisible vérifiés sur PC/téléphone avec des données de test ; relecture de sécurité sans défaut majeur.
+
+- [ ] (attend le propriétaire : modifications Supabase désactivées) Exécuter contact-prive-super-admin.sql pour activer les conversations privées.
+- [ ] (connexion de test indisponible pour Supabase externe) Vérifier Paramètres → Docs techniques et un échange privé réel ; dossiers/rappels/contact testés dans le navigateur avec des données de test.

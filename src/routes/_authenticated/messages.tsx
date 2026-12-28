@@ -5,9 +5,10 @@ import { FilDiscussion, LigneConversation } from "@/components/chat";
 import { useChat } from "@/lib/chat";
 import { useStore } from "@/lib/store";
 import { accesCanalTechniciens, LIBELLE_ROLE, type SalonChat } from "@/lib/traite";
+import { SOUS_TITRE_SUPPORT, TITRE_SUPPORT } from "@/lib/support-regles";
 import { cn } from "@/lib/utils";
 
-const DESCRIPTION = "Messagerie de la concession : chat général, canal des techniciens et messages privés entre collègues.";
+const DESCRIPTION = "Messages privés, conversations de la concession et contact confidentiel Idées, questions & bugs avec le Super Administrateur.";
 
 export const Route = createFileRoute("/_authenticated/messages")({
   // `fil` : conversation ouverte.
@@ -36,9 +37,11 @@ function Messages() {
   const { fil } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { profil, equipe } = useStore();
-  const { userId, disponible, charge, salons, ouvrirDirect } = useChat();
+  const { userId, disponible, charge, salons, ouvrirDirect, ouvrirSupport } = useChat();
   const [ouverture, setOuverture] = useState<string | null>(null);
 
+  const supports = salons.filter((s) => s.type === "support");
+  const monSupport = supports.find((s) => s.autreId === userId);
   const general = salons.find((s) => s.type === "general");
   const canal = accesCanalTechniciens(profil) ? salons.find((s) => s.type === "technicians") : undefined;
   const directs = salons.filter((s) => s.type === "direct");
@@ -61,7 +64,16 @@ function Messages() {
     }
   }
 
+  async function ecrireSupport() {
+    if (monSupport) return ouvrir(monSupport.id);
+    setOuverture("support");
+    try { ouvrir(await ouvrirSupport()); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Le contact privé n'a pas pu être ouvert."); }
+    finally { setOuverture(null); }
+  }
+
   const roleDe = (salon: SalonChat) => {
+    if (salon.type === "support") return profil.superAdmin ? "Échange privé avec cet utilisateur" : "Échange privé avec le Super Administrateur";
     const membre = collegues.find((m) => m.id === salon.autreId);
     return salon.type === "technicians" ? "Réservé aux techniciens" : salon.type === "general" ? "Toute l'équipe de la concession" : membre ? LIBELLE_ROLE[membre.role] : "Message privé";
   };
@@ -74,6 +86,11 @@ function Messages() {
             <h1 className="text-3xl font-bold">Messages</h1>
             <p className="text-muted-foreground">{profil.concessionNom}</p>
           </div>
+
+          <section aria-label="Idées, questions & bugs" className="flex flex-col gap-2">
+            <LigneConversation support titre={TITRE_SUPPORT} sousTitre={SOUS_TITRE_SUPPORT} nonLus={monSupport?.nonLus ?? 0} actif={Boolean(monSupport && monSupport.id === fil)} occupe={ouverture === "support"} onClick={() => void ecrireSupport()} />
+            {profil.superAdmin && supports.filter((s) => s.autreId !== userId).map((s) => <LigneConversation key={s.id} support titre={s.titre} sousTitre={apercu(s, userId, "Demande privée d'assistance")} nonLus={s.nonLus} actif={s.id === fil} onClick={() => ouvrir(s.id)} />)}
+          </section>
 
           {!charge && <p className="text-muted-foreground">Chargement…</p>}
           {charge && !disponible && (

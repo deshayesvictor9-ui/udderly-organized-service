@@ -2439,7 +2439,7 @@ export function erreurTailleDoc(taille: number): string | null {
 // Messagerie : canal « Chat Techniciens », messages directs, non lus et notifications.
 // ---------------------------------------------------------------------------------------------
 
-export type TypeSalon = "technicians" | "general" | "direct";
+export type TypeSalon = "technicians" | "general" | "direct" | "support";
 export type DernierMessage = { corps: string; date: string; auteurId: string; auteurNom: string };
 export type SalonChat = {
   id: string;
@@ -3335,7 +3335,6 @@ export const ONGLETS_BARRE = [
   { id: "stock-camion", label: "Stock camion", court: "Stock" },
   { id: "chronologie", label: "Chronologie", court: "Chrono." },
   { id: "messages", label: "Messages", court: "Messages" },
-  { id: "documents", label: "Documents", court: "Docs" },
   { id: "agenda", label: "Agenda", court: "Agenda" },
   { id: "astreinte", label: "Astreinte", court: "Astreinte" },
   { id: "optitraite", label: "Optitraite", court: "Optitr." },
@@ -3420,7 +3419,6 @@ export const ONGLETS_MENU = [
   { id: "compresseurs", label: "Compresseurs" },
   { id: "optitraite", label: "Optitraite" },
   { id: "chronologie", label: "Chronologie" },
-  { id: "documents", label: "Documents" },
   { id: "agenda", label: "Agenda" },
   { id: "astreinte", label: "Astreinte" },
   { id: "messages", label: "Messages" },

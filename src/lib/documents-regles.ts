@@ -11,6 +11,11 @@ export const TITRE_MAX = 120;
 export const CATEGORIE_MAX = 60;
 export const URL_MAX = 2000;
 
+/** Mémos remplacés par R2 ; la fiche de recherche de pannes/lavage Classic reste conservée. */
+export function docTechniqueObsolete(titre: string): boolean {
+  return ["memo classic", "memo v300", "v300 memo", "classic"].includes(sansAccents(titre).trim());
+}
+
 // Caractères de contrôle, barre oblique inversée et « .. » ou « / » déguisés en %xx.
 const INTERDIT = /[\u0000-\u001f\u007f\\]|%2e%2e|%2f|%5c/i;
 const segmentsSains = (chemin: string) => chemin.split("/").every((s) => s !== "" && s !== "." && s !== "..");

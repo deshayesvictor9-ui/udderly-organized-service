@@ -5,7 +5,6 @@ import { ChevronRight, CloudOff, ExternalLink, Folder, FolderLock, Plus, Refresh
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { LigneDocument, signaler, useOuvertureDocument } from "@/components/ligne-document";
-import { Page } from "@/components/page";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ajouterLienDocument, chargerLiensDocuments, listerDocuments, supprimerLienDocument, type EtatDocuments, type EtatLiens } from "@/lib/documents.functions";
 import { CATEGORIE_MAX, contenuDossier, filAriane, grouperLiens, rechercherDocuments, TITRE_MAX, URL_MAX, type LienDocument } from "@/lib/documents-regles";
@@ -45,8 +44,8 @@ export function Documents({ vue, dossier, q, regler }: { vue: "fichiers" | "lien
   );
 
   return (
-    <Page>
-      <h1 className="text-3xl font-bold">Documents</h1>
+    <section aria-label="Documents Cloudflare" className="flex flex-col gap-2">
+      <h2 className="text-2xl font-bold">Manuels & schémas</h2>
       <p className="text-muted-foreground">Manuels et schémas techniques de votre concession.</p>
 
       <div className="relative mt-4">
@@ -66,7 +65,7 @@ export function Documents({ vue, dossier, q, regler }: { vue: "fichiers" | "lien
           <Fichiers etat={fichiers.data} erreur={fichiers.isError} enCours={fichiers.isFetching} recharger={() => void fichiers.refetch()} dossier={dossier} q={texte.trim()} regler={regler} />
         )}
       </div>
-    </Page>
+    </section>
   );
 }
 

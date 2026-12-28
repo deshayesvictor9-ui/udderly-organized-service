@@ -1,6 +1,7 @@
 // Accès aux données Supabase depuis le navigateur. Le cloisonnement par concession est
 // imposé par la base (RLS) : aucun filtre de concession n'est nécessaire ici.
 import { supabase } from "@/integrations/supabase/client";
+import { docTechniqueObsolete } from "./documents-regles";
 import type { InfosArticle } from "./catalogue-regles";
 import { enDataUrl } from "./images";
 import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
@@ -454,7 +455,7 @@ const versDoc = (l: LigneDoc): DocTechnique => ({
 
 export async function chargerDocs(): Promise<DocTechnique[]> {
   const lignes = await toutLire((d, f) => supabase.from("technical_docs").select(COLONNES_DOC).order("title").order("id").range(d, f));
-  return lignes.map(versDoc);
+  return lignes.filter((l) => !docTechniqueObsolete(l.title)).map(versDoc);
 }
 
 export type SaisieDoc = Pick<DocTechnique, "titre" | "categorieCible" | "modeleCible" | "generations" | "optionRequise">;

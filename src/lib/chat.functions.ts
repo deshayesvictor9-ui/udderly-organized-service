@@ -1,3 +1,4 @@
+import { supportAutorise, salonsSupport, messagesSupport, envoyerSupport, destinatairesSupport, ouvrirSupport } from "./support.server";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -22,7 +23,8 @@ export const chargerChat = createServerFn({ method: "POST" })
       const acces = await accesChat(context.supabase, context.userId);
       if (!acces) return { disponible: false };
       const [salons, canal] = await Promise.all([chargerSalons(acces, context.userId, data.lus), canalDe(context.userId)]);
-      return { disponible: true, canal, salons };
+      const support = await salonsSupport(context.supabase, context.userId, data.lus).catch((e: unknown) => { console.error("support (liste):", e); return []; });
+      return { disponible: true, canal, salons: [...support, ...salons] };
     } catch {
       return { disponible: false };
     }
@@ -33,6 +35,8 @@ export const listerMessages = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ salonId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }): Promise<ResultatFil> => {
     try {
+      const support = await supportAutorise(context.supabase, context.userId, data.salonId);
+      if (support) return { ok: true, messages: await messagesSupport(context.supabase, support) };
       const acces = await accesChat(context.supabase, context.userId);
       const salon = acces ? await salonAutorise(acces, context.userId, data.salonId) : null;
       if (!acces || !salon) return { ok: false, erreur: REFUS };
@@ -47,6 +51,14 @@ export const envoyerMessage = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ salonId: z.string().uuid(), corps: z.string().trim().max(LONGUEUR_MAX_MESSAGE), photos: schemaPhotosChat.default([]) }).refine((r) => r.corps.length > 0 || r.photos.length > 0).parse(d))
   .handler(async ({ data, context }): Promise<ResultatEnvoi> => {
     try {
+      const support = await supportAutorise(context.supabase, context.userId, data.salonId);
+      if (support) {
+        if (!await verifierPhotos(support.concession_id, support.id, context.userId, data.photos)) return { ok: false, erreur: "Ces photos ne peuvent pas être jointes à cette conversation." };
+        const message = await envoyerSupport(context.supabase, support, context.userId, corpsAvecPhotos(data.corps, data.photos));
+        const cibles = await destinatairesSupport(support, context.userId).catch(() => []);
+        await Promise.allSettled([prevenir(cibles, support.id), notifierMessage(cibles, { id: support.id, type: "support" }, message)]);
+        return { ok: true, message };
+      }
       const acces = await accesChat(context.supabase, context.userId);
       const salon = acces ? await salonAutorise(acces, context.userId, data.salonId) : null;
       if (!acces || !salon) return { ok: false, erreur: REFUS };
@@ -67,6 +79,8 @@ export const preparerEnvoiPhoto = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ salonId: z.string().uuid(), type: z.enum(TYPES_PHOTOS_CHAT) }).parse(d))
   .handler(async ({ data, context }): Promise<{ ok: true; chemin: string; token: string } | { ok: false; erreur: string }> => {
     try {
+      const support = await supportAutorise(context.supabase, context.userId, data.salonId);
+      if (support) return { ok: true, ...await autoriserPhoto(support.concession_id, support.id, context.userId, data.type) };
       const acces = await accesChat(context.supabase, context.userId);
       const salon = acces ? await salonAutorise(acces, context.userId, data.salonId) : null;
       if (!acces || !salon) return { ok: false, erreur: REFUS };
@@ -98,3 +112,11 @@ export const ouvrirDirect = createServerFn({ method: "POST" })
 export const marquerInviteNotifications = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<{ ok: boolean }> => ({ ok: await noterInviteNotifications(context.userId) }));
+
+/** Contact permanent, fil propre au compte, jamais à un autre membre fourni par le navigateur. */
+export const ouvrirContactSupport = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<ResultatDirect> => {
+    try { return { ok: true, salonId: await ouvrirSupport(context.supabase, context.userId) }; }
+    catch (e) { return { ok: false, erreur: e instanceof Error ? e.message : INDISPONIBLE }; }
+  });

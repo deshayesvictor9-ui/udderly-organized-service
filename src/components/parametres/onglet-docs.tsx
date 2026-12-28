@@ -1,3 +1,4 @@
+import { Documents, type ReglageDocuments } from "@/components/documents";
 import { estAdminConcession } from "@/lib/traite";
 import { ExternalLink, FileText, FileUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -169,7 +170,7 @@ function DocDialog({ open, onOpenChange, doc }: { open: boolean; onOpenChange: (
 
 const ACTION = "tap min-h-12 px-3 text-lg";
 
-export function OngletDocs() {
+export function OngletDocs({ vue = "fichiers", dossier = "", q = "", regler }: { vue?: "fichiers" | "liens"; dossier?: string; q?: string; regler: (r: ReglageDocuments, remplacer?: boolean) => void }) {
   const { profil, docs, docsCharges, supprimerDoc } = useStore();
   // Le Super-Admin n'est jamais bloqué, même avec un rôle de base technicien.
   const admin = estAdminConcession(profil);
@@ -188,6 +189,8 @@ export function OngletDocs() {
 
   return (
     <section aria-label="Docs techniques" className="flex flex-col gap-4">
+      <Documents vue={vue} dossier={dossier} q={q} regler={regler} />
+      <h2 className="mt-4 text-2xl font-bold">Fiches techniques complémentaires</h2>
       {admin ? (
         <button type="button" className="tap tap-action w-full" onClick={() => setAjout(true)}>
           <Plus className="size-7 shrink-0" aria-hidden />
