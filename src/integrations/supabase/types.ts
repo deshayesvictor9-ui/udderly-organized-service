@@ -353,6 +353,153 @@ export type Database = {
           },
         ]
       }
+      documents_ia_file: {
+        Row: {
+          annee_detectee: number | null
+          concession_id: string
+          created_at: string
+          derniere_page_traitee: number
+          dossier: string
+          erreur_message: string | null
+          etag_r2: string
+          famille_doc: string
+          hash_contenu: string | null
+          id: string
+          lease_token: string | null
+          lease_until: string | null
+          nb_tentatives: number
+          nom_fichier: string
+          pages_indexees: number
+          pages_totales: number
+          r2_key: string
+          statut: string
+          taille_octets: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          annee_detectee?: number | null
+          concession_id: string
+          created_at?: string
+          derniere_page_traitee?: number
+          dossier: string
+          erreur_message?: string | null
+          etag_r2: string
+          famille_doc: string
+          hash_contenu?: string | null
+          id?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          nb_tentatives?: number
+          nom_fichier: string
+          pages_indexees?: number
+          pages_totales?: number
+          r2_key: string
+          statut?: string
+          taille_octets: number
+          updated_at?: string
+        }
+        Update: {
+          annee_detectee?: number | null
+          concession_id?: string
+          created_at?: string
+          derniere_page_traitee?: number
+          dossier?: string
+          erreur_message?: string | null
+          etag_r2?: string
+          famille_doc?: string
+          hash_contenu?: string | null
+          id?: string
+          lease_token?: string | null
+          lease_until?: string | null
+          nb_tentatives?: number
+          nom_fichier?: string
+          pages_indexees?: number
+          pages_totales?: number
+          r2_key?: string
+          statut?: string
+          taille_octets?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documents_ia_file_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      documents_ia_pages: {
+        Row: {
+          concession_id: string
+          created_at: string
+          file_id: string
+          page: number
+          texte: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          created_at?: string
+          file_id: string
+          page: number
+          texte: string
+          updated_at?: string
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          file_id?: string
+          page?: number
+          texte?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documents_ia_pages_file_id_concession_id_fkey"
+            columns: ["file_id", "concession_id"]
+            isOneToOne: false
+            referencedRelation: "documents_ia_file"
+            referencedColumns: ["id", "concession_id"]
+          },
+        ]
+      }
+      documents_ia_pilotage: {
+        Row: {
+          concession_id: string
+          created_at: string
+          pause: boolean
+          revision: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          created_at?: string
+          pause?: boolean
+          revision?: number
+          updated_at?: string
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          pause?: boolean
+          revision?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "documents_ia_pilotage_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: true
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       equipements: {
         Row: {
           category: string
@@ -2121,6 +2268,37 @@ export type Database = {
       ia_consommer_question: {
         Args: { p_jour: string; p_limite: number; p_user: string }
         Returns: number
+      }
+      ia_file_claim: {
+        Args: { p_concession: string; p_id?: string }
+        Returns: Json
+      }
+      ia_file_control: {
+        Args: { p_action: string; p_concession: string }
+        Returns: number
+      }
+      ia_file_enqueue: {
+        Args: { p_concession: string; p_lignes: Json }
+        Returns: undefined
+      }
+      ia_file_fail: {
+        Args: {
+          p_concession: string
+          p_id: string
+          p_message: string
+          p_token: string
+        }
+        Returns: undefined
+      }
+      ia_file_save: {
+        Args: {
+          p_concession: string
+          p_id: string
+          p_lignes: Json
+          p_pages: number
+          p_token: string
+        }
+        Returns: boolean
       }
       ia_rendre_question: {
         Args: { p_jour: string; p_user: string }
