@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { accesAFaire, ajouter, canalAFaire, changerCouleur, cocher, effacerCochees, lierFerme, lireListe, modifier, prendre, prevenirAFaire, retirer, type AccesAFaire, type MembreListe } from "./a-faire.server";
+import { accesAFaire, ajouter, canalAFaire, changerCouleur, changerCouleurTechnicien, cocher, effacerCochees, lierFerme, lireListe, modifier, prendre, prevenirAFaire, retirer, type AccesAFaire, type MembreListe } from "./a-faire.server";
 import { couleurListeValide, LONGUEUR_MAX_A_FAIRE, type LigneAFaire } from "./traite";
 
 export type EtatAFaire = { etat: "ok"; canal: string; ecriture: boolean; lignes: LigneAFaire[]; equipe: MembreListe[]; maCouleur: string | null } | { etat: "indisponible" };
@@ -81,6 +81,25 @@ export const choisirCouleurListe = createServerFn({ method: "POST" })
       await changerCouleur(context.userId, data.couleur === null ? null : couleurListeValide(data.couleur));
       const acces = await accesAFaire(context.supabase);
       if (acces) await prevenirAFaire(acces.concessionId);
+      return { ok: true };
+    } catch {
+      return { ok: false, erreur: "La couleur n'a pas pu être enregistrée. Réessayez." };
+    }
+  });
+
+/** Réglage Super-Admin : la concession vient du serveur, jamais du navigateur ; le technicien est revérifié côté serveur. */
+export const choisirCouleurTechnicien = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ technicienId: z.string().uuid(), couleur: z.string().max(9).nullable().refine((c) => c === null || couleurListeValide(c) !== null, "Couleur inconnue") }).parse(d))
+  .handler(async ({ data, context }): Promise<ResultatAFaire> => {
+    try {
+      const superAdmin = await context.supabase.rpc("is_super_admin");
+      if (superAdmin.error || superAdmin.data !== true) return { ok: false, erreur: "Réservé au Super-Admin." };
+      const acces = await accesAFaire(context.supabase);
+      if (!acces) return { ok: false, erreur: "La couleur n'a pas pu être enregistrée. Réessayez." };
+      const couleur = data.couleur === null ? null : couleurListeValide(data.couleur);
+      if (!(await changerCouleurTechnicien(acces, data.technicienId, couleur))) return { ok: false, erreur: "Technicien introuvable dans cette concession." };
+      await prevenirAFaire(acces.concessionId);
       return { ok: true };
     } catch {
       return { ok: false, erreur: "La couleur n'a pas pu être enregistrée. Réessayez." };

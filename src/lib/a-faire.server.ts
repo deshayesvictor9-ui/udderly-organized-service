@@ -114,6 +114,17 @@ export async function changerCouleur(userId: string, couleur: string | null): Pr
   verifier(await supabaseAdmin.from("profiles").update({ list_color: couleur }).eq("id", userId).select("id").maybeSingle(), "couleur");
 }
 
+/** Couleur d'un technicien choisie par le Super-Admin. La cible est revérifiée dans la concession visible et son rôle dans `user_roles`. */
+export async function changerCouleurTechnicien(acces: AccesAFaire, technicienId: string, couleur: string | null): Promise<boolean> {
+  const cible = verifier(await supabaseAdmin.from("profiles").select("id").eq("id", technicienId).eq("concession_id", acces.concessionId).maybeSingle(), "technicien");
+  if (!cible) return false;
+  const role = verifier(await supabaseAdmin.from("user_roles").select("role").eq("user_id", technicienId).maybeSingle(), "rôle du technicien");
+  // Comme dans la lecture de l'équipe, un compte sans ligne de rôle est un technicien par défaut.
+  if (role && role.role !== "tech") return false;
+  const maj = verifier(await supabaseAdmin.from("profiles").update({ list_color: couleur }).eq("id", technicienId).eq("concession_id", acces.concessionId).select("id").maybeSingle(), "couleur du technicien");
+  return Boolean(maj);
+}
+
 /** La ferme n'est retenue que si elle appartient à la concession visible ; sinon la ligne reste sans ferme. */
 async function fermeDeLaConcession(acces: AccesAFaire, fermeId: string | null): Promise<string | null> {
   if (!fermeId) return null;

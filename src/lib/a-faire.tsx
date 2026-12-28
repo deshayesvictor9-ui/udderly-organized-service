@@ -124,6 +124,8 @@ export function useAFaire() {
     lierFerme,
     /** Couleur de chaque membre de l'équipe (choisie ou attribuée automatiquement). */
     couleurs,
+    /** Membres de la concession visible, avec leur couleur éventuellement choisie. */
+    equipe: donnees?.equipe ?? [],
     /** Couleur choisie par le compte connecté ; null : attribuée automatiquement. */
     maCouleur,
     choisirCouleur,

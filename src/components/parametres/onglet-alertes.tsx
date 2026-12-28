@@ -2,7 +2,7 @@ import { APPLIS_GPS, estAdminConcession } from "@/lib/traite";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ReglageNotifications } from "@/components/chat";
-import { ChoixCouleurListe } from "@/components/couleur-liste";
+import { ChoixCouleurListe, CouleursTechniciensSuperAdmin } from "@/components/couleur-liste";
 import { LectureSeule } from "@/components/parametres/onglet-concession";
 import { useChat } from "@/lib/chat";
 import { usePreferences } from "@/lib/preferences";
@@ -162,6 +162,7 @@ export function OngletAlertes() {
       </div>
 
       <ChoixCouleurListe />
+      <CouleursTechniciensSuperAdmin />
     </section>
   );
 }
