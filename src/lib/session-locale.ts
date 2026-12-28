@@ -2,6 +2,21 @@
 // Les données restent protégées par la base, qui vérifie le jeton à chaque requête.
 import { supabase } from "@/integrations/supabase/client";
 
+import { bornerFetch, bornerAttente } from "./reseau-borne";
+
+let prepare = false;
+/** The generated client stays unchanged; bound its existing SDK transports once on the device. */
+export function preparerReseauSession() {
+  if (prepare || typeof window === "undefined") return;
+  prepare = true;
+  const client = supabase as unknown as { auth: { fetch: typeof fetch }; rest: { fetch: typeof fetch } };
+  if (client.auth.fetch) client.auth.fetch = bornerFetch(client.auth.fetch);
+  if (client.rest.fetch) client.rest.fetch = bornerFetch(client.rest.fetch);
+  const rafraichir = () => { if (navigator.onLine) void bornerAttente(supabase.auth.getSession()).catch(() => undefined); };
+  window.addEventListener("online", rafraichir);
+  rafraichir();
+}
+
 export type CompteLocal = { id: string; email: string };
 
 /** Lecture tolérante de la session gardée par Supabase (la forme a varié selon les versions). */
@@ -25,17 +40,14 @@ export function compteDepuisSession(brut: string | null): CompteLocal | null {
  * serveur (compte supprimé, déconnexion ailleurs) est effacée par Supabase : il n'y a alors plus rien à relire.
  */
 export async function compteSurAppareil(): Promise<CompteLocal | null> {
-  try {
-    const { data } = await supabase.auth.getSession();
-    if (data.session?.user) return { id: data.session.user.id, email: data.session.user.email ?? "" };
-  } catch {
-    // Réseau indisponible pendant le renouvellement : on relit la session gardée.
-  }
+  preparerReseauSession();
   try {
     const cle = (supabase.auth as unknown as { storageKey?: string }).storageKey;
     const stockage = (supabase.auth as unknown as { storage?: { getItem: (k: string) => string | null | Promise<string | null> } }).storage;
     if (!cle || !stockage) return null;
-    return compteDepuisSession(await stockage.getItem(cle));
+    const local = typeof window !== "undefined" ? compteDepuisSession(window.localStorage.getItem(cle)) : null;
+    if (local) return local;
+    return compteDepuisSession(await bornerAttente(Promise.resolve(stockage.getItem(cle))));
   } catch {
     return null;
   }

@@ -44,13 +44,13 @@ export async function accesAgenda(supabase: Client, userId: string): Promise<Acc
 }
 
 async function membresDe(concessionId: string): Promise<MembreAgenda[]> {
-  const profils = await supabaseAdmin.from("profiles").select("id, full_name").eq("concession_id", concessionId).order("full_name");
+  const profils = await supabaseAdmin.from("profiles").select("*").eq("concession_id", concessionId).order("full_name");
   verifier(profils.error, "équipe");
   const ids = (profils.data ?? []).map((p) => p.id);
   const roles = ids.length ? await supabaseAdmin.from("user_roles").select("user_id, role").in("user_id", ids) : { data: [], error: null };
   verifier(roles.error, "rôles");
   const terrain = new Set((roles.data ?? []).filter((r) => r.role === "tech" || r.role === "admin").map((r) => r.user_id));
-  return (profils.data ?? []).map((p) => ({ id: p.id, nom: p.full_name, terrain: terrain.has(p.id) }));
+  return (profils.data ?? []).map((p) => ({ id: p.id, nom: p.full_name, terrain: terrain.has(p.id) && (p as unknown as { actif?: boolean }).actif !== false }));
 }
 
 const personnes = (l: { tech1_id: string | null; tech1_label: string | null; tech2_id: string | null; tech2_label: string | null }, membres: MembreAgenda[]): Personne[] =>

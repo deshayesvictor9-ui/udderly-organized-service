@@ -55,3 +55,5 @@ use the editor.
 - « IA Dépannage » (`assistant.server.ts`, `indexation.server.ts`): the server derives the concession and calls the `ia_*` SQL search and quota functions with the service role, the only role allowed to; documents stay on R2 and only their text is indexed; per-concession owner settings live in `concession_options`, writable by the Super-Admin only. Why: full-text indexes are not used under RLS, and concession admins can update `concessions` from the browser.
 
 - PDF AI indexing uses an event-started App Workflow and tenant-scoped persistent queue, with leased page staging and atomic publication; no browser worker or per-chunk Gemini calls. Why: closing the page or failing a PDF must not lose progress or delete other documents.
+
+- The generated Supabase client is never edited; network deadlines wrap its existing auth/PostgREST transports on device and only Supabase requests on server. Why: bound offline waits without changing Gemini deadlines or creating a second auth session.

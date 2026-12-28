@@ -74,7 +74,7 @@ describe("relais téléphonique d'astreinte", () => {
   it("voyant gris sans téléphone relais, vert si confirmé depuis moins de 2 heures, orange sinon", () => {
     const maintenant = new Date("2026-12-26T12:00:00Z");
     expect(voyantRelais(false, "2026-12-26T11:59:00Z", maintenant)).toBe("attente");
-    expect(voyantRelais(true, "2026-12-26T10:30:00Z", maintenant)).toBe("vert");
+    expect(voyantRelais(true, "2026-12-26T10:30:00Z", maintenant, "0612345678", "0612345678")).toBe("vert");
     expect(voyantRelais(true, "2026-12-26T09:59:00Z", maintenant)).toBe("orange");
     expect(voyantRelais(true, null, maintenant)).toBe("orange");
   });

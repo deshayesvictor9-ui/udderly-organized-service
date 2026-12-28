@@ -48,6 +48,9 @@ async function verifierCible(supabase: Client, userId: string, id: string, actio
   const appelant = await concessionAdmin(supabase, userId, action);
   if ("erreur" in appelant) return appelant.erreur;
   if (id === userId) return "Vous ne pouvez pas modifier ni retirer votre propre compte admin.";
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { compteProtege } = await import("./equipe-securite.server");
+  if (await compteProtege(supabaseAdmin, id)) return "Compte Super-Admin protégé.";
   // La lecture passe par les règles d'accès : un profil d'une autre concession est invisible.
   const membre = await supabase.from("profiles").select("concession_id").eq("id", id).maybeSingle();
   if (membre.error || membre.data?.concession_id !== appelant.concessionId) return "Ce membre ne fait pas partie de votre concession.";
@@ -78,12 +81,8 @@ export const retirerMembre = createServerFn({ method: "POST" })
     const refus = await verifierCible(context.supabase, context.userId, data.id, "retirer des membres");
     if (refus) return { ok: false, erreur: refus };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const suppression = await supabaseAdmin.auth.admin.deleteUser(data.id);
-    if (suppression.error) {
-      console.error("retirerMembre:", suppression.error.message);
-      return { ok: false, erreur: `Le membre n'a pas pu être retiré : ${suppression.error.message}` };
-    }
-    return { ok: true };
+    const { desactiverCompte } = await import("./equipe-securite.server");
+    return desactiverCompte(supabaseAdmin, data.id, context.userId);
   });
 
 export type TelephonesEquipe = { ok: true; /** Faux tant que la colonne des numéros n'existe pas dans la base. */ colonne: boolean; telephones: Record<string, string> } | { ok: false; erreur: string };
@@ -109,6 +108,10 @@ export const definirTelephoneMembre = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<Resultat> => {
     const appelant = await concessionAdmin(context.supabase, context.userId, "modifier les numéros");
     if ("erreur" in appelant) return { ok: false, erreur: appelant.erreur };
+    if (data.id !== context.userId) {
+      const refus = await verifierCible(context.supabase, context.userId, data.id, "modifier les numéros");
+      if (refus) return { ok: false, erreur: refus };
+    }
     const telephone = nettoyerTelephone(data.telephone);
     if (!telephoneValide(telephone)) return { ok: false, erreur: "Numéro invalide : saisissez par exemple 0612345678." };
     try {
@@ -148,6 +151,8 @@ export const definirValeurPiecesMembre = createServerFn({ method: "POST" })
     const appelant = await concessionAdmin(context.supabase, context.userId, "modifier ce réglage");
     if ("erreur" in appelant) return { ok: false, erreur: appelant.erreur };
     try {
+      const refus = await verifierCible(context.supabase, context.userId, data.id, "modifier ce réglage");
+      if (refus) return { ok: false, erreur: refus };
       // Super-Admin en simple consultation d'une concession cliente : lecture seule.
       const { accesAFaire } = await import("./a-faire.server");
       const acces = await accesAFaire(context.supabase);
@@ -159,4 +164,18 @@ export const definirValeurPiecesMembre = createServerFn({ method: "POST" })
     } catch {
       return { ok: false, erreur: "Le réglage n'a pas pu être enregistré. Réessayez." };
     }
+  });
+
+/** Recovery email is sent by Supabase; no account deletion and no exposed password. */
+export const reinitialiserMotDePasseMembre = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => cible.parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const refus = await verifierCible(context.supabase, context.userId, data.id, "réinitialiser le mot de passe");
+    if (refus) return { ok: false, erreur: refus };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const user = await supabaseAdmin.auth.admin.getUserById(data.id);
+    if (user.error || !user.data.user?.email) return { ok: false, erreur: "Adresse e-mail du membre indisponible." };
+    const r = await context.supabase.auth.resetPasswordForEmail(user.data.user.email, { redirectTo: "https://udderly-organized-service.lovable.app/reinitialiser-mot-de-passe" });
+    return r.error ? { ok: false, erreur: "E-mail de réinitialisation non envoyé. Réessayez." } : { ok: true };
   });

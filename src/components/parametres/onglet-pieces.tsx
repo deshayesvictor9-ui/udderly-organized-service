@@ -16,7 +16,7 @@ import {
 import { AIDE_STOCK_CONCESSION, FILTRES_FOURNISSEUR, compteArticles, filtrerArticles, peutImporterCatalogue, prixFr, stockFr, type FiltreFournisseur } from "@/lib/catalogue-regles";
 import { useInfosCatalogue, useStore } from "@/lib/store";
 import { remettreFichier } from "@/lib/telechargement";
-import { analyserCsvCatalogue, aujourdhui, decoderCsv, exporterCsvCatalogue, type PieceCatalogue } from "@/lib/traite";
+import { analyserCsvCatalogue, aujourdhui, voitValeurPieces, decoderCsv, exporterCsvCatalogue, type PieceCatalogue } from "@/lib/traite";
 
 const PAS = 100;
 const TAILLE_MAX = 5_000_000;
@@ -199,10 +199,10 @@ export function OngletPieces({ recherche, onRecherche }: { recherche: string; on
               <p className="truncate">{p.designation || <span className="text-muted-foreground">Sans désignation</span>}</p>
               {infos && (
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <p className="leading-tight">
+                  {voitValeurPieces(profil) && <p className="leading-tight">
                     <span className="font-semibold whitespace-nowrap">{prixFr(i?.prixHt, "HT")}</span>
                     {(i?.prixTtc ?? 0) > 0 && <span className="block text-xs whitespace-nowrap text-muted-foreground">{prixFr(i?.prixTtc, "TTC")}</span>}
-                  </p>
+                  </p>}
                   <BadgeStock stock={i?.stock ?? null} />
                 </div>
               )}

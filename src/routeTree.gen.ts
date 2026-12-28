@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as ReinitialiserMotDePasseRouteImport } from './routes/reinitialiser-mot-de-passe'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAFaireRouteImport } from './routes/_authenticated/a-faire'
 import { Route as AuthenticatedARedonnerRouteImport } from './routes/_authenticated/a-redonner'
@@ -45,6 +46,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReinitialiserMotDePasseRoute = ReinitialiserMotDePasseRouteImport.update({
+  id: '/reinitialiser-mot-de-passe',
+  path: '/reinitialiser-mot-de-passe',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
@@ -192,6 +198,7 @@ const ApiWorkflowsWorkflowIdStepsRoute =
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
+  '/reinitialiser-mot-de-passe': typeof ReinitialiserMotDePasseRoute
   '/a-faire': typeof AuthenticatedAFaireRoute
   '/a-redonner': typeof AuthenticatedARedonnerRoute
   '/agenda': typeof AuthenticatedAgendaRoute
@@ -220,6 +227,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
+  '/reinitialiser-mot-de-passe': typeof ReinitialiserMotDePasseRoute
   '/a-faire': typeof AuthenticatedAFaireRoute
   '/a-redonner': typeof AuthenticatedARedonnerRoute
   '/agenda': typeof AuthenticatedAgendaRoute
@@ -251,6 +259,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/reinitialiser-mot-de-passe': typeof ReinitialiserMotDePasseRoute
   '/_authenticated/a-faire': typeof AuthenticatedAFaireRoute
   '/_authenticated/a-redonner': typeof AuthenticatedARedonnerRoute
   '/_authenticated/agenda': typeof AuthenticatedAgendaRoute
@@ -283,6 +292,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/reinitialiser-mot-de-passe'
     | '/a-faire'
     | '/a-redonner'
     | '/agenda'
@@ -311,6 +321,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/auth'
+    | '/reinitialiser-mot-de-passe'
     | '/a-faire'
     | '/a-redonner'
     | '/agenda'
@@ -341,6 +352,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_authenticated'
     | '/auth'
+    | '/reinitialiser-mot-de-passe'
     | '/_authenticated/a-faire'
     | '/_authenticated/a-redonner'
     | '/_authenticated/agenda'
@@ -372,6 +384,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ReinitialiserMotDePasseRoute: typeof ReinitialiserMotDePasseRoute
   ApiAstreinteRelaisRoute: typeof ApiAstreinteRelaisRoute
   ApiAstreinteRelaisAckRoute: typeof ApiAstreinteRelaisAckRoute
   ApiPublicAstreinteRelaisRoute: typeof ApiPublicAstreinteRelaisRoute
@@ -393,6 +406,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reinitialiser-mot-de-passe': {
+      id: '/reinitialiser-mot-de-passe'
+      path: '/reinitialiser-mot-de-passe'
+      fullPath: '/reinitialiser-mot-de-passe'
+      preLoaderRoute: typeof ReinitialiserMotDePasseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/': {
@@ -637,6 +657,7 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ReinitialiserMotDePasseRoute: ReinitialiserMotDePasseRoute,
   ApiAstreinteRelaisRoute: ApiAstreinteRelaisRoute,
   ApiAstreinteRelaisAckRoute: ApiAstreinteRelaisAckRoute,
   ApiPublicAstreinteRelaisRoute: ApiPublicAstreinteRelaisRoute,

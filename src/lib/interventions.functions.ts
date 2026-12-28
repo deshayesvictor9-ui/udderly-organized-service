@@ -102,7 +102,7 @@ export const modifierIntervention = createServerFn({ method: "POST" })
     // 1. Pièces : les nouvelles lignes sont posées avant de retirer les anciennes, pour ne jamais en perdre.
     const existantes = await supabaseAdmin.from("intervention_parts").select("id, part_ref, part_name, quantity, to_reorder, under_warranty, equipement_id, is_warranty_auto, warranty_previous_date").eq("intervention_id", data.id).eq("concession_id", concessionId);
     if (existantes.error) return { ok: false, erreur: ECHEC };
-    const voulues = data.pieces.map((p) => {
+    const voulues = data.pieces.filter(p => p.equipementId === null ? data.autre : ids.includes(p.equipementId)).map((p) => {
       const auto = p.garantieAuto && p.sousGarantie;
       // Une pièce ne peut être rattachée qu'à un robot coché sur cette intervention.
       return { part_ref: p.reference, part_name: p.designation, quantity: p.quantite, to_reorder: p.aRecommander, under_warranty: p.sousGarantie, equipement_id: p.equipementId && ids.includes(p.equipementId) ? p.equipementId : null, is_warranty_auto: auto, warranty_previous_date: auto ? p.posePrecedente : null };
@@ -230,7 +230,7 @@ const creation = z.object({
   p_problem_description: z.string().max(50000),
   p_work_done: z.string().max(50000),
   p_maintenance_remarks: z.string().max(50000),
-  p_parts: z.array(z.object({ part_ref: z.string().max(500), part_name: z.string().max(1000), quantity: z.number().int().min(0).max(1000000), to_reorder: z.boolean() })).max(500),
+  p_parts: z.array(z.object({ part_ref: z.string().trim().min(1).max(500), part_name: z.string().max(1000), quantity: z.number().int().min(0).max(1000000), to_reorder: z.boolean() })).max(500),
   p_visit_number: z.number().int().nullable(),
   p_photo_urls: z.array(z.string().max(1000)).max(50),
   p_followup: z.string().max(20000),

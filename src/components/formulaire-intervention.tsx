@@ -22,7 +22,7 @@ import {
   champsManquants,
   LIBELLE_CHAMP,
   sousGarantie,
-  astreinteAOuverture,
+  piecesDesCibles,
   reconnaitreHeure,
   astreinteDetectee,
   brouillonEnAttente,
@@ -96,7 +96,7 @@ type Brouillon = {
 };
 
 /** Nouvelle intervention : la case « Astreinte » suit le jour et l'heure d'ouverture, et reste modifiable à la main. */
-const precochage = (): Pick<Brouillon, "astreinte" | "astreintePrecochee"> => (astreinteAOuverture() ? { astreinte: true, astreintePrecochee: true } : { astreinte: null, astreintePrecochee: false });
+const precochage = (): Pick<Brouillon, "astreinte" | "astreintePrecochee"> => ({ astreinte: null, astreintePrecochee: false });
 
 const VIDE: Brouillon = {
   type: "depannage",
@@ -155,7 +155,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const sortieConfirmee = useRef(false);
   const sauvegardePhotos = useRef(Promise.resolve());
   const [sortieEnCours, setSortieEnCours] = useState(false);
-  const aGarder = charge && (photos.length > 0 || brouillonEnAttente(cible, b) !== null || JSON.stringify(b) !== departInitial.current);
+  const aGarder = charge && (photos.length > 0 || brouillonEnAttente(cible, b) !== null);
   const blocage = useBlocker({
     shouldBlockFn: () => !sortieConfirmee.current && (envoi || preparation || aGarder),
     enableBeforeUnload: () => !sortieConfirmee.current && (envoi || preparation || aGarder),
@@ -185,12 +185,12 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     let depart: Brouillon = { ...VIDE, ...precochage(), date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId };
     try {
       const brut = window.localStorage.getItem(cle(cible));
-      if (brut) {
+      if (brut && brouillonEnAttente(cible, JSON.parse(brut)) !== null) {
         const garde = JSON.parse(brut) as Partial<Brouillon>;
         // Un brouillon déjà commencé garde son réglage ; seule une fiche tout juste pré-remplie depuis la Liste dépannage
         // (jamais ouverte) suit encore le jour et l'heure d'ouverture.
         const jamaisOuvert = garde.depuisListe === true && garde.astreintePrecochee === undefined && garde.astreinte == null && !garde.heureDebut && !garde.heureFin;
-        depart = { ...depart, astreinte: null, astreintePrecochee: false, ...garde, ...(jamaisOuvert ? precochage() : {}) };
+        depart = { ...depart, astreinte: null, astreintePrecochee: false, ...garde, ...(jamaisOuvert || garde.astreintePrecochee ? precochage() : {}) };
         // Les brouillons d'avant la base utilisaient un autre libellé interne.
         if (depart.type !== "depannage") depart.type = "preventif";
         if (!depart.technicien) depart.technicien = profil.nomComplet;
@@ -222,7 +222,8 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   useEffect(() => {
     if (!charge || sortieConfirmee.current) return;
     try {
-      window.localStorage.setItem(cle(cible), JSON.stringify({ ...b, nombrePhotos: photos.length }));
+      if (brouillonEnAttente(cible, { ...b, nombrePhotos: photos.length })) window.localStorage.setItem(cle(cible), JSON.stringify({ ...b, nombrePhotos: photos.length }));
+      else window.localStorage.removeItem(cle(cible));
     } catch {
       // Stockage indisponible : la saisie reste à l'écran.
     }
@@ -234,7 +235,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     sortieConfirmee.current = true;
     try {
       await sauvegardePhotos.current;
-      if (garder) {
+      if (garder && brouillonEnAttente(cible, { ...b, nombrePhotos: photos.length })) {
         window.localStorage.setItem(cle(cible), JSON.stringify({ ...b, nombrePhotos: photos.length, conserve: true }));
         await garderPhotosBrouillon(cle(cible), photos);
       } else {
@@ -315,7 +316,11 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   function enregistrer(e: FormEvent) {
     e.preventDefault();
     if (envoi) return;
-    // Seuls les champs obligatoires bloquent : pièces et photos restent facultatives.
+    if (b.pieces.some((p) => !p.reference.trim())) {
+      toast.error("Renseignez la référence de chaque pièce ou supprimez la ligne avant de valider.");
+      return;
+    }
+    // Les pièces restent facultatives, mais toute ligne saisie doit être complète.
     const absents = champsManquants(saisieObligatoire);
     setManquants(absents);
     const premierAbsent = absents[0];
@@ -458,7 +463,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
             coches={b.equipementIds}
             autre={b.autre}
             autreLibelle={b.autreLibelle}
-            onChange={({ coches, autre }) => setB((p) => ({ ...p, equipementIds: coches, autre }))}
+            onChange={({ coches, autre }) => setB((p) => ({ ...p, equipementIds: coches, autre, pieces: piecesDesCibles(p.pieces, coches, autre) }))}
             onLibelle={(libelle) => maj("autreLibelle", libelle)}
             invalide={invalide("equipement")}
             disabled={envoi}

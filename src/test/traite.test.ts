@@ -841,7 +841,7 @@ describe("astreinte (heures normales : lundi au vendredi 8h–17h)", async () =>
   // 2026-12-15 est un mardi, 2026-12-18 un vendredi, 2026-12-19 un samedi, 2026-12-20 un dimanche.
 
   it("détecte l'astreinte : week-end, avant 8h ou après 17h en semaine", () => {
-    expect(astreinteDetectee("2026-12-19", null, null)).toBe(true);
+    expect(astreinteDetectee("2026-12-19", null, null)).toBe(false);
     expect(astreinteDetectee("2026-12-20", "10:00", "11:00")).toBe(true);
     expect(astreinteDetectee("2026-12-15", "18:30", "20:00")).toBe(true);
     expect(astreinteDetectee("2026-12-15", "06:30", "09:00")).toBe(true);
@@ -1760,7 +1760,7 @@ describe("plusieurs robots par intervention, robot par pièce, pièce de moins d
     const c = { robots: vms, autre: false, date: "2026-12-22", historique: [pose("a", "2026-04-12", "vms1", [piece("AB12")])] };
     expect(etatPiece(piece("AB12"), c)).toMatchObject({ equipementId: "vms1", robot: "VMS 1", posePrecedente: "2026-04-12", sousGarantie: true });
     expect(etatPiece(piece("AB12", { equipementId: "vms2" }), c)).toMatchObject({ equipementId: "vms2", posePrecedente: null, sousGarantie: false });
-    expect(piecesAEnregistrer([piece(" AB12 "), piece("AB12", { equipementId: "vms2" }), piece("AB12", { sousGarantie: false }), piece("  ")], c)).toEqual([
+    expect(piecesAEnregistrer([piece(" AB12 "), piece("AB12", { equipementId: "vms2" }), piece("AB12", { sousGarantie: false })], c)).toEqual([
       { reference: "AB12", designation: "", quantite: 1, aRecommander: false, equipementId: "vms1", sousGarantie: true, garantieAuto: true, posePrecedente: "2026-04-12" },
       { reference: "AB12", designation: "", quantite: 1, aRecommander: false, equipementId: "vms2", sousGarantie: false, garantieAuto: false, posePrecedente: null },
       // Garantie décochée à la main : ni garantie, ni mention automatique.

@@ -13,6 +13,7 @@ import {
   modifierConcession,
   supprimerConcession,
   supprimerUtilisateur,
+  reinitialiserMotDePasseUtilisateur,
   type ConcessionGeree,
   type UtilisateurGere,
 } from "@/lib/super-admin.functions";
@@ -176,6 +177,8 @@ export function EquipeDialog({ concession, monId, onFerme }: { concession: Conce
   const ajouter = useServerFn(ajouterUtilisateur);
   const changerRole = useServerFn(changerRoleUtilisateur);
   const supprimer = useServerFn(supprimerUtilisateur);
+  const reinitialiser = useServerFn(reinitialiserMotDePasseUtilisateur);
+  const reset = useMutation({ mutationFn: (id: string) => reinitialiser({ data: { id, concessionId: concession.id } }), onSuccess: r => r.ok ? toast.success("E-mail de réinitialisation envoyé.") : toast.error(r.erreur), onError: e => toast.error(messageEchec(e)) });
   const cle = ["super-admin", "utilisateurs", concession.id] as const;
   const equipe = useQuery({ queryKey: cle, queryFn: () => lister({ data: { concessionId: concession.id } }) });
   const [compte, setCompte] = useState<Compte>(COMPTE_VIDE);
@@ -212,7 +215,7 @@ export function EquipeDialog({ concession, monId, onFerme }: { concession: Conce
     mutationFn: (u: UtilisateurGere) => supprimer({ data: { concessionId: concession.id, id: u.id } }),
     onSuccess: (resultat, u) => {
       if (!resultat.ok) return void toast.error(resultat.erreur);
-      toast.success(`${u.nomComplet || "L'utilisateur"} a été supprimé`);
+      toast.success(`${u.nomComplet || "L'utilisateur"} a été désactivé`);
       setASupprimer(null);
     },
     onError: (e) => toast.error(messageEchec(e)),
@@ -252,19 +255,19 @@ export function EquipeDialog({ concession, monId, onFerme }: { concession: Conce
                   </span>
                   <span className="block break-all text-sm text-muted-foreground">{u.email || "E-mail inconnu"}</span>
                 </p>
-                {moi ? (
+                {u.actif === false ? <p className="text-muted-foreground">Compte désactivé · historique conservé.</p> : moi ? (
                   <p className="text-sm font-semibold">{LIBELLE_ROLE[u.role]} · votre compte ne se modifie pas ici.</p>
                 ) : aSupprimer === u.id ? (
                   <div className="flex flex-col gap-2">
                     <p className="text-sm font-semibold text-destructive">
-                      Son compte et ses feuilles d'astreinte sont supprimés ; ses interventions restent, avec son nom. Action définitive.
+                      Son accès sera désactivé. Ses messages, interventions, feuilles d’astreinte et stock camion sont conservés.
                     </p>
                     <div className="grid grid-cols-2 gap-2">
                       <button type="button" className="tap tap-outline" disabled={suppression.isPending} onClick={() => setASupprimer(null)}>
                         Annuler
                       </button>
                       <button type="button" className="tap bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={suppression.isPending} onClick={() => suppression.mutate(u)}>
-                        {suppression.isPending ? "Suppression…" : "Supprimer"}
+                        {suppression.isPending ? "Désactivation…" : "Désactiver"}
                       </button>
                     </div>
                   </div>
@@ -288,6 +291,7 @@ export function EquipeDialog({ concession, monId, onFerme }: { concession: Conce
                     </button>
                   </div>
                 )}
+                {!moi && u.actif !== false && <button type="button" className="tap tap-outline" disabled={reset.isPending} onClick={() => reset.mutate(u.id)}>Réinitialiser le mot de passe</button>}
               </li>
             );
           })}

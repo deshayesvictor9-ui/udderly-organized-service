@@ -41,7 +41,7 @@ describe("astreinte cochée d'office à l'ouverture d'une nouvelle intervention"
   it("ne coche pas en semaine entre 8h00 et 17h00", () => {
     expect(astreinteAOuverture(paris("2026-12-21", "08:00"))).toBe(false);
     expect(astreinteAOuverture(paris("2026-12-22", "12:30"))).toBe(false);
-    expect(astreinteAOuverture(paris("2026-12-25", "16:59"))).toBe(false);
+    expect(astreinteAOuverture(paris("2026-12-24", "16:59"))).toBe(false);
   });
 
   it("coche en semaine avant 8h00 et à partir de 17h00", () => {

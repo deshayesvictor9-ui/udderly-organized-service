@@ -1,7 +1,7 @@
 // Règles du relais téléphonique d'astreinte (téléphone Android + MacroDroid) : qui est de garde aujourd'hui,
 // numéro à renvoyer, voyant de la carte « Relais téléphonique ». Rien ici ne touche au réseau ni à la base.
 import { lundiDe, personneDuJour, semaineAstreinte, type Creneau, type Personne, type Surcharge } from "./agenda-regles";
-import { jourSemaine } from "./traite";
+import { ajouterJours, momentParis, jourSemaine } from "./traite";
 
 /** Réponse lue par MacroDroid. `a_definir` vrai : ne rien changer au renvoi en place. */
 export type ReponseRelais = { telephone: string; nom: string; date: string; a_definir: boolean };
@@ -14,6 +14,18 @@ export const TELEPHONE_MAX = 16;
 /** Date du jour à Paris (« 2026-12-26 »), quel que soit le fuseau du serveur. */
 export function jourParis(maintenant: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(maintenant);
+}
+
+/** La nuit appartient à la garde précédente jusqu'à la relève de la concession. */
+export function jourDeGarde(maintenant: Date = new Date(), releve = "08:00"): string {
+  const { date, heure } = momentParis(maintenant);
+  return heure < releve ? ajouterJours(date, -1) : date;
+}
+/** Numéros français normalisés : +33 et 0 sont équivalents. */
+export function memeTelephone(a: string | null | undefined, b: string | null | undefined): boolean {
+  const normaliser = (v: string | null | undefined) => nettoyerTelephone(v ?? "").replace(/^\+33/, "0").replace(/^0033/, "0");
+  const x = normaliser(a), y = normaliser(b);
+  return !!x && x === y;
 }
 
 /** 0 = lundi … 6 = dimanche. */
@@ -91,10 +103,10 @@ export function webhookValide(url: string): boolean {
 }
 
 /** Gris tant qu'aucun téléphone relais n'est réglé ; vert si confirmé depuis moins de 2 heures ; orange sinon. */
-export function voyantRelais(configure: boolean, confirmation: string | null, maintenant: Date = new Date()): VoyantRelais {
+export function voyantRelais(configure: boolean, confirmation: string | null, maintenant: Date = new Date(), confirme?: string | null, attendu?: string | null): VoyantRelais {
   if (!configure) return "attente";
   const quand = confirmation ? new Date(confirmation).getTime() : Number.NaN;
-  return !Number.isNaN(quand) && maintenant.getTime() - quand <= DELAI_CONFIRMATION_MS ? "vert" : "orange";
+  return memeTelephone(confirme, attendu) && !Number.isNaN(quand) && maintenant.getTime() >= quand && maintenant.getTime() - quand <= DELAI_CONFIRMATION_MS ? "vert" : "orange";
 }
 
 /** « confirmé à 08:05 », ou « confirmé le 25/12 à 08:05 » si ce n'est pas aujourd'hui (heure de l'appareil). */

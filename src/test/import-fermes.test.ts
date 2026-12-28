@@ -28,7 +28,7 @@ describe("import des fermes", () => {
       fermes,
     );
     expect(r.reconnues.map((x) => [x.ligne.ligne, x.ferme.id, x.par])).toEqual([[2, "a", "code"], [3, "c", "nom"]]);
-    expect(r.inconnues.map((x) => [x.ligne.ligne, x.raison])).toEqual([[4, "Plusieurs fermes portent ce nom"], [5, null], [6, "Ferme déjà reliée à une ligne précédente"]]);
+    expect(r.inconnues.map((x) => [x.ligne.ligne, x.raison])).toEqual([[4, "Commune obligatoire pour rapprocher sans code client"], [5, "Commune obligatoire pour rapprocher sans code client"], [6, "Commune obligatoire pour rapprocher sans code client"]]);
     expect(r.sansNom.map((x) => x.ligne)).toEqual([7]);
   });
 

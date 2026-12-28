@@ -47,13 +47,13 @@ export function CarteTransfert() {
   if (!etat?.appels) return null;
   const { appels } = etat;
   const modifiable = etat.ecriture && etat.transfertPossible;
-  const voyant = voyantRelais(etat.configure, etat.confirmation);
+  const voyant = voyantRelais(etat.configure, etat.confirmation, new Date(), etat.numero, etat.appels?.personne?.telephone);
   const badge = !etat.configure
     ? "Mode manuel — relais mobile en attente"
     : voyant === "vert"
       ? `Relais synchronisé — ${libelleConfirmation(etat.confirmation)}`
       : etat.confirmation
-        ? `Relais sans confirmation depuis plus de 2 h (${libelleConfirmation(etat.confirmation)})`
+        ? `Alerte : dernier renvoi confirmé vers ${etat.nom || "numéro inconnu"} ${telephoneLisible(etat.numero)} (${libelleConfirmation(etat.confirmation)})`
         : "Relais réglé — en attente de confirmation";
 
   async function choisir(userId: string | null, nom: string) {
@@ -99,7 +99,7 @@ export function CarteTransfert() {
         onClick={() => setChoix(true)}
       >
         <span className="min-w-0">
-          <span className="block text-sm font-semibold text-muted-foreground">Appels actuellement sur :</span>
+          <span className="block text-sm font-semibold text-muted-foreground">{voyant === "vert" ? "Appels confirmés sur :" : "Renvoi demandé vers :"}</span>
           <span className="block truncate font-display text-3xl font-bold leading-tight text-primary-text">{appels.personne ? appels.personne.court : "À définir"}</span>
           <span className="block text-base">
             {appels.personne ? (appels.personne.telephone ? telephoneLisible(appels.personne.telephone) : "Numéro non renseigné") : "Personne n'est désigné pour aujourd'hui."}
@@ -187,15 +187,15 @@ export function CarteRelais() {
 
   if (!etat || etat.etat === "indisponible") return null;
   const configure = etat.etat === "ok" && etat.configure;
-  const voyant = etat.etat === "ok" ? voyantRelais(etat.configure, etat.confirmation) : "attente";
+  const voyant = etat.etat === "ok" ? voyantRelais(etat.configure, etat.confirmation, new Date(), etat.numero, etat.appels?.personne?.telephone) : "attente";
   const message =
     etat.etat === "base-absente"
       ? "Pas encore activé dans la base."
       : !etat.configure
         ? "En attente du téléphone relais — passerelle serveur prête"
-        : etat.confirmation
+        : voyant === "vert"
           ? `Renvoi actif vers ${etat.nom || "le technicien d'astreinte"} — ${libelleConfirmation(etat.confirmation)}`
-          : "Téléphone relais réglé — aucune confirmation reçue pour l'instant";
+          : `Alerte : renvoi attendu vers ${etat.appels?.personne?.court || "non défini"}. Dernier renvoi confirmé : ${etat.nom || "inconnu"} ${telephoneLisible(etat.numero)} — ${libelleConfirmation(etat.confirmation)}`;
 
   return (
     <section aria-label="Relais téléphonique d'astreinte" className={"panel flex flex-col gap-2 p-3 " + (configure ? "" : "bg-muted/50")}>
@@ -207,7 +207,7 @@ export function CarteRelais() {
         <span aria-hidden className={"mt-1.5 size-3 rounded-full " + VOYANT[voyant]} />
         <span className="break-words">
           {message}
-          {voyant === "orange" && etat.etat === "ok" && etat.confirmation && <span className="block text-sm font-normal text-muted-foreground">Pas de confirmation depuis plus de 2 heures.</span>}
+          {voyant === "orange" && etat.etat === "ok" && etat.confirmation && <span className="block text-sm font-normal text-muted-foreground">Numéro différent du technicien attendu, ou confirmation trop ancienne.</span>}
         </span>
       </p>
       {etat.etat === "ok" && (configure ? etat.ecriture : etat.admin) && (
@@ -226,21 +226,22 @@ export function CarteRelais() {
           )}
         </div>
       )}
-      {reglage && <DialogueRelais configure={configure} fermer={() => setReglage(false)} apres={() => void qc.invalidateQueries({ queryKey: cle })} />}
+      {reglage && <DialogueRelais releve={etat.etat === "ok" ? etat.releve : "08:00"} connexion={etat.etat === "ok" ? etat.connexionRelais : null} configure={configure} fermer={() => setReglage(false)} apres={() => void qc.invalidateQueries({ queryKey: cle })} />}
     </section>
   );
 }
 
-function DialogueRelais({ configure, fermer, apres }: { configure: boolean; fermer: () => void; apres: () => void }) {
+function DialogueRelais({ configure, fermer, apres, releve, connexion }: { configure: boolean; fermer: () => void; apres: () => void; releve: string; connexion: { token: string; concessionId: string } | null }) {
   const regler = useServerFn(reglerRelais);
   const [url, setUrl] = useState("");
+  const [heure, setHeure] = useState(releve);
   const [envoi, setEnvoi] = useState(false);
   const valide = webhookValide(url);
 
   async function envoyer(valeur: string | null, succes: string) {
     setEnvoi(true);
     try {
-      const r: ResultatRelais = await regler({ data: { url: valeur } });
+      const r: ResultatRelais = await regler({ data: { url: valeur, releve: heure } });
       if (!r.ok) return void toast.error(r.erreur, { id: "relais" });
       toast.success(succes, { id: "relais" });
       apres();
@@ -266,6 +267,8 @@ function DialogueRelais({ configure, fermer, apres }: { configure: boolean; ferm
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={valider} className="flex flex-col gap-3">
+          <label className="flex flex-col gap-1.5 font-semibold">Heure de relève (Paris)<input type="time" className="field" value={heure} required onChange={e => setHeure(e.target.value)} /></label>
+          {connexion && <div className="rounded-xl border p-3 text-sm"><p>Remplacez les deux adresses MacroDroid par celles de cette concession :</p>{["astreinte-relais", "astreinte-relais-ack"].map(n => <label key={n} className="mt-2 block">{n}<input className="field text-xs" readOnly value={`https://udderly-organized-service.lovable.app/api/public/${n}?concession_id=${connexion.concessionId}&token=${connexion.token}`} /></label>)}</div>}
           <label className="flex flex-col gap-1.5 font-semibold">
             Adresse Webhook MacroDroid
             <input type="url" inputMode="url" autoComplete="off" className="field font-normal" placeholder="https://trigger.macrodroid.com/…" maxLength={500} value={url} onChange={(e) => setUrl(e.target.value)} />

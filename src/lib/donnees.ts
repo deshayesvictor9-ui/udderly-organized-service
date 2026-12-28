@@ -57,11 +57,11 @@ export async function chargerProfil(userId: string): Promise<Profil | null> {
 /** Membres de la concession affichée (le filtre écarte le compte du Super-Admin quand il consulte une concession cliente). */
 export async function chargerEquipe(concessionId: string): Promise<Membre[]> {
   const [profils, roles] = await Promise.all([
-    supabase.from("profiles").select("id, full_name").eq("concession_id", concessionId).order("created_at"),
+    supabase.from("profiles").select("*").eq("concession_id", concessionId).order("created_at"),
     supabase.from("user_roles").select("user_id, role"),
   ]);
   const parId = new Map(verifier(roles).map((r) => [r.user_id, r.role]));
-  return verifier(profils).map((p) => ({ id: p.id, nomComplet: p.full_name, role: parId.get(p.id) ?? "tech" }));
+  return verifier(profils).map((p) => ({ id: p.id, nomComplet: p.full_name, role: parId.get(p.id) ?? "tech", actif: (p as unknown as { actif?: boolean }).actif !== false }));
 }
 
 const PAGE = 1000;
@@ -347,7 +347,11 @@ export async function chargerInfosCatalogue(): Promise<InfosCatalogue> {
   const table = () => (supabase as unknown as { from: (t: string) => { select: (c: string) => { order: (c: string) => { range: (d: number, f: number) => PromiseLike<PageInfos> } } } }).from("parts_catalog");
   const infos = new Map<string, InfosArticle>();
   for (let debut = 0; ; debut += PAGE) {
-    const page = await table().select("id, fournisseur, marque, prix_ht, prix_ttc, stock").order("id").range(debut, debut + PAGE - 1);
+    let page = await (supabase as unknown as { rpc: (n: string, a: { p_debut: number; p_fin: number }) => PromiseLike<PageInfos> }).rpc("infos_catalogue", { p_debut: debut, p_fin: debut + PAGE - 1 });
+    if (page.error?.code === "PGRST202" || page.error?.code === "42883") {
+      const brut = await table().select("id, fournisseur, marque, stock").order("id").range(debut, debut + PAGE - 1);
+      page = { ...brut, data: brut.data?.map(l => ({ ...l, prix_ht: null, prix_ttc: null })) ?? null };
+    }
     if (page.error) {
       if (page.error.code === "42703" || page.error.code === "PGRST204") return { total, infos: null };
       throw new Error(page.error.message);

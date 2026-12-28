@@ -349,7 +349,7 @@ export type PieceCatalogue = {
   anciennesRefs?: string;
 };
 
-export type Membre = { id: string; nomComplet: string; role: Role };
+export type Membre = { id: string; nomComplet: string; role: Role; actif?: boolean };
 
 export type Piece = {
   reference: string;
@@ -756,6 +756,11 @@ export function ciblePiece(p: Pick<Piece, "equipementId">, c: Pick<ContextePiece
   return c.robots[0]?.id ?? null;
 }
 
+/** Une cible décochée perd ses pièces ; aucune réattribution au robot restant. */
+export function piecesDesCibles(pieces: readonly Piece[], robots: readonly string[], autre: boolean): Piece[] {
+  return pieces.filter((p) => p.equipementId === undefined || (p.equipementId === null ? autre : robots.includes(p.equipementId)));
+}
+
 export function etatPiece(p: Piece, c: ContextePieces): EtatPiece {
   const equipementId = ciblePiece(p, c);
   const robot = equipementId ? c.robots.find((r) => r.id === equipementId) : undefined;
@@ -795,8 +800,9 @@ export function grouperPieces(pieces: readonly Pick<Piece, "reference">[], isole
 
 /** Pièces prêtes à enregistrer : lignes sans référence écartées, robot, garantie et pose précédente fixés. */
 export function piecesAEnregistrer(pieces: readonly Piece[], c: ContextePieces): (Piece & { equipementId: string | null; sousGarantie: boolean; garantieAuto: boolean; posePrecedente: string | null })[] {
+  if (pieces.some((p) => !p.reference.trim())) throw new Error("Renseignez la référence de chaque pièce avant de valider l’intervention.");
   return pieces
-    .filter((p) => p.reference.trim())
+    .filter((p) => p.equipementId === undefined || p.equipementId === null || c.robots.some((r) => r.id === p.equipementId))
     .map((p) => {
       const e = etatPiece(p, c);
       const auto = e.posePrecedente !== null && e.sousGarantie;
@@ -1864,7 +1870,19 @@ export function jourSemaine(iso: string): number {
 export const estWeekend = (iso: string): boolean => [0, 6].includes(jourSemaine(iso));
 const NOMS_JOURS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"] as const;
 export const nomJour = (iso: string): string => NOMS_JOURS[jourSemaine(iso)] ?? "";
-const periodeDuJour = (iso: string): PeriodeAstreinte => (estWeekend(iso) ? "weekend" : "semaine_hors_horaires");
+/** Jours fériés légaux nationaux : huit dates fixes et trois dates liées à Pâques. */
+export function estFerie(iso: string): boolean {
+  if (["01-01", "05-01", "05-08", "07-14", "08-15", "11-01", "11-11", "12-25"].includes(iso.slice(5))) return true;
+  const y = Number(iso.slice(0, 4));
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mois = Math.floor((h + l - 7 * m + 114) / 31), jour = (h + l - 7 * m + 114) % 31 + 1;
+  const paques = `${y}-${String(mois).padStart(2, "0")}-${String(jour).padStart(2, "0")}`;
+  return [1, 39, 50].some((n) => ajouterJours(paques, n) === iso);
+}
+const periodeDuJour = (iso: string): PeriodeAstreinte => (estWeekend(iso) || estFerie(iso) ? "weekend" : "semaine_hors_horaires");
 
 /** Semaine du lundi au dimanche qui contient ce jour. */
 export function semaineDe(jour: string): { debut: string; fin: string } {
@@ -1891,7 +1909,7 @@ export function formatDuree(minutes: number): string {
  * avant 08:00 ou après 17:00, une fin après 17:00 ou avant 08:00, ou une fin après minuit.
  */
 export function astreinteDetectee(date: string, debut: string | null | undefined, fin: string | null | undefined): boolean {
-  if (date && estWeekend(date)) return true;
+  if (date && (estWeekend(date) || estFerie(date)) && (minutesDeHeure(debut) !== null || minutesDeHeure(fin) !== null)) return true;
   const d = minutesDeHeure(debut);
   const f = minutesDeHeure(fin);
   if (d !== null && (d < DEBUT_JOURNEE || d >= FIN_JOURNEE)) return true;
@@ -1952,7 +1970,7 @@ export function segmentsAstreinte(date: string, debut: string | null | undefined
   const e = f < d ? f + JOUR_MIN : f;
   let restes: [number, number][] = [[d, e]];
   for (const k of [0, 1]) {
-    if (estWeekend(ajouterJours(date, k))) continue;
+    if (estWeekend(ajouterJours(date, k)) || estFerie(ajouterJours(date, k))) continue;
     const [a, b] = [k * JOUR_MIN + DEBUT_JOURNEE, k * JOUR_MIN + FIN_JOURNEE];
     restes = restes.flatMap(([x, y]): [number, number][] => (y <= a || x >= b ? [[x, y]] : [[x, Math.min(y, a)], [Math.max(x, b), y]]));
   }
@@ -2883,10 +2901,10 @@ export function brouillonEnAttente(equipementId: string, brut: unknown): Brouill
   const b = brut as Record<string, unknown>;
   const rempli = (v: unknown) => typeof v === "string" && v.trim() !== "";
   const pieces = Array.isArray(b["pieces"]) ? b["pieces"] : [];
-  const avecPiece = pieces.some((p) => typeof p === "object" && p !== null && rempli((p as Record<string, unknown>)["reference"]));
+  const avecPiece = pieces.some((p) => typeof p === "object" && p !== null && (rempli((p as Record<string, unknown>)["reference"]) || rempli((p as Record<string, unknown>)["designation"])));
   const nonEnvoye = b["nonEnvoye"] === true;
   const avecPhotos = typeof b["nombrePhotos"] === "number" && b["nombrePhotos"] > 0;
-  if (b["conserve"] !== true && !nonEnvoye && !avecPiece && !avecPhotos && !["probleme", "travaux", "remarques", "aPrevoir"].some((c) => rempli(b[c]))) return null;
+  if (!nonEnvoye && !avecPiece && !avecPhotos && !["probleme", "travaux", "remarques", "aPrevoir", "heures", "minutes", "heureDebut", "heureFin"].some((c) => rempli(b[c]))) return null;
   return { equipementId, date: rempli(b["date"]) ? String(b["date"]) : "", type: b["type"] === "depannage" ? "depannage" : "preventif", nonEnvoye };
 }
 

@@ -45,15 +45,15 @@ export async function lireTarifs(supabase: Client): Promise<[string, number][]> 
   const PAGE = 1000;
   const tarifs: [string, number][] = [];
   for (let debut = 0; debut < 200_000; debut += PAGE) {
-    const page = await supabase.from("parts_catalog").select("part_ref, prix_ht").not("prix_ht", "is", null).order("id").range(debut, debut + PAGE - 1);
+    const page = await (supabase as unknown as SupabaseClient).rpc("infos_catalogue", { p_debut: debut, p_fin: debut + PAGE - 1 });
     if (page.error) {
       // Catalogue sans colonne de prix : toutes les pièces sont « sans tarif », le calcul n'est pas bloqué.
-      if (colonneAbsente(page.error)) return [];
+      if (colonneAbsente(page.error) || page.error.code === "PGRST202" || page.error.code === "42883") return [];
       throw new Error(page.error.message);
     }
-    for (const l of page.data ?? []) {
+    for (const l of (page.data ?? []) as { part_ref: string; prix_ht: number | null }[]) {
       const prix = Number(l.prix_ht);
-      if (l.part_ref && Number.isFinite(prix)) tarifs.push([l.part_ref, prix]);
+      if (l.part_ref && l.prix_ht !== null && Number.isFinite(prix)) tarifs.push([l.part_ref, prix]);
     }
     if ((page.data ?? []).length < PAGE) break;
   }

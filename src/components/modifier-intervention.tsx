@@ -31,6 +31,7 @@ import {
   minutesDeHeure,
   peutModifierIntervention,
   segmentsAstreinte,
+  piecesDesCibles,
   sousGarantie,
   texteCompteRendu,
   VISITES_CYCLE,
@@ -192,6 +193,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
       champ?.focus({ preventScroll: true });
       return;
     }
+    if (s.pieces.some(p => !p.reference.trim())) { toast.error("Renseignez la référence de chaque pièce ou supprimez sa ligne avant l’envoi."); return; }
     setEnvoi(true);
     try {
       // Une photo déjà envoyée lors d'un essai précédent n'est pas renvoyée.
@@ -254,7 +256,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                 coches={s.equipementIds}
                 autre={s.autre}
                 autreLibelle={s.autreLibelle}
-                onChange={({ coches, autre }) => setS((p) => ({ ...p, equipementIds: coches, autre }))}
+                onChange={({ coches, autre }) => setS((p) => ({ ...p, equipementIds: coches, autre, pieces: piecesDesCibles(p.pieces, coches, autre) }))}
                 onLibelle={(libelle) => maj("autreLibelle", libelle)}
                 invalide={invalide("equipement")}
                 disabled={envoi}

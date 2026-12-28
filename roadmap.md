@@ -106,3 +106,16 @@
 - [x] Préparation avec dernière année présélectionnée, suivi et commandes pause/reprise/erreurs ; essai PC/téléphone avec données simulées.
 - [x] Traitement durable autonome sans embeddings séquentiels ; 510 tests et SQL de reprise/déduplication/RLS vérifiés sur base jetable, lecture réelle de 25 pages du PDF 104 Mo en 1,9 s.
 - [ ] (attend le script SQL et la publication) Vérifier un dossier complet en arrière-plan sur le site publié ; pas de cron ni de travail côté navigateur.
+
+## Corrections critiques du 28 décembre
+- [x] Relais : vrai numéro confirmé, relève nocturne configurable, jetons HMAC distincts par concession ; tests du passage minuit et de l’isolation.
+- [x] Rapports rejoués : mise à jour transactionnelle du contenu, horaires et pièces, test sur base jetable ; aucune double déduction du camion.
+- [x] Pièces incomplètes bloquées, pièces retirées avec les robots décochés, onze jours fériés nationaux, brouillons vides ignorés, import strict code ou nom + commune.
+- [x] Désactivation sans suppression d’historique, protection Super-Admin serveur et SQL ; réinitialisation de mot de passe sur connexion, Équipe et Super-Admin.
+- [x] Session locale immédiate, rafraîchissement au retour du réseau et délai Supabase de 10 secondes, sans réduire les délais Gemini.
+- [x] Prix via RPC protégé, suppression catalogue réservée aux gestionnaires, index room_id/date, retrait TRUNCATE et anciens RPC ; script testé sur base jetable.
+- [x] 539 tests Vitest, compilation verte, relecture sans défaut critique/élevé ; parcours mot de passe essayé PC/téléphone avec Supabase simulé.
+- [ ] Activation en base : exécuter corrections-critiques-v3.sql (outil de migration désactivé), puis publier.
+- [ ] MacroDroid : remplacer les deux adresses par celles de la concession dans le réglage du relais ; confirmez l’heure de relève (08:00 provisoire).
+- [ ] Supabase Auth : autoriser /reinitialiser-mot-de-passe sur le site publié et l’aperçu dans Authentication → URL Configuration → Redirect URLs ; envoi et réception d’un vrai e-mail non vérifiés.
+- [ ] Vérifier les parcours connectés réels des interventions, relais et désactivations après application SQL ; essais actuels unitaires et base jetable, pas avec le compte du propriétaire.

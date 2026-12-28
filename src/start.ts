@@ -1,10 +1,12 @@
 import { createStart, createCsrfMiddleware, createMiddleware } from "@tanstack/react-start";
 
+import { installerDelaiSupabase } from "./lib/reseau-borne.server";
 import { renderErrorPage } from "./lib/error-page";
 import { attachSupabaseAuth } from "./lib/supabase-bearer";
 
 const errorMiddleware = createMiddleware().server(async ({ next }) => {
   try {
+    installerDelaiSupabase();
     return await next();
   } catch (error) {
     if (error != null && typeof error === "object" && "statusCode" in error) {

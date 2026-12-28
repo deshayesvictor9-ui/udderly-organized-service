@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { chargerEquipe } from "@/lib/donnees";
-import { ajouterMembre, changerRoleMembre, chargerDroitsValeurEquipe, chargerTelephonesEquipe, definirTelephoneMembre, definirValeurPiecesMembre, retirerMembre } from "@/lib/equipe.functions";
+import { ajouterMembre, changerRoleMembre, chargerDroitsValeurEquipe, chargerTelephonesEquipe, definirTelephoneMembre, definirValeurPiecesMembre, retirerMembre, reinitialiserMotDePasseMembre } from "@/lib/equipe.functions";
 import { nettoyerTelephone, telephoneValide } from "@/lib/relais-regles";
 import { useStore } from "@/lib/store";
 import { LIBELLE_ROLE, type Membre, type Role } from "@/lib/traite";
@@ -62,6 +62,8 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
   const ajouter = useServerFn(ajouterMembre);
   const changerRole = useServerFn(changerRoleMembre);
   const retirer = useServerFn(retirerMembre);
+  const reinitialiser = useServerFn(reinitialiserMotDePasseMembre);
+  const reset = useMutation({ mutationFn: (id: string) => reinitialiser({ data: { id } }), onSuccess: (r) => r.ok ? toast.success("E-mail de réinitialisation envoyé.") : toast.error(r.erreur), onError: () => toast.error("E-mail non envoyé. Réessayez.") });
   const lireTelephones = useServerFn(chargerTelephonesEquipe);
   const ecrireTelephone = useServerFn(definirTelephoneMembre);
   const [nomComplet, setNomComplet] = useState("");
@@ -146,7 +148,7 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
     mutationFn: (m: Membre) => retirer({ data: { id: m.id } }),
     onSuccess: (resultat, m) => {
       if (!resultat.ok) return void toast.error(resultat.erreur);
-      toast.success(`${m.nomComplet || "Le membre"} a été retiré de l'équipe`);
+      toast.success(`${m.nomComplet || "Le membre"} a été désactivé`);
       setARetirer(null);
     },
     onError: (e) => toast.error(messageEchec(e)),
@@ -209,12 +211,13 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
       <ul className="mt-3 flex flex-col gap-3">
         {equipe.data?.map((m) => {
           const moi = m.id === profil.id;
-          const gerable = admin && !moi;
+          const gerable = admin && !moi && m.actif !== false;
           return (
             <li key={m.id} className="panel flex flex-col gap-3 p-4">
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
                 <span className="truncate text-xl font-semibold">
                   {m.nomComplet || "Sans nom"}
+                  {m.actif === false && <span className="font-normal text-muted-foreground"> (désactivé)</span>}
                   {moi && <span className="font-normal text-muted-foreground"> (vous)</span>}
                 </span>
                 {!gerable && (
@@ -248,7 +251,8 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
                   </button>
                 </div>
               )}
-              {admin && m.role === "tech" && droitsValeur && (
+              {gerable && <button type="button" className="tap tap-outline" disabled={reset.isPending} onClick={() => reset.mutate(m.id)}>Réinitialiser le mot de passe</button>}
+              {admin && m.actif !== false && m.role === "tech" && droitsValeur && (
                 <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 border-border bg-background px-3 py-2">
                   <input
                     type="checkbox"
@@ -265,7 +269,7 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
                   </span>
                 </label>
               )}
-              {admin && numeros && <ChampTelephone key={numeros[m.id] ?? ""} membre={m} valeur={numeros[m.id] ?? ""} enregistrer={(t) => enregistrerTelephone(m, t)} />}
+              {admin && m.actif !== false && numeros && <ChampTelephone key={numeros[m.id] ?? ""} membre={m} valeur={numeros[m.id] ?? ""} enregistrer={(t) => enregistrerTelephone(m, t)} />}
             </li>
           );
         })}
@@ -341,7 +345,7 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
           <AlertDialogHeader>
             <AlertDialogTitle className="font-display text-2xl">Retirer {aRetirer?.nomComplet || "ce membre"} de l'équipe ?</AlertDialogTitle>
             <AlertDialogDescription className="text-base">
-              Son compte est supprimé et il ne pourra plus se connecter. Ses interventions restent dans l'historique, avec son nom. Ses feuilles d'astreinte, elles, sont supprimées : téléchargez leurs PDF avant si vous en avez besoin. Cette action est définitive.
+              Son compte sera désactivé et il ne pourra plus accéder à l’application. Ses messages, interventions, feuilles d’astreinte et stock camion sont conservés intégralement.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -356,7 +360,7 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
                 if (aRetirer) retrait.mutate(aRetirer);
               }}
             >
-              {retrait.isPending ? "Retrait…" : "Retirer"}
+              {retrait.isPending ? "Désactivation…" : "Désactiver"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

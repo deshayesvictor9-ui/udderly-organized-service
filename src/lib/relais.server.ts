@@ -5,13 +5,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { BaseAgendaAbsente, lireAgenda, type ContenuAgenda } from "./agenda.server";
-import { destinataireAppels, jetonValide, jourParis, nettoyerTelephone, nomRelais, reponseDuJour, telephoneValide, TELEPHONE_MAX, transfertActif, type ReponseRelais, type Transfert } from "./relais-regles";
+import { destinataireAppels, jetonValide, jourDeGarde, nettoyerTelephone, nomRelais, reponseDuJour, telephoneValide, TELEPHONE_MAX, transfertActif, type ReponseRelais, type Transfert } from "./relais-regles";
 
 // La table et la colonne sont créées par le propriétaire et ne figurent pas dans les types générés.
 const base = supabaseAdmin as unknown as SupabaseClient;
 
 export type EtatRelaisBase = {
   webhook: string | null;
+  releve?: string;
   numero: string | null;
   nom: string | null;
   confirmation: string | null;
@@ -54,15 +55,26 @@ async function ecrire(concessionId: string, valeurs: Partial<LigneRelais & Ligne
   verifier((await base.from("on_call_relay").upsert(ligne, { onConflict: "concession_id" })).error, quoi);
 }
 
+export async function releveDe(concessionId: string): Promise<string> {
+  const r = await base.from("on_call_relay").select("releve_heure").eq("concession_id", concessionId).maybeSingle();
+  if (colonneAbsente(r.error)) return "08:00";
+  verifier(r.error, "heure de relève");
+  return (r.data as { releve_heure: string } | null)?.releve_heure ?? "08:00";
+}
+export async function reglerReleve(concessionId: string, heure: string): Promise<void> {
+  verifier((await base.from("on_call_relay").upsert({ concession_id: concessionId, releve_heure: heure }, { onConflict: "concession_id" })).error, "heure de relève");
+}
+
 export const reglerWebhook = (concessionId: string, url: string | null) => ecrire(concessionId, { macrodroid_webhook_url: url }, "réglage du téléphone relais");
 
 /** Numéros de l'équipe ; `colonne` faux tant que `profiles.telephone` n'existe pas. */
 export async function telephonesDe(concessionId: string): Promise<{ colonne: boolean; telephones: Record<string, string> }> {
-  const lu = await base.from("profiles").select("id, telephone").eq("concession_id", concessionId);
+  let lu: { data: { id: string; telephone: string | null; actif?: boolean }[] | null; error: Erreur } = await base.from("profiles").select("id, telephone, actif").eq("concession_id", concessionId);
+  if (colonneAbsente(lu.error)) lu = await base.from("profiles").select("id, telephone").eq("concession_id", concessionId);
   if (absente(lu.error)) return { colonne: false, telephones: {} };
   verifier(lu.error, "numéros de l'équipe");
   const telephones: Record<string, string> = {};
-  for (const p of (lu.data ?? []) as { id: string; telephone: string | null }[]) if (p.telephone) telephones[p.id] = p.telephone;
+  for (const p of (lu.data ?? []) as { id: string; telephone: string | null; actif?: boolean }[]) if (p.telephone && p.actif !== false) telephones[p.id] = p.telephone;
   return { colonne: true, telephones };
 }
 
@@ -76,7 +88,7 @@ export async function ecrireTelephone(concessionId: string, membreId: string, te
 /** Transfert d'appel manuel pour aujourd'hui (`cible` null : retour au planning automatique). */
 export async function ecrireTransfert(concessionId: string, cible: { userId: string; nom: string } | null, par: string, maintenant: Date = new Date()): Promise<void> {
   const valeurs: LigneTransfert = cible
-    ? { transfert_user_id: cible.userId, transfert_nom: cible.nom, transfert_jour: jourParis(maintenant), transfert_par: par, transfert_le: maintenant.toISOString() }
+    ? { transfert_user_id: cible.userId, transfert_nom: cible.nom, transfert_jour: jourDeGarde(maintenant, await releveDe(concessionId)), transfert_par: par, transfert_le: maintenant.toISOString() }
     : { transfert_user_id: null, transfert_nom: null, transfert_jour: null, transfert_par: par, transfert_le: maintenant.toISOString() };
   await ecrire(concessionId, valeurs, "transfert d'appel");
 }
@@ -103,7 +115,7 @@ async function transfertDe(concessionId: string): Promise<Transfert | null> {
 
 /** Qui a les appels aujourd'hui (heure de Paris) dans cette concession, et à quel numéro renvoyer : le transfert manuel du jour prime sur le planning. */
 export async function astreinteDuJour(concessionId: string, maintenant: Date = new Date()): Promise<ReponseRelais> {
-  const date = jourParis(maintenant);
+  const date = jourDeGarde(maintenant, await releveDe(concessionId));
   const [agenda, transfert, numeros] = await Promise.all([planning(concessionId), transfertDe(concessionId), telephonesDe(concessionId)]);
   return reponseDuJour(date, agenda.creneaux, agenda.surcharges, transfert, numeros.telephones);
 }
@@ -120,7 +132,7 @@ export type AppelsDuJour = {
 
 /** Pour la carte « Transfert d'appel » : qui a les appels, d'où vient ce choix, et les techniciens proposés. */
 export async function appelsDuJour(concessionId: string, relais: EtatRelaisBase, maintenant: Date = new Date()): Promise<AppelsDuJour> {
-  const date = jourParis(maintenant);
+  const date = jourDeGarde(maintenant, await releveDe(concessionId));
   const [agenda, numeros] = await Promise.all([planning(concessionId), telephonesDe(concessionId)]);
   const { personne, manuel } = destinataireAppels(date, agenda.creneaux, agenda.surcharges, relais.transfert);
   const prevu = destinataireAppels(date, agenda.creneaux, agenda.surcharges, null).personne;
@@ -138,7 +150,7 @@ export async function appelsDuJour(concessionId: string, relais: EtatRelaisBase,
  */
 export async function transfererAppels(concessionId: string, userId: string | null, par: string): Promise<"ok" | "inconnu" | "inutile"> {
   if (userId === null) {
-    if (!transfertActif(await transfertDe(concessionId), jourParis())) return "inutile";
+    if (!transfertActif(await transfertDe(concessionId), jourDeGarde(new Date(), await releveDe(concessionId)))) return "inutile";
     await ecrireTransfert(concessionId, null, par);
     return "ok";
   }
@@ -200,43 +212,32 @@ export async function prevenirRelais(concessionId: string): Promise<void> {
 const UUID = z.string().uuid();
 const json = (corps: unknown, status = 200) => Response.json(corps, { status, headers: { "Cache-Control": "no-store" } });
 
-/**
- * Concession visée : celle demandée si elle existe, sinon la seule qui a un téléphone relais réglé, sinon la seule
- * qui a un roulement d'astreinte. null : introuvable ou plusieurs possibles (il faut alors préciser `concession_id`).
- */
-async function choisirConcession(demandee: string | null): Promise<string | null> {
-  if (demandee) {
-    if (!UUID.safeParse(demandee).success) return null;
-    const lu = await supabaseAdmin.from("concessions").select("id").eq("id", demandee).eq("is_active", true).maybeSingle();
-    verifier(lu.error, "concession");
-    return lu.data?.id ?? null;
-  }
-  const uniques = (lignes: { concession_id: string }[] | null) => [...new Set((lignes ?? []).map((l) => l.concession_id))];
-  const relais = await base.from("on_call_relay").select("concession_id").not("macrodroid_webhook_url", "is", null).limit(50);
-  if (!absente(relais.error)) verifier(relais.error, "relais réglés");
-  const avecRelais = relais.error ? [] : uniques(relais.data as { concession_id: string }[] | null);
-  if (avecRelais.length === 1) return avecRelais[0] ?? null;
-  if (avecRelais.length > 1) return null;
-  const roulements = await base.from("on_call_rotation").select("concession_id").limit(1000);
-  verifier(roulements.error, "roulements");
-  const avecRoulement = uniques(roulements.data as { concession_id: string }[] | null);
-  return avecRoulement.length === 1 ? (avecRoulement[0] ?? null) : null;
+/** Jeton privé propre à une concession ; aucune sélection globale ni partage du jeton maître. */
+export async function jetonConcession(concessionId: string): Promise<string> {
+  const secret = process.env["ASTREINTE_RELAY_TOKEN"]?.trim();
+  if (!secret) throw new Error("relais_indisponible");
+  const t = new TextEncoder();
+  const cle = await crypto.subtle.importKey("raw", t.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", cle, t.encode(`astreinte:${concessionId}`)));
+  return Array.from(signature, (v) => v.toString(16).padStart(2, "0")).join("");
 }
-
-function autorise(request: Request, url: URL): boolean {
-  return jetonValide(request.headers.get("x-relay-token") ?? url.searchParams.get("token"), process.env["ASTREINTE_RELAY_TOKEN"]?.trim());
+async function concessionAutorisee(request: Request, url: URL): Promise<string | null> {
+  const id = url.searchParams.get("concession_id");
+  if (!UUID.safeParse(id).success || !id) return null;
+  if (!jetonValide(request.headers.get("x-relay-token") ?? url.searchParams.get("token"), await jetonConcession(id))) return null;
+  const r = await supabaseAdmin.from("concessions").select("id").eq("id", id).eq("is_active", true).maybeSingle();
+  verifier(r.error, "concession");
+  return r.data?.id ?? null;
 }
 
 const REFUS = () => json({ ok: false, erreur: "Jeton invalide." }, 401);
-const CONCESSION = () => json({ ok: false, erreur: "Concession introuvable : précisez concession_id." }, 400);
 
 /** GET /api/astreinte-relais : numéro du technicien d'astreinte aujourd'hui. */
 export async function repondreRelais(request: Request): Promise<Response> {
   const url = new URL(request.url);
-  if (!autorise(request, url)) return REFUS();
   try {
-    const concessionId = await choisirConcession(url.searchParams.get("concession_id"));
-    return concessionId ? json(await astreinteDuJour(concessionId)) : CONCESSION();
+    const concessionId = await concessionAutorisee(request, url);
+    return concessionId ? json(await astreinteDuJour(concessionId)) : REFUS();
   } catch (e) {
     console.error("relais (lecture du jour):", e instanceof Error ? e.message : e);
     return json({ ok: false, erreur: "Planning d'astreinte indisponible." }, 503);
@@ -248,7 +249,9 @@ const confirmation = z.object({ telephone: z.string().max(40).default(""), nom: 
 /** POST /api/astreinte-relais-ack : le téléphone relais confirme le renvoi qu'il vient de régler. */
 export async function confirmerRelais(request: Request): Promise<Response> {
   const url = new URL(request.url);
-  if (!autorise(request, url)) return REFUS();
+  let concessionId: string | null;
+  try { concessionId = await concessionAutorisee(request, url); } catch { return json({ ok: false, erreur: "Relais indisponible." }, 503); }
+  if (!concessionId) return REFUS();
   let lu: z.infer<typeof confirmation>;
   try {
     lu = confirmation.parse(await request.json());
@@ -258,8 +261,6 @@ export async function confirmerRelais(request: Request): Promise<Response> {
   const telephone = nettoyerTelephone(lu.telephone).slice(0, TELEPHONE_MAX);
   if (!telephoneValide(telephone)) return json({ ok: false, erreur: "Numéro de téléphone invalide." }, 400);
   try {
-    const concessionId = await choisirConcession(url.searchParams.get("concession_id") ?? lu.concession_id ?? null);
-    if (!concessionId) return CONCESSION();
     await ecrire(concessionId, { relais_dernier_numero: telephone || null, relais_dernier_nom: lu.nom || null, relais_derniere_confirmation: new Date().toISOString() }, "confirmation");
     return json({ ok: true });
   } catch (e) {

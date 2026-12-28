@@ -1,6 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { MailCheck } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { preparerReseauSession } from "@/lib/session-locale";
+import { bornerAttente } from "@/lib/reseau-borne";
 import { supabase } from "@/integrations/supabase/client";
 
 const DESCRIPTION = "Connectez-vous à Lait's Track ou créez le compte de votre concession.";
@@ -40,12 +42,14 @@ function Auth() {
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState("");
   const [aConfirmer, setAConfirmer] = useState(false);
+  const [resetEnvoye, setResetEnvoye] = useState(false);
 
   // Déjà connecté : on va directement aux fermes.
   useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => {
+    preparerReseauSession();
+    void bornerAttente(supabase.auth.getSession()).then(({ data }) => {
       if (data.session) void navigate({ to: "/", replace: true });
-    });
+    }).catch(() => undefined);
   }, [navigate]);
 
   async function valider(e: FormEvent) {
@@ -130,6 +134,16 @@ function Auth() {
             <p className="mt-1 text-muted-foreground">Vous serez l'admin de la concession et pourrez ensuite ajouter votre équipe.</p>
           )}
 
+          {mode === "connexion" && <button type="button" className="tap tap-outline mt-3 w-full" disabled={enCours} onClick={async () => {
+            if (!email.trim()) { setErreur("Renseignez votre e-mail pour recevoir le lien de réinitialisation."); return; }
+            setEnCours(true); setErreur("");
+            try {
+              const r = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reinitialiser-mot-de-passe` });
+              if (r.error) setErreur(messageErreur(r.error.message)); else setResetEnvoye(true);
+            } catch { setErreur("E-mail non envoyé. Vérifiez le réseau puis réessayez."); }
+            finally { setEnCours(false); }
+          }}>Mot de passe oublié</button>}
+          {resetEnvoye && <p role="status" className="mt-3">Si un compte correspond à cet e-mail, un lien de réinitialisation a été envoyé.</p>}
           <form onSubmit={valider} className="mt-4 flex flex-col gap-4">
             {mode === "inscription" && (
               <>

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { accesAFaire } from "./a-faire.server";
 import { webhookValide } from "./relais-regles";
-import { appelsDuJour, BaseRelaisAbsente, canalRelais, declencherRelais, lireRelais, prevenirRelais, reglerWebhook, signalerTransfert, transfererAppels, type AppelsDuJour } from "./relais.server";
+import { appelsDuJour, BaseRelaisAbsente, canalRelais, declencherRelais, lireRelais, prevenirRelais, reglerWebhook, reglerReleve, releveDe, jetonConcession, signalerTransfert, transfererAppels, type AppelsDuJour } from "./relais.server";
 
 /** L'adresse du téléphone relais n'est jamais renvoyée au navigateur : seulement « réglé » ou non. */
 export type EtatRelais =
@@ -11,6 +11,9 @@ export type EtatRelais =
       etat: "ok";
       configure: boolean;
       nom: string | null;
+      numero: string | null;
+      releve: string;
+      connexionRelais: { token: string; concessionId: string } | null;
       confirmation: string | null;
       ecriture: boolean;
       admin: boolean;
@@ -45,7 +48,7 @@ export const chargerRelais = createServerFn({ method: "GET" })
       admin = acces.admin;
       const relais = await lireRelais(acces.concessionId);
       const [appels, canal] = await Promise.all([appelsDuJour(acces.concessionId, relais).catch(() => null), canalRelais(acces.concessionId).catch(() => "")]);
-      return { etat: "ok", configure: relais.webhook !== null, nom: relais.nom, confirmation: relais.confirmation, ecriture: acces.ecriture, admin, appels, transfertPossible: relais.transfertPossible, moi: context.userId, canal };
+      return { etat: "ok", numero: relais.numero, releve: await releveDe(acces.concessionId), connexionRelais: acces.admin ? { token: await jetonConcession(acces.concessionId), concessionId: acces.concessionId } : null, configure: relais.webhook !== null, nom: relais.nom, confirmation: relais.confirmation, ecriture: acces.ecriture, admin, appels, transfertPossible: relais.transfertPossible, moi: context.userId, canal };
     } catch (e) {
       return e instanceof BaseRelaisAbsente ? { etat: "base-absente", admin } : { etat: "indisponible" };
     }
@@ -54,13 +57,14 @@ export const chargerRelais = createServerFn({ method: "GET" })
 /** Adresse Webhook MacroDroid du téléphone relais (null : la retirer). Administrateurs seulement. */
 export const reglerRelais = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ url: z.string().trim().max(500).nullable() }).parse(d))
+  .inputValidator((d) => z.object({ url: z.string().trim().max(500).nullable(), releve: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).optional() }).parse(d))
   .handler(async ({ data, context }): Promise<ResultatRelais> => {
     try {
       const acces = await accesRelais(context);
       if (!acces?.admin) return { ok: false, erreur: "Seul un administrateur peut régler le téléphone relais." };
       const url = data.url || null;
       if (url && !webhookValide(url)) return { ok: false, erreur: "Collez l'adresse Webhook donnée par MacroDroid (elle commence par https://trigger.macrodroid.com/)." };
+      if (data.releve) await reglerReleve(acces.concessionId, data.releve);
       await reglerWebhook(acces.concessionId, url);
       return { ok: true };
     } catch (e) {

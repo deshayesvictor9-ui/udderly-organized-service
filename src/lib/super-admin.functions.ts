@@ -25,7 +25,7 @@ export type ConcessionGeree = {
   interventions: number;
 };
 export type ListeConcessions = { concessions: ConcessionGeree[]; maConcessionId: string; inspecteeId: string | null };
-export type UtilisateurGere = { id: string; nomComplet: string; email: string; role: Role };
+export type UtilisateurGere = { id: string; nomComplet: string; email: string; role: Role; actif?: boolean };
 
 const ROLES = z.enum(["tech", "secretaire", "admin"]);
 const uuid = z.string().uuid();
@@ -234,7 +234,7 @@ export const listerUtilisateurs = createServerFn({ method: "GET" })
   .inputValidator((d) => z.object({ concessionId: uuid }).parse(d))
   .handler(async ({ data, context }): Promise<UtilisateurGere[]> => {
     const admin = await exigerSuperAdmin(context.supabase);
-    const profils = await admin.from("profiles").select("id, full_name").eq("concession_id", data.concessionId).order("created_at");
+    const profils = await admin.from("profiles").select("*").eq("concession_id", data.concessionId).order("created_at");
     if (profils.error) throw new Error(`Équipe illisible : ${profils.error.message}`);
     const ids = profils.data.map((p) => p.id);
     const roles = ids.length ? await admin.from("user_roles").select("user_id, role").in("user_id", ids) : null;
@@ -243,7 +243,7 @@ export const listerUtilisateurs = createServerFn({ method: "GET" })
     return Promise.all(
       profils.data.map(async (p): Promise<UtilisateurGere> => {
         const auth = await admin.auth.admin.getUserById(p.id);
-        return { id: p.id, nomComplet: p.full_name, email: auth.data.user?.email ?? "", role: parId.get(p.id) ?? "tech" };
+        return { id: p.id, nomComplet: p.full_name, email: auth.data.user?.email ?? "", role: parId.get(p.id) ?? "tech", actif: (p as unknown as { actif?: boolean }).actif !== false };
       }),
     );
   });
@@ -263,6 +263,8 @@ const utilisateur = z.object({ concessionId: uuid, id: uuid });
 /** La cible doit appartenir à la concession indiquée, et ne peut pas être le Super-Admin lui-même. */
 async function refusCible(admin: Client, moi: string, cible: z.infer<typeof utilisateur>): Promise<string | null> {
   if (cible.id === moi) return "Vous ne pouvez pas modifier ni supprimer votre propre compte.";
+  const { compteProtege } = await import("./equipe-securite.server");
+  if (await compteProtege(admin, cible.id)) return "Compte Super-Admin protégé.";
   if ((await concessionDe(admin, cible.id)) !== cible.concessionId) return "Cet utilisateur ne fait pas partie de cette concession.";
   return null;
 }
@@ -285,6 +287,19 @@ export const supprimerUtilisateur = createServerFn({ method: "POST" })
     const admin = await exigerSuperAdmin(context.supabase);
     const refus = await refusCible(admin, context.userId, data);
     if (refus) return { ok: false, erreur: refus };
-    const suppression = await admin.auth.admin.deleteUser(data.id);
-    return suppression.error ? echec("L'utilisateur n'a pas pu être supprimé", suppression.error.message) : { ok: true };
+    const { desactiverCompte } = await import("./equipe-securite.server");
+    return desactiverCompte(admin, data.id, context.userId);
+  });
+
+export const reinitialiserMotDePasseUtilisateur = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => utilisateur.parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const admin = await exigerSuperAdmin(context.supabase);
+    const refus = await refusCible(admin, context.userId, data);
+    if (refus) return { ok: false, erreur: refus };
+    const r = await admin.auth.admin.getUserById(data.id);
+    if (r.error || !r.data.user?.email) return { ok: false, erreur: "E-mail du membre indisponible." };
+    const envoi = await context.supabase.auth.resetPasswordForEmail(r.data.user.email, { redirectTo: "https://udderly-organized-service.lovable.app/reinitialiser-mot-de-passe" });
+    return envoi.error ? { ok: false, erreur: "E-mail non envoyé. Réessayez." } : { ok: true };
   });

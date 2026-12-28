@@ -100,34 +100,21 @@ export type Rapprochement = {
  * ou la ville quand plusieurs fermes portent ce nom. Une ferme n'est jamais attribuée à deux lignes.
  */
 export function rapprocherFermes(lignes: readonly LigneFermes[], fermes: readonly FermeConnue[]): Rapprochement {
-  const parCode = new Map<string, FermeConnue>();
-  const parNom = new Map<string, FermeConnue[]>();
+  const parCode = new Map<string, FermeConnue[]>();
+  const commune = (v: string) => sansAccents(v).replace(/[^a-z0-9]/g, "");
   for (const f of fermes) {
     const code = codeNormalise(f.code_client);
-    if (code && !parCode.has(code)) parCode.set(code, f);
-    const nom = nomFermeNormalise(f.nom);
-    if (nom) parNom.set(nom, [...(parNom.get(nom) ?? []), f]);
+    if (code) parCode.set(code, [...(parCode.get(code) ?? []), f]);
   }
   const prises = new Set<string>();
   const r: Rapprochement = { reconnues: [], inconnues: [], sansNom: [] };
   for (const ligne of lignes) {
     const v = ligne.valeurs;
     const code = codeNormalise(v.code_client);
-    let ferme = code ? parCode.get(code) : undefined;
-    let par: "code" | "nom" = "code";
-    let raison: string | null = null;
-    if (!ferme) {
-      par = "nom";
-      const nom = nomFermeNormalise(v.nom);
-      const candidates = nom ? (parNom.get(nom) ?? []) : [];
-      if (candidates.length === 1) ferme = candidates[0];
-      else if (candidates.length > 1) {
-        const ville = sansAccents(v.ville).replace(/[^a-z0-9]/g, "");
-        const confirmees = candidates.filter((f) => (v.code_postal !== "" && (f.code_postal === v.code_postal || f.adresse.includes(v.code_postal))) || (ville !== "" && sansAccents(f.ville).replace(/[^a-z0-9]/g, "") === ville));
-        if (confirmees.length === 1) ferme = confirmees[0];
-        else raison = "Plusieurs fermes portent ce nom";
-      }
-    }
+    const candidates = code ? (parCode.get(code) ?? []) : fermes.filter((f) => nomFermeNormalise(v.nom) !== "" && nomFermeNormalise(f.nom) === nomFermeNormalise(v.nom) && commune(v.ville) !== "" && commune(f.ville) === commune(v.ville));
+    let ferme = candidates.length === 1 ? candidates[0] : undefined;
+    const par: "code" | "nom" = code ? "code" : "nom";
+    let raison: string | null = candidates.length > 1 ? "Correspondance ambiguë : plusieurs fermes" : code && !ferme ? "Code client introuvable : rapprochement par nom interdit" : !code && v.nom.trim() !== "" && !v.ville.trim() ? "Commune obligatoire pour rapprocher sans code client" : null;
     if (ferme && prises.has(ferme.id)) {
       raison = "Ferme déjà reliée à une ligne précédente";
       ferme = undefined;

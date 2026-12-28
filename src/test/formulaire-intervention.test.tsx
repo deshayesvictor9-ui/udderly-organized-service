@@ -309,11 +309,11 @@ describe("Heures de début et de fin : seulement pour l'astreinte", () => {
 });
 
 describe("Astreinte cochée d'office et heures obligatoires", () => {
-  it("coche la case à l'ouverture un samedi, exige les deux heures, puis enregistre les heures tapées au clavier", async () => {
+  it("ne coche pas sur l'heure de rédaction ; le choix manuel exige les heures tapées au clavier", async () => {
     vi.setSystemTime(new Date("2026-12-26T10:00:00+01:00"));
     const { valider } = await formulairePret();
-    expect(screen.getByRole("switch", { name: "Intervention en astreinte" })).toBeChecked();
-    expect(screen.getByText(/Coché automatiquement/)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Intervention en astreinte" })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("switch", { name: "Intervention en astreinte" }));
 
     completer(valider);
     expect(await screen.findByText(/Renseignez l'heure de début et l'heure de fin de l'astreinte/)).toBeInTheDocument();
@@ -339,17 +339,30 @@ describe("Astreinte cochée d'office et heures obligatoires", () => {
     expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ astreinte: true, heureDebut: "18:30", heureFin: "20:00" });
   });
 
-  it("coche un soir de semaine, et la case décochée à la main enregistre sans heures", async () => {
+  it("ne coche pas un rapport rédigé le soir sans horaires d’astreinte", async () => {
     vi.setSystemTime(new Date("2026-12-22T17:00:00+01:00"));
     const { valider } = await formulairePret();
     const astreinte = screen.getByRole("switch", { name: "Intervention en astreinte" });
-    expect(astreinte).toBeChecked();
-    fireEvent.click(astreinte);
     expect(astreinte).not.toBeChecked();
 
     completer(valider);
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Oui" }));
     await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(1));
     expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ astreinte: false, heureDebut: null, heureFin: null });
+  });
+});
+
+describe("brouillons vides et heure de rédaction", () => {
+  it("ignore un brouillon vide ancien et ne le sauvegarde pas à nouveau", async () => {
+    localStorage.setItem("traitetrack:brouillon:robot-1", JSON.stringify({ date: "2020-01-01", pieces: [], conserve: true }));
+    await formulairePret();
+    expect(screen.getByLabelText("Date")).toHaveValue("2026-12-22");
+    expect(localStorage.getItem("traitetrack:brouillon:robot-1")).toBeNull();
+  });
+  it("reprend 10 h–12 h sans astreinte malgré une rédaction à 18 h 30", async () => {
+    vi.setSystemTime(new Date("2026-12-22T18:30:00+01:00"));
+    localStorage.setItem("traitetrack:brouillon:robot-1", JSON.stringify({ date: "2026-12-22", probleme: "Contrôle de journée", heureDebut: "10:00", heureFin: "12:00", astreinte: true, astreintePrecochee: true }));
+    await formulairePret();
+    expect(screen.getByRole("switch", { name: "Intervention en astreinte" })).not.toBeChecked();
   });
 });

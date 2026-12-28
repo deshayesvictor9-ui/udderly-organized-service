@@ -144,6 +144,7 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
 
   return (
     <>
+      {pieces.some((p) => !p.reference.trim()) && <p role="alert" className="mt-2 text-destructive-text">Référence manquante : complétez chaque pièce ou supprimez sa ligne avant l’envoi.</p>}
       <div className="mt-2 grid grid-cols-2 gap-2">
         <button type="button" className="tap-sm tap-primary" onClick={() => setScan({ ligne: null })}>
           <ScanBarcode className="size-5 shrink-0" aria-hidden />
