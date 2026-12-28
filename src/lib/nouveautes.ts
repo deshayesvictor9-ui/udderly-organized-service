@@ -6,13 +6,14 @@ import type { Role } from "@/lib/traite";
 // nouveautés de cette mise à jour, en phrases courtes pour le terrain.
 // L'annonce automatique montre seulement la dernière ; l'historique se consulte à la demande.
 export const MISE_A_JOUR = {
-  version: "2.9.4",
-  date: "2026-12-25",
+  version: "3.0.0",
+  date: "2026-12-28",
   titre: "mise à jour temps",
   // « Thème : détail » — le thème avant « : » est affiché en gras dans la fenêtre.
   points: [
-    "Dictée vocale : fonctionnelle et rapide comme une fusée.",
-    "Rapport par e-mail : envoi automatique à l’éleveur après validation de l’intervention.",
+    "Assistant IA Dépannage : s’appuie sur la documentation technique et les 6 000 dernières interventions.",
+    "Documentation technique par robot : ajout des documents adaptés directement sur chaque fiche robot.",
+    "Démarrage plus rapide : ouverture allégée de l’application.",
     "Corrections de bugs : plus de fiabilité, sans changer vos habitudes d’utilisation.",
   ],
 } as const;
@@ -24,7 +25,8 @@ export function titreMiseAJour(role: Role): string {
 
 /** Dix mises à jour fonctionnelles, de la plus récente à la plus ancienne (sans inventer de versions historiques). */
 export const HISTORIQUE_MISES_A_JOUR = [
-  { titre: MISE_A_JOUR.titre, resume: "Dictée vocale fonctionnelle et rapide comme une fusée, envoi automatique du rapport à l’éleveur après intervention et corrections de bugs." },
+  { titre: MISE_A_JOUR.titre, resume: "Assistant IA Dépannage (documentation technique et 6 000 dernières interventions), documentation technique par robot, démarrage plus rapide et corrections de bugs." },
+  { titre: "Dictée vocale et rapport par e-mail", resume: "Dictée vocale fonctionnelle et rapide comme une fusée, envoi automatique du rapport à l’éleveur après intervention et corrections de bugs." },
   { titre: "Brouillons et historique des nouveautés", resume: "Choix de garder ou supprimer le brouillon en quittant, et historique des nouveautés." },
   { titre: "Notifications push de la messagerie", resume: "Inscription de l’appareil, notifications en arrière-plan, diagnostic et bouton de test dans Paramètres." },
   { titre: "Modifier un dépannage", resume: "Un crayon pour compléter le texte d’une ligne de la Liste dépannage." },
@@ -33,7 +35,6 @@ export const HISTORIQUE_MISES_A_JOUR = [
   { titre: "Photos dans les chats", resume: "Jusqu’à trois photos compressées par message, avec aperçu et agrandissement." },
   { titre: "Une saisie référence / code-barres", resume: "Un champ commun lors de l’ajout d’une nouvelle pièce depuis une intervention." },
   { titre: "Un seul bouton + sur téléphone", resume: "Le bouton flottant de droite est masqué quand la barre basse propose déjà le +." },
-  { titre: "Nouvelle intervention sans choix préalable du robot", resume: "Le formulaire s’ouvre sur le robot par défaut ; les autres robots se cochent directement dedans." },
 ] as const;
 
 const cle = (userId: string) => `laitsfix:nouveautes:${userId}`;
