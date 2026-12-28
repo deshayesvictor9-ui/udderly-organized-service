@@ -40,7 +40,7 @@ export const corrigerHoraires = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ data, context }) => {
     await exigerEcriture(context.supabase);
-    const intervention = await context.supabase.from("interventions").select("id,tech_id,concession_id,equipement_id,ferme_id,date,duration_minutes").eq("id",data.id).single();
+    const intervention = await context.supabase.from("interventions").select("id,tech_id,concession_id,equipement_id,ferme_id,date,duration_minutes,processed_erp,is_on_call,start_time,end_time").eq("id",data.id).single();
     if (intervention.error) throw new Error("Intervention introuvable.");
     const admin = await context.supabase.rpc("has_role",{ _user_id:context.userId, _role:"admin" });
     if (intervention.data.tech_id !== context.userId && (admin.error || admin.data !== true)) throw new Error("Modification non autorisée.");
@@ -50,8 +50,16 @@ export const corrigerHoraires = createServerFn({ method: "POST" })
     if (resultat.error) throw new Error("Correction des horaires impossible.");
     // Hors robot : la base ne retrouve pas la ferme par l'équipement, les nouvelles lignes reçoivent son nom ici aussi.
     const { equipement_id, ferme_id, concession_id } = intervention.data;
+    // Déjà saisie dans Codial : un changement d'astreinte ou d'horaires la renvoie au secrétariat.
+    const heure = (h: string | null) => (h ?? "").slice(0, 5);
+    const aResaisir = intervention.data.processed_erp && (intervention.data.is_on_call !== data.astreinte || heure(intervention.data.start_time) !== data.debut || heure(intervention.data.end_time) !== data.fin);
+    if (aResaisir) {
+      const { remettreASaisir } = await import("./interventions.server");
+      await remettreASaisir(supabaseAdmin, data.id, concession_id);
+    }
     if (data.astreinte && !equipement_id && ferme_id) {
       const { nommerFermeAstreinte } = await import("./interventions.server");
       await nommerFermeAstreinte(supabaseAdmin, data.id, concession_id, ferme_id);
     }
+    return { aResaisir };
   });

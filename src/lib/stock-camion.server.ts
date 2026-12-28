@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { accesAFaire, type AccesAFaire } from "./a-faire.server";
-import { clePiece, commandesVoulues, planCommandes, posesHorsEmprunt, stockApres, type CommandeCamion, type LigneStock, type PieceSaisie, type PieceSuivie } from "./stock-regles";
+import { clePiece, commandesVoulues, lignesDeLaPiece, mouvementsStock, planCommandes, posesHorsEmprunt, stockApres, type CommandeCamion, type LigneStock, type PieceSaisie, type PieceSuivie } from "./stock-regles";
 import { normaliserReference } from "./traite";
 
 type Client = SupabaseClient<Database>;
@@ -71,13 +71,15 @@ async function idsCatalogue(concessionId: string, references: string[]): Promise
  * `creer` : ajoute la référence si elle n'est pas encore dans le camion (jamais pour une sortie).
  */
 async function bougerStock(concessionId: string, userId: string, piece: Piece, delta: number, creer: boolean): Promise<void> {
+  let reste = delta;
   for (let essai = 0; essai < ESSAIS; essai++) {
-    const lue = verifier(await supabaseAdmin.from("technician_van_stock").select("id, quantity").eq("user_id", userId).eq("part_key", piece.cle).maybeSingle(), "camion lu");
-    if (!lue) {
-      if (!creer || delta <= 0) return;
+    const camion = verifier(await supabaseAdmin.from("technician_van_stock").select("id, quantity, part_key, part_reference, part_id").eq("user_id", userId).eq("concession_id", concessionId).order("id").limit(2000), "camion lu");
+    const lignes = lignesDeLaPiece(camion, piece);
+    if (lignes.length === 0) {
+      if (!creer || reste <= 0) return;
       const cree = await supabaseAdmin
         .from("technician_van_stock")
-        .insert({ concession_id: concessionId, user_id: userId, part_id: piece.partId, part_reference: piece.reference || null, part_name: piece.designation || piece.reference, part_key: piece.cle, quantity: delta })
+        .insert({ concession_id: concessionId, user_id: userId, part_id: piece.partId, part_reference: piece.reference || null, part_name: piece.designation || piece.reference, part_key: piece.cle, quantity: reste })
         .select("id")
         .maybeSingle();
       if (!cree.error) return;
@@ -85,10 +87,17 @@ async function bougerStock(concessionId: string, userId: string, piece: Piece, d
       if (cree.error.code !== "23505") verifier(cree, "camion ajouté");
       continue;
     }
-    const apres = stockApres(lue.quantity, delta);
-    if (apres === lue.quantity) return;
-    const maj = verifier(await supabaseAdmin.from("technician_van_stock").update({ quantity: apres, updated_at: maintenant() }).eq("id", lue.id).eq("quantity", lue.quantity).select("id").maybeSingle(), "camion modifié");
-    if (maj) return;
+    let refuse = false;
+    for (const m of mouvementsStock(lignes, reste)) {
+      const maj = verifier(await supabaseAdmin.from("technician_van_stock").update({ quantity: m.apres, updated_at: maintenant() }).eq("id", m.id).eq("quantity", m.avant).select("id").maybeSingle(), "camion modifié");
+      if (!maj) {
+        refuse = true;
+        break;
+      }
+      // Ce qui est déjà passé n'est jamais rejoué.
+      reste -= m.apres - m.avant;
+    }
+    if (!refuse || reste === 0) return;
   }
   throw new Error("stock_camion_indisponible");
 }
@@ -182,11 +191,11 @@ export async function suivreIntervention(supabase: Client, userId: string, inter
     const [acces, lue] = await Promise.all([accesAFaire(supabase), supabase.from("interventions").select("id, tech_id, concession_id, ferme_id, equipement_id").eq("id", interventionId).maybeSingle()]);
     if (!acces?.ecriture || lue.error || !lue.data || lue.data.tech_id !== userId || lue.data.concession_id !== acces.concessionId) return false;
     const concessionId = acces.concessionId;
-    const existantes = verifier(await supabaseAdmin.from("technician_pending_orders").select("id, part_key, quantity, status").eq("intervention_id", interventionId).eq("user_id", userId).eq("concession_id", concessionId), "lignes de l'intervention");
+    const existantes = verifier(await supabaseAdmin.from("technician_pending_orders").select("id, part_key, part_reference, quantity, status").eq("intervention_id", interventionId).eq("user_id", userId).eq("concession_id", concessionId), "lignes de l'intervention");
     if (existantes.length === 0 && saisie.pieces.length === 0) return true;
     const idCatalogue = await idsCatalogue(concessionId, saisie.pieces.map((p) => p.reference));
     const plan = planCommandes(
-      existantes.map((e) => ({ id: e.id, cle: e.part_key, quantite: e.quantity, recue: e.status === "received" })),
+      existantes.map((e) => ({ id: e.id, cle: e.part_key, reference: e.part_reference, quantite: e.quantity, recue: e.status === "received" })),
       commandesVoulues(saisie.pieces, idCatalogue),
     );
     if (plan.ajouter.length > 0) {

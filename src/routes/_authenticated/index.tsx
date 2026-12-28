@@ -32,8 +32,8 @@ export const Route = createFileRoute("/_authenticated/")({
 });
 
 function Accueil() {
-  const { fermes, equipements, interventions, interventionsEnChargement, interventionsEnErreur, debutHistorique } = useStore();
-  const dernieresDates = useMemo(() => dernieresDatesParFerme(interventions, equipements), [interventions, equipements]);
+  const { fermes, equipements, tousEquipements, interventions, interventionsEnChargement, interventionsEnErreur, debutHistorique } = useStore();
+  const dernieresDates = useMemo(() => dernieresDatesParFerme(interventions, tousEquipements), [interventions, tousEquipements]);
   const [recherche, setRecherche] = useState("");
   const [ajout, setAjout] = useState(false);
   const navigate = useNavigate();

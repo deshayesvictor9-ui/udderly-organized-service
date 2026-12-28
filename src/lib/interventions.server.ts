@@ -123,3 +123,13 @@ export async function poserDetailsPieces(supabase: Client, userId: string, data:
   }
   return { ok: true };
 }
+
+/** Rapport déjà saisi dans Codial puis modifié : « À saisir » de nouveau, avec la marque « Modifié après saisie » si la base l'a. */
+export async function remettreASaisir(admin: SupabaseClient<Database>, id: string, concessionId: string): Promise<void> {
+  const cible = () => admin.from("interventions");
+  const marque = await cible().update({ processed_erp: false, modified_after_erp: true } as never).eq("id", id).eq("concession_id", concessionId);
+  if (marque.error) {
+    const simple = await cible().update({ processed_erp: false }).eq("id", id).eq("concession_id", concessionId);
+    if (simple.error) console.error("remettreASaisir:", simple.error.message);
+  }
+}

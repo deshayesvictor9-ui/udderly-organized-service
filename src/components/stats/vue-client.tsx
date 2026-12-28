@@ -87,7 +87,7 @@ export function ChoixFerme({ fermeId, onFerme }: { fermeId: string | null; onFer
 }
 
 export function VueClient({ contexte, fermeId, onFerme }: { contexte: ContexteStats; fermeId: string | null; onFerme: (id: string | null) => void }) {
-  const { fermes, equipements, concession, logoUrl } = useStore();
+  const { fermes, equipements, tousEquipements, concession, logoUrl } = useStore();
   const { bornes, precedente, situees, situeesPrecedentes, moyennes, jour, archives } = contexte;
   const ferme = fermes.find((f) => f.id === fermeId) ?? null;
   const [tri, setTri] = useState<TriPieces>("quantite");
@@ -165,7 +165,7 @@ export function VueClient({ contexte, fermeId, onFerme }: { contexte: ContexteSt
         <BoutonCsv nom={`pieces-${nomFichier}.csv`} contenu={() => csvPieces(trierPieces(pieces, "quantite"))}>
           Exporter CSV — pièces
         </BoutonCsv>
-        <BoutonCsv nom={`interventions-${nomFichier}.csv`} contenu={() => csvInterventions(liste, equipements)}>
+        <BoutonCsv nom={`interventions-${nomFichier}.csv`} contenu={() => csvInterventions(liste, tousEquipements)}>
           Exporter CSV — interventions
         </BoutonCsv>
       </div>

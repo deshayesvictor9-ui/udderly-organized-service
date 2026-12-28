@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { FormulaireIntervention } from "@/components/formulaire-intervention";
 import { Introuvable } from "@/components/page";
+import { listerBrouillons } from "@/lib/brouillon";
 import { useStore } from "@/lib/store";
+import { estSupprime } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId_/intervention")({
   head: () => ({
@@ -20,9 +23,11 @@ export const Route = createFileRoute("/_authenticated/equipements/$equipementId_
 
 function NouvelleIntervention() {
   const { equipementId } = Route.useParams();
-  const { equipements } = useStore();
-  const eq = equipements.find((e) => e.id === equipementId);
-  if (!eq) return <Introuvable quoi="Équipement" />;
+  const { tousEquipements } = useStore();
+  const eq = tousEquipements.find((e) => e.id === equipementId);
+  // Robot supprimé : seul un brouillon commencé avant la suppression reste ouvrable.
+  const [aBrouillon] = useState(() => listerBrouillons().some((b) => b.equipementId === equipementId));
+  if (!eq || (estSupprime(eq) && !aBrouillon)) return <Introuvable quoi="Équipement" />;
   // Une clé par robot : changer d'équipement repart du brouillon de ce robot.
   return <FormulaireIntervention key={equipementId} fermeId={eq.fermeId} equipementId={equipementId} />;
 }

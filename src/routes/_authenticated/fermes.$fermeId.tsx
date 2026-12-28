@@ -40,7 +40,7 @@ const FAB =
 
 function FicheFerme() {
   const { fermeId } = Route.useParams();
-  const { fermes, equipements, concession, docs, docsCharges, catalogue, profil } = useStore({ catalogue: true });
+  const { fermes, equipements, tousEquipements, concession, docs, docsCharges, catalogue, profil } = useStore({ catalogue: true });
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
   const regle = { min: concession.alerteMin, jours: concession.alerteJours };
   const [ajout, setAjout] = useState(false);
@@ -55,7 +55,7 @@ function FicheFerme() {
   const navigate = useNavigate();
 
   // Historique complet de la ferme (archives de plus de 12 mois comprises), pour ouvrir le détail d'une ancienne intervention.
-  const historique = useHistoriqueDe(equipements.filter((e) => e.fermeId === fermeId).map((e) => e.id), true, fermeId);
+  const historique = useHistoriqueDe(tousEquipements.filter((e) => e.fermeId === fermeId).map((e) => e.id), true, fermeId);
   const ferme = fermes.find((f) => f.id === fermeId);
   if (!ferme) return <Introuvable quoi="Ferme" />;
   const eqs = equipements.filter((e) => e.fermeId === ferme.id);
@@ -221,7 +221,7 @@ function FicheFerme() {
       </ul>
       {eqs.length === 0 && <p className="panel mt-3 p-6 text-center text-lg">Aucun équipement. Ajoutez-en un depuis « Gérer », en haut de la fiche.</p>}
 
-      <HistoriqueFerme fermeId={ferme.id} equipements={eqs} onOuvrir={setDetail} />
+      <HistoriqueFerme fermeId={ferme.id} equipements={tousEquipements.filter((e) => e.fermeId === ferme.id)} onOuvrir={setDetail} />
       <DetailIntervention interventionId={detail} parmi={historique.interventions} onFermer={() => setDetail(null)} />
 
       {/* Ajout rapide d'intervention, directement sur le premier robot (les autres se cochent dans le formulaire) : jamais pendant la consultation d'une concession cliente. */}

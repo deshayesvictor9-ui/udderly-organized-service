@@ -8,7 +8,7 @@ import { AUTRE_EQUIPEMENT, formatDate, LIBELLE_TYPE, type BrouillonEnAttente } f
 
 /** Rapports restés sur cet appareil pour des équipements de la concession affichée ; relus au retour du réseau ou de l'écran. */
 function useBrouillonsEnAttente(): BrouillonEnAttente[] {
-  const { equipements, fermes } = useStore();
+  const { tousEquipements, fermes } = useStore();
   const [brouillons, setBrouillons] = useState<BrouillonEnAttente[]>([]);
   useEffect(() => {
     const relire = () => setBrouillons(listerBrouillons());
@@ -21,7 +21,7 @@ function useBrouillonsEnAttente(): BrouillonEnAttente[] {
       document.removeEventListener("visibilitychange", relire);
     };
   }, []);
-  return brouillons.filter((b) => cibleConnue(b.equipementId, equipements, fermes));
+  return brouillons.filter((b) => cibleConnue(b.equipementId, tousEquipements, fermes));
 }
 
 /** La cible d'un brouillon (équipement, ou ferme pour « Autre (hors robot) ») existe-t-elle dans la concession affichée ? */
@@ -32,7 +32,7 @@ function cibleConnue(cible: string, equipements: readonly { id: string }[], ferm
 
 /** Accueil : rappelle les rapports saisis mais jamais envoyés (zone blanche), avec un accès direct pour les envoyer. */
 export function BandeauBrouillons() {
-  const { equipements, fermes, profil } = useStore();
+  const { tousEquipements, fermes, profil } = useStore();
   const brouillons = useBrouillonsEnAttente();
   if (brouillons.length === 0 || profil.inspection) return null;
   const n = brouillons.length;
@@ -46,7 +46,7 @@ export function BandeauBrouillons() {
       <ul className="mt-3 flex flex-col gap-2">
         {brouillons.map((b) => {
           const horsRobot = fermeDeCible(b.equipementId);
-          const eq = horsRobot ? undefined : equipements.find((e) => e.id === b.equipementId);
+          const eq = horsRobot ? undefined : tousEquipements.find((e) => e.id === b.equipementId);
           const ferme = fermes.find((f) => f.id === (horsRobot ?? eq?.fermeId));
           return (
             <li key={b.equipementId}>
@@ -80,13 +80,13 @@ export function BandeauBrouillons() {
 
 /** Sur tous les écrans : dès que le réseau revient, propose d'envoyer les rapports restés sur l'appareil. */
 export function AlerteRetourReseau() {
-  const { equipements, fermes, profil } = useStore();
+  const { tousEquipements, fermes, profil } = useStore();
   const navigate = useNavigate();
   const inspection = profil.inspection;
   useEffect(() => {
     if (inspection) return;
     const prevenir = () => {
-      const attente = listerBrouillons().filter((b) => cibleConnue(b.equipementId, equipements, fermes));
+      const attente = listerBrouillons().filter((b) => cibleConnue(b.equipementId, tousEquipements, fermes));
       const premier = attente[0];
       if (!premier) return;
       toast.info(`Réseau revenu : ${attente.length} rapport${attente.length > 1 ? "s" : ""} en attente sur cet appareil.`, {
@@ -104,6 +104,6 @@ export function AlerteRetourReseau() {
     };
     window.addEventListener("online", prevenir);
     return () => window.removeEventListener("online", prevenir);
-  }, [equipements, fermes, inspection, navigate]);
+  }, [tousEquipements, fermes, inspection, navigate]);
   return null;
 }

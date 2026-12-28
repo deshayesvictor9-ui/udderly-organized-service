@@ -24,25 +24,41 @@ type Props = {
 };
 
 /** Ajout ou modification d'une pièce du catalogue (code-barres, référence, désignation). */
-export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, nouvelle, onEnregistree, onHorsLigne }: Props) {
-  const { enregistrerPieceCatalogue } = useStore();
+export function PieceCatalogueDialog({ open, onOpenChange, piece: pieceDonnee, codeInconnu, nouvelle, onEnregistree, onHorsLigne }: Props) {
+  const { enregistrerPieceCatalogue, chercherDoublonPiece } = useStore();
+  // Doublon trouvé à l'ajout, et fiche existante ouverte à la demande.
+  const [doublon, setDoublon] = useState<PieceCatalogue | null>(null);
+  const [ouverte, setOuverte] = useState<PieceCatalogue | undefined>(undefined);
+  const piece = pieceDonnee ?? ouverte;
   const [codeBarres, setCodeBarres] = useState("");
   const [reference, setReference] = useState("");
   const [designation, setDesignation] = useState("");
   const [anciennes, setAnciennes] = useState("");
   const [scan, setScan] = useState(false);
   const [enCours, setEnCours] = useState(false);
-  const inconnu = codeInconnu !== undefined;
+  const inconnu = codeInconnu !== undefined && !ouverte;
   const saisieUnique = !piece && (inconnu || nouvelle !== undefined);
 
   useEffect(() => {
     if (!open) return;
-    setCodeBarres(piece?.codeBarres ?? codeInconnu ?? "");
-    setReference(piece?.reference ?? nouvelle?.reference ?? codeInconnu ?? "");
-    setDesignation(piece?.designation ?? nouvelle?.designation ?? "");
-    setAnciennes(piece?.anciennesRefs ?? "");
+    setCodeBarres(pieceDonnee?.codeBarres ?? codeInconnu ?? "");
+    setReference(pieceDonnee?.reference ?? nouvelle?.reference ?? codeInconnu ?? "");
+    setDesignation(pieceDonnee?.designation ?? nouvelle?.designation ?? "");
+    setAnciennes(pieceDonnee?.anciennesRefs ?? "");
     setScan(false);
-  }, [open, piece, codeInconnu, nouvelle]);
+    setDoublon(null);
+    setOuverte(undefined);
+  }, [open, pieceDonnee, codeInconnu, nouvelle]);
+
+  function ouvrirFiche(p: PieceCatalogue) {
+    setOuverte(p);
+    setCodeBarres(p.codeBarres);
+    setReference(p.reference);
+    setDesignation(p.designation);
+    setAnciennes(p.anciennesRefs ?? "");
+    setDoublon(null);
+    setScan(false);
+  }
 
   async function valider(e: FormEvent) {
     e.preventDefault();
@@ -50,6 +66,13 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, n
     if (!saisie.codeBarres || !saisie.reference) return;
     setEnCours(true);
     try {
+      if (!piece) {
+        const existante = await chercherDoublonPiece(saisie.reference, saisie.codeBarres);
+        if (existante) {
+          setDoublon(existante);
+          return;
+        }
+      }
       await enregistrerPieceCatalogue({ ...(piece ? { id: piece.id } : {}), ...saisie });
       toast.success(piece ? "Pièce modifiée" : `${saisie.reference} ajoutée au catalogue`);
       onOpenChange(false);
@@ -74,10 +97,12 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, n
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">
-            {inconnu ? "Code-barres inconnu — Ajouter au catalogue" : nouvelle ? "Créer une nouvelle pièce" : piece ? "Modifier la pièce" : "Ajouter une pièce"}
+            {ouverte ? "Modifier la pièce" : inconnu ? "Code-barres inconnu — Ajouter au catalogue" : nouvelle ? "Créer une nouvelle pièce" : piece ? "Modifier la pièce" : "Ajouter une pièce"}
           </DialogTitle>
           <DialogDescription className="text-base">
-            {inconnu
+            {ouverte
+              ? "Fiche déjà au catalogue : ne changez son nom que si c'est voulu."
+              : inconnu
               ? "La référence est pré-remplie avec le code scanné. Ajoutez la désignation : la pièce sera reconnue au prochain scan."
               : nouvelle
                 ? "Une seule saisie pour la référence et le code-barres. La pièce est ajoutée au catalogue et à l'intervention."
@@ -133,7 +158,10 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, n
               id="catalogue-reference"
               className="field font-mono font-normal"
               value={reference}
-              onChange={(e) => setReference(e.target.value)}
+              onChange={(e) => {
+                setReference(e.target.value);
+                setDoublon(null);
+              }}
               maxLength={200}
               autoComplete="off"
               required
@@ -163,8 +191,32 @@ export function PieceCatalogueDialog({ open, onOpenChange, piece, codeInconnu, n
             />
             <span className="text-sm font-normal text-muted-foreground">Séparées par des virgules. Une ancienne référence saisie en intervention sera signalée et comptée avec la nouvelle.</span>
           </label>
+          {doublon && (
+            <div role="alert" className="flex flex-col gap-2 rounded-xl border-2 border-destructive p-3">
+              <p className="font-semibold text-destructive-text">Cette référence existe déjà au catalogue :</p>
+              <p className="break-words">
+                <span className="font-semibold">{doublon.designation || "Sans désignation"}</span> · réf. <span className="font-mono">{doublon.reference}</span>
+              </p>
+              <p className="text-sm text-muted-foreground">Rien n'a été modifié.</p>
+              {(nouvelle || codeInconnu !== undefined) && onEnregistree && (
+                <button
+                  type="button"
+                  className="tap tap-primary w-full"
+                  onClick={() => {
+                    onOpenChange(false);
+                    onEnregistree(doublon);
+                  }}
+                >
+                  Utiliser cette pièce
+                </button>
+              )}
+              <button type="button" className="tap tap-outline w-full" onClick={() => ouvrirFiche(doublon)}>
+                Ouvrir la fiche existante
+              </button>
+            </div>
+          )}
           <button type="submit" className="tap tap-action w-full" disabled={enCours}>
-            {enCours ? "Enregistrement…" : inconnu || nouvelle ? "Ajouter au catalogue et à l'intervention" : piece ? "Enregistrer" : "Ajouter"}
+            {enCours ? "Enregistrement…" : ouverte ? "Enregistrer" : inconnu || nouvelle ? "Ajouter au catalogue et à l'intervention" : piece ? "Enregistrer" : "Ajouter"}
           </button>
         </form>
       </DialogContent>

@@ -9,13 +9,13 @@ import { aujourdhui, donneesBilan, type Ferme } from "@/lib/traite";
 
 /** Bouton "Bilan annuel PDF" de la fiche ferme : choix de l'année, puis document client (sans notes entre techs). */
 export function BilanAnnuel({ ferme }: { ferme: Ferme }) {
-  const { concession, equipements, logoUrl } = useStore();
+  const { concession, tousEquipements, logoUrl } = useStore();
   const courante = Number(aujourdhui().slice(0, 4));
   const [ouvert, setOuvert] = useState(false);
   const [annee, setAnnee] = useState(courante);
   const [enCours, setEnCours] = useState(false);
 
-  const ids = new Set(equipements.filter((e) => e.fermeId === ferme.id).map((e) => e.id));
+  const ids = new Set(tousEquipements.filter((e) => e.fermeId === ferme.id).map((e) => e.id));
   // Toutes les années de la ferme, archives de plus de 12 mois comprises.
   // Si elles n'ont pas pu être lues, aucun PDF n'est produit : un bilan sans ses archives serait faux.
   const { interventions, chargement, erreur } = useHistoriqueDe([...ids], true, ferme.id);
@@ -28,7 +28,7 @@ export function BilanAnnuel({ ferme }: { ferme: Ferme }) {
     setEnCours(true);
     try {
       const { genererBilanPdf, nomFichierBilan } = await import("@/lib/bilan-pdf");
-      const d = { ...donneesBilan(concession, ferme, equipements, interventions, annee, aujourdhui()), ...(logoUrl ? { logo: logoUrl } : {}) };
+      const d = { ...donneesBilan(concession, ferme, tousEquipements, interventions, annee, aujourdhui()), ...(logoUrl ? { logo: logoUrl } : {}) };
       await remettreFichier(genererBilanPdf(d), nomFichierBilan(d));
       setOuvert(false);
     } catch {

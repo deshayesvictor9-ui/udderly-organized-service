@@ -1,9 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { recalculerPreventifFerme } from "./preventifs.server";
 import { droitsDe, nettoyerControles, photosDesEquipements, retirerPhotos } from "./suppressions.server";
+import { robotsDe } from "./traite";
 
-export type ResultatSuppression = { ok: true } | { ok: false; erreur: string };
+export type ResultatSuppression = { ok: true; /** L'échéance préventive de la ferme n'a pas pu être recalculée. */ echeanceNonRecalculee?: boolean } | { ok: false; erreur: string };
 const ECHEC = "La suppression a échoué. Réessayez.";
 
 /** Suppression d'une intervention (pièces comprises), réservée à l'Admin et au Super-Admin. */
@@ -14,7 +16,7 @@ export const supprimerIntervention = createServerFn({ method: "POST" })
     const droits = await droitsDe(context.supabase, context.userId);
     if (!droits.intervention) return { ok: false, erreur: "Seuls les admins peuvent supprimer une intervention." };
     // Lecture avec les droits de l'appelant : une intervention d'une autre concession est invisible.
-    const cible = await context.supabase.from("interventions").select("id, concession_id, photo_urls").eq("id", data.id).maybeSingle();
+    const cible = await context.supabase.from("interventions").select("id, concession_id, photo_urls, date, type, preventive_visit_number, equipement_id, equipement_ids, ferme_id").eq("id", data.id).maybeSingle();
     if (cible.error || !cible.data) return { ok: false, erreur: "Intervention introuvable dans votre concession." };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -24,7 +26,19 @@ export const supprimerIntervention = createServerFn({ method: "POST" })
       return { ok: false, erreur: ECHEC };
     }
     await retirerPhotos(supabaseAdmin, cible.data.photo_urls ?? [], cible.data.concession_id);
-    return { ok: true };
+
+    // Préventif supprimé : l'échéance de la ferme repart du dernier préventif encore en base.
+    const avant = cible.data;
+    if (avant.type !== "preventif") return { ok: true };
+    const fermeId = avant.ferme_id ?? (avant.equipement_id ? ((await context.supabase.from("equipements").select("ferme_id").eq("id", avant.equipement_id).maybeSingle()).data?.ferme_id ?? null) : null);
+    if (!fermeId) return { ok: true };
+    const recalcule = await recalculerPreventifFerme(context.supabase, {
+      fermeId,
+      robots: robotsDe({ equipementId: avant.equipement_id, equipementIds: avant.equipement_ids ?? [] }),
+      avant: { type: "preventif", date: avant.date, kit: avant.preventive_visit_number },
+      apres: null,
+    }).catch(() => false);
+    return recalcule ? { ok: true } : { ok: true, echeanceNonRecalculee: true };
   });
 
 /**

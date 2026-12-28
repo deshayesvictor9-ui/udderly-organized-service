@@ -45,7 +45,7 @@ const TYPES = [
 ] as const;
 
 function Chronologie() {
-  const { interventions, interventionsEnChargement, interventionsEnErreur, equipements, fermes } = useStore();
+  const { interventions, interventionsEnChargement, interventionsEnErreur, tousEquipements, fermes } = useStore();
   const s = Route.useSearch();
   const navigate = Route.useNavigate();
   const [visibles, setVisibles] = useState(PAS);
@@ -79,7 +79,7 @@ function Chronologie() {
   };
 
   // La ferme se retrouve par l'équipement : intervention -> équipement -> ferme.
-  const eqParId = new Map(equipements.map((e) => [e.id, e]));
+  const eqParId = new Map(tousEquipements.map((e) => [e.id, e]));
   const fermeParId = new Map(fermes.map((x) => [x.id, x]));
   const toutes: LigneSecretariat[] = trierParDateDesc(interventions).map((i) => {
     // Hors robot : la ferme est portée par l'intervention elle-même.

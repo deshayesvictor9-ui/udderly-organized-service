@@ -32,7 +32,7 @@ export function useAgenda() {
     [qc, cle],
   );
 
-  const definir = useCallback((reference: string, creneaux: Personne[][]) => executer(() => roulementServeur({ data: { reference, creneaux } })), [executer, roulementServeur]);
+  const definir = useCallback((reference: string, creneaux: Personne[][], aPartirDe: string | null = null) => executer(() => roulementServeur({ data: { reference, creneaux, aPartirDe } })), [executer, roulementServeur]);
   const remplacer = useCallback((semaine: string, techs: Personne[] | null) => executer(() => remplacerServeur({ data: { semaine, techs } })), [executer, remplacerServeur]);
   const attribuer = useCallback(
     (semaine: string, jour: number, garde: Garde) =>

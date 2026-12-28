@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { Section, TABLE, TD, TH, VIDE, type ContexteStats } from "@/components/stats/commun";
 import { eurosHt, mentionSansTarif, tarifsParReference, totalValeur, valeurPiecesParRobot, type ValeurRobot } from "@/lib/stats";
 import { useStore } from "@/lib/store";
-import { formatDateCourte, voitValeurPieces } from "@/lib/traite";
+import { estSupprime, formatDateCourte, voitValeurPieces } from "@/lib/traite";
 import { chargerTarifsPieces } from "@/lib/valeur-pieces.functions";
 
 const TOP = 20;
@@ -48,14 +48,14 @@ function Montant({ ligne }: { ligne: Pick<ValeurRobot, "valeur" | "sansTarif"> }
 
 /** Vue parc : tous les robots de la concession, du plus coûteux en pièces au moins coûteux. */
 export function ValeurPiecesParc({ contexte, onFerme }: { contexte: ContexteStats; onFerme: (id: string) => void }) {
-  const { fermes, equipements } = useStore();
+  const { fermes, tousEquipements } = useStore();
   const { tarifs, etat } = useTarifs();
   const [tout, setTout] = useState(false);
   const lignes = useMemo(() => (tarifs ? valeurPiecesParRobot(contexte.situees, tarifs) : []), [contexte.situees, tarifs]);
   if (etat === "refuse") return null;
   const total = totalValeur(lignes);
   const nomFerme = new Map(fermes.map((f) => [f.id, f.nom]));
-  const nomRobot = new Map(equipements.map((e) => [e.id, e.nom]));
+  const nomRobot = new Map(tousEquipements.map((e) => [e.id, e.nom]));
   const periode = `Du ${formatDateCourte(contexte.bornes.debut)} au ${formatDateCourte(contexte.bornes.fin)}`;
 
   return (
@@ -116,14 +116,14 @@ export function ValeurPiecesParc({ contexte, onFerme }: { contexte: ContexteStat
 
 /** Vue client : chaque robot de la ferme avec son montant, et le total de la ferme. */
 export function ValeurPiecesClient({ contexte, fermeId }: { contexte: ContexteStats; fermeId: string }) {
-  const { equipements } = useStore();
+  const { tousEquipements } = useStore();
   const { tarifs, etat } = useTarifs();
   const lignes = useMemo(() => (tarifs ? valeurPiecesParRobot(contexte.situees.filter((s) => s.fermeId === fermeId), tarifs) : []), [contexte.situees, fermeId, tarifs]);
   if (etat === "refuse") return null;
   const total = totalValeur(lignes);
   const parRobot = new Map(lignes.map((l) => [l.equipementId, l]));
   // Tous les robots de la ferme, même sans pièce posée, puis les pièces hors robot s'il y en a.
-  const robots = equipements.filter((e) => e.fermeId === fermeId && (e.categorie === "Station de traite" || parRobot.has(e.id)));
+  const robots = tousEquipements.filter((e) => e.fermeId === fermeId && ((e.categorie === "Station de traite" && !estSupprime(e)) || parRobot.has(e.id)));
   const affichees: { cle: string; nom: string; ligne: Pick<ValeurRobot, "valeur" | "pieces" | "sansTarif"> }[] = [
     ...robots.map((e) => ({ cle: e.id, nom: e.nom, ligne: parRobot.get(e.id) ?? { valeur: 0, pieces: 0, sansTarif: 0 } })),
     ...lignes.filter((l) => l.equipementId === null || !robots.some((e) => e.id === l.equipementId)).map((l) => ({ cle: l.equipementId ?? "hors", nom: l.equipementId ? "Équipement retiré" : HORS_ROBOT, ligne: l })),

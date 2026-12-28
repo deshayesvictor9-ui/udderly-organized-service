@@ -14,7 +14,7 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({}),
   useNavigate: () => etat.naviguer,
 }));
-vi.mock("@/lib/store", () => ({ useStore: () => ({ profil: { id: "victor", nomComplet: "Victor Deshayes", role: "tech", inspection: etat.inspection }, fermes: FERMES, equipements: etat.equipements, rappels: etat.rappels }) }));
+vi.mock("@/lib/store", () => ({ useStore: () => ({ profil: { id: "victor", nomComplet: "Victor Deshayes", role: "tech", inspection: etat.inspection }, fermes: FERMES, equipements: etat.equipements, tousEquipements: etat.equipements, rappels: etat.rappels }) }));
 vi.mock("@/lib/preferences", () => ({ usePreferences: () => ({ preferences: {} }) }));
 vi.mock("@/lib/chat", () => ({ useChat: () => ({ totalNonLus: 0 }) }));
 vi.mock("@/components/chat", () => ({ PastilleNonLus: () => null }));

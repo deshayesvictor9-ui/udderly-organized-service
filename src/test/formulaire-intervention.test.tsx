@@ -21,6 +21,7 @@ vi.mock("@/lib/store", () => ({
       { id: "robot-2", fermeId: "ferme-1", nom: "Robot 2", modele: null, miseEnRoute: null },
       { id: "robot-3", fermeId: "ferme-1", nom: "Robot 3", modele: null, miseEnRoute: null },
     ],
+    get tousEquipements() { return this.equipements; },
     catalogue: [],
     ajouterIntervention: etat.ajouter,
     envoyerPhoto: vi.fn(),

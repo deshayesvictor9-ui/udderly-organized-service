@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { enregistrer } = vi.hoisted(() => ({ enregistrer: vi.fn() }));
-vi.mock("@/lib/store", () => ({ useStore: () => ({ enregistrerPieceCatalogue: enregistrer }) }));
+const { enregistrer, doublon } = vi.hoisted(() => ({ enregistrer: vi.fn(), doublon: vi.fn() }));
+vi.mock("@/lib/store", () => ({ useStore: () => ({ enregistrerPieceCatalogue: enregistrer, chercherDoublonPiece: doublon }) }));
 vi.mock("@/components/camera-scanner", () => ({ CameraScanner: ({ onScan }: { onScan: (code: string) => boolean }) => <button onClick={() => onScan("SCAN123")}>Simuler un scan</button> }));
 vi.mock("@/lib/donnees", () => ({ CodeBarresDejaPris: class extends Error {} }));
 import { PieceCatalogueDialog } from "@/components/piece-catalogue-dialog";
@@ -42,5 +42,15 @@ describe("Saisie unique des pièces en intervention", () => {
     expect(screen.getByLabelText("Référence pièce")).toHaveValue("AB12");
     fireEvent.click(screen.getByRole("button", { name: /^Enregistrer$/ }));
     await waitFor(() => expect(enregistrer).toHaveBeenCalledWith(expect.objectContaining({ id: "p1", codeBarres: "901234", reference: "AB12" })));
+  });
+
+  it("signale une référence déjà au catalogue sans écraser son nom, et propose d'ouvrir la fiche", async () => {
+    doublon.mockResolvedValueOnce({ id: "p1", codeBarres: "AB12", reference: "AB12", designation: "Joint d'origine", anciennesRefs: "" });
+    render(<PieceCatalogueDialog open onOpenChange={() => {}} nouvelle={{ reference: "ab 12", designation: "Autre nom" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter au catalogue et à l'intervention" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Joint d'origine");
+    expect(enregistrer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Ouvrir la fiche existante" }));
+    expect(screen.getByLabelText("Désignation")).toHaveValue("Joint d'origine");
   });
 });

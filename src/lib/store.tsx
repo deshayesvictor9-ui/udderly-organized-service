@@ -17,8 +17,10 @@ import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
 import { cleEnvoiPreventif, demandeEnvoiPreventif, oublierEnvoisPreventif } from "./envois-preventif";
-import { argumentsCreation, fusionnerRecherche, classerPieces, motsRecherche, RECHERCHE_PIECES_MIN, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, entretienPlusRecent, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
+import { argumentsCreation, fusionnerRecherche, classerPieces, motsRecherche, RECHERCHE_PIECES_MIN, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, estSupprime, pieceEnDoublon, SUFFIXE_SUPPRIME, suiviNouveauPreventif, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
+
+const ECHEANCE_NON_RECALCULEE = "Enregistré, mais l'échéance préventive de la ferme n'a pas pu être recalculée. Vérifiez-la dans « Préventifs ».";
 
 type Store = {
   profil: Profil;
@@ -27,7 +29,10 @@ type Store = {
   /** Les rappels n'ont pas pu être chargés : afficher « Non chargé », jamais « aucun rappel ». */
   rappelsNonCharges: boolean;
   fermes: Ferme[];
+  /** Équipements en service : ceux proposés à la saisie et aux suivis. */
   equipements: Equipement[];
+  /** Équipements supprimés compris : pour nommer et situer l'historique, les pièces et les garanties. */
+  tousEquipements: Equipement[];
   /** Interventions chargées : les 12 derniers mois à l'ouverture (plus les rapports non saisis), tout l'historique après `chargerHistoriqueComplet`. */
   interventions: Intervention[];
   interventionsEnChargement: boolean;
@@ -40,7 +45,7 @@ type Store = {
   chargerHistoriqueComplet: () => Promise<void>;
   enregistrerFerme: (f: SaisieFerme) => Promise<string>;
   enregistrerEquipement: (e: SaisieEquipement) => Promise<string>;
-  /** Admin / Super-Admin : supprime un équipement et son historique ; l'erreur porte le motif du refus. */
+  /** Admin / Super-Admin : retire un équipement du service en gardant son historique ; l'erreur porte le motif du refus. */
   supprimerEquipement: (id: string, confirmation: string) => Promise<void>;
   /** Admin / Super-Admin : supprime une intervention. */
   supprimerIntervention: (id: string) => Promise<void>;
@@ -64,6 +69,8 @@ type Store = {
   demanderCatalogue: () => void;
   chercherPieceScannee: (code: string) => Promise<PieceCatalogue | null>;
   enregistrerPieceCatalogue: (p: SaisiePieceCatalogue) => Promise<PieceCatalogue>;
+  /** Avant un ajout : la fiche qui porte déjà cette référence ou ce code-barres, sinon null. */
+  chercherDoublonPiece: (reference: string, codeBarres: string) => Promise<PieceCatalogue | null>;
   supprimerPieceCatalogue: (id: string) => Promise<void>;
   importerCatalogue: (lignes: LigneCatalogue[]) => Promise<number>;
   /** Import d'un catalogue d'articles (lignes sans les titres) : comparé au catalogue à jour, écrit par le serveur par lots de 200. */
@@ -90,7 +97,8 @@ type Store = {
   /** Lignes d'astreinte visibles par ce compte (les siennes ; toute la concession pour l'admin et le secrétariat). */
   astreintes: LigneAstreinte[];
   astreintesChargees: boolean;
-  enregistrerAstreinte: (l: SaisieAstreinte) => Promise<void>;
+  /** `suite` : les autres portions d'une même saisie manuelle. */
+  enregistrerAstreinte: (l: SaisieAstreinte, suite?: SaisieAstreinte[]) => Promise<void>;
   supprimerAstreinte: (id: string) => Promise<void>;
   marquerAstreintesEnvoyees: (ids: string[]) => Promise<void>;
   /** Membres de la concession ; vide tant qu'ils ne sont pas chargés. */
@@ -318,13 +326,13 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [refuserEnVisite, supprimerOpti, rechargerOptitraite],
   );
   const enregistrerAstreinte = useCallback(
-    async (l: SaisieAstreinte) => {
+    async (l: SaisieAstreinte, suite: SaisieAstreinte[] = []) => {
       if (enInspection) {
         toast.error(SAISIE_EN_VISITE);
         throw new Error(SAISIE_EN_VISITE);
       }
-      const ligne = await donnees.enregistrerAstreinte(l);
-      qc.setQueryData<LigneAstreinte[]>(CLES.astreintes, (prev) => (prev ? [...prev.filter((x) => x.id !== ligne.id), ligne] : prev));
+      const lignes = await donnees.enregistrerAstreinte(l, suite);
+      qc.setQueryData<LigneAstreinte[]>(CLES.astreintes, (prev) => (prev ? [...prev.filter((x) => !lignes.some((n) => n.id === x.id)), ...lignes] : prev));
       void qc.invalidateQueries({ queryKey: CLES.astreintes });
     },
     [qc, CLES, enInspection],
@@ -345,7 +353,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [qc, CLES, profil.data?.role, marquerSecretaire],
   );
   const modifierHorairesIntervention = useCallback(async (i: Intervention, astreinte: boolean, debut: string, fin: string, motif: string) => {
-    await corriger({ data: { id: i.id, astreinte, debut, fin, motif } });
+    const corrige = await corriger({ data: { id: i.id, astreinte, debut, fin, motif } });
+    if (corrige?.aResaisir) toast.info("Ce rapport était déjà saisi dans Codial : il repasse « À saisir » et le secrétariat est prévenu.", { duration: 10000 });
     await Promise.all([qc.invalidateQueries({ queryKey: CLES.interventions }), qc.invalidateQueries({ queryKey: CLES.astreintes })]);
   }, [qc, CLES, corriger]);
   const ajouterDoc = useCallback(
@@ -371,6 +380,10 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [qc, CLES],
   );
 
+  const chercherDoublonPiece = useCallback(
+    async (reference: string, codeBarres: string) => pieceEnDoublon(qc.getQueryData<PieceCatalogue[]>(CLES.catalogue) ?? [], { reference, codeBarres }) ?? donnees.chercherDoublonPiece(reference, codeBarres),
+    [qc, CLES],
+  );
   const enregistrerPieceCatalogue = useCallback(
     async (p: SaisiePieceCatalogue) => {
       const piece = await donnees.enregistrerPieceCatalogue(p);
@@ -494,10 +507,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     async (id: string, confirmation: string) => {
       const resultat = await supprimerEq({ data: { id, confirmation } });
       if (!resultat.ok) throw new Error(resultat.erreur);
-      // Retrait immédiat de l'écran (équipement et son historique), puis relecture de la base.
-      qc.setQueryData<Equipement[]>(CLES.equipements, (prev) => prev?.filter((e) => e.id !== id));
-      // Une intervention sur plusieurs robots reste, rattachée aux autres.
-      qc.setQueryData<Intervention[]>(CLES.interventions, (prev) => prev?.filter((i) => i.equipementId !== id || robotsDe(i).length > 1));
+      // Retrait immédiat des listes (son historique reste), puis relecture de la base.
+      qc.setQueryData<Equipement[]>(CLES.equipements, (prev) => prev?.map((e) => (e.id === id && !estSupprime(e) ? { ...e, nom: `${e.nom}${SUFFIXE_SUPPRIME}` } : e)));
       await qc.invalidateQueries();
     },
     [qc, CLES, supprimerEq],
@@ -507,7 +518,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       const resultat = await supprimerInter({ data: { id } });
       if (!resultat.ok) throw new Error(resultat.erreur);
       qc.setQueryData<Intervention[]>(CLES.interventions, (prev) => prev?.filter((i) => i.id !== id));
-      await Promise.all([qc.invalidateQueries({ queryKey: CLES.interventions }), qc.invalidateQueries({ queryKey: CLES.astreintes }), qc.invalidateQueries({ queryKey: CLES.rappels })]);
+      if (resultat.echeanceNonRecalculee) toast.warning(ECHEANCE_NON_RECALCULEE, { duration: 12000 });
+      await Promise.all([CLES.interventions, CLES.astreintes, CLES.rappels, CLES.fermes, CLES.equipements].map((queryKey) => qc.invalidateQueries({ queryKey })));
     },
     [qc, CLES, supprimerInter],
   );
@@ -558,7 +570,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       await ecrireSuivi(v.fermeId, suiviApresEntretien(v.date, v.kit));
       if (!v.creerRapport) return;
       // Un rapport par robot coché dans « Marquer fait » : c'est par robot que le secrétariat saisit dans Codial.
-      const toutesLesStations = (qc.getQueryData<Equipement[]>(CLES.equipements) ?? []).filter((e) => e.fermeId === v.fermeId && e.categorie === "Station de traite");
+      const toutesLesStations = (qc.getQueryData<Equipement[]>(CLES.equipements) ?? []).filter((e) => e.fermeId === v.fermeId && e.categorie === "Station de traite" && !estSupprime(e));
       const stations = v.equipementIds?.length ? robotsDuRapportPreventif(toutesLesStations, v.equipementIds) : toutesLesStations;
       const recentes = qc.getQueryData<Intervention[]>(CLES.interventions) ?? [];
       // Kit non précisé : le numéro de visite se déduit de tout l'historique des robots, archives de plus de 12 mois comprises.
@@ -644,11 +656,11 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       if (i.type === "preventif") {
         const robot = qc.getQueryData<Equipement[]>(CLES.equipements)?.find((e) => e.id === i.equipementId);
         const ferme = qc.getQueryData<Ferme[]>(CLES.fermes)?.find((f) => f.id === robot?.fermeId);
-        // Entretien de la ferme déjà enregistré ce jour-là avec son kit (autre robot de la ferme) : le cycle n'avance pas une 2e fois.
-        const dejaCompte = ferme?.dernierEntretien === i.date && ferme.dernierKit !== null;
-        if (robot?.categorie === "Station de traite" && ferme && !dejaCompte && entretienPlusRecent(ferme.dernierEntretien, i.date)) {
+        // Autre robot de la même campagne (le jour même ou les jours suivants) : même kit, le cycle n'avance pas deux fois.
+        const suivi = robot?.categorie === "Station de traite" && ferme ? suiviNouveauPreventif(ferme, i.date, i.numeroVisite) : null;
+        if (ferme && suivi) {
           // L'intervention est enregistrée : un échec ici ne doit pas la faire croire perdue.
-          await ecrireSuivi(ferme.id, suiviApresEntretien(i.date, i.numeroVisite)).catch(() =>
+          await ecrireSuivi(ferme.id, suivi).catch(() =>
             toast.warning("Intervention enregistrée, mais l'échéance préventive de la ferme n'a pas pu être mise à jour. Corrigez-la dans « Préventifs »."),
           );
         }
@@ -668,8 +680,10 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const modifierIntervention = useCallback(
     async (m: SaisieModification) => {
       const resultat = await modifierInter({ data: m });
-      await Promise.all([qc.invalidateQueries({ queryKey: CLES.interventions }), qc.invalidateQueries({ queryKey: CLES.astreintes })]);
+      // L'échéance préventive d'une ferme peut avoir été recalculée.
+      await Promise.all([CLES.interventions, CLES.astreintes, CLES.fermes, CLES.equipements].map((queryKey) => qc.invalidateQueries({ queryKey })));
       if (!resultat.ok) throw new Error(resultat.erreur);
+      if (resultat.echeanceNonRecalculee) toast.warning(ECHEANCE_NON_RECALCULEE, { duration: 12000 });
       if (resultat.aResaisir) toast.info("Ce rapport était déjà saisi dans Codial : il repasse « À saisir » et le secrétariat est prévenu.", { duration: 10000 });
       if (!resultat.emprunts) toast.warning(EMPRUNT_NON_NOTE, { duration: 12000 });
       else if (m.emprunts) void qc.invalidateQueries({ queryKey: ["a-redonner"] });
@@ -719,6 +733,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [qc, CLES],
   );
 
+  const enService = useMemo(() => (equipements.data ?? []).filter((e) => !estSupprime(e)), [equipements.data]);
   const nonAJour = profil.isRefetchError || fermes.isRefetchError || equipements.isRefetchError || interventions.isError;
   const value = useMemo<Store | null>(
     () =>
@@ -726,7 +741,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         ? {
             profil: profil.data,
             fermes: fermes.data,
-            equipements: equipements.data,
+            equipements: enService,
+            tousEquipements: equipements.data,
             interventions: interventions.data ?? [],
             interventionsEnChargement: interventions.data === undefined && !interventions.isError,
             interventionsEnErreur: interventions.data === undefined && interventions.isError,
@@ -750,6 +766,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             demanderCatalogue,
             chercherPieceScannee,
             enregistrerPieceCatalogue,
+            chercherDoublonPiece,
             supprimerPieceCatalogue,
             importerCatalogue,
             importerFermes,
@@ -787,7 +804,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             validerPreventifFerme,
           }
         : null,
-    [userId, demanderCatalogue, demanderOptitraite, chercherPieceScannee, interventions.isError, reessayerInterventions, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, importerFermes, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerArticles, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, rappels.isError, nonAJour, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
+    [userId, enService, chercherDoublonPiece, demanderCatalogue, demanderOptitraite, chercherPieceScannee, interventions.isError, reessayerInterventions, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, importerFermes, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerArticles, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, rappels.isError, nonAJour, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
   );
 
   // Écran bloquant seulement au tout premier chargement, quand il n'y a rien à montrer. Une relecture qui échoue

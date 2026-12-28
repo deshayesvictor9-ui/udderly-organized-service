@@ -50,7 +50,7 @@ export const Route = createFileRoute("/_authenticated/stats")({
 });
 
 function Stats() {
-  const { profil, interventions, interventionsEnChargement, interventionsEnErreur, equipements, fermes, debutHistorique, chargementHistorique, chargerHistoriqueComplet } = useStore();
+  const { profil, interventions, interventionsEnChargement, interventionsEnErreur, equipements, tousEquipements, fermes, debutHistorique, chargementHistorique, chargerHistoriqueComplet } = useStore();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const admin = estAdminConcession(profil);
@@ -83,10 +83,10 @@ function Stats() {
   }, [manque, chargerTout]);
 
   const contexte = useMemo<ContexteStats>(() => {
-    const situees = selectionner(interventions, equipements, bornes, archives);
+    const situees = selectionner(interventions, tousEquipements, bornes, archives);
     const classement = classementFermes(situees, fermes, equipements, bornes);
-    return { jour, bornes, precedente, archives, situees, situeesPrecedentes: precedente ? selectionner(interventions, equipements, precedente, archives) : null, classement, moyennes: moyennesParc(classement, bornes) };
-  }, [interventions, equipements, fermes, bornes, precedente, archives, jour]);
+    return { jour, bornes, precedente, archives, situees, situeesPrecedentes: precedente ? selectionner(interventions, tousEquipements, precedente, archives) : null, classement, moyennes: moyennesParc(classement, bornes) };
+  }, [interventions, equipements, tousEquipements, fermes, bornes, precedente, archives, jour]);
 
   if (!acces) {
     return (

@@ -9,9 +9,9 @@ import { copieIntervention, fermeIdDe, libelleIntervention, libelleModele, type 
 
 /** Choix d'un autre équipement de la même ferme : ouvre "Nouvelle intervention" pré-remplie avec la copie. */
 export function DupliquerDialog({ intervention, onOpenChange }: { intervention: Intervention | null; onOpenChange: (o: boolean) => void }) {
-  const { equipements } = useStore();
+  const { equipements, tousEquipements } = useStore();
   const navigate = useNavigate();
-  const source = intervention?.equipementId ? equipements.find((e) => e.id === intervention.equipementId) : undefined;
+  const source = intervention?.equipementId ? tousEquipements.find((e) => e.id === intervention.equipementId) : undefined;
   // Depuis une intervention hors robot, tous les robots de sa ferme sont proposés.
   const fermeId = intervention ? fermeIdDe(intervention, source) : null;
   const autres = fermeId ? equipements.filter((e) => e.fermeId === fermeId && e.id !== source?.id) : [];

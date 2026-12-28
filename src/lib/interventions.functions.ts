@@ -2,12 +2,13 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { synchroniserEmprunts } from "./a-redonner.server";
-import { completerIntervention, nommerFermeAstreinte, poserDetailsPieces, type ResultatGarantie } from "./interventions.server";
+import { completerIntervention, nommerFermeAstreinte, poserDetailsPieces, remettreASaisir, type ResultatGarantie } from "./interventions.server";
+import { recalculerPreventifFerme } from "./preventifs.server";
 import { envoiDejaTraite, suivreIntervention } from "./stock-camion.server";
 import { retirerPhotos } from "./suppressions.server";
-import { AUTRE_EQUIPEMENT, AUTRE_LIBELLE_MAX, avecPresenceClient, lignesFeuilleAstreinte, lireEtatAcces, PHOTOS_MAX, separerPresenceClient, texteCompteRendu } from "./traite";
+import { AUTRE_EQUIPEMENT, AUTRE_LIBELLE_MAX, avecPresenceClient, identiteRapportChangee, lignesFeuilleAstreinte, lireEtatAcces, PHOTOS_MAX, robotsDe, separerPresenceClient, texteCompteRendu } from "./traite";
 
-export type ResultatModification = { ok: true; /** Faux : les pièces empruntées n'ont pas pu être notées dans « Pièces à redonner ». */ emprunts: boolean; /** Le rapport était saisi dans Codial : il est repassé « À saisir ». */ aResaisir?: boolean } | { ok: false; erreur: string };
+export type ResultatModification = { ok: true; /** Faux : les pièces empruntées n'ont pas pu être notées dans « Pièces à redonner ». */ emprunts: boolean; /** Le rapport était saisi dans Codial : il est repassé « À saisir ». */ aResaisir?: boolean; /** L'échéance préventive de la ferme n'a pas pu être recalculée. */ echeanceNonRecalculee?: boolean } | { ok: false; erreur: string };
 const ECHEC = "La modification n'a pas pu être enregistrée. Réessayez.";
 const HEURE = z.string().regex(/^$|^([01][0-9]|2[0-3]):[0-5][0-9]$/);
 
@@ -67,7 +68,7 @@ export const modifierIntervention = createServerFn({ method: "POST" })
   .inputValidator((d) => saisie.parse(d))
   .handler(async ({ data, context }): Promise<ResultatModification> => {
     const [lue, acces] = await Promise.all([
-      context.supabase.from("interventions").select("id, tech_id, concession_id, equipement_id, ferme_id, date, duration_minutes, is_on_call, start_time, end_time, photo_urls, processed_erp, problem_description, work_done, maintenance_remarks").eq("id", data.id).maybeSingle(),
+      context.supabase.from("interventions").select("id, tech_id, concession_id, equipement_id, ferme_id, date, duration_minutes, is_on_call, start_time, end_time, photo_urls, processed_erp, problem_description, work_done, maintenance_remarks, type, equipement_ids, other_equipment_label, preventive_visit_number").eq("id", data.id).maybeSingle(),
       context.supabase.rpc("etat_acces"),
     ]);
     if (lue.error || !lue.data) return { ok: false, erreur: "Intervention introuvable dans votre concession." };
@@ -126,6 +127,11 @@ export const modifierIntervention = createServerFn({ method: "POST" })
       }
     }
 
+    // « Autre » coché en plus des robots : la précision (ou le libellé par défaut) en garde la trace.
+    const autreEnregistre = data.autre ? data.autreLibelle || (premier ? AUTRE_EQUIPEMENT : null) : null;
+    const numeroVisite = depannage || !premier ? null : data.numeroVisite;
+    const robotsAvant = robotsDe({ equipementId: avant.equipement_id, equipementIds: avant.equipement_ids ?? [] });
+
     // 2. Rapport : un seul compte-rendu, les anciens « travaux » y sont fondus par le formulaire.
     const maj = await supabaseAdmin
       .from("interventions")
@@ -133,15 +139,14 @@ export const modifierIntervention = createServerFn({ method: "POST" })
         equipement_id: premier,
         equipement_ids: ids,
         ferme_id: fermeId,
-        // « Autre » coché en plus des robots : la précision (ou le libellé par défaut) en garde la trace.
-        other_equipment_label: data.autre ? data.autreLibelle || (premier ? AUTRE_EQUIPEMENT : null) : null,
+        other_equipment_label: autreEnregistre,
         date: data.date,
         type: data.type,
         duration_minutes: duree,
         problem_description: avecPresenceClient(data.compteRendu, data.clientPresent),
         work_done: "",
         maintenance_remarks: depannage ? "" : data.remarques,
-        preventive_visit_number: depannage || !premier ? null : data.numeroVisite,
+        preventive_visit_number: numeroVisite,
         photo_urls: data.photos,
       })
       .eq("id", data.id)
@@ -151,11 +156,15 @@ export const modifierIntervention = createServerFn({ method: "POST" })
       return { ok: false, erreur: ECHEC };
     }
 
-    // Déjà saisie dans Codial et modifiée sur le temps, les pièces ou le texte : elle repasse « À saisir » pour que le
+    // Déjà saisie dans Codial et modifiée (date, robot, type, astreinte, temps, pièces ou texte) : elle repasse « À saisir » pour que le
     // secrétariat la reprenne. La marque « Modifié après saisie » est facultative : sans sa colonne, seul l'état change.
     const texteAvant = texteCompteRendu({ probleme: separerPresenceClient(avant.problem_description).texte, travaux: separerPresenceClient(avant.work_done).texte });
     const heure = (h: string | null) => (h ?? "").slice(0, 5);
     const contenuChange =
+      identiteRapportChangee(
+        { date: avant.date, type: avant.type, equipementIds: robotsAvant, autre: avant.other_equipment_label, astreinte: avant.is_on_call },
+        { date: data.date, type: data.type, equipementIds: ids, autre: autreEnregistre, astreinte: data.astreinte },
+      ) ||
       piecesChangees ||
       texteAvant.trim() !== data.compteRendu.trim() ||
       (depannage ? "" : data.remarques.trim()) !== avant.maintenance_remarks.trim() ||
@@ -163,14 +172,15 @@ export const modifierIntervention = createServerFn({ method: "POST" })
       heure(avant.start_time) !== heure(data.heureDebut) ||
       heure(avant.end_time) !== heure(data.heureFin);
     const aResaisir = avant.processed_erp && contenuChange;
-    if (aResaisir) {
-      const cible = () => supabaseAdmin.from("interventions");
-      const marque = await cible().update({ processed_erp: false, modified_after_erp: true } as never).eq("id", data.id).eq("concession_id", concessionId);
-      if (marque.error) {
-        const simple = await cible().update({ processed_erp: false }).eq("id", data.id).eq("concession_id", concessionId);
-        if (simple.error) console.error("modifierIntervention (retour à saisir):", simple.error.message);
-      }
-    }
+    if (aResaisir) await remettreASaisir(supabaseAdmin, data.id, concessionId);
+
+    // Préventif corrigé : l'échéance de la ferme est relue à partir des préventifs encore en base.
+    const echeanceOk = await recalculerPreventifFerme(context.supabase, {
+      fermeId,
+      robots: [...robotsAvant, ...ids],
+      avant: { type: avant.type === "preventif" ? "preventif" : "depannage", date: avant.date, kit: avant.preventive_visit_number },
+      apres: { type: data.type, date: data.date, kit: numeroVisite },
+    }).catch(() => false);
 
     // 3. Astreinte et horaires : les lignes de la feuille d'astreinte ne sont recalculées que si quelque chose les touche.
     const horairesChanges = avant.is_on_call !== data.astreinte || (avant.start_time ?? "") !== data.heureDebut || (avant.end_time ?? "") !== data.heureFin;
@@ -189,7 +199,7 @@ export const modifierIntervention = createServerFn({ method: "POST" })
     const pretsNotes = data.emprunts === null || (await synchroniserEmprunts(context.supabase, context.userId, data.id, data.emprunts));
     // Suivi personnel « Pièces à recevoir » : une pièce « À commander » ajoutée crée la ligne manquante, sans doublon. Le camion n'est jamais débité ici.
     await suivreIntervention(context.supabase, context.userId, data.id, { pieces: data.pieces.map((p) => ({ reference: p.reference, designation: p.designation, quantite: p.quantite, aRecommander: p.aRecommander })), emprunts: [], deduire: false });
-    return { ok: true, emprunts: pretsNotes, ...(aResaisir ? { aResaisir: true } : {}) };
+    return { ok: true, emprunts: pretsNotes, ...(aResaisir ? { aResaisir: true } : {}), ...(echeanceOk ? {} : { echeanceNonRecalculee: true }) };
   });
 
 /**

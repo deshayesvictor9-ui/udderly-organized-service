@@ -1,14 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { droitsDe, nettoyerControles, photosDesEquipements, retirerPhotos } from "./suppressions.server";
-import { confirmationSuppression } from "./traite";
+import { droitsDe } from "./suppressions.server";
+import { confirmationSuppression, estSupprime, SUFFIXE_SUPPRIME } from "./traite";
 
 export type ResultatSuppression = { ok: true } | { ok: false; erreur: string };
 
 /**
- * Supprime un équipement et, en cascade dans la base, ses interventions, rappels et contrôles : réservé à l'Admin
- * et au Super-Admin, et la confirmation saisie (nom exact ou « SUPPRIMER ») est revérifiée ici.
+ * Retire un équipement du service : réservé à l'Admin et au Super-Admin, confirmation saisie (nom exact ou
+ * « SUPPRIMER ») revérifiée ici. La fiche est gardée sous « Nom (supprimé) » et rien n'est effacé ni déplacé :
+ * interventions, pièces et garanties restent sur ce robot, jamais sur un voisin.
  */
 export const supprimerEquipement = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -19,33 +20,14 @@ export const supprimerEquipement = createServerFn({ method: "POST" })
     // Lecture avec les droits de l'appelant : un équipement d'une autre concession est invisible.
     const cible = await context.supabase.from("equipements").select("id, concession_id, name").eq("id", data.id).maybeSingle();
     if (cible.error || !cible.data) return { ok: false, erreur: "Équipement introuvable dans votre concession." };
+    if (estSupprime({ nom: cible.data.name })) return { ok: true };
     if (!confirmationSuppression(data.confirmation, cible.data.name, true)) return { ok: false, erreur: "La confirmation saisie ne correspond pas." };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    // Interventions sur plusieurs robots : elles restent, rattachées aux robots qui ne sont pas supprimés
-    // (la base supprimerait sinon en cascade celles dont ce robot est le premier).
-    const partagees = await supabaseAdmin.from("interventions").select("id, equipement_id, equipement_ids").eq("concession_id", cible.data.concession_id).overlaps("equipement_ids", [data.id]).limit(10000);
-    if (partagees.error) {
-      console.error("supprimerEquipement (interventions partagées):", partagees.error.message);
+    const retrait = await supabaseAdmin.from("equipements").update({ name: `${cible.data.name}${SUFFIXE_SUPPRIME}` }).eq("id", data.id).eq("concession_id", cible.data.concession_id);
+    if (retrait.error) {
+      console.error("supprimerEquipement:", retrait.error.message);
       return { ok: false, erreur: "La suppression a échoué. Réessayez." };
     }
-    for (const i of partagees.data) {
-      const restants = (i.equipement_ids ?? []).filter((id) => id !== data.id);
-      const premier = i.equipement_id === data.id ? restants[0] : i.equipement_id;
-      if (!premier) continue;
-      const detache = await supabaseAdmin.from("interventions").update({ equipement_id: premier, equipement_ids: restants.includes(premier) ? restants : [premier, ...restants] }).eq("id", i.id).eq("concession_id", cible.data.concession_id);
-      if (detache.error) {
-        console.error("supprimerEquipement (interventions partagées):", detache.error.message);
-        return { ok: false, erreur: "La suppression a échoué. Réessayez." };
-      }
-    }
-    const photos = await photosDesEquipements(supabaseAdmin, [data.id], cible.data.concession_id);
-    const suppression = await supabaseAdmin.from("equipements").delete().eq("id", data.id).eq("concession_id", cible.data.concession_id);
-    if (suppression.error) {
-      console.error("supprimerEquipement:", suppression.error.message);
-      return { ok: false, erreur: "La suppression a échoué. Réessayez." };
-    }
-    await nettoyerControles(supabaseAdmin, { equipementId: data.id }, cible.data.concession_id);
-    await retirerPhotos(supabaseAdmin, photos, cible.data.concession_id);
     return { ok: true };
   });

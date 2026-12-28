@@ -12,13 +12,13 @@ type Props = { intervention: Intervention; compact?: boolean; className?: string
 
 /** Données du rapport d'une intervention. Les notes entre techs n'y figurent jamais (voir donneesRapport). */
 function useDonneesRapport(intervention: Intervention): () => DonneesRapport {
-  const { concession, equipements, fermes } = useStore();
+  const { concession, tousEquipements, fermes } = useStore();
   return () => {
-    const eq = intervention.equipementId ? equipements.find((e) => e.id === intervention.equipementId) : undefined;
+    const eq = intervention.equipementId ? tousEquipements.find((e) => e.id === intervention.equipementId) : undefined;
     // Hors robot : la ferme est portée par l'intervention ; le rapport affiche « Autre (hors robot) » ou la précision saisie.
     const fermeId = fermeIdDe(intervention, eq);
     const ferme = fermeId ? fermes.find((f) => f.id === fermeId) : undefined;
-    return donneesRapport(concession, intervention, eq, ferme, equipements);
+    return donneesRapport(concession, intervention, eq, ferme, tousEquipements);
   };
 }
 

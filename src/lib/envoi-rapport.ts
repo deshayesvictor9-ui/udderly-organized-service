@@ -6,7 +6,8 @@ export type SuiviEnvoi = { etat: "envoye"; email: string; quand: string } | { et
 
 const CLE = "laitsfix:rapport-mail:";
 const abonnes = new Set<() => void>();
-let enAttente: string | null = null;
+// File des rapports à envoyer : deux validations rapprochées partent toutes les deux, dans l'ordre.
+let enAttente: readonly string[] = [];
 let version = 0;
 const prevenir = () => {
   version++;
@@ -19,16 +20,18 @@ const abonner = (a: () => void) => {
 
 /** À appeler une fois l'intervention enregistrée : l'envoi (ou la demande d'adresse) se fait hors du formulaire. */
 export function demanderEnvoiRapport(interventionId: string) {
-  if (!interventionId) return;
-  enAttente = interventionId;
+  if (!interventionId || enAttente.includes(interventionId)) return;
+  enAttente = [...enAttente, interventionId];
   prevenir();
 }
 export function oublierDemandeEnvoi(interventionId: string) {
-  if (enAttente !== interventionId) return;
-  enAttente = null;
+  if (!enAttente.includes(interventionId)) return;
+  enAttente = enAttente.filter((id) => id !== interventionId);
   prevenir();
 }
-export const useDemandeEnvoi = (): string | null => useSyncExternalStore(abonner, () => enAttente, () => null);
+const AUCUNE: readonly string[] = [];
+/** Interventions dont le rapport attend son envoi, la plus ancienne en tête. */
+export const useDemandesEnvoi = (): readonly string[] => useSyncExternalStore(abonner, () => enAttente, () => AUCUNE);
 
 export function lireSuiviEnvoi(interventionId: string): SuiviEnvoi | null {
   try {

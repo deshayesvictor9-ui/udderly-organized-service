@@ -20,16 +20,17 @@ import {
   ajouterJours,
   aujourdhui,
   dureeHoraire,
-  estWeekend,
   formatDateCourte,
   formatDuree,
   LIBELLE_PERIODE,
   lienMailAstreinte,
   lignesAstreinte,
+  lignesSaisieAstreinte,
   minutesDeHeure,
   reconnaitreHeure,
   nomJour,
   PERIODES_ASTREINTE,
+  segmentsAstreinte,
   semaineDe,
   totauxAstreinte,
   type LigneAstreinte,
@@ -60,6 +61,8 @@ export const Route = createFileRoute("/_authenticated/astreinte")({
 });
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
+/** Type d'une journée sans horaires : week-end et jours fériés, comme pour une intervention. */
+const periodeDe = (date: string): PeriodeAstreinte => segmentsAstreinte(date, null, null, 0)[0]?.periode ?? "semaine_hors_horaires";
 
 type Saisie = { date: string; debut: string; fin: string; ferme: string; motif: string; periode: PeriodeAstreinte; minutes: string };
 
@@ -72,7 +75,7 @@ function EditeurLigne({ ligne, dateParDefaut, techId, technicien, onFerme }: { l
     fin: ligne?.fin ?? "",
     ferme: ligne?.ferme ?? "",
     motif: ligne?.motif ?? "",
-    periode: ligne?.periode ?? (estWeekend(dateParDefaut) ? "weekend" : "semaine_hors_horaires"),
+    periode: ligne?.periode ?? periodeDe(dateParDefaut),
     minutes: ligne && !(ligne.debut && ligne.fin) ? String(ligne.minutes) : "",
   });
   const [enCours, setEnCours] = useState(false);
@@ -83,25 +86,22 @@ function EditeurLigne({ ligne, dateParDefaut, techId, technicien, onFerme }: { l
   // Une seule des deux heures, ou une heure impossible : rien n'est enregistré.
   const horairesIncomplets = (debut !== "") !== (fin !== "") || (s.debut.trim() !== "" && !debut) || (s.fin.trim() !== "" && !fin);
   const liste = `fermes-astreinte-${ligne?.id ?? "nouvelle"}`;
+  const saisie = { techId, technicien, date: s.date, debut, fin, ferme: s.ferme, motif: s.motif, periode: s.periode, minutes: calculee ?? (Number(s.minutes) || 0) };
+  // Horaires nouveaux ou changés : mêmes portions que pour une intervention. Sinon la ligne est gardée telle quelle.
+  const automatique = calculee !== null && (!ligne || s.date !== ligne.date || debut !== ligne.debut || fin !== ligne.fin);
+  const portions = automatique ? lignesSaisieAstreinte(saisie) : [saisie];
 
   async function valider(e: FormEvent) {
     e.preventDefault();
     if (!s.date || horairesIncomplets) return;
     setEnCours(true);
     try {
-      await enregistrerAstreinte({
-        ...(ligne ? { id: ligne.id } : {}),
-        techId,
-        technicien,
-        date: s.date,
-        debut,
-        fin,
-        ferme: s.ferme,
-        motif: s.motif,
-        periode: s.periode,
-        minutes: calculee ?? (Number(s.minutes) || 0),
-      });
-      toast.success(ligne ? "Ligne modifiée" : "Ligne ajoutée");
+      const [premiere = saisie, ...suite] = portions;
+      await enregistrerAstreinte(
+        { ...premiere, ...(ligne ? { id: ligne.id } : {}) },
+        suite.map((portion) => ({ ...portion, interventionId: ligne?.interventionId ?? null })),
+      );
+      toast.success(suite.length > 0 ? `${portions.length} lignes enregistrées` : ligne ? "Ligne modifiée" : "Ligne ajoutée");
       onFerme();
     } catch {
       toast.error("Enregistrement impossible. Vérifiez le réseau et réessayez.");
@@ -120,7 +120,7 @@ function EditeurLigne({ ligne, dateParDefaut, techId, technicien, onFerme }: { l
             className="field font-normal"
             value={s.date}
             // Le type suit le jour choisi ; il reste modifiable juste en dessous.
-            onChange={(e) => setS((p) => ({ ...p, date: e.target.value, periode: e.target.value && estWeekend(e.target.value) ? "weekend" : "semaine_hors_horaires" }))}
+            onChange={(e) => setS((p) => ({ ...p, date: e.target.value, periode: e.target.value ? periodeDe(e.target.value) : "semaine_hors_horaires" }))}
             required
           />
         </label>
@@ -133,7 +133,21 @@ function EditeurLigne({ ligne, dateParDefaut, techId, technicien, onFerme }: { l
           <ChampHeure className="field font-normal" value={s.fin} onChange={(h) => setS((p) => ({ ...p, fin: h }))} />
         </label>
       </div>
-      {calculee !== null ? (
+      {automatique ? (
+        <div className="font-semibold" role="status">
+          <p>
+            Compté : {formatDuree(portions.reduce((n, p) => n + p.minutes, 0))}
+            {(minutesDeHeure(fin) ?? 0) < (minutesDeHeure(debut) ?? 0) && " (fin après minuit)"}
+          </p>
+          <ul className="font-normal">
+            {portions.map((p) => (
+              <li key={`${p.date}-${p.debut}`}>
+                {nomJour(p.date)} {formatDateCourte(p.date)} · {p.debut} → {p.fin} · {LIBELLE_PERIODE[p.periode]}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : calculee !== null ? (
         <p className="font-semibold" role="status">
           Durée : {formatDuree(calculee)}
           {(minutesDeHeure(fin) ?? 0) < (minutesDeHeure(debut) ?? 0) && " (fin après minuit)"}
@@ -164,7 +178,7 @@ function EditeurLigne({ ligne, dateParDefaut, techId, technicien, onFerme }: { l
         Motif
         <input className="field font-normal" value={s.motif} onChange={(e) => setS((p) => ({ ...p, motif: e.target.value }))} maxLength={500} placeholder="Ex: appel téléphonique, alarme lavage…" />
       </label>
-      <label className={ETIQUETTE}>
+      {!automatique && <label className={ETIQUETTE}>
         Type
         <select className="field font-normal" value={s.periode} onChange={(e) => setS((p) => ({ ...p, periode: e.target.value === "weekend" ? "weekend" : "semaine_hors_horaires" }))}>
           {PERIODES_ASTREINTE.map((p) => (
@@ -173,7 +187,7 @@ function EditeurLigne({ ligne, dateParDefaut, techId, technicien, onFerme }: { l
             </option>
           ))}
         </select>
-      </label>
+      </label>}
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="tap tap-outline w-full" onClick={onFerme}>
           Annuler
@@ -203,6 +217,8 @@ function FeuilleAstreinte() {
   const [enEdition, setEnEdition] = useState<string | null>(null);
   const [aSupprimer, setASupprimer] = useState<LigneAstreinte | null>(null);
   const [pdf, setPdf] = useState(false);
+  // Lignes en attente de la réponse « Le mail est-il bien parti ? ».
+  const [aConfirmer, setAConfirmer] = useState<string[] | null>(null);
 
   const semaine = semaineDe(aujourdhui());
   const debut = s.du ?? semaine.debut;
@@ -239,10 +255,10 @@ function FeuilleAstreinte() {
     }
   }
 
+  // Ouvrir la messagerie ne prouve rien : le statut « Envoyée » attend une confirmation.
   function envoyer() {
     const ids = lignes.filter((l) => !l.envoyee).map((l) => l.id);
-    if (ids.length === 0) return;
-    marquerAstreintesEnvoyees(ids).catch(() => toast.error("Les lignes n'ont pas pu être marquées comme envoyées."));
+    if (ids.length > 0) setAConfirmer(ids);
   }
 
   return (
@@ -366,6 +382,28 @@ function FeuilleAstreinte() {
           </button>
         ))}
       {!modifiable && <p className="mt-3 text-sm text-muted-foreground">Consultation et export uniquement : seuls le technicien et l'admin modifient cette feuille.</p>}
+
+      <AlertDialog open={aConfirmer !== null} onOpenChange={(o) => !o && setAConfirmer(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-display text-2xl">Le mail est-il bien parti ?</AlertDialogTitle>
+            <AlertDialogDescription className="text-base">La feuille d'astreinte ne passe en « Envoyée » que si vous le confirmez.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-12 text-base">Non, pas encore</AlertDialogCancel>
+            <AlertDialogAction
+              className="min-h-12 text-base"
+              onClick={() => {
+                const ids = aConfirmer;
+                setAConfirmer(null);
+                if (ids) marquerAstreintesEnvoyees(ids).catch(() => toast.error("Les lignes n'ont pas pu être marquées comme envoyées."));
+              }}
+            >
+              Oui, marquer comme envoyée
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={aSupprimer !== null} onOpenChange={(o) => !o && setASupprimer(null)}>
         <AlertDialogContent>

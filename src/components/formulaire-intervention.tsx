@@ -16,6 +16,8 @@ import { cibleFerme, cleBrouillon as cle } from "@/lib/brouillon";
 import { garderPhotosBrouillon, lirePhotosBrouillon } from "@/lib/photos-brouillon";
 import { useHistoriqueDe, useStore } from "@/lib/store";
 import {
+  kitDeCampagne,
+  robotsAProposer,
   estPanneReseau,
   AUTRE_EQUIPEMENT,
   AUTRE_LIBELLE_MAX,
@@ -134,7 +136,7 @@ const SECTION = "text-xs font-bold uppercase tracking-wide text-muted-foreground
  * Le brouillon reste rattaché à la cible d'ouverture (robot ou ferme) et conserve toute la sélection sur l'appareil.
  */
 export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: string; equipementId: string | null }) {
-  const { equipements, fermes, ajouterIntervention, envoyerPhoto, profil, catalogue, rappels, rappelsNonCharges, marquerRappelFait } = useStore({ catalogue: true });
+  const { equipements, tousEquipements, fermes, ajouterIntervention, envoyerPhoto, profil, catalogue, rappels, rappelsNonCharges, marquerRappelFait } = useStore({ catalogue: true });
   /** Cible du brouillon : l'équipement d'ouverture, ou la ferme pour « Autre (hors robot) ». */
   const cible = equipementId ?? cibleFerme(fermeId);
   // Champs obligatoires signalés en rouge après une tentative de validation.
@@ -252,10 +254,11 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     }
   }
 
-  const eq = equipementId ? equipements.find((e) => e.id === equipementId) : undefined;
+  const eq = equipementId ? tousEquipements.find((e) => e.id === equipementId) : undefined;
   const ferme = fermes.find((f) => f.id === fermeId);
   if (!ferme || (equipementId && !eq)) return <Introuvable quoi={equipementId ? "Équipement" : "Ferme"} />;
-  const eqsFerme = equipements.filter((e) => e.fermeId === fermeId);
+  // Un robot supprimé n'apparaît que s'il est déjà dans ce brouillon.
+  const eqsFerme = robotsAProposer(tousEquipements.filter((e) => e.fermeId === fermeId), b.equipementIds);
   // Toujours dans l'ordre de la ferme : le premier robot coché est le robot principal de la fiche.
   const robotsSelectionnes = eqsFerme.filter((e) => b.equipementIds.includes(e.id));
   const premier = robotsSelectionnes[0] ?? null;
@@ -263,8 +266,8 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const jour = b.date || aujourdhui();
   const depannage = b.type === "depannage";
   // Cycle préventif : le prochain kit de la ferme s'il est connu, sinon dernière visite + 1 ; le technicien peut choisir un autre numéro.
-  // Entretien de la ferme déjà enregistré ce jour-là (autre robot de la même ferme) : même kit, le cycle n'avance pas deux fois.
-  const memeEntretien = ferme.dernierKit && ferme.dernierEntretien === jour ? ferme.dernierKit : null;
+  // Campagne en cours (autre robot de la ferme fait ce jour-là ou les jours voisins) : même kit, le cycle n'avance pas deux fois.
+  const memeEntretien = kitDeCampagne(ferme, jour);
   const visiteProposee = memeEntretien ?? ferme.prochainKit ?? prochaineVisite(interventions);
   const visite = b.visite && b.visite >= 1 && b.visite <= VISITES_CYCLE ? b.visite : visiteProposee;
 

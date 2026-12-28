@@ -21,8 +21,11 @@ import {
   personneDuJour,
   peutAttribuerJour,
   planningAstreinte,
+  relierPersonne,
   resumeAstreinte,
   semaineAstreinte,
+  semainesModifiees,
+  type Creneau,
   type Personne,
   type SemaineAstreinte,
 } from "@/lib/agenda-regles";
@@ -611,11 +614,18 @@ function DialogueRoulement({ donnees, fermer }: { donnees: Donnees; fermer: () =
   const complet = equipes.every((e): e is Personne[] => e !== null);
   const lundiValide = estLundi(reference);
   const changer = (n: number, paire: Paire) => setPaires(paires.map((p, i) => (i === n ? paire : p)));
-  const valider = async () => {
+  // Aperçu avant d'enregistrer : les gardes des 6 prochains mois, et celles déjà réglées jour par jour, qui changeraient.
+  const [apercu, setApercu] = useState(false);
+  const [mode, setMode] = useState<"partir" | "partout">("partir");
+  const [aPartirDe, setAPartirDe] = useState(ajouterJours(lundiDe(aujourdhui()), 7));
+  const nouveaux: Creneau[] = complet ? equipes.map((techs, n) => ({ ordre: n + 1, reference, techs: techs.map((t) => relierPersonne(t, donnees.membres)) })) : [];
+  const toutes = apercu ? semainesModifiees(donnees.creneaux, nouveaux, donnees.surcharges, aujourdhui(), 26) : [];
+  const concernees = mode === "partout" ? toutes : toutes.filter((s) => s.lundi >= aPartirDe && s.joursRegles === 0);
+  const enregistrer = async (depuis: string | null) => {
     if (!complet || !lundiValide) return;
     setEnvoi(true);
     try {
-      await definir(reference, equipes);
+      await definir(reference, equipes, depuis);
       toast.success("Roulement d'astreinte enregistré.", { id: "agenda" });
       fermer();
     } catch (e) {
@@ -624,6 +634,21 @@ function DialogueRoulement({ donnees, fermer }: { donnees: Donnees; fermer: () =
       setEnvoi(false);
     }
   };
+  const valider = () => {
+    if (!complet || !lundiValide) return;
+    // Premier roulement : rien n'est encore planifié.
+    if (donnees.creneaux.length === 0) return void enregistrer(null);
+    const futures = semainesModifiees(
+      donnees.creneaux,
+      equipes.map((techs, n) => ({ ordre: n + 1, reference, techs: techs.map((t) => relierPersonne(t, donnees.membres)) })),
+      donnees.surcharges,
+      aujourdhui(),
+      26,
+    );
+    // Aucune garde à venir ne change : l'historique est tout de même conservé.
+    if (futures.length === 0) return void enregistrer(lundiDe(aujourdhui()));
+    setApercu(true);
+  };
   return (
     <Dialog open onOpenChange={(o) => !o && fermer()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
@@ -631,6 +656,55 @@ function DialogueRoulement({ donnees, fermer }: { donnees: Donnees; fermer: () =
           <DialogTitle className="font-display text-2xl">Roulement d'astreinte</DialogTitle>
           <DialogDescription>Les semaines s'enchaînent dans cet ordre à partir du lundi de référence, puis le cycle recommence. Un ou deux techniciens par semaine.</DialogDescription>
         </DialogHeader>
+        {apercu ? (
+          <div className="flex flex-col gap-3">
+            <p className="font-semibold" role="alert">
+              Ce nouveau roulement change des gardes déjà planifiées. Choisissez à partir de quand l'appliquer.
+            </p>
+            <label className="flex min-h-12 items-start gap-3">
+              <input type="radio" className="bigcheck shrink-0" name="application" checked={mode === "partir"} onChange={() => setMode("partir")} />
+              <span>
+                <span className="font-semibold">À partir d'une date</span>
+                <span className="block text-sm text-muted-foreground">Les semaines d'avant et les jours de garde déjà réglés ne bougent pas.</span>
+              </span>
+            </label>
+            {mode === "partir" && (
+              <label className="flex flex-col gap-1 text-sm font-semibold">
+                Appliquer à partir du lundi
+                <input type="date" className="field font-normal" value={aPartirDe} min={lundiDe(aujourdhui())} max={ajouterJours(aujourdhui(), 700)} onChange={(e) => e.target.value && setAPartirDe(lundiDe(e.target.value))} />
+              </label>
+            )}
+            <label className="flex min-h-12 items-start gap-3">
+              <input type="radio" className="bigcheck shrink-0" name="application" checked={mode === "partout"} onChange={() => setMode("partout")} />
+              <span>
+                <span className="font-semibold">À toutes les semaines</span>
+                <span className="block text-sm text-muted-foreground">Semaines passées et jours de garde déjà réglés compris : ils passent aux nouveaux noms.</span>
+              </span>
+            </label>
+            <section className="rounded-xl border-2 border-border bg-background p-3" aria-label="Gardes modifiées">
+              <p className="font-display text-lg font-bold">{concernees.length === 0 ? "Aucune garde modifiée sur les 6 prochains mois" : `${concernees.length} semaine${concernees.length > 1 ? "s" : ""} modifiée${concernees.length > 1 ? "s" : ""}`}</p>
+              <ul className="mt-1 flex max-h-60 flex-col gap-2 overflow-y-auto">
+                {concernees.map((s) => (
+                  <li key={s.lundi} className="text-sm">
+                    <span className="font-semibold">Semaine du {libelleSemaine(s.lundi)}</span>
+                    <span className="block">
+                      {nomsEquipe(s.avant)} → {nomsEquipe(s.apres)}
+                    </span>
+                    {s.joursRegles > 0 && <span className="block font-semibold text-destructive-text">{s.joursRegles} jour{s.joursRegles > 1 ? "s" : ""} de garde déjà réglé{s.joursRegles > 1 ? "s" : ""}</span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="tap tap-outline" disabled={envoi} onClick={() => setApercu(false)}>
+                Retour
+              </button>
+              <button type="button" className="tap tap-primary" disabled={envoi} onClick={() => void enregistrer(mode === "partir" ? aPartirDe : null)}>
+                {envoi ? "Envoi…" : "Confirmer"}
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-sm font-semibold">
             Lundi de référence (début de la semaine 1)
@@ -664,11 +738,12 @@ function DialogueRoulement({ donnees, fermer }: { donnees: Donnees; fermer: () =
             <button type="button" className="tap tap-outline" onClick={fermer}>
               Annuler
             </button>
-            <button type="button" className="tap tap-primary" disabled={!complet || !lundiValide || envoi} onClick={() => void valider()}>
+            <button type="button" className="tap tap-primary" disabled={!complet || !lundiValide || envoi} onClick={valider}>
               {envoi ? "Envoi…" : "Enregistrer"}
             </button>
           </div>
         </div>
+        )}
       </DialogContent>
     </Dialog>
   );

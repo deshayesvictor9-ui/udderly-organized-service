@@ -5,7 +5,7 @@ import { docTechniqueObsolete } from "./documents-regles";
 import type { InfosArticle } from "./catalogue-regles";
 import { enDataUrl } from "./images";
 import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
-import { classerPieces, motifRecherche, motsRecherche, ALERTE_DEFAUT, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase } from "./traite";
+import { classerPieces, motifRecherche, motsRecherche, ALERTE_DEFAUT, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, motifReferenceExacte, pieceEnDoublon, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (res.error) throw new Error(res.error.message);
@@ -300,6 +300,16 @@ export async function chercherPieceParCode(code: string): Promise<PieceCatalogue
   return res.data ? versPiece(res.data) : null;
 }
 
+/** La fiche du catalogue qui porte déjà cette référence ou ce code-barres, demandée à la base avant un ajout. */
+export async function chercherDoublonPiece(reference: string, codeBarres: string): Promise<PieceCatalogue | null> {
+  const codes = [...new Set([codeBarres.trim(), reference.trim()].filter(Boolean))];
+  const lectures = await Promise.all([
+    supabase.from("parts_catalog").select(COLONNES_CATALOGUE).filter("part_ref", "imatch", motifReferenceExacte(reference)).limit(5),
+    supabase.from("parts_catalog").select(COLONNES_CATALOGUE).in("barcode", codes).limit(5),
+  ]);
+  return pieceEnDoublon(lectures.flatMap((r) => verifier(r).map(versPiece)), { reference, codeBarres });
+}
+
 export async function chargerCatalogue(): Promise<PieceCatalogue[]> {
   const lignes = await toutLire((d, f) => supabase.from("parts_catalog").select(COLONNES_CATALOGUE).order("part_ref").order("id").range(d, f));
   return lignes.map(versPiece);
@@ -373,9 +383,10 @@ export async function enregistrerPieceCatalogue(p: SaisiePieceCatalogue): Promis
     part_name: p.designation.trim(),
     ...(p.anciennesRefs !== undefined ? { old_refs: formaterAnciennesRefs(p.anciennesRefs) } : {}),
   };
+  // Un ajout n'écrase jamais une fiche existante : un code-barres déjà pris est refusé.
   const res = p.id
     ? await supabase.from("parts_catalog").update(valeurs).eq("id", p.id).select(COLONNES_CATALOGUE).single()
-    : await supabase.from("parts_catalog").upsert(valeurs, { onConflict: "concession_id,barcode" }).select(COLONNES_CATALOGUE).single();
+    : await supabase.from("parts_catalog").insert(valeurs).select(COLONNES_CATALOGUE).single();
   if (res.error?.code === "23505") throw new CodeBarresDejaPris();
   return versPiece(verifier(res));
 }
@@ -605,23 +616,30 @@ export async function chargerAstreintes(): Promise<LigneAstreinte[]> {
   return lignes.map(versAstreinte);
 }
 
-export type SaisieAstreinte = Pick<LigneAstreinte, "techId" | "technicien" | "ferme" | "date" | "debut" | "fin" | "minutes" | "periode" | "motif"> & { id?: string };
+export type SaisieAstreinte = Pick<LigneAstreinte, "techId" | "technicien" | "ferme" | "date" | "debut" | "fin" | "minutes" | "periode" | "motif"> & { id?: string; /** Portion ajoutée à une ligne issue d'une intervention : elle reste rattachée à celle-ci. */ interventionId?: string | null };
 
-/** Ligne manuelle ajoutée, ou ligne corrigée. La durée est recalculée par la base quand les deux heures sont données. */
-export async function enregistrerAstreinte(l: SaisieAstreinte): Promise<LigneAstreinte> {
-  const valeurs = {
-    ferme_name: l.ferme.trim(),
-    entry_date: l.date,
-    start_time: l.debut,
-    end_time: l.fin,
-    duration_minutes: Math.max(0, Math.min(2880, Math.round(l.minutes) || 0)),
-    period_type: l.periode,
-    reason: l.motif.trim(),
-  };
-  const res = l.id
-    ? await supabase.from("on_call_entries").update(valeurs).eq("id", l.id).select(COLONNES_ASTREINTE).single()
-    : await supabase.from("on_call_entries").insert({ ...valeurs, tech_id: l.techId, tech_name: l.technicien }).select(COLONNES_ASTREINTE).single();
-  return versAstreinte(verifier(res));
+const valeursAstreinte = (l: SaisieAstreinte) => ({
+  ferme_name: l.ferme.trim(),
+  entry_date: l.date,
+  start_time: l.debut,
+  end_time: l.fin,
+  duration_minutes: Math.max(0, Math.min(2880, Math.round(l.minutes) || 0)),
+  period_type: l.periode,
+  reason: l.motif.trim(),
+});
+
+/**
+ * Ligne manuelle ajoutée, ou ligne corrigée. La durée est recalculée par la base quand les deux heures sont données.
+ * `suite` : les autres portions de la même saisie (ex. après minuit un vendredi), ajoutées en un seul envoi ; si la
+ * correction de la ligne d'origine échoue ensuite, elles sont retirées.
+ */
+export async function enregistrerAstreinte(l: SaisieAstreinte, suite: SaisieAstreinte[] = []): Promise<LigneAstreinte[]> {
+  const ajouts = (l.id ? suite : [l, ...suite]).map((x) => ({ ...valeursAstreinte(x), tech_id: x.techId, tech_name: x.technicien, ...(x.interventionId ? { intervention_id: x.interventionId } : {}) }));
+  const ajoutees = ajouts.length > 0 ? verifier(await supabase.from("on_call_entries").insert(ajouts).select(COLONNES_ASTREINTE)).map(versAstreinte) : [];
+  if (!l.id) return ajoutees;
+  const maj = await supabase.from("on_call_entries").update(valeursAstreinte(l)).eq("id", l.id).select(COLONNES_ASTREINTE).single();
+  if (maj.error && ajoutees.length > 0) await supabase.from("on_call_entries").delete().in("id", ajoutees.map((x) => x.id));
+  return [versAstreinte(verifier(maj)), ...ajoutees];
 }
 
 export async function supprimerAstreinte(id: string): Promise<void> {

@@ -5,7 +5,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { accesAFaire } from "./a-faire.server";
-import { relierPersonne, semaineAstreinte, type Creneau, type Garde, type Personne, type Surcharge } from "./agenda-regles";
+import { relierPersonne, semaineAstreinte, semainesAConserver, type Creneau, type Garde, type Personne, type Surcharge } from "./agenda-regles";
+import { jourParis } from "./relais-regles";
 import { ajouterJours } from "./traite";
 
 type Client = SupabaseClient<Database>;
@@ -89,12 +90,22 @@ function colonnes(techs: readonly Personne[], membres: MembreAgenda[]) {
   return { tech1_id: un?.id ?? null, tech1_label: un?.nom ?? null, tech2_id: deux?.id ?? null, tech2_label: deux?.nom ?? null };
 }
 
-/** Remplace tout le cycle : chaque créneau prend son rang, les créneaux en trop sont retirés. */
-export async function enregistrerRoulement(acces: AccesAgenda, reference: string, creneaux: readonly (readonly Personne[])[]): Promise<void> {
+/**
+ * Remplace tout le cycle : chaque créneau prend son rang, les créneaux en trop sont retirés. `aPartirDe` (un lundi) :
+ * les semaines d'avant cette date et celles aux jours de garde déjà réglés gardent d'abord leur équipe actuelle.
+ */
+export async function enregistrerRoulement(acces: AccesAgenda, reference: string, creneaux: readonly (readonly Personne[])[], aPartirDe: string | null = null): Promise<void> {
   const membres = await membresDe(acces.concessionId);
   const maintenant = new Date().toISOString();
   const lignes = creneaux.map((techs, n) => ({ concession_id: acces.concessionId, position: n + 1, reference_monday: reference, ...colonnes(techs, membres), updated_at: maintenant }));
   if (lignes.some((l) => !l.tech1_label)) throw new Error("agenda_creneau_vide");
+  if (aPartirDe) {
+    const [anciens, surcharges] = await Promise.all([lireRoulement(acces.concessionId, membres), lireSurcharges(acces.concessionId, membres)]);
+    const nouveaux = lignes.map((l): Creneau => ({ ordre: l.position, reference, techs: personnes(l, membres) }));
+    const gardees = semainesAConserver(anciens, nouveaux, surcharges, aPartirDe, jourParis()).map((s) => ({ concession_id: acces.concessionId, week_start: s.lundi, day: -1, ...colonnes(s.avant, membres), assigned: null, updated_by: acces.userId, updated_at: maintenant }));
+    // Écrit avant le nouveau cycle : en cas d'échec, rien n'a changé à l'écran. Un remplacement existant n'est pas touché.
+    if (gardees.length > 0) verifier((await base.from("on_call_overrides").upsert(gardees, { onConflict: "concession_id,week_start,day", ignoreDuplicates: true })).error, "semaines conservées");
+  }
   verifier((await base.from("on_call_rotation").upsert(lignes, { onConflict: "concession_id,position" })).error, "enregistrement du roulement");
   verifier((await base.from("on_call_rotation").delete().eq("concession_id", acces.concessionId).gt("position", lignes.length)).error, "nettoyage du roulement");
 }

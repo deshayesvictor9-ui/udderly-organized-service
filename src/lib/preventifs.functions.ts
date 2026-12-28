@@ -1,9 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { ecrireSuiviFerme, type ResultatSuivi } from "./preventifs.server";
 import { lireEtatAcces } from "./traite";
 
-export type ResultatSuivi = { ok: true } | { ok: false; erreur: string };
+export type { ResultatSuivi };
 
 const DATE = z
   .string()
@@ -37,25 +38,6 @@ export const enregistrerSuiviFerme = createServerFn({ method: "POST" })
     if (!etat || etat.suspendue) return { ok: false, erreur: "Accès impossible pour ce compte." };
     if (etat.inspection) return { ok: false, erreur: "Mode Super-Admin : les préventifs se valident depuis un compte de la concession." };
 
-    const valeurs = {
-      ...(data.dernierEntretien !== undefined ? { last_maintenance_date: data.dernierEntretien } : {}),
-      ...(data.prochainEntretien !== undefined ? { next_maintenance_date: data.prochainEntretien } : {}),
-      ...(data.dernierKit !== undefined ? { last_kit_number: data.dernierKit } : {}),
-      ...(data.prochainKit !== undefined ? { next_kit_number: data.prochainKit } : {}),
-      ...(data.notesEntretien !== undefined ? { maintenance_notes: data.notesEntretien || null } : {}),
-    };
-    if (Object.keys(valeurs).length === 0) return { ok: true };
-
-    const ferme = await context.supabase.from("fermes").update(valeurs).eq("id", data.fermeId).select("id").maybeSingle();
-    if (ferme.error || !ferme.data) {
-      if (ferme.error) console.error("enregistrerSuiviFerme:", ferme.error.message);
-      return { ok: false, erreur: ferme.error ? "L'échéance de la ferme n'a pas pu être enregistrée. Réessayez." : "Ferme introuvable dans votre concession." };
-    }
-    // Les robots de la ferme suivent : l'entretien est fait pour toute la ferme en même temps.
-    const robots = await context.supabase.from("equipements").update(valeurs).eq("ferme_id", data.fermeId).in("category", ["Station de traite", "Robot de traite"]).select("id");
-    if (robots.error) {
-      console.error("enregistrerSuiviFerme:", robots.error.message);
-      return { ok: false, erreur: "La ferme est à jour, mais pas la fiche de ses robots. Réessayez." };
-    }
-    return { ok: true };
+    const { fermeId, ...suivi } = data;
+    return ecrireSuiviFerme(context.supabase, fermeId, suivi as Parameters<typeof ecrireSuiviFerme>[2]);
   });

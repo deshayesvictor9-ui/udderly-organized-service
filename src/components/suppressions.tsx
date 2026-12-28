@@ -115,7 +115,7 @@ export function ConfirmationSuppression({ open, onOpenChange, titre, children, n
   );
 }
 
-/** Suppression d'un équipement : nombre d'interventions liées affiché, nom exact ou « SUPPRIMER » à saisir. */
+/** Retrait d'un équipement (historique conservé) : nombre d'interventions liées affiché, nom exact ou « SUPPRIMER » à saisir. */
 export function SupprimerEquipementDialog({ open, onOpenChange, equipement, fermeNom }: { open: boolean; onOpenChange: (o: boolean) => void; equipement: Equipement; fermeNom: string }) {
   const { supprimerEquipement } = useStore();
   // Compte sur tout l'historique (archives comprises), lu seulement quand la fenêtre s'ouvre.
@@ -135,14 +135,15 @@ export function SupprimerEquipementDialog({ open, onOpenChange, equipement, ferm
       }}
     >
       <p>
-        {equipement.nom} sera retiré de {fermeNom || "la ferme"}.
+        {equipement.nom} sera retiré de {fermeNom || "la ferme"} et ne sera plus proposé pour les nouvelles interventions.
       </p>
       <p>
         {historique.chargement || historique.erreur
-          ? "Toutes ses interventions (rapports, pièces, photos), y compris celles de plus de 12 mois, seront supprimées avec lui, ainsi que ses rappels et contrôles."
+          ? "Son historique (rapports, pièces, garanties)"
           : liees === 0
-          ? "Aucune intervention n'est liée à cet équipement."
-          : `${pluriel(liees, "intervention")} liée${liees > 1 ? "s" : ""} ${liees > 1 ? "seront supprimées" : "sera supprimée"} avec lui (rapports, pièces, photos), ainsi que ses rappels et contrôles.`}
+          ? "Aucune intervention n'est liée à cet équipement. Sa fiche"
+          : `Son historique (${pluriel(liees, "intervention")}, pièces, garanties)`}{" "}
+        est conservé sous « {equipement.nom} (supprimé) », sans passer sur un autre robot.
       </p>
     </ConfirmationSuppression>
   );
@@ -150,8 +151,8 @@ export function SupprimerEquipementDialog({ open, onOpenChange, equipement, ferm
 
 /** Suppression d'une ferme, réservée au Super-Admin : avertissement, puis nom exact de la ferme à retaper. */
 export function SupprimerFermeDialog({ open, onOpenChange, ferme, onSupprimee }: { open: boolean; onOpenChange: (o: boolean) => void; ferme: Ferme; onSupprimee: () => void }) {
-  const { equipements, supprimerFerme } = useStore();
-  const ids = new Set(equipements.filter((e) => e.fermeId === ferme.id).map((e) => e.id));
+  const { tousEquipements, supprimerFerme } = useStore();
+  const ids = new Set(tousEquipements.filter((e) => e.fermeId === ferme.id).map((e) => e.id));
   const historique = useHistoriqueDe([...ids], open, ferme.id);
   const liees = historique.interventions.length;
   return (

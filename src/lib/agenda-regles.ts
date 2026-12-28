@@ -151,3 +151,40 @@ export function libelleSemaine(lundi: string): string {
 
 /** Roulement proposé à la création : 4 semaines à partir du lundi 14 décembre 2026. */
 export const REFERENCE_DEFAUT = "2026-12-14";
+
+/** Une semaine dont la garde changerait avec le nouveau roulement. */
+export type SemaineModifiee = { lundi: string; avant: Personne[]; apres: Personne[]; /** Jours de garde déjà réglés sur cette semaine. */ joursRegles: number };
+
+/** Semaines d'historique conservées quand le nouveau roulement ne s'applique qu'à partir d'une date. */
+export const SEMAINES_CONSERVEES = 52;
+
+const signature = (techs: readonly Personne[]) => techs.map((t) => t.id ?? cleNom(t.nom)).join("|");
+
+/**
+ * Semaines, parmi celles-ci et celles qui ont des jours de garde réglés à partir de `depuis`, dont l'équipe changerait
+ * (l'ordre du binôme compte : il dit qui fait les jours « 1 » et « 2 »). Une semaine déjà remplacée ne bouge jamais.
+ */
+export function semainesModifiees(avant: readonly Creneau[], apres: readonly Creneau[], surcharges: readonly Surcharge[], depuis: string, nombre: number): SemaineModifiee[] {
+  if (avant.length === 0) return [];
+  const debut = lundiDe(depuis);
+  const lundis = new Set(Array.from({ length: Math.max(0, nombre) }, (_, n) => ajouterJours(debut, 7 * n)));
+  for (const s of surcharges) if (s.jour >= 0 && s.garde && s.semaine >= debut) lundis.add(s.semaine);
+  return [...lundis].sort().flatMap((lundi) => {
+    const ancienne = semaineAstreinte(lundi, avant, surcharges);
+    if (ancienne.remplacee || ancienne.techs.length === 0) return [];
+    const nouvelle = semaineAstreinte(lundi, apres, surcharges);
+    if (signature(ancienne.techs) === signature(nouvelle.techs)) return [];
+    const joursRegles = surcharges.filter((s) => s.semaine === lundi && s.jour >= 0 && s.garde).length;
+    return [{ lundi, avant: ancienne.techs, apres: nouvelle.techs, joursRegles }];
+  });
+}
+
+/**
+ * « Appliquer à partir du … » : les semaines à garder telles quelles (en remplacement d'une semaine) pour que le
+ * nouveau roulement ne touche ni les semaines d'avant cette date, ni celles dont les jours de garde sont déjà réglés.
+ */
+export function semainesAConserver(avant: readonly Creneau[], apres: readonly Creneau[], surcharges: readonly Surcharge[], aPartirDe: string, aujourdHui: string): SemaineModifiee[] {
+  const depuis = ajouterJours(lundiDe(aujourdHui), -7 * SEMAINES_CONSERVEES);
+  // Les semaines d'avant la date, plus celles aux jours de garde réglés (ajoutées par `semainesModifiees`, quelle que soit leur date).
+  return semainesModifiees(avant, apres, surcharges, depuis, ecartSemaines(depuis, lundiDe(aPartirDe)));
+}

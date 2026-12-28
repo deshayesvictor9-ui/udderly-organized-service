@@ -79,8 +79,8 @@ async function apresChangement(acces: AccesAgenda, fait: boolean | void, concern
 /** Roulement cyclique de la concession : administrateurs et secrétariat seulement. */
 export const definirRoulement = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ reference: lundi, creneaux: z.array(equipe).min(1).max(CYCLE_MAX) }).parse(d))
-  .handler(({ data, context }) => ecrire(context, true, (acces) => enregistrerRoulement(acces, data.reference, data.creneaux).then((r) => apresChangement(acces, r, () => true)), INDISPONIBLE));
+  .inputValidator((d) => z.object({ reference: lundi, creneaux: z.array(equipe).min(1).max(CYCLE_MAX), aPartirDe: lundi.refine((j) => Date.parse(j) - Date.now() < 750 * 86_400_000, "Date trop éloignée.").nullable().default(null) }).parse(d))
+  .handler(({ data, context }) => ecrire(context, true, (acces) => enregistrerRoulement(acces, data.reference, data.creneaux, data.aPartirDe).then((r) => apresChangement(acces, r, () => true)), INDISPONIBLE));
 
 /** Remplacement exceptionnel de l'équipe d'une semaine (`techs` null : retour au roulement), sans décaler le cycle. */
 export const remplacerSemaineAstreinte = createServerFn({ method: "POST" })

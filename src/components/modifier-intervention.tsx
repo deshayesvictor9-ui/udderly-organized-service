@@ -11,6 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useHistoriqueDe, useStore } from "@/lib/store";
 import {
+  robotsAProposer,
   AUTRE_EQUIPEMENT,
   champsManquants,
   fermeIdDe,
@@ -99,7 +100,7 @@ function depuis(i: Intervention): Saisie {
  * Même présentation compacte et mêmes règles (robots, robot par pièce, pièce de moins d'un an) qu'à la création.
  */
 export function BoutonModifierIntervention({ intervention: i, className = "" }: { intervention: Intervention; className?: string }) {
-  const { profil, equipements, catalogue, modifierIntervention, envoyerPhoto } = useStore({ catalogue: true });
+  const { profil, tousEquipements, catalogue, modifierIntervention, envoyerPhoto } = useStore({ catalogue: true });
   const [ouvert, setOuvert] = useState(false);
   const [s, setS] = useState<Saisie>(() => depuis(i));
   const [nouvelles, setNouvelles] = useState<PhotoChoisie[]>([]);
@@ -117,9 +118,10 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
   if (!peutModifierIntervention(profil, i)) return null;
 
-  const origine = i.equipementId ? equipements.find((e) => e.id === i.equipementId) : undefined;
+  const origine = i.equipementId ? tousEquipements.find((e) => e.id === i.equipementId) : undefined;
   const fermeId = fermeIdDe(i, origine);
-  const eqsFerme = fermeId ? equipements.filter((e) => e.fermeId === fermeId) : [];
+  // Les robots en service, plus ceux déjà portés par la fiche même supprimés depuis : une correction ne les perd pas.
+  const eqsFerme = fermeId ? robotsAProposer(tousEquipements.filter((e) => e.fermeId === fermeId), [...robotsDe(i), ...s.equipementIds]) : [];
   const robots = eqsFerme.filter((e) => s.equipementIds.includes(e.id));
   const premier = robots[0] ?? null;
   const depannage = s.type === "depannage";
@@ -245,7 +247,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
           <DialogHeader className="border-b border-border px-4 py-3 pr-12 text-left">
             <DialogTitle className="font-display text-xl">Modifier l'intervention</DialogTitle>
             <DialogDescription className="text-sm">
-              {nomEquipementDe(i, origine, (id) => equipements.find((e) => e.id === id)?.nom)} · intervention du {formatDate(i.date)}. Vous seul pouvez modifier ce rapport.
+              {nomEquipementDe(i, origine, (id) => tousEquipements.find((e) => e.id === id)?.nom)} · intervention du {formatDate(i.date)}. Vous seul pouvez modifier ce rapport.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={enregistrer} noValidate className="flex min-h-0 flex-1 flex-col">

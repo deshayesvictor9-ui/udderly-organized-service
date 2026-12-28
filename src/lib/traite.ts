@@ -3834,3 +3834,112 @@ export function avecEmprunts(pieces: readonly Piece[], lignes: readonly Pick<Pie
     return preteur ? { ...p, empruntA: preteur } : { ...p };
   });
 }
+
+// ---------------------------------------------------------------------------
+// Rapport déjà saisi dans Codial : changements d'identité à signaler au secrétariat
+// ---------------------------------------------------------------------------
+
+export type IdentiteRapport = { date: string; type: string; equipementIds: readonly string[]; /** Précision « Autre (hors robot) » enregistrée ; null : non coché. */ autre: string | null; astreinte: boolean };
+
+/** La date, les robots, le type ou le statut astreinte ont-ils changé ? (le texte, les pièces et les heures sont comparés à part). */
+export function identiteRapportChangee(avant: IdentiteRapport, apres: IdentiteRapport): boolean {
+  const robots = (r: IdentiteRapport) => [...r.equipementIds].sort().join();
+  return avant.date !== apres.date || avant.type !== apres.type || avant.astreinte !== apres.astreinte || robots(avant) !== robots(apres) || (avant.autre ?? "").trim() !== (apres.autre ?? "").trim();
+}
+
+// ---------------------------------------------------------------------------
+// Préventifs : une campagne par ferme, et échéance recalculée après correction ou suppression
+// ---------------------------------------------------------------------------
+
+/** Deux préventifs d'une même ferme à moins de 30 jours appartiennent à la même campagne (robots faits à des jours différents). */
+export const JOURS_CAMPAGNE_PREVENTIVE = 30;
+
+export function memeCampagnePreventive(dernier: string | null | undefined, date: string): boolean {
+  return Boolean(dernier) && Math.abs(joursEntre(dernier as string, date)) <= JOURS_CAMPAGNE_PREVENTIVE;
+}
+
+/** Kit déjà enregistré pour la campagne en cours à cette date : les autres robots de la ferme reprennent le même. */
+export function kitDeCampagne(ferme: { dernierEntretien: string | null; dernierKit: number | null }, date: string): number | null {
+  return memeCampagnePreventive(ferme.dernierEntretien, date) ? kitValide(ferme.dernierKit) : null;
+}
+
+/** Ce qu'un nouveau rapport préventif écrit sur la ferme ; null : rien. Dans la même campagne, seules les dates avancent. */
+export function suiviNouveauPreventif(ferme: { dernierEntretien: string | null; dernierKit: number | null }, date: string, kit: number | null): SaisieSuivi | null {
+  if (!entretienPlusRecent(ferme.dernierEntretien, date)) return null;
+  if (kitDeCampagne(ferme, date) === null) return suiviApresEntretien(date, kit);
+  return date === ferme.dernierEntretien ? null : { dernierEntretien: date, prochainEntretien: ajouterMois(date, INTERVALLE_PREVENTIF_MOIS) };
+}
+
+export type EtatRapportPreventif = { type: TypeIntervention; date: string; kit: number | null };
+
+/**
+ * Suivi de la ferme après la correction (`apres`) ou la suppression (`apres` null) d'un rapport ; null : rien à changer.
+ * `restants` : les rapports préventifs encore en base pour cette ferme (le rapport corrigé compris). Une échéance qui ne
+ * venait pas de ce rapport (saisie à la main, plus récente) n'est pas touchée.
+ */
+export function recalculPreventif(
+  ferme: { dernierEntretien: string | null; dernierKit: number | null },
+  avant: EtatRapportPreventif,
+  apres: EtatRapportPreventif | null,
+  restants: readonly { date: string; kit: number | null }[],
+): SaisieSuivi | null {
+  const etait = avant.type === "preventif";
+  const est = apres?.type === "preventif";
+  if (!etait && !est) return null;
+  if (etait && est && apres.date === avant.date && apres.kit === avant.kit) return null;
+  if (!etait || ferme.dernierEntretien !== avant.date) return est ? suiviNouveauPreventif(ferme, apres.date, apres.kit) : null;
+  // Un autre robot a été fait le même jour avec le même kit : supprimer l'un des deux rapports ne change rien.
+  if (!apres && restants.some((r) => r.date === avant.date && (r.kit === null || r.kit === avant.kit))) return null;
+  const tries = [...restants].sort((a, b) => b.date.localeCompare(a.date));
+  const dernier = tries[0];
+  const aRefaire = kitValide(avant.kit);
+  // Plus aucun préventif : la visite retirée reste à faire, à sa date et avec son kit.
+  if (!dernier) return { dernierEntretien: null, prochainEntretien: avant.date, dernierKit: null, ...(aRefaire ? { prochainKit: aRefaire } : {}) };
+  const kit = kitValide(tries.find((r) => memeCampagnePreventive(dernier.date, r.date) && kitValide(r.kit) !== null)?.kit);
+  if (kit) return suiviApresEntretien(dernier.date, kit);
+  return { ...suiviApresEntretien(dernier.date, null), ...(aRefaire ? { dernierKit: kitPrecedent(aRefaire), prochainKit: aRefaire } : {}) };
+}
+
+// ---------------------------------------------------------------------------
+// Feuille d'astreinte : une saisie manuelle se découpe comme une intervention
+// ---------------------------------------------------------------------------
+
+/** Avec ses deux heures, une saisie manuelle devient les mêmes portions qu'une intervention (week-end et jours fériés compris). */
+export function lignesSaisieAstreinte<T extends { date: string; debut: string; fin: string; minutes: number; periode: PeriodeAstreinte }>(saisie: T): T[] {
+  if (!saisie.debut || !saisie.fin) return [saisie];
+  return segmentsAstreinte(saisie.date, saisie.debut, saisie.fin, saisie.minutes).map((portion) => ({ ...saisie, ...portion }));
+}
+
+// ---------------------------------------------------------------------------
+// Robots supprimés : gardés pour l'historique et les garanties, masqués des listes de saisie
+// ---------------------------------------------------------------------------
+
+/** La suppression garde la fiche sous ce nom : ses rapports et ses pièces ne passent jamais sur un autre robot. */
+export const SUFFIXE_SUPPRIME = " (supprimé)";
+export const estSupprime = (e: { nom: string }): boolean => e.nom.endsWith(SUFFIXE_SUPPRIME);
+
+/** Robots proposés à la saisie : les robots en service, plus ceux déjà cochés sur la fiche en cours. */
+export function robotsAProposer<E extends { id: string; nom: string }>(equipements: readonly E[], dejaCoches: readonly string[] = []): E[] {
+  return equipements.filter((e) => !estSupprime(e) || dejaCoches.includes(e.id));
+}
+
+// ---------------------------------------------------------------------------
+// Catalogue : ne jamais écraser en silence une pièce déjà enregistrée
+// ---------------------------------------------------------------------------
+
+/** La fiche qui porte déjà cette référence (ou ce code-barres), sans tenir compte des espaces ni des majuscules. */
+export function pieceEnDoublon<P extends { reference: string; codeBarres: string }>(pieces: readonly P[], saisie: { reference: string; codeBarres: string }): P | null {
+  const reference = normaliserReference(saisie.reference);
+  const code = normaliserReference(saisie.codeBarres);
+  return (
+    pieces.find((p) => reference !== "" && normaliserReference(p.reference) === reference) ??
+    pieces.find((p) => normaliserReference(p.codeBarres) !== "" && [reference, code].includes(normaliserReference(p.codeBarres))) ??
+    null
+  );
+}
+
+/** Expression (insensible à la casse) qui retrouve en base cette référence exacte, quels que soient ses espaces. */
+export function motifReferenceExacte(reference: string): string {
+  const signes = [...normaliserReference(reference)].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return `^\\s*${signes.join("\\s*")}\\s*$`;
+}

@@ -4,7 +4,7 @@ import { BandeauGarantie } from "@/components/garantie";
 import { SelecteurPieces } from "@/components/pieces-intervention";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStore } from "@/lib/store";
-import { ajouterMois, aujourdhui, formatDateCourte, INTERVALLE_PREVENTIF_MOIS, kitPrecedent, kitSuivant, libelleMois, robotsDuRapportPreventif, sousGarantie, VISITES_CYCLE, type Ferme, type Piece } from "@/lib/traite";
+import { kitDeCampagne, ajouterMois, aujourdhui, formatDateCourte, INTERVALLE_PREVENTIF_MOIS, kitPrecedent, kitSuivant, libelleMois, robotsDuRapportPreventif, sousGarantie, VISITES_CYCLE, type Ferme, type Piece } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 const KITS = Array.from({ length: VISITES_CYCLE }, (_, n) => n + 1);
@@ -31,7 +31,8 @@ function ChoixKit({ label, valeur, onChange, vide }: { label: string; valeur: nu
 export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null; onOpenChange: (o: boolean) => void }) {
   const { validerPreventifFerme, equipements } = useStore();
   const [date, setDate] = useState("");
-  const [kit, setKit] = useState<number | null>(null);
+  // Tant que rien n'est choisi, le kit suit la date : même campagne = même kit, sinon le prochain de la ferme.
+  const [kitChoisi, setKit] = useState<number | null | undefined>(undefined);
   const [rapport, setRapport] = useState(false);
   // Détails du rapport, demandés seulement quand la case est cochée.
   const [travaux, setTravaux] = useState("");
@@ -46,7 +47,7 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
   useEffect(() => {
     if (!ferme) return;
     setDate(aujourdhui());
-    setKit(ferme.prochainKit);
+    setKit(undefined);
     setRapport(false);
     setTravaux("");
     setPieces([]);
@@ -56,6 +57,8 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
     // Relu à l'ouverture seulement : une saisie en cours n'est jamais écrasée.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  const kit = kitChoisi !== undefined ? kitChoisi : ferme ? (kitDeCampagne(ferme, date || aujourdhui()) ?? ferme.prochainKit) : null;
 
   async function valider(e: FormEvent) {
     e.preventDefault();

@@ -23,7 +23,7 @@ import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { listerDocuments } from "@/lib/documents.functions";
 import { documentsDuRobot } from "@/lib/documents-robots";
 import { useHistoriqueDe, useStore } from "@/lib/store";
-import { aujourdhui, interventionsDuRobot, nomEquipementDe, robotDePiece, robotsDe, compteRendu, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
+import { estSupprime, aujourdhui, interventionsDuRobot, nomEquipementDe, robotDePiece, robotsDe, compteRendu, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
   // `dupliquer` : intervention dont la copie vers un autre robot est proposée.
@@ -107,7 +107,7 @@ const PAS_HISTORIQUE = 30;
 
 function FicheEquipement() {
   const { equipementId } = Route.useParams();
-  const { equipements, fermes, concession, docs, docsCharges, catalogue, profil } = useStore({ catalogue: true });
+  const { equipements, tousEquipements, fermes, concession, docs, docsCharges, catalogue, profil } = useStore({ catalogue: true });
   // La fiche garde tout l'historique du robot : les archives de plus de 12 mois sont lues pour lui seul.
   const { interventions, chargement: archivesEnCours } = useHistoriqueDe([equipementId]);
   const { dupliquer } = Route.useSearch();
@@ -122,7 +122,7 @@ function FicheEquipement() {
   const chargerFichiers = useServerFn(listerDocuments);
   const stockage = useQuery({ queryKey: ["documents", profil.id, profil.concessionId], queryFn: () => chargerFichiers(), staleTime: 5 * 60_000 });
 
-  const eq = equipements.find((e) => e.id === equipementId);
+  const eq = tousEquipements.find((e) => e.id === equipementId);
   if (!eq) return <Introuvable quoi="Équipement" />;
   const ferme = fermes.find((f) => f.id === eq.fermeId);
   const historique = trierParDateDesc(interventions);
@@ -178,14 +178,14 @@ function FicheEquipement() {
             N° de série :{" "}
             <span className="break-all font-mono font-semibold text-foreground">{eq.numeroSerie || "Non renseigné"}</span>
           </p>
-          <button
+          {!estSupprime(eq) && <button
             type="button"
             onClick={() => setModif(true)}
             className="flex h-12 shrink-0 items-center gap-2 rounded-lg px-3 font-display text-lg font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-ring"
           >
             <Pencil className="size-5" aria-hidden />
             Modifier
-          </button>
+          </button>}
         </div>
         {eq.categorie === "Station de traite" && (
           <div className="mt-2">
@@ -194,6 +194,9 @@ function FicheEquipement() {
         )}
         {eq.miseEnRoute && <p className="mt-2 text-muted-foreground">Mise en route : {formatDateCourte(eq.miseEnRoute)}</p>}
         {eq.miseEnRoute && sousGarantie(eq.miseEnRoute, jour) && <BandeauGarantie className="mt-3">{texteGarantie(eq.miseEnRoute)}</BandeauGarantie>}
+        {estSupprime(eq) ? (
+          <p className="mt-5 rounded-xl border-2 border-border bg-secondary px-4 py-3 font-semibold">Équipement supprimé : son historique reste consultable, sans nouvelle intervention.</p>
+        ) : (
         <Link
           to="/equipements/$equipementId/intervention"
           params={{ equipementId: eq.id }}
@@ -202,6 +205,7 @@ function FicheEquipement() {
           <Plus className="size-8" aria-hidden />
           Nouvelle intervention
         </Link>
+        )}
       </section>
 
       {suivi && (
@@ -293,7 +297,7 @@ function FicheEquipement() {
                     </p>
                   )}
                   {i.remarques && <p className="mt-1 italic text-muted-foreground">Remarque : {i.remarques}</p>}
-                  {robotsDe(i).length > 1 && <p className="mt-1 text-sm font-semibold text-muted-foreground">Intervention commune : {nomEquipementDe(i, null, (id) => equipements.find((e) => e.id === id)?.nom)}</p>}
+                  {robotsDe(i).length > 1 && <p className="mt-1 text-sm font-semibold text-muted-foreground">Intervention commune : {nomEquipementDe(i, null, (id) => tousEquipements.find((e) => e.id === id)?.nom)}</p>}
                   {i.pieces.length > 0 && (
                     <ul className="mt-3 flex flex-col gap-1 border-t border-border pt-3">
                       {i.pieces.map((p, n) => (
@@ -302,7 +306,7 @@ function FicheEquipement() {
                           {p.designation && <span>· {p.designation}</span>}
                           <span className="text-muted-foreground">× {p.quantite}</span>
                           {robotsDe(i).length > 1 && typeof robotDePiece(p, i) === "string" && robotDePiece(p, i) !== eq.id && (
-                            <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-bold">{equipements.find((e) => e.id === robotDePiece(p, i))?.nom ?? "Autre robot"}</span>
+                            <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-bold">{tousEquipements.find((e) => e.id === robotDePiece(p, i))?.nom ?? "Autre robot"}</span>
                           )}
                           {p.aRecommander && (
                             <span className="rounded-full bg-destructive px-2 py-0.5 text-xs font-bold text-destructive-foreground">

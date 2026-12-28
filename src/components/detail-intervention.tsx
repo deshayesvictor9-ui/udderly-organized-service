@@ -28,21 +28,21 @@ function Bloc({ titre, children }: { titre: string; children: React.ReactNode })
  * (filtres et défilement intacts). `interventionId` null = panneau fermé.
  */
 export function DetailIntervention({ interventionId, onFermer, parmi }: { interventionId: string | null; onFermer: () => void; /** Liste où chercher l'intervention (historique complet d'une fiche) ; à défaut, les interventions chargées. */ parmi?: Intervention[] }) {
-  const { interventions, equipements, fermes } = useStore();
+  const { interventions, equipements, tousEquipements, fermes } = useStore();
   const [aDupliquer, setADupliquer] = useState<Intervention | null>(null);
   const trouvee = interventionId ? ((parmi ?? interventions).find((x) => x.id === interventionId) ?? null) : null;
   // Le contenu reste affiché pendant l'animation de fermeture.
   const derniere = useRef<Intervention | null>(null);
   if (trouvee) derniere.current = trouvee;
   const i = trouvee ?? derniere.current;
-  const eq = i?.equipementId ? equipements.find((e) => e.id === i.equipementId) : undefined;
+  const eq = i?.equipementId ? tousEquipements.find((e) => e.id === i.equipementId) : undefined;
   // Hors robot : la ferme est portée par l'intervention.
   const fermeId = i ? fermeIdDe(i, eq) : null;
   const ferme = fermeId ? fermes.find((f) => f.id === fermeId) : undefined;
-  const nomDe = (id: string) => equipements.find((e) => e.id === id)?.nom;
+  const nomDe = (id: string) => tousEquipements.find((e) => e.id === id)?.nom;
   const nomEq = i ? nomEquipementDe(i, eq, nomDe) : "—";
   // Tous les robots de l'intervention, pour ouvrir la fiche de chacun.
-  const robots = i ? robotsDe(i).flatMap((id) => equipements.filter((e) => e.id === id)) : [];
+  const robots = i ? robotsDe(i).flatMap((id) => tousEquipements.filter((e) => e.id === id)) : [];
   /** Nom du robot d'une pièce, affiché seulement quand l'intervention en concerne plusieurs. */
   const robotPiece = (p: Intervention["pieces"][number]) => {
     if (!i || (robots.length < 2 && !(robots.length === 1 && i.autreLibelle?.trim()))) return "";

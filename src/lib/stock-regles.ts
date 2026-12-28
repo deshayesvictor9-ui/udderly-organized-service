@@ -53,12 +53,13 @@ export function posesHorsEmprunt(pieces: readonly PieceSaisie[], emprunts: reado
  * Ce qu'il faut écrire pour que les « pièces à recevoir » d'une intervention suivent ses pièces « À commander » :
  * jamais de doublon (rejouer l'envoi ou modifier la fiche), une pièce déjà reçue n'est jamais recréée ni touchée.
  */
-export function planCommandes(existantes: readonly { id: string; cle: string; quantite: number; recue: boolean }[], voulues: readonly PieceSuivie[]): { ajouter: PieceSuivie[]; modifier: { id: string; quantite: number }[]; retirer: string[] } {
+export function planCommandes(existantes: readonly { id: string; cle: string; reference?: string | null; quantite: number; recue: boolean }[], voulues: readonly PieceSuivie[]): { ajouter: PieceSuivie[]; modifier: { id: string; quantite: number }[]; retirer: string[] } {
   const ajouter: PieceSuivie[] = [];
   const modifier: { id: string; quantite: number }[] = [];
   const gardees = new Set<string>();
   for (const v of voulues) {
-    const memes = existantes.filter((e) => e.cle === v.cle);
+    const reference = normaliserReference(v.reference);
+    const memes = existantes.filter((e) => e.cle === v.cle || (reference !== "" && normaliserReference(e.reference ?? "") === reference));
     if (memes.length === 0) {
       ajouter.push(v);
       continue;
@@ -69,6 +70,32 @@ export function planCommandes(existantes: readonly { id: string; cle: string; qu
     if (attente.quantite !== v.quantite) modifier.push({ id: attente.id, quantite: v.quantite });
   }
   return { ajouter, modifier, retirer: existantes.filter((e) => !e.recue && !gardees.has(e.id)).map((e) => e.id) };
+}
+
+type LigneRapprochable = { part_key: string; part_reference: string | null; part_id: string | null };
+
+/**
+ * Lignes du camion qui correspondent à cette pièce : par la référence normalisée d'abord (une pièce ajoutée au
+ * catalogue après coup reste la même), sinon par sa clé ou sa fiche catalogue.
+ */
+export function lignesDeLaPiece<L extends LigneRapprochable>(lignes: readonly L[], piece: { cle: string; partId: string | null; reference: string }): L[] {
+  const reference = normaliserReference(piece.reference);
+  const memeReference = reference ? lignes.filter((l) => normaliserReference(l.part_reference ?? "") === reference) : [];
+  if (memeReference.length > 0) return memeReference;
+  return lignes.filter((l) => l.part_key === piece.cle || (piece.partId !== null && l.part_id === piece.partId));
+}
+
+/** Écritures à faire sur ces lignes : une entrée va sur la première, une sortie les vide l'une après l'autre sans passer sous 0. */
+export function mouvementsStock(lignes: readonly { id: string; quantity: number }[], delta: number): { id: string; avant: number; apres: number }[] {
+  const premiere = lignes[0];
+  if (delta > 0) return premiere ? [{ id: premiere.id, avant: premiere.quantity, apres: stockApres(premiere.quantity, delta) }] : [];
+  let reste = -Math.round(delta);
+  return lignes.flatMap((l) => {
+    const pris = Math.min(reste, Math.max(0, l.quantity));
+    if (pris <= 0) return [];
+    reste -= pris;
+    return [{ id: l.id, avant: l.quantity, apres: l.quantity - pris }];
+  });
 }
 
 /** Quantité du camion après une entrée ou une sortie : jamais négative. */

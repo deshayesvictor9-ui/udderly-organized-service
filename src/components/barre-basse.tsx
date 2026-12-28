@@ -122,14 +122,14 @@ export function BarreBasse() {
   const { aRecevoir } = useStockCamion();
   const listeDepannage = useLocation({ select: (location) => location.pathname }) === "/a-faire";
   const [nouvelle, setNouvelle] = useState(false);
-  const { equipements } = useStore();
+  const { tousEquipements } = useStore();
   const params = useParams({ strict: false });
   const ouvrirIntervention = useOuvrirIntervention();
 
   const ouvrirAjout = () => {
     if (!listeDepannage) {
       // Sur une fiche ferme ou la fiche d'un de ses équipements : le formulaire s'ouvre tout de suite. Ailleurs : choix de la ferme.
-      const fermeEcran = params["fermeId"] ?? equipements.find((e) => e.id === params["equipementId"])?.fermeId;
+      const fermeEcran = params["fermeId"] ?? tousEquipements.find((e) => e.id === params["equipementId"])?.fermeId;
       return fermeEcran ? ouvrirIntervention(fermeEcran, undefined, params["equipementId"]) : setNouvelle(true);
     }
     const champ = document.getElementById("ajout-depannage");

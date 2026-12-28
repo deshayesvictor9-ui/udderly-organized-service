@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { SUFFIXE_SUPPRIME } from "./traite";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { creerCompteRattache, type Resultat } from "./equipe.server";
@@ -79,8 +80,8 @@ export const listerConcessions = createServerFn({ method: "GET" })
         const [membres, fermes, equipements, robots, interventions] = await Promise.all([
           admin.from("profiles").select("id", compter).eq("concession_id", c.id),
           admin.from("fermes").select("id", compter).eq("concession_id", c.id),
-          admin.from("equipements").select("id", compter).eq("concession_id", c.id),
-          admin.from("equipements").select("id", compter).eq("concession_id", c.id).in("category", ["Station de traite", "Robot de traite"]),
+          admin.from("equipements").select("id", compter).eq("concession_id", c.id).not("name", "like", `%${SUFFIXE_SUPPRIME}`),
+          admin.from("equipements").select("id", compter).eq("concession_id", c.id).not("name", "like", `%${SUFFIXE_SUPPRIME}`).in("category", ["Station de traite", "Robot de traite"]),
           admin.from("interventions").select("id", compter).eq("concession_id", c.id),
         ]);
         return {

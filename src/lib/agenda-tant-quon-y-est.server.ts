@@ -2,6 +2,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { periodeSynchro, synchroniserAgenda, type AgendaExterne, type BilanSynchro, type DonneesConcession } from "./agenda-tant-quon-y-est";
 import { jourParis } from "./relais-regles";
+import { estSupprime } from "./traite";
 
 export type ResultatSynchro = ({ etat: "ok" } & BilanSynchro) | { etat: "non-connecte" } | { etat: "refuse" } | { etat: "erreur" };
 
@@ -37,7 +38,7 @@ export async function donneesDeLaConcession(concessionId: string): Promise<Donne
   return {
     concessionId,
     fermes: fermes.map((f) => ({ id: f.id, nom: f.name, concessionId })),
-    equipements: equipements.map((e) => ({ id: e.id, fermeId: e.ferme_id, nom: e.name, concessionId })),
+    equipements: equipements.filter((e) => !estSupprime({ nom: e.name })).map((e) => ({ id: e.id, fermeId: e.ferme_id, nom: e.name, concessionId })),
     rappels: rappels.map((r) => ({ id: r.id, equipementId: r.equipement_id, description: r.description, auteur: r.created_by_name, date: r.created_at.slice(0, 10), concessionId })),
   };
 }

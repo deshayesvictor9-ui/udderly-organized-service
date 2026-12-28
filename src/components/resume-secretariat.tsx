@@ -23,12 +23,12 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
   if (ligne) derniere.current = ligne;
   const l = ligne ?? derniere.current;
   const i = l?.i;
-  const { equipements } = useStore();
+  const { tousEquipements } = useStore();
   /** Robot sur lequel la pièce a été posée ("" pour une ancienne fiche sur plusieurs robots, où il n'est pas connu). */
   const robotPiece = (p: LigneSecretariat["i"]["pieces"][number]) => {
     if (!i) return "";
     const id = robotDePiece(p, i);
-    return id === undefined ? "" : id === null ? i.autreLibelle?.trim() || AUTRE_EQUIPEMENT : (equipements.find((e) => e.id === id)?.nom ?? "");
+    return id === undefined ? "" : id === null ? i.autreLibelle?.trim() || AUTRE_EQUIPEMENT : (tousEquipements.find((e) => e.id === id)?.nom ?? "");
   };
   const depannage = i?.type === "depannage";
   const aCommander = i ? i.pieces.filter((p) => p.aRecommander) : [];

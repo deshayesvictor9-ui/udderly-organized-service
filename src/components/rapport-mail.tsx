@@ -4,7 +4,7 @@ import { CheckCircle2, Send, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { noterSuiviEnvoi, oublierDemandeEnvoi, useDemandeEnvoi, useSuiviEnvoi } from "@/lib/envoi-rapport";
+import { noterSuiviEnvoi, oublierDemandeEnvoi, useDemandesEnvoi, useSuiviEnvoi } from "@/lib/envoi-rapport";
 import { emailValide, PDF_JOINT_MAX, type ResultatEnvoiRapport } from "@/lib/rapport-mail";
 import { envoyerRapportMail } from "@/lib/rapport-mail.functions";
 import { useOptionsConcession } from "@/lib/options-concession";
@@ -25,9 +25,9 @@ const heure = (iso: string) => {
 
 /** Ferme d'une intervention (par son robot, ou directement hors robot). */
 function useFermeDe(intervention: Intervention | null) {
-  const { equipements, fermes } = useStore();
+  const { tousEquipements, fermes } = useStore();
   if (!intervention) return undefined;
-  const eq = intervention.equipementId ? equipements.find((e) => e.id === intervention.equipementId) : undefined;
+  const eq = intervention.equipementId ? tousEquipements.find((e) => e.id === intervention.equipementId) : undefined;
   const fermeId = fermeIdDe(intervention, eq);
   return fermeId ? fermes.find((f) => f.id === fermeId) : undefined;
 }
@@ -37,7 +37,7 @@ function useFermeDe(intervention: Intervention | null) {
  * remis au serveur qui appelle Brevo. Le résultat est gardé sur l'appareil pour proposer « Renvoyer ».
  */
 function useEnvoiRapport() {
-  const { concession, equipements, fermes, logoUrl } = useStore();
+  const { concession, tousEquipements, fermes, logoUrl } = useStore();
   const envoyerServeur = useServerFn(envoyerRapportMail);
   const qc = useQueryClient();
   return useCallback(
@@ -45,10 +45,10 @@ function useEnvoiRapport() {
       const email = destinataire.trim();
       let resultat: ResultatEnvoiRapport;
       try {
-        const eq = intervention.equipementId ? equipements.find((e) => e.id === intervention.equipementId) : undefined;
+        const eq = intervention.equipementId ? tousEquipements.find((e) => e.id === intervention.equipementId) : undefined;
         const fermeId = fermeIdDe(intervention, eq);
         const ferme = fermeId ? fermes.find((f) => f.id === fermeId) : undefined;
-        const rapport = donneesRapport(concession, intervention, eq, ferme, equipements);
+        const rapport = donneesRapport(concession, intervention, eq, ferme, tousEquipements);
         let pdf: string | null = null;
         let nomFichier = "rapport.pdf";
         try {
@@ -73,7 +73,7 @@ function useEnvoiRapport() {
       if (resultat.ok && memoriser && resultat.memorise) void qc.invalidateQueries({ queryKey: ["fermes"] });
       return resultat;
     },
-    [concession, equipements, fermes, logoUrl, envoyerServeur, qc],
+    [concession, tousEquipements, fermes, logoUrl, envoyerServeur, qc],
   );
 }
 
@@ -210,35 +210,40 @@ export function BoutonRapportClient({ intervention }: { intervention: Interventi
  * si la ferme a un e-mail ; sinon l'adresse est demandée. L'intervention est toujours déjà en base à ce moment-là.
  */
 export function EnvoiRapportAuto() {
-  const { interventions, profil } = useStore();
-  const demande = useDemandeEnvoi();
+  const { interventions, profil, tousEquipements, fermes } = useStore();
+  const demandes = useDemandesEnvoi();
   const envoyer = useEnvoiRapport();
-  const intervention = demande ? (interventions.find((i) => i.id === demande) ?? null) : null;
-  const ferme = useFermeDe(intervention);
+  // Le premier rapport de la file déjà relu depuis la base ; les suivants passent juste après, sans l'écraser.
+  const intervention = demandes.map((id) => interventions.find((i) => i.id === id)).find((i) => i !== undefined) ?? null;
   const options = useOptionsConcession();
   // Hors ligne ou réglage illisible : on continue, le serveur refuse lui-même si l'envoi est coupé.
   const reglageConnu = !options.isPending;
   const coupe = options.data?.etat === "ok" && !options.data.envoiMail;
-  const [aDemander, setADemander] = useState<{ intervention: Intervention; apresValidation: boolean } | null>(null);
-  const traitee = useRef("");
+  // Les demandes d'adresse se suivent elles aussi : la seconde attend que la première fenêtre soit fermée.
+  const [aDemander, setADemander] = useState<{ intervention: Intervention; apresValidation: boolean }[]>([]);
+  const traitees = useRef(new Set<string>());
 
   useEffect(() => {
-    if (!intervention || !reglageConnu || traitee.current === intervention.id) return;
-    traitee.current = intervention.id;
+    if (!intervention || !reglageConnu) return;
     oublierDemandeEnvoi(intervention.id);
+    if (traitees.current.has(intervention.id)) return;
+    traitees.current.add(intervention.id);
     if (profil.inspection || coupe) return;
-    const email = ferme?.email?.trim() ?? "";
+    const eq = intervention.equipementId ? tousEquipements.find((e) => e.id === intervention.equipementId) : undefined;
+    const fermeId = fermeIdDe(intervention, eq);
+    const email = fermes.find((f) => f.id === fermeId)?.email?.trim() ?? "";
     if (!emailValide(email)) {
-      setADemander({ intervention, apresValidation: true });
+      setADemander((file) => [...file, { intervention, apresValidation: true }]);
       return;
     }
     const cle = `rapport-${intervention.id}`;
     toast.loading(`Envoi du rapport à ${email}…`, { id: cle });
     void envoyer(intervention, email, false).then((resultat) => {
       if (resultat.ok) toast.success(`Intervention enregistrée et rapport envoyé à ${resultat.email}`, { id: cle, duration: 8000 });
-      else toast.error(`Intervention enregistrée. ${resultat.erreur}`, { id: cle, duration: 20000, action: { label: "Renvoyer", onClick: () => setADemander({ intervention, apresValidation: false }) } });
+      else toast.error(`Intervention enregistrée. ${resultat.erreur}`, { id: cle, duration: 20000, action: { label: "Renvoyer", onClick: () => setADemander((file) => [...file, { intervention, apresValidation: false }]) } });
     });
-  }, [intervention, ferme, profil.inspection, envoyer, reglageConnu, coupe]);
+  }, [intervention, tousEquipements, fermes, profil.inspection, envoyer, reglageConnu, coupe]);
 
-  return <DialogueEnvoiRapport intervention={aDemander?.intervention ?? null} open={aDemander !== null} onOpenChange={(o) => !o && setADemander(null)} apresValidation={aDemander?.apresValidation ?? false} />;
+  const courante = aDemander[0];
+  return <DialogueEnvoiRapport intervention={courante?.intervention ?? null} open={courante !== undefined} onOpenChange={(o) => !o && setADemander((file) => file.slice(1))} apresValidation={courante?.apresValidation ?? false} />;
 }
