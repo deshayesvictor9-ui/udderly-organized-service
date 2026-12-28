@@ -1384,6 +1384,7 @@ export type Database = {
           relais_dernier_nom: string | null
           relais_dernier_numero: string | null
           relais_derniere_confirmation: string | null
+          releve_heure: string
           transfert_jour: string | null
           transfert_le: string | null
           transfert_nom: string | null
@@ -1398,6 +1399,7 @@ export type Database = {
           relais_dernier_nom?: string | null
           relais_dernier_numero?: string | null
           relais_derniere_confirmation?: string | null
+          releve_heure?: string
           transfert_jour?: string | null
           transfert_le?: string | null
           transfert_nom?: string | null
@@ -1411,6 +1413,7 @@ export type Database = {
           relais_dernier_nom?: string | null
           relais_dernier_numero?: string | null
           relais_derniere_confirmation?: string | null
+          releve_heure?: string
           transfert_jour?: string | null
           transfert_le?: string | null
           transfert_nom?: string | null
@@ -1709,6 +1712,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          actif: boolean
           concession_id: string
           created_at: string
           full_name: string
@@ -1722,6 +1726,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          actif?: boolean
           concession_id: string
           created_at?: string
           full_name?: string
@@ -1734,6 +1739,7 @@ export type Database = {
           voir_valeur_pieces?: boolean
         }
         Update: {
+          actif?: boolean
           concession_id?: string
           created_at?: string
           full_name?: string
@@ -2119,6 +2125,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      compte_actif: { Args: Record<PropertyKey, never>; Returns: boolean }
       corriger_horaires_intervention: {
         Args: {
           p_actor: string
@@ -2160,20 +2167,6 @@ export type Database = {
         }
         Returns: string
       }
-      creer_intervention: {
-        Args: {
-          p_date: string
-          p_duration_minutes: number
-          p_equipement_id: string
-          p_maintenance_remarks: string
-          p_parts: Json
-          p_problem_description: string
-          p_tech_name: string
-          p_type: string
-          p_work_done: string
-        }
-        Returns: string
-      }
       creer_intervention_astreinte: {
         Args: {
           p_date: string
@@ -2197,27 +2190,13 @@ export type Database = {
         }
         Returns: string
       }
-      creer_intervention_suivie: {
-        Args: {
-          p_date: string
-          p_duration_minutes: number
-          p_equipement_id: string
-          p_followup: string
-          p_maintenance_remarks: string
-          p_parts: Json
-          p_photo_urls: string[]
-          p_problem_description: string
-          p_request_id: string
-          p_tech_name: string
-          p_type: string
-          p_visit_number: number
-          p_work_done: string
-        }
-        Returns: string
-      }
       current_concession_id: {
         Args: Record<PropertyKey, never>
         Returns: string
+      }
+      desactiver_membre: {
+        Args: { p_actor: string; p_id: string }
+        Returns: undefined
       }
       etat_acces: { Args: Record<PropertyKey, never>; Returns: Json }
       has_role: {
@@ -2304,18 +2283,19 @@ export type Database = {
         Args: { p_jour: string; p_user: string }
         Returns: undefined
       }
-      is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
-      modifier_horaires_intervention: {
-        Args: {
-          p_end_time: string
-          p_entries: Json
-          p_id: string
-          p_is_on_call: boolean
-          p_reason: string
-          p_start_time: string
-        }
-        Returns: undefined
+      infos_catalogue: {
+        Args: { p_debut?: number; p_fin?: number }
+        Returns: {
+          fournisseur: string
+          id: string
+          marque: string
+          part_ref: string
+          prix_ht: number
+          prix_ttc: number
+          stock: number
+        }[]
       }
+      is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "tech" | "secretaire"
