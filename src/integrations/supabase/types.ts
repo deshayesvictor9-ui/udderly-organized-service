@@ -1458,6 +1458,86 @@ export type Database = {
           },
         ]
       }
+      support_messages: {
+        Row: {
+          body: string
+          concession_id: string
+          created_at: string
+          id: string
+          sender_id: string
+          thread_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          concession_id: string
+          created_at?: string
+          id?: string
+          sender_id: string
+          thread_id: string
+        }
+        Update: {
+          body?: string
+          concession_id?: string
+          created_at?: string
+          id?: string
+          sender_id?: string
+          thread_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_messages_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_messages_thread_id_concession_id_fkey"
+            columns: ["thread_id", "concession_id"]
+            isOneToOne: false
+            referencedRelation: "support_threads"
+            referencedColumns: ["id", "concession_id"]
+          },
+        ]
+      }
+      support_threads: {
+        Row: {
+          concession_id: string
+          created_at: string
+          id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          concession_id?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_threads_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_threads_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       technical_docs: {
         Row: {
           concession_id: string
