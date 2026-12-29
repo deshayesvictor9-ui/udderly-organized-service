@@ -1,0 +1,52 @@
+{
+  "manifestVersion": 1,
+  "sdkVersion": "1.4.0",
+  "workflowId": "supervision-relais",
+  "description": "Surveille le relais téléphonique d'astreinte et alerte le Super-Admin s'il ne confirme pas le bon numéro.",
+  "workflowVersion": "v1",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {},
+    "type": "object"
+  },
+  "triggers": [
+    {
+      "id": "supervision-relais-horaire",
+      "schedule": {
+        "cadence": {
+          "hourly": {}
+        },
+        "timeZone": "Europe/Paris",
+        "enabled": true,
+        "overlapPolicy": "skip",
+        "input": {}
+      }
+    }
+  ],
+  "graph": {
+    "source": "inferred",
+    "scope": "handler",
+    "complete": true,
+    "nodes": [
+      {
+        "id": "node-0",
+        "label": "Vérifier les relais",
+        "step": {
+          "stepId": "verifier-relais",
+          "description": "Contrôle le relais de chaque concession. Envoie au Super-Admin une notification et un e-mail, une seule fois par alerte et par jour de garde.",
+          "executionPolicy": {
+            "maxAttempts": 2,
+            "retryBackoffStrategy": "WORKFLOW_MANIFEST_RETRY_BACKOFF_STRATEGY_V1_EXPONENTIAL",
+            "retryBaseMs": 5000,
+            "hasCustomShouldRetry": false,
+            "timeoutMs": 120000
+          }
+        }
+      }
+    ],
+    "edges": [],
+    "diagnostics": []
+  },
+  "current": true,
+  "routePath": "/api/workflows"
+}
