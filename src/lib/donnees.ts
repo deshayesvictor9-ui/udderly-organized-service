@@ -144,6 +144,11 @@ export function chargerConseils(): Promise<Intervention[]> {
   return lireInterventions((r) => r.eq("type", "conseil_performance"));
 }
 
+/** Un rapport relu en base, tel qu'il est enregistré maintenant ; null : introuvable. */
+export async function chargerIntervention(id: string): Promise<Intervention | null> {
+  return (await lireInterventions((r) => r.eq("id", id)))[0] ?? null;
+}
+
 /** Comptes-rendus envoyés au client, par intervention. Table absente (script pas encore exécuté) : liste vide. */
 export async function chargerEnvoisMail(): Promise<Map<string, { destinataire: string; envoyeLe: string }>> {
   const envois = new Map<string, { destinataire: string; envoyeLe: string }>();

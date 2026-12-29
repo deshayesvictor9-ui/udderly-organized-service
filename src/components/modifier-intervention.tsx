@@ -1,7 +1,7 @@
 import { messageErreurModification } from "@/lib/traite";
 import { ChampHeure } from "@/components/champ-heure";
 import { Loader2, Pencil, ShieldCheck, X } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ChoixRobots } from "@/components/choix-robots";
 import { ChoixClientPresent } from "@/components/client-present";
@@ -10,6 +10,7 @@ import { SelecteurPieces } from "@/components/pieces-intervention";
 import { useARedonner } from "@/lib/a-redonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import type { SaisieModification } from "@/lib/interventions.functions";
 import { useHistoriqueDe, useStore } from "@/lib/store";
 import {
   robotsAProposer,
@@ -37,37 +38,27 @@ import {
   sousGarantie,
   texteCompteRendu,
   VISITES_CYCLE,
+  PHOTOS_MAX,
+  DEJA_ENREGISTRE,
+  reporterAjout,
+  type AjoutEnAttente,
+  type SaisieEditable,
   type ChampObligatoire,
   type ContextePieces,
   type Intervention,
-  type Piece,
-  type TypeIntervention,
 } from "@/lib/traite";
 
 const LIBELLE = "flex min-w-0 flex-col gap-0.5 text-xs font-semibold text-muted-foreground";
 const SECTION = "text-xs font-bold uppercase tracking-wide text-muted-foreground";
 
-type Saisie = {
-  /** Robots cochés de la ferme. */
-  equipementIds: string[];
-  /** « Autre (hors robot) » coché, seul ou en plus des robots. */
-  autre: boolean;
-  autreLibelle: string;
-  type: TypeIntervention;
-  date: string;
-  heures: string;
-  minutes: string;
-  compteRendu: string;
-  remarques: string;
-  visite: number;
-  heureDebut: string;
-  heureFin: string;
-  /** null = suit la détection automatique d'après le jour et les heures. */
-  astreinte: boolean | null;
-  pieces: Piece[];
-  /** Photos déjà enregistrées que l'auteur garde. */
-  photosGardees: string[];
-  clientPresent: boolean | null;
+type Saisie = SaisieEditable;
+
+/** Brouillon d'un rapport déjà arrivé avant une coupure : ce qu'il apporte est reporté dans la modification. */
+export type RepriseModification = {
+  ajout: AjoutEnAttente;
+  photos: PhotoChoisie[];
+  onEnregistre: (m: SaisieModification) => void;
+  onFermer: () => void;
 };
 
 function depuis(i: Intervention): Saisie {
@@ -85,7 +76,8 @@ function depuis(i: Intervention): Saisie {
     minutes: duree > 0 ? String(duree % 60) : "",
     compteRendu: texteCompteRendu(i),
     remarques: i.remarques,
-    visite: i.numeroVisite ?? 1,
+    // Sans numéro enregistré, le champ reste vide : en proposer un relancerait le cycle des kits de la ferme.
+    visite: i.numeroVisite ?? null,
     heureDebut: (i.heureDebut ?? "").slice(0, 5),
     heureFin: (i.heureFin ?? "").slice(0, 5),
     astreinte: i.astreinte,
@@ -100,7 +92,7 @@ function depuis(i: Intervention): Saisie {
  * et la règle est revérifiée par le serveur à l'enregistrement. La suppression reste réservée aux admins, à part.
  * Même présentation compacte et mêmes règles (robots, robot par pièce, pièce de moins d'un an) qu'à la création.
  */
-export function BoutonModifierIntervention({ intervention: i, className = "" }: { intervention: Intervention; className?: string }) {
+export function BoutonModifierIntervention({ intervention: i, className = "", reprise }: { intervention: Intervention; className?: string; /** Ouvre directement la modification avec l'ajout du brouillon, sans bouton. */ reprise?: RepriseModification }) {
   const { profil, tousEquipements, catalogue, modifierIntervention, envoyerPhoto } = useStore({ catalogue: true });
   const [ouvert, setOuvert] = useState(false);
   const [s, setS] = useState<Saisie>(() => depuis(i));
@@ -111,12 +103,20 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   // Saisie telle qu'à l'ouverture : sert à savoir si quelque chose a été modifié avant de fermer.
   const [depart, setDepart] = useState("");
   const [abandon, setAbandon] = useState(false);
+  const [reportes, setReportes] = useState<string[]>([]);
+  const [photosDepart, setPhotosDepart] = useState("");
+  const [photosEcartees, setPhotosEcartees] = useState(0);
   // Pièces empruntées à un collègue : relues à l'ouverture ; si la liste est indisponible, la modification n'y touche pas.
   const prets = useARedonner();
   const [pretsLus, setPretsLus] = useState(false);
   // Historique complet des robots cochés : il sert à repérer une pièce déjà posée il y a moins d'un an.
   const { interventions: historique } = useHistoriqueDe(s.equipementIds, ouvert);
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
+  // Reprise : la modification s'ouvre d'elle-même, une seule fois.
+  useEffect(() => {
+    if (reprise && peutModifierIntervention(profil, i)) ouvrir();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   if (!peutModifierIntervention(profil, i)) return null;
 
   const origine = i.equipementId ? tousEquipements.find((e) => e.id === i.equipementId) : undefined;
@@ -142,22 +142,32 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
 
   function ouvrir() {
     const base = depuis(i);
-    const initiale = prets.disponible ? { ...base, pieces: avecEmprunts(base.pieces, prets.lignes.filter((l) => l.interventionId === i.id)) } : base;
+    const enregistree = prets.disponible ? { ...base, pieces: avecEmprunts(base.pieces, prets.lignes.filter((l) => l.interventionId === i.id)) } : base;
+    const report = reprise ? reporterAjout(enregistree, reprise.ajout) : null;
+    const initiale = report?.saisie ?? enregistree;
+    // Photos du brouillon pas encore sur le rapport, dans la limite autorisée.
+    const enPlus = reprise ? reprise.photos.filter((p) => !p.chemin || !i.photos.includes(p.chemin)) : [];
+    const gardees = enPlus.slice(0, Math.max(0, PHOTOS_MAX - i.photos.length));
+    setReportes([...(report?.reportes ?? []), ...(gardees.length > 0 ? ["photos"] : [])]);
+    setPhotosEcartees(enPlus.length - gardees.length);
+    setPhotosDepart(gardees.map((p) => p.id).join());
     setS(initiale);
     setDepart(JSON.stringify(initiale));
     setAbandon(false);
     setPretsLus(prets.disponible);
-    setNouvelles([]);
+    setNouvelles(gardees);
     setSignale(false);
     setOuvert(true);
   }
   function fermer() {
-    for (const p of nouvelles) URL.revokeObjectURL(p.apercu);
+    // Les aperçus venus du brouillon restent affichés par le formulaire : ils ne sont pas libérés ici.
+    for (const p of nouvelles) if (!reprise?.photos.some((r) => r.apercu === p.apercu)) URL.revokeObjectURL(p.apercu);
     setNouvelles([]);
     setAbandon(false);
     setOuvert(false);
+    reprise?.onFermer();
   }
-  const modifie = nouvelles.length > 0 || JSON.stringify(s) !== depart;
+  const modifie = nouvelles.map((p) => p.id).join() !== photosDepart || JSON.stringify(s) !== depart;
   /** Fermeture demandée (appui à côté, croix, Échap) : avec une saisie en cours, une confirmation évite de tout perdre. */
   function demanderFermeture() {
     if (envoi) return;
@@ -210,7 +220,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
         envoyees = envoyees.map((x) => (x.id === p.id ? { ...x, chemin } : x));
         setNouvelles(envoyees);
       }
-      await modifierIntervention({
+      const saisie: SaisieModification = {
         id: i.id,
         equipementIds: robots.map((r) => r.id),
         autre: s.autre,
@@ -229,9 +239,13 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
         photos: [...s.photosGardees, ...chemins],
         pieces: conseil ? [] : piecesAEnregistrer(s.pieces, contexte),
         emprunts: !conseil && pretsLus ? empruntsDe(s.pieces) : null,
-      });
+      };
+      await modifierIntervention(saisie);
       toast.success("Intervention modifiée");
-      fermer();
+      if (reprise) {
+        setOuvert(false);
+        reprise.onEnregistre(saisie);
+      } else fermer();
     } catch (err) {
       toast.error(messageErreurModification(err));
     } finally {
@@ -241,10 +255,12 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
 
   return (
     <>
-      <button type="button" className={"tap tap-primary w-full " + className} onClick={ouvrir}>
-        <Pencil className="size-6 shrink-0" aria-hidden />
-        Modifier
-      </button>
+      {!reprise && (
+        <button type="button" className={"tap tap-primary w-full " + className} onClick={ouvrir}>
+          <Pencil className="size-6 shrink-0" aria-hidden />
+          Modifier
+        </button>
+      )}
       <Dialog open={ouvert} onOpenChange={(o) => (o ? setOuvert(true) : demanderFermeture())}>
         <DialogContent className="flex max-h-[94vh] flex-col gap-0 p-0 sm:max-w-2xl">
           <DialogHeader className="border-b border-border px-4 py-3 pr-12 text-left">
@@ -255,6 +271,13 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
           </DialogHeader>
           <form onSubmit={enregistrer} noValidate className="flex min-h-0 flex-1 flex-col">
             <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+              {reprise && (
+                <div role="alert" className="rounded-xl border-2 border-warning bg-warning-soft p-3 text-sm font-semibold leading-snug text-warning-soft-foreground">
+                  <p className="font-bold">{DEJA_ENREGISTRE}.</p>
+                  <p>{reportes.length > 0 ? `Votre ajout est reporté ci-dessous (${reportes.join(", ")}) : vérifiez puis validez.` : "Il contient déjà votre saisie : vérifiez puis validez."}</p>
+                  {photosEcartees > 0 && <p>{photosEcartees > 1 ? `${photosEcartees} photos n'ont pas pu être ajoutées` : "1 photo n'a pas pu être ajoutée"} : {PHOTOS_MAX} au maximum.</p>}
+                </div>
+              )}
               <ChoixRobots
                 id="modif-equipement"
                 robots={eqsFerme}
@@ -303,7 +326,8 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
               {!depannage && !conseil && premier && (
                 <label className={LIBELLE}>
                   Numéro de visite (cycle 1 à {VISITES_CYCLE})
-                  <select className="field-sm text-foreground" value={s.visite} onChange={(e) => maj("visite", Number(e.target.value))}>
+                  <select className="field-sm text-foreground" value={s.visite ?? ""} onChange={(e) => maj("visite", e.target.value ? Number(e.target.value) : null)}>
+                    <option value="">Aucun numéro</option>
                     {Array.from({ length: VISITES_CYCLE }, (_, n) => n + 1).map((n) => (
                       <option key={n} value={n}>
                         Visite {n}

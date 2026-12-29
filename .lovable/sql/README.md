@@ -1,5 +1,9 @@
 # Scripts SQL Lait's Track
 
+## Rapport complété après une coupure (29 décembre 2026)
+
+Relancer `corrections-critiques-v3.sql` en entier. Il signale désormais à l'application quel rapport est déjà enregistré quand un renvoi contient un ajout. Il peut être relancé après `six-ameliorations.sql` : le blocage des concessions « en attente » est conservé.
+
 ## Six améliorations (29 décembre 2026)
 
 Exécuter `six-ameliorations.sql` en entier dans l'éditeur SQL Supabase, **après** `corrections-critiques-v3.sql`. Transactionnel et réexécutable ; aucune donnée n'est supprimée.

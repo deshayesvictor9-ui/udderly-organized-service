@@ -16,6 +16,21 @@ export async function nommerFermeAstreinte(admin: Client, interventionId: string
   if (maj.error) console.error("nommerFermeAstreinte:", maj.error.message);
 }
 
+/**
+ * Rapport retrouvé par un renvoi dont le contenu diffère : son identifiant, donné par la base dans le détail de
+ * l'erreur, sinon relu par l'identifiant d'envoi (script pas encore mis à jour) avec les droits de l'appelant.
+ */
+export async function rapportDejaEnregistre(supabase: Client, userId: string, demande: string, details?: string | null): Promise<string | null> {
+  try {
+    const lu = JSON.parse(details ?? "") as { id?: unknown };
+    if (typeof lu.id === "string" && lu.id) return lu.id;
+  } catch {
+    // Pas de détail exploitable : relecture ci-dessous.
+  }
+  const r = await supabase.from("interventions").select("id").eq("request_id", demande).eq("tech_id", userId).maybeSingle();
+  return r.error ? null : (r.data?.id ?? null);
+}
+
 export type SaisieFinalisation = { id: string; fermeId: string | null; autreLibelle: string; dureeMinutes: number | null; equipementIds: string[]; autre: boolean };
 
 /**
@@ -47,6 +62,9 @@ export async function completerIntervention(supabase: Client, userId: string, da
     if (!fermeId) return { ok: false };
     maj.ferme_id = fermeId;
   }
+  // Précision « hors robot » changée depuis le premier envoi : elle ne doit pas être abandonnée en silence.
+  if (i.other_equipment_label && i.other_equipment_label !== (data.autreLibelle || (data.autre ? AUTRE_EQUIPEMENT : "")))
+    throw new Error("RAPPORT_MODIFIE : la précision « hors robot » a changé. Rechargez le rapport ; votre brouillon est conservé.");
   if (!i.equipement_id && data.autreLibelle && !i.other_equipment_label) maj.other_equipment_label = data.autreLibelle;
   if (i.equipement_id) {
     // Robots cochés en plus du premier : seulement ceux de la même ferme, visibles par l'appelant.

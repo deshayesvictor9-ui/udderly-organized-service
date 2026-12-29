@@ -8,7 +8,16 @@ REVOKE TRUNCATE ON ALL TABLES IN SCHEMA public FROM anon, authenticated;
 DROP POLICY IF EXISTS "Members delete from catalog" ON public.parts_catalog;
 DROP POLICY IF EXISTS "Managers delete catalog" ON public.parts_catalog;
 CREATE POLICY "Managers delete catalog" ON public.parts_catalog FOR DELETE TO authenticated USING (concession_id=public.current_concession_id() AND (public.is_super_admin() OR public.has_role(auth.uid(),'admin') OR public.has_role(auth.uid(),'secretaire')));
-CREATE OR REPLACE FUNCTION public.current_concession_id() RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT c.id FROM public.profiles p JOIN public.concessions c ON c.id=coalesce((SELECT sa.inspected_concession_id FROM public.super_admins sa WHERE sa.user_id=p.id),p.concession_id) WHERE p.id=auth.uid() AND p.actif AND c.is_active LIMIT 1 $$;
+-- Ne jamais rouvrir les concessions « en attente » : si « six-ameliorations.sql » a déjà ajouté leur statut,
+-- le filtre est conservé quand ce script est relancé.
+DO $maj$
+DECLARE filtre text := '';
+BEGIN
+ IF EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='concessions' AND column_name='statut') THEN
+   filtre := ' AND c.statut <> ''en_attente''';
+ END IF;
+ EXECUTE 'CREATE OR REPLACE FUNCTION public.current_concession_id() RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $f$ SELECT c.id FROM public.profiles p JOIN public.concessions c ON c.id=coalesce((SELECT sa.inspected_concession_id FROM public.super_admins sa WHERE sa.user_id=p.id),p.concession_id) WHERE p.id=auth.uid() AND p.actif AND c.is_active' || filtre || ' LIMIT 1 $f$';
+END $maj$;
 
 -- Protections en base : les préférences personnelles restent modifiables par les fonctions dédiées.
 CREATE OR REPLACE FUNCTION public.proteger_compte_super_admin() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
@@ -173,7 +182,10 @@ begin
       OR v_c.preventive_visit_number IS DISTINCT FROM (CASE WHEN p_type='preventif' THEN p_visit_number ELSE NULL END)
       OR coalesce(v_c.photo_urls,'{}') IS DISTINCT FROM v_photos
       OR (p_type='depannage' AND coalesce(v_c.work_done,'') IS DISTINCT FROM coalesce(p_work_done,''))
-    THEN RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='RAPPORT_MODIFIE : ce rapport existe avec des modifications. Rechargez-le avant toute correction ; votre brouillon est conservé.'; END IF;
+      -- « À prévoir » ajouté après le premier envoi : il serait sinon abandonné sans le dire.
+      OR (p_equipement_id IS NOT NULL AND coalesce(btrim(p_followup),'')<>'' AND NOT EXISTS(SELECT 1 FROM public.equipment_followups WHERE source_intervention_id=v_id AND concession_id=v_concession AND description=btrim(p_followup)))
+    -- Statut structuré : le détail désigne le rapport déjà enregistré, que l'application propose d'ouvrir.
+    THEN RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='RAPPORT_MODIFIE : ce rapport a déjà été enregistré avant la coupure. Votre brouillon est conservé.', DETAIL=jsonb_build_object('statut','deja_enregistre','id',v_id)::text; END IF;
     -- Ne remplace ni pièces, ni garanties, ni feuille d'astreinte déjà confirmée.
     RETURN v_id;
   else

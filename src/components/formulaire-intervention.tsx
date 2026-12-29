@@ -9,13 +9,16 @@ import { ChoixRobots } from "@/components/choix-robots";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { SelecteurPieces } from "@/components/pieces-intervention";
+import { BoutonModifierIntervention } from "@/components/modifier-intervention";
 import { BandeauTantQueTuYEs } from "@/components/tant-que-tu-y-es";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ChampHeure } from "@/components/champ-heure";
+import { useARedonner } from "@/lib/a-redonner";
+import type { SaisieModification } from "@/lib/interventions.functions";
 import { cibleFerme, cleBrouillon as cle } from "@/lib/brouillon";
 import { surveillerRechargement, type MiseALAbri } from "@/lib/nouvelle-version";
 import { garderPhotosBrouillon, lirePhotosBrouillon } from "@/lib/photos-brouillon";
-import { useHistoriqueDe, useStore } from "@/lib/store";
+import { useHistoriqueDe, useRapportEnregistre, useStore } from "@/lib/store";
 import {
   kitDeCampagne,
   robotsAProposer,
@@ -52,6 +55,9 @@ import {
   LIBELLE_TYPE,
   prochaineVisite,
   VISITES_CYCLE,
+  DEJA_ENREGISTRE,
+  RapportDejaEnregistre,
+  type AjoutEnAttente,
   type ChampObligatoire,
   type ContextePieces,
   type Piece,
@@ -99,6 +105,8 @@ type Brouillon = {
   astreintePrecochee?: boolean;
   /** Pré-rempli depuis une réponse de l'assistant IA : un bandeau demande de vérifier avant envoi. */
   depuisIa?: boolean;
+  /** Rapport retrouvé déjà enregistré avant une coupure : l'ajout s'y reporte, le brouillon n'est plus renvoyé. */
+  dejaEnregistre?: string | undefined;
 };
 
 /** Nouvelle intervention : la case « Astreinte » suit le jour et l'heure d'ouverture, et reste modifiable à la main. */
@@ -143,7 +151,7 @@ const memesElements = (gardes: readonly { id: string }[], attendus: readonly str
  * Le brouillon reste rattaché à la cible d'ouverture (robot ou ferme) et conserve toute la sélection sur l'appareil.
  */
 export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: string; equipementId: string | null }) {
-  const { equipements, tousEquipements, fermes, ajouterIntervention, envoyerPhoto, profil, catalogue, rappels, rappelsNonCharges, marquerRappelFait } = useStore({ catalogue: true });
+  const { equipements, tousEquipements, fermes, ajouterIntervention, envoyerPhoto, profil, catalogue, rappels, rappelsNonCharges, marquerRappelFait, suitesReprise } = useStore({ catalogue: true });
   /** Cible du brouillon : l'équipement d'ouverture, ou la ferme pour « Autre (hors robot) ». */
   const cible = equipementId ?? cibleFerme(fermeId);
   // Champs obligatoires signalés en rouge après une tentative de validation.
@@ -170,6 +178,9 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   // Dictée en cours, ou audio gardé qui attend sa transcription ; la version repart de zéro après « Vider le brouillon ».
   const [dictee, setDictee] = useState<EtatDictee>({ occupee: false, enAttente: 0, audios: [] });
   const [versionDictee, setVersionDictee] = useState(0);
+  const [ouvrirRapport, setOuvrirRapport] = useState(false);
+  const rapport = useRapportEnregistre(ouvrirRapport ? (b.dejaEnregistre ?? null) : null);
+  const prets = useARedonner();
   /** Ce qui est rangé sur l'appareil, avec le nombre de photos et de dictées en attente. */
   const aRanger = { ...b, nombrePhotos: photos.length, nombreAudios: dictee.enAttente };
   const aGarder = charge && (photos.length > 0 || dictee.occupee || brouillonEnAttente(cible, aRanger) !== null);
@@ -179,6 +190,18 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     withResolver: true,
   });
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
+
+  useEffect(() => {
+    if (!ouvrirRapport) return;
+    if (rapport.isError) {
+      setOuvrirRapport(false);
+      toast.error("Le rapport enregistré n'a pas pu être chargé. Vérifiez le réseau puis réessayez ; votre brouillon est conservé.");
+    } else if (rapport.isSuccess && rapport.data === null) {
+      setOuvrirRapport(false);
+      setB((p) => ({ ...p, dejaEnregistre: undefined }));
+      toast.error("Ce rapport n'est plus enregistré : vous pouvez renvoyer votre saisie.", { duration: 12000 });
+    }
+  }, [ouvrirRapport, rapport.isError, rapport.isSuccess, rapport.data]);
 
   useEffect(() => {
     let actif = true;
@@ -369,6 +392,10 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   function enregistrer(e: FormEvent) {
     e.preventDefault();
     if (envoi) return;
+    if (b.dejaEnregistre) {
+      setOuvrirRapport(true);
+      return;
+    }
     // La réponse arriverait pendant l'envoi : son texte serait perdu.
     if (dictee.occupee) {
       toast.error("La dictée n'est pas terminée : attendez son texte, ou annulez l'analyse, avant de valider.");
@@ -446,6 +473,12 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         demande: b.demande,
       });
     } catch (err) {
+      // Déjà arrivé avant la coupure : pas de « Réessayer » en boucle, le rapport enregistré est proposé.
+      if (err instanceof RapportDejaEnregistre) {
+        setB({ ...brouillonEnvoi, nonEnvoye: true, dejaEnregistre: err.id });
+        setEnvoi(false);
+        return;
+      }
       setB({ ...brouillonEnvoi, nonEnvoye: true });
       // Le vrai motif : une panne de réseau, ou ce que le serveur a répondu (intervention créée mais pièces ou robots non enregistrés, refus…).
       const motif = err instanceof Error ? err.message.trim() : "";
@@ -458,21 +491,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       setEnvoi(false);
       return;
     }
-    // L'intervention est enregistrée : les rappels cochés « Fait lors de cette visite » et encore ouverts sont clôturés sur leur robot.
-    const aClore = profil.inspection || conseil ? [] : rappelsAClore(b.rappelsFaits, aPenser);
-    if (aClore.length > 0) {
-      const clotures = await Promise.allSettled(aClore.map((rappel) => marquerRappelFait(rappel)));
-      if (clotures.some((c) => c.status === "rejected")) toast.warning("Intervention enregistrée, mais un rappel « À prévoir » n'a pas pu être retiré : marquez-le fait sur la fiche du robot.", { duration: 12000 });
-    }
-    sortieConfirmee.current = true;
-    effacer();
-    await sauvegardePhotos.current;
-    await garderPhotosBrouillon(cle(cible), []);
-    await oublierDictee(cle(cible));
-    for (const p of photos) URL.revokeObjectURL(p.apercu);
-    setCharge(false);
-    // L'intervention est en base : le rapport part au client (ou son adresse est demandée) hors du formulaire.
-    if (id) demanderEnvoiRapport(id);
+    await terminer(id);
 
     // Plusieurs robots, ou « Autre » : retour à la ferme. Un seul robot : sa fiche, avec la duplication proposée comme avant.
     if (!premier || robotsSelectionnes.length > 1 || b.autre) {
@@ -487,6 +506,52 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       });
     } else toast.success("Intervention enregistrée");
     void navigate({ to: "/equipements/$equipementId", params: { equipementId: premier.id } });
+  }
+
+  /** L'intervention est en base : rappels clos, brouillon effacé, rapport au client. */
+  async function terminer(id: string) {
+    // Les rappels cochés « Fait lors de cette visite » et encore ouverts sont clôturés sur leur robot.
+    const aClore = profil.inspection || conseil ? [] : rappelsAClore(b.rappelsFaits, aPenser);
+    if (aClore.length > 0) {
+      const clotures = await Promise.allSettled(aClore.map((rappel) => marquerRappelFait(rappel)));
+      if (clotures.some((c) => c.status === "rejected")) toast.warning("Intervention enregistrée, mais un rappel « À prévoir » n'a pas pu être retiré : marquez-le fait sur la fiche du robot.", { duration: 12000 });
+    }
+    sortieConfirmee.current = true;
+    effacer();
+    await sauvegardePhotos.current;
+    await garderPhotosBrouillon(cle(cible), []);
+    await oublierDictee(cle(cible));
+    for (const p of photos) URL.revokeObjectURL(p.apercu);
+    setCharge(false);
+    // Le rapport part au client (ou son adresse est demandée) hors du formulaire.
+    if (id) demanderEnvoiRapport(id);
+  }
+
+  /** Ce que le brouillon apporte au rapport déjà enregistré. */
+  const ajoutEnAttente: AjoutEnAttente = {
+    equipementIds: robotsSelectionnes.map((e) => e.id),
+    autre: b.autre,
+    autreLibelle: b.autre ? b.autreLibelle.trim() : "",
+    date: b.date,
+    heures: conseil || depannage ? b.heures : "",
+    minutes: conseil || depannage ? b.minutes : "",
+    compteRendu: b.probleme,
+    remarques: depannage || conseil ? "" : b.remarques,
+    visite: depannage || conseil ? null : b.visite,
+    heureDebut: heureDebut ?? "",
+    heureFin: heureFin ?? "",
+    astreinte: conseil ? null : astreinte,
+    pieces: conseil ? [] : b.pieces,
+    clientPresent: conseil ? null : b.clientPresent,
+  };
+
+  /** L'ajout est enregistré sur le rapport retrouvé : le brouillon est nettoyé, comme après un envoi. */
+  async function repriseEnregistree(m: SaisieModification) {
+    setOuvrirRapport(false);
+    await suitesReprise(m, b.aPrevoir);
+    await terminer(m.id);
+    if (!m.equipementIds[0] || m.equipementIds.length > 1 || m.autre) void navigate({ to: "/fermes/$fermeId", params: { fermeId } });
+    else void navigate({ to: "/equipements/$equipementId", params: { equipementId: m.equipementIds[0] } });
   }
 
   return (
@@ -711,21 +776,32 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         {!profil.inspection && (
           <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 lg:bottom-4 print:hidden">
             <div className="mx-auto w-full max-w-3xl px-4">
-              <button
-                type="submit"
-                className="tap tap-primary pointer-events-auto w-full shadow-[0_8px_24px_rgb(0_49_102/0.5)] ring-2 ring-primary-foreground/70 disabled:opacity-80"
-                disabled={envoi || preparation || !photosChargees}
-                aria-busy={envoi}
-              >
-                {envoi ? <Loader2 className="size-6 shrink-0 animate-spin" aria-hidden /> : <Check className="size-6 shrink-0" aria-hidden />}
-                {envoi ? "Envoi…" : preparation ? "Préparation des photos…" : "Valider l'intervention"}
-              </button>
+              {b.dejaEnregistre ? (
+                <div role="alert" className="pointer-events-auto rounded-xl border-2 border-warning bg-warning-soft p-3 text-warning-soft-foreground shadow-[0_8px_24px_rgb(0_49_102/0.5)]">
+                  <p className="font-bold leading-snug">{DEJA_ENREGISTRE}.</p>
+                  <p className="text-sm leading-snug">Ouvrez-le pour y reporter votre ajout ; votre brouillon est conservé.</p>
+                  <button type="submit" className="tap tap-primary mt-2 w-full disabled:opacity-80" disabled={ouvrirRapport || preparation || !photosChargees} aria-busy={ouvrirRapport}>
+                    {ouvrirRapport && !rapport.data && <Loader2 className="size-6 shrink-0 animate-spin" aria-hidden />}
+                    Ouvrir le rapport enregistré
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="submit"
+                  className="tap tap-primary pointer-events-auto w-full shadow-[0_8px_24px_rgb(0_49_102/0.5)] ring-2 ring-primary-foreground/70 disabled:opacity-80"
+                  disabled={envoi || preparation || !photosChargees}
+                  aria-busy={envoi}
+                >
+                  {envoi ? <Loader2 className="size-6 shrink-0 animate-spin" aria-hidden /> : <Check className="size-6 shrink-0" aria-hidden />}
+                  {envoi ? "Envoi…" : preparation ? "Préparation des photos…" : "Valider l'intervention"}
+                </button>
+              )}
             </div>
           </div>
         )}
         <button
           type="button"
-          className="mb-16 min-h-10 w-full text-sm text-muted-foreground underline underline-offset-4"
+          className={(b.dejaEnregistre ? "mb-48" : "mb-16") + " min-h-10 w-full text-sm text-muted-foreground underline underline-offset-4"}
           onClick={() => {
             const vide = { ...VIDE, ...precochage(), type: typeParDefaut, date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId, demande: crypto.randomUUID() };
             departInitial.current = JSON.stringify(vide);
@@ -740,6 +816,9 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         </button>
         </fieldset>
       </form>
+      {ouvrirRapport && rapport.data && prets.charge && (
+        <BoutonModifierIntervention intervention={rapport.data} reprise={{ ajout: ajoutEnAttente, photos, onEnregistre: (m) => void repriseEnregistree(m), onFermer: () => setOuvrirRapport(false) }} />
+      )}
       <QuestionClientPresent open={question} onOpenChange={setQuestion} onReponse={(present) => void envoyer(present)} />
       <Dialog open={blocage.status === "blocked"} onOpenChange={(ouverte) => { if (!ouverte && !sortieEnCours) blocage.reset?.(); }}>
         <DialogContent className="max-w-md" onEscapeKeyDown={(e) => { if (sortieEnCours) e.preventDefault(); }} onPointerDownOutside={(e) => e.preventDefault()}>

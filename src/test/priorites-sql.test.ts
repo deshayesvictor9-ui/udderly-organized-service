@@ -45,4 +45,15 @@ describe('script SQL prioritaire en PostgreSQL jetable',()=>{
   const appel=(texte:string)=>`public.creer_intervention_astreinte('${id(41)}','${id(31)}','2026-12-29','depannage','Tech',60,'${texte}','','','[]',null,'{}','',false,'10:00','11:00','[]','')`;
   expect(()=>sql(`BEGIN; SELECT set_config('request.jwt.claim.sub','${id(11)}',true); SET LOCAL ROLE authenticated; DO $$DECLARE a uuid;b uuid;refus boolean:=false; BEGIN a:=${appel('Original')}; b:=${appel('Original')}; IF a<>b THEN RAISE EXCEPTION 'Doublon'; END IF; UPDATE interventions SET problem_description='Corrigé' WHERE id=a; BEGIN PERFORM ${appel('Original')}; EXCEPTION WHEN OTHERS THEN IF SQLERRM LIKE '%RAPPORT_MODIFIE%' THEN refus:=true; ELSE RAISE; END IF; END; IF NOT refus OR NOT EXISTS(SELECT 1 FROM interventions WHERE id=a AND problem_description='Corrigé') THEN RAISE EXCEPTION 'Écrasement'; END IF; END$$; ROLLBACK;`)).not.toThrow();
  });
+ const envoi=(n:number,texte:string,prevoir='')=>`public.creer_intervention_astreinte('${id(n)}','${id(31)}','2026-12-29','depannage','Tech',60,'${texte}','','','[]',null,'{}','${prevoir}',false,'','','[]','')`;
+ it('renvoie l’identifiant du rapport déjà enregistré quand un renvoi apporte un ajout, même un « À prévoir »',()=>{
+  const essai=(n:number,second:string)=>sql(`BEGIN; SELECT set_config('request.jwt.claim.sub','${id(11)}',true); SET LOCAL ROLE authenticated; DO $$DECLARE a uuid;detail text; BEGIN a:=${envoi(n,'Original')}; BEGIN PERFORM ${second}; EXCEPTION WHEN raise_exception THEN GET STACKED DIAGNOSTICS detail=PG_EXCEPTION_DETAIL; END; IF detail IS NULL OR detail::jsonb->>'statut'<>'deja_enregistre' OR (detail::jsonb->>'id')::uuid<>a THEN RAISE EXCEPTION 'Rapport non désigné'; END IF; END$$; ROLLBACK;`);
+  expect(()=>essai(51,envoi(51,'Original et ajout'))).not.toThrow();
+  expect(()=>essai(52,envoi(52,'Original','Surveiller le vérin'))).not.toThrow();
+ });
+ it('relancé après « six-ameliorations », ne rouvre pas une concession en attente',()=>{
+  sql(`ALTER TABLE concessions ADD COLUMN IF NOT EXISTS statut text NOT NULL DEFAULT 'active';`);
+  sql(readFileSync('.lovable/sql/corrections-critiques-v3.sql','utf8'));
+  expect(()=>sql(`BEGIN; UPDATE concessions SET statut='en_attente'; SELECT set_config('request.jwt.claim.sub','${id(11)}',true); DO $$BEGIN IF public.current_concession_id() IS NOT NULL THEN RAISE EXCEPTION 'Concession rouverte'; END IF; END$$; ROLLBACK;`)).not.toThrow();
+ });
 });

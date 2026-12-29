@@ -28,6 +28,7 @@ vi.mock("@/lib/store", () => ({
     rappels: etat.rappels,
     marquerRappelFait: etat.clore,
   }),
+  useRapportEnregistre: () => ({ data: undefined, isError: false, isSuccess: false }),
   useHistoriqueDe: (ids: string[]) => {
     etat.historique(ids);
     return { interventions: [] };

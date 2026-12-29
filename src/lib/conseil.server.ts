@@ -3,7 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { accesAFaire } from "./a-faire.server";
-import { AUTRE_EQUIPEMENT, avecPresenceClient, droitsConseil, TYPE_CONSEIL, type DroitsConseil, type Role } from "./traite";
+import { AUTRE_EQUIPEMENT, avecPresenceClient, DEJA_ENREGISTRE, droitsConseil, TYPE_CONSEIL, type DroitsConseil, type Role } from "./traite";
 
 type Client = SupabaseClient<Database>;
 // Colonnes créées par le script du module, absentes des types générés.
@@ -41,7 +41,7 @@ export type SaisieConseil = {
   photos: string[];
 };
 
-export type ResultatConseil = { ok: true; id: string } | { ok: false; erreur: string };
+export type ResultatConseil = { ok: true; id: string } | { ok: false; erreur: string; /** Le conseil existe déjà avec un autre contenu : son identifiant. */ dejaEnregistre?: string };
 
 const ECHEC = "Le conseil n'a pas pu être enregistré. Réessayez.";
 
@@ -56,14 +56,34 @@ export async function creerConseil(supabase: Client, userId: string, s: SaisieCo
   if (!droits) return { ok: false, erreur: CONSEIL_INACTIF };
   if (!droits.creer) return { ok: false, erreur: REFUS };
 
-  const dejaEnvoye = () => supabase.from("interventions").select("id, tech_id, type").eq("request_id", s.demande).eq("concession_id", acces.concessionId).maybeSingle();
+  const ids = [...new Set(s.equipementIds)];
+  // Ce que ce brouillon écrit : sert à l'enregistrement, et à reconnaître un renvoi identique.
+  const contenu = {
+    tech_name: s.technicien,
+    date: s.date,
+    type: TYPE_CONSEIL,
+    duration_minutes: s.dureeMinutes,
+    problem_description: avecPresenceClient(s.conseils, null),
+    photo_urls: s.photos,
+    ferme_id: s.fermeId,
+    equipement_id: ids[0] ?? null,
+    equipement_ids: ids,
+    other_equipment_label: s.autre ? s.autreLibelle || (ids.length > 0 ? AUTRE_EQUIPEMENT : null) : null,
+  };
+  const dejaEnvoye = () => sansTypes(supabase).from("interventions").select(`id, tech_id, ${Object.keys(contenu).join(", ")}`).eq("request_id", s.demande).eq("concession_id", acces.concessionId).maybeSingle();
+  /** Renvoi d'un envoi déjà arrivé : la même fiche si rien n'a changé, sinon elle est signalée pour y reporter l'ajout. */
+  const retrouver = (lue: unknown): ResultatConseil => {
+    const fiche = lue as Record<string, unknown> & { id: string; tech_id: string | null };
+    if (fiche.tech_id !== userId) return { ok: false, erreur: "Ce brouillon a déjà servi à un autre rapport : videz-le puis recommencez." };
+    const identique = Object.entries(contenu).every(([champ, valeur]) => JSON.stringify(fiche[champ] ?? null) === JSON.stringify(valeur));
+    return identique ? { ok: true, id: fiche.id } : { ok: false, erreur: `${DEJA_ENREGISTRE}.`, dejaEnregistre: fiche.id };
+  };
   const deja = await dejaEnvoye();
   if (deja.error) return { ok: false, erreur: ECHEC };
-  if (deja.data) return deja.data.tech_id === userId && deja.data.type === TYPE_CONSEIL ? { ok: true, id: deja.data.id } : { ok: false, erreur: "Ce brouillon a déjà servi à un autre rapport : videz-le puis recommencez." };
+  if (deja.data) return retrouver(deja.data);
 
   const ferme = await supabase.from("fermes").select("id").eq("id", s.fermeId).eq("concession_id", acces.concessionId).maybeSingle();
   if (ferme.error || !ferme.data) return { ok: false, erreur: "Ferme introuvable dans votre concession." };
-  const ids = [...new Set(s.equipementIds)];
   if (ids.length === 0 && !s.autre) return { ok: false, erreur: "Cochez au moins un robot ou « Autre (hors robot) »." };
   if (ids.length > 0) {
     const robots = await supabase.from("equipements").select("id, ferme_id").in("id", ids);
@@ -74,20 +94,11 @@ export async function creerConseil(supabase: Client, userId: string, s: SaisieCo
   const cree = await sansTypes(supabase)
     .from("interventions")
     .insert({
+      ...contenu,
       request_id: s.demande,
       tech_id: userId,
-      tech_name: s.technicien,
-      date: s.date,
-      type: TYPE_CONSEIL,
-      duration_minutes: s.dureeMinutes,
-      problem_description: avecPresenceClient(s.conseils, null),
       work_done: "",
       maintenance_remarks: "",
-      photo_urls: s.photos,
-      ferme_id: s.fermeId,
-      equipement_id: ids[0] ?? null,
-      equipement_ids: ids,
-      other_equipment_label: s.autre ? s.autreLibelle || (ids.length > 0 ? AUTRE_EQUIPEMENT : null) : null,
       processed_erp: true,
       is_on_call: false,
     })
@@ -97,7 +108,7 @@ export async function creerConseil(supabase: Client, userId: string, s: SaisieCo
     // Deux envois simultanés : le second retrouve la fiche du premier.
     if (cree.error.code === "23505") {
       const autre = await dejaEnvoye();
-      if (autre.data?.tech_id === userId) return { ok: true, id: autre.data.id };
+      if (autre.data) return retrouver(autre.data);
     }
     console.error("creerConseil:", cree.error.message);
     if (cree.error.code === "23514" || cree.error.message.includes("interventions_type_check")) return { ok: false, erreur: CONSEIL_INACTIF };

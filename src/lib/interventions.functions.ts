@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { synchroniserEmprunts } from "./a-redonner.server";
-import { completerIntervention, invaliderBrouillon, nommerFermeAstreinte, poserDetailsPieces, remettreASaisir, type ResultatGarantie } from "./interventions.server";
+import { completerIntervention, invaliderBrouillon, nommerFermeAstreinte, poserDetailsPieces, remettreASaisir, type ResultatGarantie, rapportDejaEnregistre } from "./interventions.server";
 import { recalculerPreventifFerme } from "./preventifs.server";
 import { envoiDejaTraite, suivreIntervention } from "./stock-camion.server";
 import { retirerPhotos } from "./suppressions.server";
@@ -270,7 +270,7 @@ const creation = z.object({
 
 export type ResultatEnregistrement =
   | { ok: true; id: string; /** Ferme, robots cochés et compte-rendu rangés. */ complete: boolean; /** Robot et garantie posés sur les pièces. */ pieces: ResultatGarantie; /** Pièces empruntées notées dans « Pièces à redonner ». */ emprunts: boolean }
-  | { ok: false; erreur: string };
+  | { ok: false; erreur: string; /** Le rapport existe déjà avec un autre contenu : son identifiant. */ dejaEnregistre?: string };
 
 /**
  * Enregistre une intervention EN UN SEUL ENVOI depuis le téléphone : création en base (avec le client de l'appelant,
@@ -314,14 +314,15 @@ export const enregistrerIntervention = createServerFn({ method: "POST" })
     const cree = await context.supabase.rpc("creer_intervention_astreinte", { ...data.creation, p_equipement_id: data.creation.p_equipement_id as string, p_visit_number: data.creation.p_visit_number as number });
     if (cree.error || !cree.data) {
       console.error("enregistrerIntervention:", cree.error?.message ?? "aucun identifiant reçu");
-      return { ok: false, erreur: cree.error?.message ?? "Aucune donnée reçue" };
+      const existant = cree.error?.message.includes("RAPPORT_MODIFIE") ? await rapportDejaEnregistre(context.supabase, context.userId, data.creation.p_request_id, cree.error.details) : null;
+      return { ok: false, erreur: cree.error?.message ?? "Aucune donnée reçue", ...(existant ? { dejaEnregistre: existant } : {}) };
     }
     const id = cree.data;
     // La suite se joue de serveur à base : un second essai couvre un incident passager.
     let complete = false;
     for (let essai = 0; essai < 2 && !complete; essai++) {
       try { complete = (await completerIntervention(context.supabase, context.userId, { id, ...data.suite })).ok; }
-      catch (e) { if (e instanceof Error && /RAPPORT_MODIFIE/.test(e.message)) return { ok: false, erreur: e.message }; }
+      catch (e) { if (e instanceof Error && /RAPPORT_MODIFIE/.test(e.message)) return { ok: false, erreur: e.message, dejaEnregistre: id }; }
     }
     let pieces: ResultatGarantie = { ok: true };
     if (data.pieces.length > 0) {
