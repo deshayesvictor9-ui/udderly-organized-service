@@ -7,12 +7,16 @@
 // the build fails. Never add compression (compressPublicAssets, vite-plugin-compression):
 // hosting already compresses at the edge.
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
+import { fileURLToPath } from "node:url";
 import { workflowsPlugin } from "@lovable.dev/workflows-sdk/vite";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import type { Plugin } from "vite";
 
 // Identifiant de cette construction : écrit dans le code et dans /version.json, pour signaler une nouvelle publication.
 const VERSION_CONSTRUITE = Date.now().toString(36);
+
+// Les PDF sont vectoriels : les modules HTML/SVG optionnels de jsPDF restent hors du client.
+const MODULE_PDF_VIDE = fileURLToPath(new URL("./src/lib/pdf-optionnels-vides.ts", import.meta.url));
 const versionPubliee = (): Plugin => ({
   name: "version-publiee",
   config: (_config, { command }) => ({ define: { __VERSION_APPLICATION__: JSON.stringify(command === "build" ? VERSION_CONSTRUITE : "") } }),
@@ -23,6 +27,15 @@ const versionPubliee = (): Plugin => ({
 
 export default defineConfig({
   plugins: [workflowsPlugin(), versionPubliee()],
+  vite: {
+    resolve: {
+      alias: {
+        html2canvas: MODULE_PDF_VIDE,
+        canvg: MODULE_PDF_VIDE,
+        dompurify: MODULE_PDF_VIDE,
+      },
+    },
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

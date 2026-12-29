@@ -7,6 +7,8 @@ import { configurationR2, listerR2 } from "./r2.server";
 import { ouvrirPdf, TAILLE_PDF_MAX, BaseIndexAbsente } from "./indexation.server";
 import { preparerPdfs, type DocumentFile, type PreparationPdf } from "./indexation-file";
 const db = () => supabaseAdmin as unknown as SupabaseClient;
+// Limite commune à la lecture des pages et à l’estimation du nombre de tranches.
+const PAGES_PAR_TRANCHE = 25;
 const colonnes =
   "id,r2_key,nom_fichier,etag_r2,taille_octets,statut,hash_contenu,pages_totales,pages_indexees,derniere_page_traitee,nb_tentatives,erreur_message";
 function verifier(e: { code?: string; message: string } | null) {
@@ -137,7 +139,7 @@ export async function traiterTranche(
     pdf = await Promise.race([ouverture, interruption]);
     const lignes: { page: number; texte: string }[] = [];
     const debut = Date.now();
-    for (let page = f.derniere_page_traitee + 1; page <= pdf.pages && lignes.length < 25; page++) {
+    for (let page = f.derniere_page_traitee + 1; page <= pdf.pages && lignes.length < PAGES_PAR_TRANCHE; page++) {
       const texte = await Promise.race([pdf.texte(page), interruption]);
       lignes.push({ page, texte });
       if (Date.now() - debut > 4_000) break;
@@ -179,7 +181,7 @@ export async function planifierDocument(concession: string, id: string) {
     .maybeSingle();
   verifier(r.error);
   if (!r.data || !["en_attente", "en_cours"].includes(r.data.statut)) return [];
-  const n = Math.max(1, Math.ceil((r.data.pages_totales - r.data.derniere_page_traitee) / 25));
+  const n = Math.max(1, Math.ceil((r.data.pages_totales - r.data.derniere_page_traitee) / PAGES_PAR_TRANCHE));
   return Array.from({ length: Math.min(n, 300) }, (_, i) => ({ id: i }));
 }
 export async function lotsFile(concession: string) {

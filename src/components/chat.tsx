@@ -3,7 +3,7 @@ import { ArrowLeft, Bell, BellOff, BellRing, ImagePlus, Lightbulb, SendHorizonta
 import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import { useChat, useFil } from "@/lib/chat";
-import { heureMessage, jourMessage, libelleNonLus, LONGUEUR_MAX_MESSAGE, type SalonChat } from "@/lib/traite";
+import { heureMessage, jourMessage, LONGUEUR_MAX_MESSAGE, type SalonChat } from "@/lib/traite";
 import { cn } from "@/lib/utils";
 import { preparerPhoto } from "@/lib/images";
 import { erreurPhotoChat, MAX_PHOTOS_CHAT } from "@/lib/chat-photos";
@@ -11,19 +11,9 @@ import { usePreferences } from "@/lib/preferences";
 import { iphoneHorsEcranAccueil } from "@/lib/push";
 import { AIDE_IPHONE, LIBELLE_ETAT_PUSH, type EtatPush } from "@/lib/push-regles";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { PastilleNonLus } from "@/components/pastille-non-lus";
 
-/** Pastille rouge des messages non lus ; rien s'il n'y en a pas. */
-export function PastilleNonLus({ nombre, className }: { nombre: number; className?: string }) {
-  if (nombre <= 0) return null;
-  return (
-    <span
-      aria-label={`${nombre} en attente`}
-      className={cn("inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full bg-destructive px-1.5 text-sm font-bold leading-none text-white", className)}
-    >
-      {libelleNonLus(nombre)}
-    </span>
-  );
-}
+export { PastilleNonLus };
 
 /** Proposée une seule fois à l'ouverture de l'application, tant qu'aucune réponse n'a été donnée. */
 export function InviteNotifications() {

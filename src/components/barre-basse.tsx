@@ -2,7 +2,7 @@ import { Link, useLocation, useNavigate, useParams } from "@tanstack/react-route
 import { ArrowLeftRight, BarChart3, Bot, CalendarClock, CalendarDays, ChevronRight, ClipboardList, Fan, Gauge, History, ListChecks, MessagesSquare, MoonStar, Plus, ScanBarcode, Search, Sprout, Tractor, Truck, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { PastilleNonLus } from "@/components/chat";
+import { PastilleNonLus } from "@/components/pastille-non-lus";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useARedonner } from "@/lib/a-redonner";
 import { useChat } from "@/lib/chat";
