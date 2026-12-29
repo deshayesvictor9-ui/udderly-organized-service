@@ -1,5 +1,6 @@
 // Dictée vocale côté téléphone : enregistrement du micro et préparation de l'envoi.
 import type { ResultatDictee } from "@/lib/dictee.functions";
+import { LIMITE_DICTEE } from "@/lib/quotas";
 import { dicteeExploitable, type ChampsDictes } from "@/lib/traite";
 
 /** Erreur dont le message peut être montré tel quel au technicien. */
@@ -13,6 +14,7 @@ const MESSAGES: Record<string, string> = {
   cle_manquante: "La dictée n'est pas encore activée : la clé Gemini n'est pas renseignée.",
   ia_saturee: "L'analyse est momentanément saturée. Réessayez dans une minute.",
   ia_trop_longue: "L'analyse prend trop de temps. Réessayez avec une dictée plus courte, ou saisissez le rapport à la main.",
+  [LIMITE_DICTEE]: LIMITE_DICTEE,
 };
 export const MESSAGE_CONNEXION = "Connexion impossible : l'enregistrement n'a pas pu être analysé. Vérifiez le réseau puis réessayez.";
 const MESSAGE_ANALYSE = "L'analyse de la dictée a échoué. Réessayez, ou saisissez le rapport à la main.";

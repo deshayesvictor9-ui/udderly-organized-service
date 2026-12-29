@@ -1,5 +1,9 @@
 # Scripts SQL Lait's Track
 
+## Plafonds journaliers dictée et mails (29 décembre 2026)
+
+Exécuter `quotas-dictee-mail.sql` en entier dans l'éditeur SQL Supabase, après `durcissement-final.sql`. Transactionnel et réexécutable ; aucune donnée n'est modifiée. Il crée deux compteurs réservés au serveur (40 dictées par jour et par utilisateur, 50 mails de rapport par jour et par concession, jour à l'heure de Paris) et ferme `push_subscriptions` aux navigateurs. Tant qu'il n'est pas lancé, aucun plafond ne s'applique. Si `durcissement-final.sql` est relancé un jour, relancer ensuite ce fichier.
+
 ## Durcissement final (29 décembre 2026)
 
 Exécuter `durcissement-final.sql` en entier dans l'éditeur SQL Supabase, **en dernier** (après `corrections-critiques-v3.sql`). Transactionnel et réexécutable ; aucune donnée n'est modifiée ni supprimée. Si `corrections-critiques-v3.sql` est relancé un jour, relancer ensuite ce fichier. Il resserre les règles d'accès de huit tables, retire aux navigateurs des droits inutiles, garde le nom de la ferme sur la feuille d'astreinte des interventions « Autre équipement », ajoute un index et autorise les photos PNG et WebP.

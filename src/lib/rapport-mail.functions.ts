@@ -6,6 +6,8 @@ import type { Database } from "@/integrations/supabase/types";
 import { accesAFaire } from "./a-faire.server";
 import { emailValide, htmlConseil, htmlRapport, objetConseil, objetRapport, rapportMail, type ResultatEnvoiRapport } from "./rapport-mail";
 import { envoyerParBrevo } from "./rapport-mail.server";
+import { MAILS_PAR_JOUR, PLAFOND_MAILS } from "./quotas";
+import { prendreUneUnite } from "./quotas.server";
 import { optionsDe } from "./options-concession.server";
 import { refusConcession } from "./acces-concession.server";
 import { estConseil, separerPresenceClient } from "./traite";
@@ -50,8 +52,19 @@ export const envoyerRapportMail = createServerFn({ method: "POST" })
         : { objet: objetRapport(data.rapport), html: htmlRapport(data.rapport, { pdfJoint: data.pdf !== null }), ...(data.pdf ? { pdf: { nom: data.nomFichier, base64: data.pdf } } : {}) };
       if (!message) return { ok: false, erreur: "Le compte-rendu n'a pas pu être préparé. Réessayez." };
 
-      const envoi = await envoyerParBrevo({ destinataire: data.destinataire, ...message }, concession.data?.secretary_email ?? "");
-      if (!envoi.ok) return envoi;
+      const prise = await prendreUneUnite("mail_rapport_consommer", "mail_rapport_rendre", { p_concession: acces.concessionId }, MAILS_PAR_JOUR);
+      if (!prise.ok) return { ok: false, erreur: prise.atteint ? PLAFOND_MAILS : "Le rapport n'a pas été envoyé. Réessayez." };
+      let envoi: Awaited<ReturnType<typeof envoyerParBrevo>>;
+      try {
+        envoi = await envoyerParBrevo({ destinataire: data.destinataire, ...message }, concession.data?.secretary_email ?? "");
+      } catch (e) {
+        await prise.rendre();
+        throw e;
+      }
+      if (!envoi.ok) {
+        await prise.rendre();
+        return envoi;
+      }
       if (conseil) await noterEnvoiConseil(data.interventionId, acces.concessionId, data.destinataire);
 
       let memorise = true;

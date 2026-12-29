@@ -3,6 +3,8 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { refusConcession } from "./acces-concession.server";
 import { analyserAvecGemini } from "./dictee.server";
+import { DICTEES_PAR_JOUR, LIMITE_DICTEE } from "./quotas";
+import { prendreUneUnite } from "./quotas.server";
 import { champsDepuisDictee, type ChampsDictes } from "./traite";
 
 const FORMATS = ["audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav", "audio/aac", "audio/flac"];
@@ -30,8 +32,19 @@ export const analyserAudioIntervention = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<ResultatDictee> => {
     const refus = await refusConcession(context.supabase);
     if (refus) return { ok: false, erreur: refus };
-    const reponse = await analyserAvecGemini(data.audio, data.mimeType, process.env["GEMINI_API_KEY"]);
-    if (!reponse.ok) return reponse;
+    const prise = await prendreUneUnite("dictee_consommer_appel", "dictee_rendre_appel", { p_user: context.userId }, DICTEES_PAR_JOUR);
+    if (!prise.ok) return { ok: false, erreur: prise.atteint ? LIMITE_DICTEE : "ia_indisponible" };
+    let reponse: Awaited<ReturnType<typeof analyserAvecGemini>>;
+    try {
+      reponse = await analyserAvecGemini(data.audio, data.mimeType, process.env["GEMINI_API_KEY"]);
+    } catch (e) {
+      await prise.rendre();
+      throw e;
+    }
+    if (!reponse.ok) {
+      await prise.rendre();
+      return reponse;
+    }
     const champs = champsDepuisDictee(reponse.donnees);
     return champs ? { ok: true, champs } : { ok: false, erreur: "ia_illisible" };
   });
