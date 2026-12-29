@@ -33,7 +33,7 @@ describe("Paramètres → À propos", () => {
     fireEvent.click(within(historique).getByRole("button", { name: "Fermer l’historique" }));
     expect(lireVersionVue("u-historique")).toBeNull();
   });
-  it.each([ ["tech", "émulateur PS5"], ["admin", "mise à jour temps"], ["secretaire", "mise à jour temps"] ] as const)("affiche le titre adapté au rôle %s dans les nouveautés et l’historique", (role, titre) => {
+  it.each([ ["tech", "émulateur PS5"], ["admin", "Joyeux Noël"], ["secretaire", "Joyeux Noël"] ] as const)("affiche le titre adapté au rôle %s dans les nouveautés et l’historique", (role, titre) => {
     compte.role = role;
     render(<OngletAPropos userId={`u-${role}`} />);
     fireEvent.click(screen.getByRole("button", { name: "Voir les dernières nouveautés" }));

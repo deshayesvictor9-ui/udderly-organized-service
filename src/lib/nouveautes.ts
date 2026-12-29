@@ -6,14 +6,14 @@ import type { Role } from "@/lib/traite";
 // nouveautés de cette mise à jour, en phrases courtes pour le terrain.
 // L'annonce automatique montre seulement la dernière ; l'historique se consulte à la demande.
 export const MISE_A_JOUR = {
-  version: "3.0.0",
-  date: "2026-12-28",
-  titre: "mise à jour temps",
+  version: "3.1.0",
+  date: "2026-12-29",
+  titre: "Joyeux Noël",
   // « Thème : détail » — le thème avant « : » est affiché en gras dans la fenêtre.
   points: [
-    "Assistant IA Dépannage : s’appuie sur la documentation technique et les 6 000 dernières interventions.",
-    "Documentation technique par robot : ajout des documents adaptés directement sur chaque fiche robot.",
-    "Démarrage plus rapide : ouverture allégée de l’application.",
+    "Assistant IA Dépannage : amélioré.",
+    "Mode hors ligne : amélioré, pour ouvrir l’application même sans réseau.",
+    "Messagerie plus rapide : ouverture et échanges plus fluides.",
     "Corrections de bugs : plus de fiabilité, sans changer vos habitudes d’utilisation.",
   ],
 } as const;
@@ -25,7 +25,7 @@ export function titreMiseAJour(role: Role): string {
 
 /** Dix mises à jour fonctionnelles, de la plus récente à la plus ancienne (sans inventer de versions historiques). */
 export const HISTORIQUE_MISES_A_JOUR = [
-  { titre: MISE_A_JOUR.titre, resume: "Assistant IA Dépannage (documentation technique et 6 000 dernières interventions), documentation technique par robot, démarrage plus rapide et corrections de bugs." },
+  { titre: MISE_A_JOUR.titre, resume: "Assistant IA Dépannage amélioré, mode hors ligne amélioré, messagerie plus rapide et corrections de bugs." },
   { titre: "Dictée vocale et rapport par e-mail", resume: "Dictée vocale fonctionnelle et rapide comme une fusée, envoi automatique du rapport à l’éleveur après intervention et corrections de bugs." },
   { titre: "Brouillons et historique des nouveautés", resume: "Choix de garder ou supprimer le brouillon en quittant, et historique des nouveautés." },
   { titre: "Notifications push de la messagerie", resume: "Inscription de l’appareil, notifications en arrière-plan, diagnostic et bouton de test dans Paramètres." },
