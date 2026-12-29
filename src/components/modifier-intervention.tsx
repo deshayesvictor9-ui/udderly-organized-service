@@ -1,3 +1,4 @@
+import { messageErreurModification } from "@/lib/traite";
 import { ChampHeure } from "@/components/champ-heure";
 import { Loader2, Pencil, ShieldCheck, X } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
@@ -230,7 +231,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
       toast.success("Intervention modifiée");
       fermer();
     } catch (err) {
-      toast.error(err instanceof Error && err.message ? err.message : "La modification n'a pas pu être enregistrée. Vérifiez le réseau.");
+      toast.error(messageErreurModification(err));
     } finally {
       setEnvoi(false);
     }

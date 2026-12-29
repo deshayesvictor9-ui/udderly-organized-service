@@ -192,8 +192,9 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
                   <span className="sr-only">Pièce {no} : </span>
                   <span className="break-all font-mono font-bold">{p.reference}</span>
                   {p.designation.trim() && <span className="text-muted-foreground"> · {p.designation}</span>}
-                  <span className="font-bold"> · × {p.quantite || 1}</span>
+                  <span className="font-bold"> · × {g.reduce((total, n) => total + (pieces[n]?.quantite ?? 0), 0)}</span>
                   {robots.length > 0 && <span className="ml-1.5 inline-block rounded-full bg-secondary px-1.5 font-semibold">{robots.join(" + ")}</span>}
+                  {lignes.length > 1 && <span className="ml-1.5 font-semibold">{lignes.map(l => `${l.etat?.robot || AUTRE_EQUIPEMENT} : ${pieces[l.n]?.quantite ?? 0}`).join(" · ")}</span>}
                   {p.aRecommander && <span className="ml-1.5 inline-block rounded-full border border-destructive px-1.5 font-semibold text-destructive">À commander</span>}
                   {garantieQuelquePart && <span className="ml-1.5 inline-block rounded-full bg-warranty px-1.5 font-semibold text-warranty-foreground">Garantie</span>}
                 </button>
@@ -309,6 +310,7 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
                   ),
               )}
 
+              {lignes.length > 1 && <div className="flex flex-wrap gap-2">{lignes.map(l => <label key={l.n} className="flex items-center gap-2 text-sm font-semibold">{l.etat?.robot || AUTRE_EQUIPEMENT}<input type="number" min={1} inputMode="numeric" className="field-sm w-16" aria-label={`Quantité ${l.etat?.robot || AUTRE_EQUIPEMENT} de la pièce ${no}`} value={pieces[l.n]?.quantite ?? 1} onChange={e => onChange(pieces.map((piece, n) => n === l.n ? { ...piece, quantite: Math.max(1, Math.round(Number(e.target.value)) || 1) } : piece))} /></label>)}</div>}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {/* − s'arrête à 1 : seule la corbeille retire la pièce. Le nombre reste saisissable au clavier. */}
                 <div className="flex items-center gap-1">
@@ -335,7 +337,7 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
                   <button type="button" className="tap-sm tap-outline aspect-square px-0" aria-label={`Ajouter 1 à la quantité de la pièce ${no}`} onClick={() => majGroupe(g, { quantite: quantiteAjustee(p.quantite, 1) })}>
                     <Plus className="size-5" aria-hidden />
                   </button>
-                  {lignes.length > 1 && <span className="text-xs font-semibold text-muted-foreground">par robot</span>}
+                  {lignes.length > 1 && <span className="text-xs font-semibold text-muted-foreground">Appliquer à tous les robots</span>}
                 </div>
                 <label className={CASE}>
                   <input type="checkbox" className="size-5 shrink-0 cursor-pointer accent-primary" checked={p.aRecommander} onChange={(e) => majGroupe(g, { aRecommander: e.target.checked })} />

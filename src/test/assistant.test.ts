@@ -80,7 +80,7 @@ function appelant({ conversations = [] as string[], admin = false, superAdmin = 
     }),
     from: (table: string) => {
       let id = "";
-      const q = requete(table, () => (table === "ia_conversations" && conversations.includes(id) ? { id } : table === "ia_conversations" ? null : table === "interventions" ? { id: "i", ferme_id: "f", equipement_id: null } : null));
+      const q = requete(table, () => (table === "ia_conversations" && conversations.includes(id) ? { id } : table === "ia_conversations" ? null : table === "interventions" ? { id: "i", ferme_id: "f", equipement_id: null } : table === "fermes" ? [{name:"GAEC du Pré",contact:"Jean Martin",address:"12 rue des Prés"}] : table === "profiles" ? [{full_name:"Victor Deshayes"}] : null));
       q["eq"] = (colonne: string, valeur: string) => {
         if (colonne === "id") id = valeur;
         return q;
@@ -235,4 +235,14 @@ describe("réponses fiables", () => {
   it("retire aussi les e-mails", () => {
     expect(anonymiser("écrire à jean@orange.fr", "EARL Martin")).toBe("écrire à [e-mail]");
   });
+});
+
+it("la question réellement envoyée au moteur est anonymisée", async () => {
+  const ia = moteur();
+  const r = await repondre(appelant(), "u", { ...demande, question: "Chez GAEC du Pré, Jean Martin, 12 rue des Prés, +33 (0)6 12 34 56 78, jean@example.fr : bras V300" }, "cle-test", ia);
+  expect(r.ok).toBe(true);
+  const tours = (ia.generer.mock.calls as unknown as [string, string, {texte:string}[]][])[0]?.[2] ?? [];
+  const transmis = tours.map(t => t.texte).join(" ");
+  expect(transmis).not.toMatch(/GAEC du Pré|Jean Martin|12 rue des Prés|jean@example.fr|612345678/);
+  expect(transmis).toContain("bras V300");
 });

@@ -71,6 +71,11 @@ export function bornesPeriode(periode: PeriodeBilan, jour: string, perso: { du?:
   return { debut: ajouterJours(ajouterMois(jour, -(MOIS_GLISSANTS[periode] ?? 12)), 1), fin: jour };
 }
 
+/** Une ferme récente ne paie jamais les années vides des autres clients. */
+export function bornesClient(b: Bornes, premiere: string | null | undefined): Bornes {
+  return premiere && dateSaisieValide(premiere) && premiere >= b.debut && premiere <= b.fin ? { debut: premiere, fin: b.fin } : b;
+}
+
 /**
  * Période de comparaison : l'année d'avant pour une année (N-1), la même durée juste avant pour une période glissante
  * ou personnalisée ; aucune pour « Tout l'historique ».
@@ -94,7 +99,7 @@ export function anneesDe(b: Bornes): number {
 export function moisDeLaPeriode(b: Bornes): string[] {
   const mois: string[] = [];
   // Garde-fou : une année à un ou deux chiffres ferait défiler des milliers de mois.
-  if (Number(b.debut.slice(0, 4)) < 1900 || Number(b.fin.slice(0, 4)) < 1900) return mois;
+  if (!dateSaisieValide(b.debut) || !dateSaisieValide(b.fin) || b.debut > b.fin) return mois;
   for (let m = b.debut.slice(0, 7); m <= b.fin.slice(0, 7); m = ajouterMois(`${m}-01`, 1).slice(0, 7)) mois.push(m);
   return mois;
 }
@@ -498,7 +503,7 @@ export function classementFermes(situees: readonly Situee[], fermes: readonly Pi
     const robots = equipements.filter((e) => e.fermeId === f.id && estRobot(e)).length;
     const liste = parFerme.get(f.id) ?? [];
     const debut = debuts?.get(f.id);
-    const periode = debut ? { debut, fin: b.fin } : b;
+    const periode = bornesClient(b, debut);
     const ind = indicateurs(liste, periode, robots);
     return { fermeId: f.id, nom: f.nom, robots, interventions: ind.total, depannages: liste.filter((i) => i.type === "depannage").length, minutes: ind.minutes, astreintes: ind.astreintes, pieces: ind.pieces, heuresRobotAn: ind.heuresRobotAn, ...(debut ? { annees: anneesDe(periode) } : {}) };
   });

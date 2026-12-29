@@ -94,7 +94,7 @@ export function passagesDuModele<T extends { chemin: string }>(passages: readonl
 }
 
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu;
-const TELEPHONE = /(?<![\p{N}])(?:\+33[\s.]?|0)[1-9](?:[\s.-]?\d{2}){4}(?![\p{N}])/gu;
+const TELEPHONE = /(?<![\p{N}])(?:\+33[\s.]?(?:\(0\)[\s.]?)?|0033[\s.]?(?:\(0\)[\s.]?)?|0)[1-9](?:[\s.-]?\d{2}){4}(?![\p{N}])/gu;
 const JURIDIQUE = /^(gaec|earl|scea|sarl|sas|eurl|ferme|elevage)\s+(?:(?:de la|de l'|des|du|de|d'|la|le|les)\s*)?/;
 
 /** Retire d'un compte-rendu ce qui désigne l'éleveur : adresses e-mail, téléphones et nom de sa ferme. */
@@ -111,6 +111,11 @@ export function anonymiser(texte: string, ferme = ""): string {
     }
   }
   return resultat;
+}
+
+/** Même anonymisation pour la question, ses relances et les anciens rapports. */
+export function anonymiserQuestion(texte: string, identites: readonly string[]): string {
+  return [...new Set(identites.filter(v => v.trim().length >= 4))].sort((a,b) => b.length - a.length).reduce((t, nom) => anonymiser(t, nom), anonymiser(texte));
 }
 
 export const CONSIGNE_ASSISTANT = `Tu es « IA Dépannage », l'assistant des techniciens qui réparent des robots de traite (DeLaval VMS V300 et Classic, Herd Navigator HN100) et le matériel d'élevage associé.

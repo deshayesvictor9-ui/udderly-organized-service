@@ -45,7 +45,7 @@ function Messages() {
   const general = salons.find((s) => s.type === "general");
   const canal = accesCanalTechniciens(profil) ? salons.find((s) => s.type === "technicians") : undefined;
   const directs = salons.filter((s) => s.type === "direct");
-  const collegues = equipe.filter((m) => m.id !== userId);
+  const collegues = equipe.filter((m) => m.id !== userId && m.actif !== false);
   // Fils dont l'interlocuteur n'est plus dans l'équipe affichée (ancien membre, Super-Admin en visite).
   const autresFils = directs.filter((s) => !collegues.some((m) => m.id === s.autreId));
   const ouvert = fil ? salons.find((s) => s.id === fil) : undefined;

@@ -372,6 +372,8 @@ export type PreteurPiece = { id: string; nom: string };
 
 export type Intervention = {
   id: string;
+  /** Révision serveur au moment de l’ouverture, pour la validation Codial. */
+  revision?: number;
   techId?: string | null;
   /** null : intervention « Autre (hors robot) », rattachée directement à la ferme. */
   equipementId: string | null;
@@ -2663,10 +2665,11 @@ export function remplaceDernierCompresseur(actuel: string | null | undefined, no
 // File d'attente locale : actions rapides gardées sur l'appareil quand le réseau manque.
 // ---------------------------------------------------------------------------------------------
 
-export type ActionFile =
+export type BaseActionFile = { secteur: string; dernier: string | null; intervalle: number; notes: string };
+export type ActionFile = (
   | { type: "compresseur-fait"; fermeId: string; date: string; notes: string }
   | { type: "compresseur-reglage"; fermeId: string; intervalle: number; notes: string; dernier: string | null }
-  | { type: "secteur"; fermeId: string; secteur: string };
+  | { type: "secteur"; fermeId: string; secteur: string }) & { base?: BaseActionFile };
 export type EntreeFile = { id: string; creeLe: string; essais: number; action: ActionFile; /** Motif de l'échec : l'action reste sur l'appareil jusqu'à « Réessayer » ou une suppression à la main. */ echec?: string };
 
 /** Panne de réseau (appareil hors ligne, requête jamais arrivée ou restée sans réponse) plutôt qu'un refus du serveur. */
@@ -3987,4 +3990,15 @@ export function pieceEnDoublon<P extends { reference: string; codeBarres: string
 export function motifReferenceExacte(reference: string): string {
   const signes = [...normaliserReference(reference)].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   return `^\\s*${signes.join("\\s*")}\\s*$`;
+}
+
+/** Ne jamais afficher les erreurs de transport/SQL brutes au technicien. */
+export function messageErreurModification(erreur: unknown): string {
+  const texte = erreur instanceof Error ? erreur.message.trim() : "";
+  if (estPanneReseau(erreur)) return "La modification n’a pas pu être envoyée. Vérifiez le réseau puis réessayez ; votre saisie est conservée.";
+  if (/unauthorized|jwt|session.*expired|invalid.*token/i.test(texte)) return "Votre session a expiré. Reconnectez-vous avant de réessayer.";
+  if (/forbidden|permission denied|row.level security|not authorized/i.test(texte)) return "Vous n’avez pas l’autorisation de modifier cette intervention.";
+  if (/invalid input|invalid_type|too_big|too_small|expected|validation error/i.test(texte)) return "Une valeur saisie est invalide. Vérifiez les dates, les horaires et les quantités.";
+  if (/constraint|duplicate key|violates|column|relation|internal server|server function|undefined|not found|error/i.test(texte) || /^[\[{]/.test(texte)) return "La modification n’a pas pu être enregistrée. Réessayez ; votre saisie est conservée.";
+  return /(?:\b(?:la|le|les|une|un|ce|cette|votre|vos|vous|impossible|modification|intervention|rapport|ferme|robot|renseignez|rechargez)\b|[àâçéèêëîïôùûüœ])/i.test(texte) ? texte : "La modification n’a pas pu être enregistrée. Réessayez ; votre saisie est conservée.";
 }

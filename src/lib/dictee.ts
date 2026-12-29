@@ -29,7 +29,7 @@ export function messageMicro(e: unknown): string {
 
 export type Enregistrement = { arreter: () => Promise<Blob>; annuler: () => void };
 
-export async function demarrerEnregistrement(): Promise<Enregistrement> {
+export async function demarrerEnregistrement(signal?: AbortSignal): Promise<Enregistrement> {
   if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
     throw new ErreurDictee("Ce navigateur ne permet pas d'enregistrer le micro.");
   }
@@ -39,7 +39,9 @@ export async function demarrerEnregistrement(): Promise<Enregistrement> {
   } catch (e) {
     throw new ErreurDictee(messageMicro(e));
   }
-  const couper = () => flux.getTracks().forEach((t) => t.stop());
+  const couper = () => { flux.getTracks().forEach((t) => t.stop()); signal?.removeEventListener("abort", couper); };
+  if (signal?.aborted) { couper(); throw new ErreurDictee("Enregistrement annulé."); }
+  signal?.addEventListener("abort", couper, { once: true });
   const format = FORMATS.find((f) => MediaRecorder.isTypeSupported(f));
   let enregistreur: MediaRecorder;
   try {
@@ -78,8 +80,7 @@ export async function demarrerEnregistrement(): Promise<Enregistrement> {
       }),
     annuler: () => {
       enregistreur.onstop = null;
-      if (enregistreur.state !== "inactive") enregistreur.stop();
-      couper();
+      try { if (enregistreur.state !== "inactive") enregistreur.stop(); } finally { couper(); }
     },
   };
 }

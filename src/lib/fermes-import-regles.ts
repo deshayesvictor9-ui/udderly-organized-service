@@ -111,9 +111,10 @@ export function rapprocherFermes(lignes: readonly LigneFermes[], fermes: readonl
   for (const ligne of lignes) {
     const v = ligne.valeurs;
     const code = codeNormalise(v.code_client);
-    const candidates = code ? (parCode.get(code) ?? []) : fermes.filter((f) => nomFermeNormalise(v.nom) !== "" && nomFermeNormalise(f.nom) === nomFermeNormalise(v.nom) && commune(v.ville) !== "" && commune(f.ville) === commune(v.ville));
+    const codes = code ? (parCode.get(code) ?? []) : [];
+    const candidates = codes.length ? codes : fermes.filter((f) => (!code || !codeNormalise(f.code_client)) && nomFermeNormalise(v.nom) !== "" && nomFermeNormalise(f.nom) === nomFermeNormalise(v.nom) && commune(v.ville) !== "" && commune(f.ville) === commune(v.ville));
     let ferme = candidates.length === 1 ? candidates[0] : undefined;
-    const par: "code" | "nom" = code ? "code" : "nom";
+    const par: "code" | "nom" = codes.length ? "code" : "nom";
     let raison: string | null = candidates.length > 1 ? "Correspondance ambiguë : plusieurs fermes" : code && !ferme ? "Code client introuvable : rapprochement par nom interdit" : !code && v.nom.trim() !== "" && !v.ville.trim() ? "Commune obligatoire pour rapprocher sans code client" : null;
     if (ferme && prises.has(ferme.id)) {
       raison = "Ferme déjà reliée à une ligne précédente";

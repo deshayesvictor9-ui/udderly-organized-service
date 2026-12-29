@@ -36,7 +36,7 @@ export const corrigerHoraires = createServerFn({ method: "POST" })
     id: z.string().uuid(), astreinte: z.boolean(),
     debut: z.string().regex(/^$|^([01][0-9]|2[0-3]):[0-5][0-9]$/),
     fin: z.string().regex(/^$|^([01][0-9]|2[0-3]):[0-5][0-9]$/),
-    motif: z.string().max(500),
+    motif: z.string().transform((texte) => texte.slice(0, 500)),
   }).parse(d))
   .handler(async ({ data, context }) => {
     await exigerEcriture(context.supabase);

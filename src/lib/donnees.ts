@@ -147,6 +147,7 @@ async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteIn
       const travaux = separerPresenceClient(i.work_done);
       resultat.push({
         id: i.id,
+        revision: i.revision_brouillon,
         techId: i.tech_id,
         equipementId: i.equipement_id,
         // Le premier robot reste `equipement_id` ; les anciennes lignes n'ont que lui.
@@ -286,17 +287,22 @@ export async function enregistrerNote(equipementId: string, texte: string, base:
 
 export type { SaisieIntervention } from "./traite";
 
-export async function marquerCodial(interventionId: string, saisi: boolean): Promise<void> {
-  verifier(await supabase.from("interventions").update({ processed_erp: saisi }).eq("id", interventionId).select("id").single());
-  // Ressaisi : la marque « Modifié après saisie » est levée quand la base la porte (sans effet sinon).
-  if (saisi) await supabase.from("interventions").update({ modified_after_erp: false } as never).eq("id", interventionId).then(() => undefined, () => undefined);
+export class RapportCodialModifie extends Error {
+  constructor() { super("Ce rapport a été modifié depuis son ouverture. La liste a été rechargée : relisez la nouvelle version avant de valider Codial."); }
+}
+/** Version vérifiée dans l’écriture elle-même, jamais lecture puis écriture sans condition. */
+export async function marquerCodial(interventionId: string, saisi: boolean, revision?: number): Promise<void> {
+  if (revision === undefined) throw new RapportCodialModifie();
+  const r = await supabase.from("interventions")
+    .update({ processed_erp: saisi, ...(saisi ? { modified_after_erp: false } : {}) })
+    .eq("id", interventionId).eq("revision_brouillon", revision).select("id").maybeSingle();
+  if (r.error) verifier(r);
+  if (!r.data) throw new RapportCodialModifie();
 }
 
-/** Validation groupée : marque plusieurs rapports « saisis dans Codial » (par lots, pour garder des requêtes courtes). */
-export async function marquerCodialGroupe(interventionIds: string[]): Promise<void> {
-  for (let n = 0; n < interventionIds.length; n += 100) {
-    verifier(await supabase.from("interventions").update({ processed_erp: true }).in("id", interventionIds.slice(n, n + 100)).select("id"));
-  }
+/** Chaque rapport garde la version relue à l’ouverture de la confirmation. */
+export async function marquerCodialGroupe(interventionIds: string[], revisions: Readonly<Record<string, number | undefined>> = {}): Promise<void> {
+  for (const id of [...new Set(interventionIds)]) await marquerCodial(id, true, revisions[id]);
 }
 
 // ---------------------------------------------------------------------------

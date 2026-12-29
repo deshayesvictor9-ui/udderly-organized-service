@@ -33,7 +33,7 @@ export const rangDuJour = (date: string): number => (jourSemaine(date) + 6) % 7;
 
 /** « 06 12 34 56 78 » ou « 06.12.34.56.78 » → « 0612345678 » ; le « + » de tête est gardé. */
 export function nettoyerTelephone(brut: string): string {
-  const t = brut.trim();
+  const t = brut.trim().replace(/^(\+\d{1,3}|00\d{1,3})\s*\(0\)/, "$1");
   return (t.startsWith("+") ? "+" : "") + t.replace(/\D/g, "");
 }
 /** Vide (numéro retiré) ou 6 à 15 chiffres, avec ou sans « + ». */

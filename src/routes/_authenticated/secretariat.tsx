@@ -2,7 +2,7 @@ import { ChargementInterventions } from "@/components/chargement-interventions";
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { CheckCheck, ClipboardCopy, Eye, Search, ShoppingCart, X } from "lucide-react";
 import { ActionCodial } from "@/components/action-codial";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -177,19 +177,21 @@ function ValidationGroupee({ lignes, open, onOpenChange, onValidee }: { lignes: 
   const [saisie, setSaisie] = useState("");
   const [envoi, setEnvoi] = useState(false);
   useEffect(() => {
-    if (open) setSaisie("");
+    if (open) { setSaisie(""); versions.current = Object.fromEntries(lignes.map(l => [l.i.id, l.i.revision])); }
   }, [open]);
+  const versions = useRef<Record<string, number | undefined>>({});
   const n = lignes.length;
   const pret = confirmationGroupee(saisie, n);
   async function valider() {
     if (!pret || envoi) return;
     setEnvoi(true);
     try {
-      await validerCodialGroupe(lignes.map((l) => l.i.id));
+      await validerCodialGroupe(Object.keys(versions.current), versions.current);
       toast.success(`${n} rapport${n > 1 ? "s" : ""} marqué${n > 1 ? "s" : ""} saisi${n > 1 ? "s" : ""} dans Codial`);
       onValidee();
-    } catch {
-      toast.error("La validation groupée n'a pas pu être enregistrée en entier. Vérifiez le réseau, puis la liste, et réessayez.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "La validation groupée a échoué. Relisez la liste et réessayez.");
+      onOpenChange(false);
     } finally {
       setEnvoi(false);
     }
@@ -265,7 +267,9 @@ function Secretariat() {
   const [demande, setDemande] = useState<LigneSecretariat | null>(null);
   // Résumé lu dans l'application (sans PDF) : retrouvé par son identifiant pour suivre la saisie Codial en direct.
   const [resumeId, setResumeId] = useState<string | null>(null);
+  const resumeOuvert = useRef<LigneSecretariat | null>(null);
   const resume = resumeId ? (toutes.find((l) => l.i.id === resumeId) ?? null) : null;
+  const ouvrirResume = (id: string) => { resumeOuvert.current = toutes.find(l => l.i.id === id) ?? null; setResumeId(id); };
   // Validation groupée : les cases n'apparaissent qu'une fois le mode activé ; seuls les rapports affichés et en attente comptent.
   const [groupe, setGroupe] = useState(false);
   const [coches, setCoches] = useState<string[]>([]);
@@ -431,7 +435,7 @@ function Secretariat() {
                   </td>
                   {groupe && <td className="px-3 py-3">{!i.saisiCodial && caseGroupe({ i, equipement, ferme, fermeId: "" })}</td>}
                   <td className="whitespace-nowrap px-3 py-3 font-semibold">
-                    <button type="button" className="underline decoration-dotted underline-offset-4 hover:text-primary-text focus-visible:outline-3 focus-visible:outline-ring" onClick={() => setResumeId(i.id)} title="Voir le résumé">
+                    <button type="button" className="underline decoration-dotted underline-offset-4 hover:text-primary-text focus-visible:outline-3 focus-visible:outline-ring" onClick={() => ouvrirResume(i.id)} title="Voir le résumé">
                       {formatDate(i.date)}
                     </button>
                     {i.saisiCodial && (
@@ -466,7 +470,7 @@ function Secretariat() {
                   <td className="px-3 py-3">{aRecommander(i) && (i.saisiCodial ? <span className="text-sm">À recommander</span> : <BadgeRecommander />)}</td>
                   <td className="px-3 py-3">
                     <div className="flex gap-2">
-                      <button type="button" className="tap tap-primary min-h-11 whitespace-nowrap px-3 text-base" onClick={() => setResumeId(i.id)} aria-label={`Voir le résumé du rapport du ${formatDate(i.date)}, ${ferme}, ${equipement}`}>
+                      <button type="button" className="tap tap-primary min-h-11 whitespace-nowrap px-3 text-base" onClick={() => ouvrirResume(i.id)} aria-label={`Voir le résumé du rapport du ${formatDate(i.date)}, ${ferme}, ${equipement}`}>
                         <Eye className="size-5" aria-hidden />
                         Voir le résumé
                       </button>
@@ -511,7 +515,7 @@ function Secretariat() {
             <p className="text-muted-foreground">
               {i.type === "preventif" ? libelleIntervention(i) : `${libelleIntervention(i)} · ${formatTemps(i)}`} · {i.technicien} · {nombrePieces(i)} pièce{nombrePieces(i) > 1 ? "s" : ""}
             </p>
-            <button type="button" className="tap tap-primary mt-3 w-full" onClick={() => setResumeId(i.id)}>
+            <button type="button" className="tap tap-primary mt-3 w-full" onClick={() => ouvrirResume(i.id)}>
               <Eye className="size-6 shrink-0" aria-hidden />
               Voir le résumé
             </button>
@@ -554,7 +558,7 @@ function Secretariat() {
 
       <ValidationGroupee lignes={choisis} open={confirmation && choisis.length > 0} onOpenChange={setConfirmation} onValidee={quitterGroupe} />
 
-      <ResumeSecretariat ligne={resume} onFermer={() => setResumeId(null)} onDemanderCodial={setDemande} lectureSeule={Boolean(profil.inspection)} />
+      <ResumeSecretariat ligne={resume} onFermer={() => setResumeId(null)} onDemanderCodial={(ligne) => setDemande(resumeOuvert.current?.i.id === ligne.i.id ? resumeOuvert.current : ligne)} lectureSeule={Boolean(profil.inspection)} />
 
       <AlertDialog open={demande !== null} onOpenChange={(o) => !o && setDemande(null)}>
         <AlertDialogContent>
@@ -580,7 +584,7 @@ function Secretariat() {
             <AlertDialogAction
               className={"tap " + (demande?.i.saisiCodial ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : "tap-primary")}
               onClick={() => {
-                if (demande) basculerCodial(demande.i.id);
+                if (demande) void basculerCodial(demande.i.id, demande.i).catch(e => toast.error(e instanceof Error ? e.message : "La validation Codial a échoué. Réessayez."));
                 setDemande(null);
               }}
             >

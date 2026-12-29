@@ -33,7 +33,7 @@ describe('corrections critiques terrain', () => {
     const fermes = [{id:'a',...vide,nom:'EARL MARTIN',ville:'Fougères',email:'a@x.fr'},{id:'b',...vide,nom:'GAEC MARTIN',ville:'Vitré',email:'b@x.fr'}];
     const ligne = {ligne:2,valeurs:{...vide,nom:'EARL MARTIN',ville:'FOUGERES',email:'nouveau@x.fr'}};
     expect(rapprocherFermes([ligne],fermes).reconnues.map(x=>x.ferme.id)).toEqual(['a']);
-    expect(rapprocherFermes([{...ligne,valeurs:{...ligne.valeurs,code_client:'INCONNU'}}],fermes).reconnues).toEqual([]);
+    expect(rapprocherFermes([{...ligne,valeurs:{...ligne.valeurs,code_client:'INCONNU'}}],fermes).reconnues.map(x=>x.ferme.id)).toEqual(['a']);
     expect(rapprocherFermes([ligne],[...fermes,{...fermes[0]!,id:'c'}]).inconnues[0]?.raison).toMatch(/ambiguë/);
   });
   it('un relais muet, ancien, ou confirmant un autre numéro reste orange', () => {

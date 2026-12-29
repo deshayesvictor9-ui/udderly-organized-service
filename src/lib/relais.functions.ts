@@ -57,7 +57,7 @@ export const chargerRelais = createServerFn({ method: "GET" })
 /** Adresse Webhook MacroDroid du téléphone relais (null : la retirer). Administrateurs seulement. */
 export const reglerRelais = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ url: z.string().trim().max(500).nullable(), releve: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).optional() }).parse(d))
+  .inputValidator((d) => z.object({ url: z.string().trim().max(500).nullable().optional(), releve: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).optional() }).parse(d))
   .handler(async ({ data, context }): Promise<ResultatRelais> => {
     try {
       const acces = await accesRelais(context);
@@ -65,7 +65,7 @@ export const reglerRelais = createServerFn({ method: "POST" })
       const url = data.url || null;
       if (url && !webhookValide(url)) return { ok: false, erreur: "Collez l'adresse Webhook donnée par MacroDroid (elle commence par https://trigger.macrodroid.com/)." };
       if (data.releve) await reglerReleve(acces.concessionId, data.releve);
-      await reglerWebhook(acces.concessionId, url);
+      if (data.url !== undefined) await reglerWebhook(acces.concessionId, url);
       return { ok: true };
     } catch (e) {
       return { ok: false, erreur: e instanceof BaseRelaisAbsente ? "Le relais téléphonique n'est pas encore activé dans la base." : "Réglage non enregistré. Réessayez." };
@@ -99,6 +99,7 @@ export const transfererAppelsAstreinte = createServerFn({ method: "POST" })
       if (!acces.ecriture) return { ok: false, erreur: "Mode Super-Admin : le transfert se fait depuis un compte de la concession." };
       if (!(await lireRelais(acces.concessionId)).transfertPossible) return { ok: false, erreur: "Le transfert d'appel manuel n'est pas encore activé dans la base." };
       const fait = await transfererAppels(acces.concessionId, data.userId, context.userId, data.duree);
+      if (fait === "sans-numero") return { ok: false, erreur: "Transfert impossible : ce technicien n’a pas de numéro de téléphone valide. Renseignez-le dans Paramètres → Équipe." };
       if (fait === "inconnu") return { ok: false, erreur: "Choisissez un technicien actif de votre concession avec un numéro de téléphone valide." };
       // L'enregistrement est fait : ni le téléphone relais ni le signal à l'équipe ne peuvent le faire échouer.
       await Promise.all([prevenirRelais(acces.concessionId), signalerTransfert(acces.concessionId)]);

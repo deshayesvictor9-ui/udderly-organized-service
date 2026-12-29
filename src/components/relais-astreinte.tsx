@@ -137,15 +137,15 @@ function DialogueTransfert({ etat, envoi, fermer, choisir }: { etat: RelaisOk; e
         </fieldset>
         <div className="flex flex-col gap-2">
           {moi && (
-            <button type="button" className={LIGNE + "tap-primary"} disabled={envoi} onClick={() => choisir(moi.id, moi.nom, duree)}>
+            <button type="button" className={LIGNE + "tap-primary"} disabled={envoi || moi.telephone === ""} onClick={() => choisir(moi.id, moi.nom, duree)}>
               <PhoneCall className="size-6 shrink-0" aria-hidden />
-              <span className="min-w-0 truncate">{actuel === moi.id ? "Vous avez déjà les appels" : "Prendre les appels moi-même"}</span>
+              <span className="min-w-0 truncate">{moi.telephone === "" ? "Votre numéro est manquant : renseignez-le dans Équipe" : actuel === moi.id ? "Vous avez déjà les appels" : "Prendre les appels moi-même"}</span>
             </button>
           )}
           {autres.map((m) => (
-            <button key={m.id} type="button" className={LIGNE + "tap-outline"} disabled={envoi} onClick={() => choisir(m.id, m.nom, duree)}>
+            <button key={m.id} type="button" className={LIGNE + "tap-outline"} disabled={envoi || m.telephone === ""} onClick={() => choisir(m.id, m.nom, duree)}>
               {actuel === m.id ? <Check className="size-6 shrink-0" aria-hidden /> : <UserRound className="size-6 shrink-0" aria-hidden />}
-              <span className="min-w-0 truncate">{m.nom}</span>
+              <span className="min-w-0 truncate">{m.nom}{m.telephone === "" && <span className="block text-sm">Numéro manquant — renseignez-le dans Équipe</span>}</span>
               {actuel === m.id && <span className="ml-auto shrink-0 text-sm font-normal">a les appels</span>}
             </button>
           ))}
@@ -243,12 +243,12 @@ function DialogueRelais({ configure, fermer, apres, releve, connexion }: { confi
   const [url, setUrl] = useState("");
   const [heure, setHeure] = useState(releve);
   const [envoi, setEnvoi] = useState(false);
-  const valide = webhookValide(url);
+  const valide = webhookValide(url) || (configure && !url.trim());
 
-  async function envoyer(valeur: string | null, succes: string) {
+  async function envoyer(valeur: string | null | undefined, succes: string) {
     setEnvoi(true);
     try {
-      const r: ResultatRelais = await regler({ data: { url: valeur, releve: heure } });
+      const r: ResultatRelais = await regler({ data: { ...(valeur !== undefined ? { url: valeur } : {}), releve: heure } });
       if (!r.ok) return void toast.error(r.erreur, { id: "relais" });
       toast.success(succes, { id: "relais" });
       apres();
@@ -261,7 +261,7 @@ function DialogueRelais({ configure, fermer, apres, releve, connexion }: { confi
   }
   function valider(e: FormEvent) {
     e.preventDefault();
-    if (valide && !envoi) void envoyer(url.trim(), "Téléphone relais enregistré.");
+    if (valide && !envoi) void envoyer(url.trim() || undefined, url.trim() ? "Téléphone relais enregistré." : "Heure de relève enregistrée.");
   }
 
   return (

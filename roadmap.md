@@ -129,3 +129,10 @@
 - [x] Réessayer « Marquer fait » avec le même identifiant ; tests et relecture.
 
 - [ ] (attend l’exécution par le propriétaire dans Supabase) Appliquer le script SQL prioritaire corrigé avant publication, puis vérifier le renvoi sur le téléphone MacroDroid réel.
+
+## Correctifs moyens du 29/12/2026
+- [x] Relais et import : relève indépendante, téléphone normalisé, refus sans numéro, repli nom/commune.
+- [x] Sauvegardes : horaires longs, actions obsolètes, Codial protégé, Optitraite, rappels idempotents.
+- [x] Saisie : quantités par robot, confirmations, erreurs françaises, libération micro, destinataires actifs.
+- [x] Stats et anonymisation de toutes les questions IA.
+- [x] TypeScript et 610 tests réussis ; point de droits relevé par la relecture corrigé sans migration, navigateur /auth vérifié.

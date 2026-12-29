@@ -120,6 +120,7 @@ export const supprimerControleOptitraite = createServerFn({ method: "POST" })
       console.error("supprimerControleOptitraite:", retrait.error.message);
       return { ok: false, erreur: "La suppression a échoué. Réessayez." };
     }
+    if (controle.data.check_date !== robot.data.last_optitraite_date) return { ok: true };
     const restants = await supabaseAdmin.from("optitraite_checks").select("check_date, created_at, notes").eq("equipement_id", robot.data.id);
     const dernier = restants.error ? null : dernierControleRestant(restants.data.map((c) => c.check_date));
     // La note de la fiche appartenait au contrôle supprimé s'il en donnait la date : elle suit alors le contrôle restant.
@@ -129,7 +130,7 @@ export const supprimerControleOptitraite = createServerFn({ method: "POST" })
       : await supabaseAdmin
           .from("equipements")
           .update({ last_optitraite_date: dernier, ...(etaitReference ? { optitraite_notes: noteDuControle(restants.data, dernier) } : {}) })
-          .eq("id", robot.data.id);
+          .eq("id", robot.data.id).eq("last_optitraite_date", controle.data.check_date);
     if (maj.error) {
       console.error("supprimerControleOptitraite:", maj.error.message);
       return { ok: false, erreur: "Le contrôle est supprimé, mais la date du dernier Optitraite n'a pas pu être recalculée. Corrigez-la à la main." };

@@ -52,7 +52,8 @@ export function DicteeVocale({ onChamps, cleAudio, onEtat }: { onChamps: (champs
   useEffect(() => onEtat?.({ occupee: etat !== "repos", enAttente: attente.length }), [etat, attente.length, onEtat]);
 
   // Coupe le micro si l'on quitte l'écran en cours de dictée.
-  useEffect(() => () => { enregistrement.current?.annuler(); analyse.current?.abort(); }, []);
+  const autorisation = useRef<AbortController | null>(null);
+  useEffect(() => () => { autorisation.current?.abort(); try { enregistrement.current?.annuler(); } finally { analyse.current?.abort(); } }, []);
 
   useEffect(() => {
     if (etat !== "ecoute") return;
@@ -65,7 +66,11 @@ export function DicteeVocale({ onChamps, cleAudio, onEtat }: { onChamps: (champs
     setSecondes(0);
     setEtat("demarrage");
     try {
-      enregistrement.current = await demarrerEnregistrement();
+      const controle = new AbortController();
+      autorisation.current = controle;
+      const recu = await demarrerEnregistrement(controle.signal);
+      if (controle.signal.aborted) { recu.annuler(); return; }
+      enregistrement.current = recu;
       setEtat("ecoute");
     } catch (e) {
       setErreur(e instanceof ErreurDictee ? e.message : "Impossible de démarrer le micro sur cet appareil.");

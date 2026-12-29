@@ -129,7 +129,7 @@ export type AppelsDuJour = {
   manuel: boolean;
   /** Ce que donnerait le planning sans transfert manuel. */
   prevu: string | null;
-  membres: { id: string; nom: string }[];
+  membres: { id: string; nom: string; telephone?: string }[];
 };
 
 /** Pour la carte « Transfert d'appel » : qui a les appels, d'où vient ce choix, et les techniciens proposés. */
@@ -145,7 +145,7 @@ export async function appelsDuJour(concessionId: string, relais: EtatRelaisBase,
     personne: personne ? { id: personne.id, nom: personne.nom, court: nomRelais(personne.nom), telephone: (personne.id && numeros.telephones[personne.id]) || "" } : null,
     manuel,
     prevu: prevu ? nomRelais(prevu.nom) : null,
-    membres: agenda.membres.filter((m) => m.terrain).map((m) => ({ id: m.id, nom: m.nom })),
+    membres: agenda.membres.filter((m) => m.terrain).map((m) => ({ id: m.id, nom: m.nom, telephone: numeros.telephones[m.id] ?? "" })),
   };
 }
 
@@ -153,7 +153,7 @@ export async function appelsDuJour(concessionId: string, relais: EtatRelaisBase,
  * Enregistre le transfert d'appel du jour vers un membre de la concession (null : retour au planning).
  * "inconnu" : la personne n'est pas un technicien de cette concession ; "inutile" : rien à annuler.
  */
-export async function transfererAppels(concessionId: string, userId: string | null, par: string, duree: DureeTransfert = "prochaine"): Promise<"ok" | "inconnu" | "inutile"> {
+export async function transfererAppels(concessionId: string, userId: string | null, par: string, duree: DureeTransfert = "prochaine"): Promise<"ok" | "inconnu" | "sans-numero" | "inutile"> {
   if (userId === null) {
     if (!transfertActif(await transfertDe(concessionId), jourDeGarde(new Date(), await releveDe(concessionId)))) return "inutile";
     await ecrireTransfert(concessionId, null, par);
@@ -162,7 +162,8 @@ export async function transfererAppels(concessionId: string, userId: string | nu
   const membre = (await planning(concessionId)).membres.find((m) => m.id === userId && m.terrain);
   const numeros = await telephonesDe(concessionId);
   const numero = nettoyerTelephone(numeros.telephones[userId] ?? "");
-  if (!membre || !numero || !telephoneValide(numero)) return "inconnu";
+  if (!membre) return "inconnu";
+  if (!numero || !telephoneValide(numero)) return "sans-numero";
   await ecrireTransfert(concessionId, { userId: membre.id, nom: membre.nom }, par, new Date(), duree);
   return "ok";
 }

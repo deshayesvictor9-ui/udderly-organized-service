@@ -5,7 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { reglerCompresseur, reglerSecteur, validerCompresseur, type ResultatCompresseur } from "./compresseurs.functions";
-import { ESSAIS_MAX_FILE, estPanneReseau, etatReseau, lireFileAttente, type ActionFile, type EntreeFile, type EtatReseau } from "./traite";
+import { ESSAIS_MAX_FILE, estPanneReseau, etatReseau, lireFileAttente, type Ferme, type ActionFile, type EntreeFile, type EtatReseau } from "./traite";
 
 const cle = (userId: string) => `laitsfix:file-attente:${userId}`;
 
@@ -63,10 +63,12 @@ export function FileAttenteProvider({ userId, children }: { userId: string; chil
   );
 
   const envoyer = useCallback(
-    (action: ActionFile): Promise<ResultatCompresseur> => {
-      if (action.type === "compresseur-fait") return valider({ data: { fermeId: action.fermeId, date: action.date, notes: action.notes } });
-      if (action.type === "compresseur-reglage") return regler({ data: { fermeId: action.fermeId, intervalle: action.intervalle, notes: action.notes, dernier: action.dernier } });
-      return secteur({ data: { fermeId: action.fermeId, secteur: action.secteur } });
+    (action: ActionFile, reprise = false): Promise<ResultatCompresseur> => {
+      if (reprise && !action.base) return Promise.resolve({ ok: false, erreur: "Cette ancienne action n’a pas de version de référence. Elle est annulée pour protéger les corrections récentes : relisez la fiche et refaites l’action." });
+      const protection = reprise ? { base: action.base } : {};
+      if (action.type === "compresseur-fait") return valider({ data: { fermeId: action.fermeId, date: action.date, notes: action.notes, ...protection } });
+      if (action.type === "compresseur-reglage") return regler({ data: { fermeId: action.fermeId, intervalle: action.intervalle, notes: action.notes, dernier: action.dernier, ...protection } });
+      return secteur({ data: { fermeId: action.fermeId, secteur: action.secteur, ...protection } });
     },
     [valider, regler, secteur],
   );
@@ -86,7 +88,7 @@ export function FileAttenteProvider({ userId, children }: { userId: string; chil
         const entree = fileRef.current.find((e) => !e.echec);
         if (!entree) break;
         try {
-          const r = await envoyer(entree.action);
+          const r = await envoyer(entree.action, true);
           if (r.ok) {
             ecrire(fileRef.current.filter((e) => e.id !== entree.id));
             envoyees++;
@@ -159,8 +161,10 @@ export function FileAttenteProvider({ userId, children }: { userId: string; chil
 
   const soumettre = useCallback(
     async (action: ActionFile): Promise<"envoye" | "en-attente"> => {
+      const ferme = qc.getQueryData<Ferme[]>(["fermes", userId])?.find(f => f.id === action.fermeId);
+      const avecBase: ActionFile = ferme ? { ...action, base: { secteur: ferme.secteur, dernier: ferme.dernierCompresseur, intervalle: ferme.intervalleCompresseur, notes: ferme.notesCompresseur } } : action;
       const garder = () => {
-        ecrire([...fileRef.current, { id: crypto.randomUUID(), creeLe: new Date().toISOString(), essais: 0, action }]);
+        ecrire([...fileRef.current, { id: crypto.randomUUID(), creeLe: new Date().toISOString(), essais: 0, action: avecBase }]);
         return "en-attente" as const;
       };
       if (!navigator.onLine) return garder();
@@ -176,7 +180,7 @@ export function FileAttenteProvider({ userId, children }: { userId: string; chil
       avertirHistorique(r);
       return "envoye";
     },
-    [envoyer, ecrire, rafraichir],
+    [envoyer, ecrire, rafraichir, qc, userId],
   );
 
   const valeur = useMemo<Valeur>(

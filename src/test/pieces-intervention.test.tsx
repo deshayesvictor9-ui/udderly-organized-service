@@ -117,3 +117,18 @@ describe("Pièces d'une intervention", () => {
     expect(lirePreferences(JSON.stringify({ v: 2, recommanderParDefaut: false })).recommanderParDefaut).toBe(false);
   });
 });
+
+it("affiche et modifie les quantités réelles de deux robots sans les uniformiser", () => {
+  function Quantites() {
+    const [pieces,setPieces]=useState<Piece[]>([{reference:'AB12',designation:'Joint',quantite:2,aRecommander:false,equipementId:'vms1'},{reference:'AB12',designation:'Joint',quantite:1,aRecommander:false,equipementId:'vms2'}]);
+    return <SelecteurPieces pieces={pieces} onChange={setPieces} garantie={false} contexte={{robots:vms,autre:false,date:'2026-12-29',historique:[]}} />;
+  }
+  render(<Quantites/>);
+  expect(screen.getByText('VMS 1 : 2 · VMS 2 : 1')).toBeVisible();
+  ouvrir();
+  const a=screen.getByLabelText('Quantité VMS 1 de la pièce 1');
+  const b=screen.getByLabelText('Quantité VMS 2 de la pièce 1');
+  expect(a).toHaveValue(2); expect(b).toHaveValue(1);
+  fireEvent.change(b,{target:{value:'3'}});
+  expect(a).toHaveValue(2); expect(b).toHaveValue(3);
+});

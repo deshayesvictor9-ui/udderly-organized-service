@@ -7,6 +7,7 @@ vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/donnees", () => ({ chargerProfil: etat.profil, chargerFermes: etat.fermes, chargerEquipements: etat.equipements, chargerInterventions: etat.interventions, chargerInterventionsAnciennes: async () => [], chargerCatalogue: etat.catalogue, chercherPieceParCode: etat.scan, rechercherPieces: etat.rechercher, chargerDocs: async () => [], chargerRappels: async () => [], chargerAstreintes: async () => [], chargerEquipe: async () => [] }));
 vi.mock("@/lib/catalogue.functions", () => ({ importerLotArticles: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/lib/fermes-import.functions", () => ({ appliquerFermes: vi.fn().mockResolvedValue([]) }));
+vi.mock("@/lib/rappels-source.functions", () => ({ epinglerRappelSecondaire: vi.fn().mockResolvedValue({ ok: true }) }));
 vi.mock("@/lib/astreinte.functions", () => ({ corrigerHoraires: vi.fn().mockResolvedValue([]), marquerFeuilleEnvoyee: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/lib/equipements.functions", () => ({ supprimerEquipement: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/lib/suppressions.functions", () => ({ supprimerFerme: vi.fn().mockResolvedValue([]), supprimerIntervention: vi.fn().mockResolvedValue([]) }));

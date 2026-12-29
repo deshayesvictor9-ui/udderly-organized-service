@@ -6,7 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { accesAFaire } from "./a-faire.server";
 import { genererReponse, vectoriser, type Tour } from "./assistant-gemini.server";
 import {
-  anonymiser, CAS_MAX, CONSIGNE_ASSISTANT, jourParis, messageAvecContexte, PASSAGES_MAX, passagesDuModele, robotDeBase, sourcesCitees, texteRecherche,
+  anonymiser, anonymiserQuestion, CAS_MAX, CONSIGNE_ASSISTANT, jourParis, messageAvecContexte, PASSAGES_MAX, passagesDuModele, robotDeBase, sourcesCitees, texteRecherche,
   type CasAtelier, type MessageIa, type ModeleIa, type Passage, type PiecePosee, type QuotaIa, type SourcesReponse,
 } from "./assistant-regles";
 import { prefixeDe } from "./documents.server";
@@ -116,6 +116,25 @@ async function casProches(concessionId: string, recherche: string, modele: Model
   });
 }
 
+/** Les noms/coordonnées visibles par l’appelant restent sur le serveur ; aucune sélection hors concession. */
+async function anonymiserEchanges(supabase: Client, textes: string[]): Promise<string[]> {
+  let anonymes = textes.map(t => anonymiserQuestion(t, []));
+  for (let debut = 0; ; debut += 500) {
+    const lu = await supabase.from("fermes").select("name, contact, address").order("id").range(debut, debut + 499);
+    verifier(lu.error, "anonymisation des fermes");
+    const identites = (lu.data ?? []).flatMap(f => [f.name, f.contact ?? "", f.address]);
+    anonymes = anonymes.map(t => anonymiserQuestion(t, identites));
+    if ((lu.data ?? []).length < 500) break;
+  }
+  for (let debut = 0; ; debut += 500) {
+    const lu = await supabase.from("profiles").select("full_name").order("id").range(debut, debut + 499);
+    verifier(lu.error, "anonymisation des noms");
+    anonymes = anonymes.map(t => anonymiserQuestion(t, (lu.data ?? []).map(m => m.full_name)));
+    if ((lu.data ?? []).length < 500) break;
+  }
+  return anonymes;
+}
+
 export async function repondre(supabase: Client, userId: string, demande: DemandeQuestion, cle: string | undefined, ia: Moteur = moteur): Promise<ResultatQuestion> {
   const acces = await accesAFaire(supabase);
   if (!acces) return { ok: false, erreur: "Accès à la concession impossible." };
@@ -144,11 +163,14 @@ export async function repondre(supabase: Client, userId: string, demande: Demand
   };
 
   try {
-    const precedente = [...historique].reverse().find((m) => m.role === "question")?.contenu ?? null;
-    const recherche = texteRecherche(demande.question, precedente, demande.modele);
+    const anonymes = await anonymiserEchanges(supabase, [demande.question, ...historique.map(m => m.contenu)]);
+    const question = anonymes[0] ?? "";
+    const historiqueAnonyme = historique.map((m, n) => ({ ...m, contenu: anonymes[n + 1] ?? "" }));
+    const precedente = [...historiqueAnonyme].reverse().find((m) => m.role === "question")?.contenu ?? null;
+    const recherche = texteRecherche(question, precedente, demande.modele);
     const [passages, cas] = await Promise.all([passagesPertinents(concessionId, recherche, demande.modele, cle, ia), casProches(concessionId, recherche, demande.modele)]);
-    const message = messageAvecContexte(demande.question, demande.modele, passages, cas);
-    const tours: Tour[] = [...historique.map((m): Tour => ({ role: m.role === "question" ? "user" : "model", texte: m.contenu.slice(0, 4000) })), { role: "user", texte: message }];
+    const message = messageAvecContexte(question, demande.modele, passages, cas);
+    const tours: Tour[] = [...historiqueAnonyme.map((m): Tour => ({ role: m.role === "question" ? "user" : "model", texte: m.contenu.slice(0, 4000) })), { role: "user", texte: message }];
     const sortie = await ia.generer(cle, CONSIGNE_ASSISTANT, tours);
     if (!sortie.ok) return { ok: false, erreur: sortie.erreur, quota: await rendre() };
 

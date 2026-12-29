@@ -386,3 +386,21 @@ describe("brouillons vides et heure de rédaction", () => {
     expect(screen.getByRole("switch", { name: "Intervention en astreinte" })).not.toBeChecked();
   });
 });
+
+describe("durée et date inhabituelles", () => {
+  it.each([['Heures','90','12 heures'],['Date','2026-12-30','futur']])("demande confirmation de %s avant le dernier envoi", async (champ,valeur,motif) => {
+    const confirmer=vi.spyOn(window,'confirm').mockReturnValue(false);
+    render(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1"/>);
+    await waitFor(()=>expect(screen.getByRole('checkbox',{name:'Robot 1'})).toBeChecked());
+    fireEvent.change(screen.getByLabelText('Compte-rendu / Travaux effectués'),{target:{value:'Vérin contrôlé'}});
+    fireEvent.change(screen.getByLabelText('Minutes'),{target:{value:'30'}});
+    fireEvent.change(screen.getByLabelText(champ),{target:{value:valeur}});
+    fireEvent.click(screen.getByRole('button',{name:"Valider l'intervention"}));
+    expect(confirmer).toHaveBeenCalledWith(expect.stringContaining(motif));
+    expect(etat.ajouter).not.toHaveBeenCalled();
+    confirmer.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button',{name:"Valider l'intervention"}));
+    expect(await screen.findByRole('button',{name:/^Oui/})).toBeVisible();
+    confirmer.mockRestore();
+  });
+});

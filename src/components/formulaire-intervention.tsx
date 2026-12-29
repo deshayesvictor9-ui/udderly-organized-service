@@ -346,6 +346,8 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       champ?.focus({ preventScroll: true });
       return;
     }
+    const alertes = [dureeRetenue !== null && dureeRetenue > 12 * 60 ? "La durée dépasse 12 heures. Confirmez-vous cette durée ?" : "", jour > aujourdhui() ? "La date est dans le futur. Confirmez-vous cette date ?" : ""].filter(Boolean);
+    for (const alerte of alertes) if (!window.confirm(alerte)) return;
     setQuestion(true);
   }
 

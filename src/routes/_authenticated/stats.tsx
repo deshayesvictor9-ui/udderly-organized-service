@@ -9,7 +9,7 @@ import { ValeurPiecesClient, ValeurPiecesParc } from "@/components/stats/valeur-
 import { ChoixFerme, VueClient } from "@/components/stats/vue-client";
 import { VueParc } from "@/components/stats/vue-parc";
 import { ChampDateBorne } from "@/components/stats/champ-date";
-import { bornesPeriode, classementFermes, debutsParFerme, moyennesParc, PERIODES_BILAN, periodeBilanDepuisUrl, periodePrecedente, selectionner } from "@/lib/stats";
+import { bornesClient, bornesPeriode, classementFermes, debutsParFerme, moyennesParc, PERIODES_BILAN, periodeBilanDepuisUrl, periodePrecedente, selectionner } from "@/lib/stats";
 import { useStore } from "@/lib/store";
 import { aujourdhui, estAdminConcession, formatDateCourte, voitStats } from "@/lib/traite";
 
@@ -70,7 +70,7 @@ function Stats() {
   // « Tout l'historique » : chaque ferme part de sa propre première intervention, pas du début de la concession.
   const debuts = useMemo(() => (periode === "tout" ? debutsParFerme(interventions, tousEquipements, jour, archives) : undefined), [periode, interventions, tousEquipements, jour, archives]);
   const fermeChoisie = search.vue === "client" && search.ferme ? search.ferme : null;
-  const bornes = useMemo(() => (debuts && fermeChoisie ? bornesPeriode("tout", jour, {}, debuts.get(fermeChoisie) ?? null) : bornesParc), [debuts, fermeChoisie, jour, bornesParc]);
+  const bornes = useMemo(() => (debuts && fermeChoisie ? bornesClient(bornesParc, debuts.get(fermeChoisie)) : bornesParc), [debuts, fermeChoisie, jour, bornesParc]);
   const precedente = useMemo(() => (comparer ? periodePrecedente(periode, bornes) : null), [comparer, periode, bornes]);
 
   // Le cache de l'application ne contient que les 12 derniers mois : dès que la période (ou sa comparaison) remonte

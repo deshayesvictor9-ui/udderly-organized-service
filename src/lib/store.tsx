@@ -5,6 +5,7 @@ import { importerLotArticles } from "./catalogue.functions";
 import { appliquerFermes } from "./fermes-import.functions";
 import { ImportFermesInterrompu, LOT_FERMES, type BilanFermes, type OperationFerme } from "./fermes-import-regles";
 import { ImportInterrompu, LOT_IMPORT, preparerArticles, type BilanArticles, type ChampFacultatif, type ColonnesArticles } from "./catalogue-regles";
+import { epinglerRappelSecondaire } from "./rappels-source.functions";
 import { corrigerHoraires, marquerFeuilleEnvoyee } from "./astreinte.functions";
 import { supprimerEquipement as supprimerEquipementServeur } from "./equipements.functions";
 import { supprimerFerme as supprimerFermeServeur, supprimerIntervention as supprimerInterventionServeur } from "./suppressions.functions";
@@ -58,9 +59,9 @@ type Store = {
   ajouterIntervention: (i: SaisieIntervention) => Promise<string>;
   /** `base` : la version lue avant la saisie ; lève `NoteModifiee` si un collègue l'a changée entre-temps. */
   enregistrerNote: (equipementId: string, texte: string, base: string) => Promise<void>;
-  basculerCodial: (interventionId: string) => void;
+  basculerCodial: (interventionId: string, ouverte?: Intervention) => Promise<void>;
   /** Validation groupée : marque les rapports donnés « saisis dans Codial » ; lève une erreur si l'enregistrement échoue. */
-  validerCodialGroupe: (interventionIds: string[]) => Promise<void>;
+  validerCodialGroupe: (interventionIds: string[], revisions?: Readonly<Record<string, number | undefined>>) => Promise<void>;
   /** Réglages de la concession (nom, coordonnées, logo, seuils d'alerte). */
   concession: Concession;
   /** Logo prêt à afficher et à mettre dans le PDF (data URL), null s'il n'y en a pas ou s'il n'a pas pu être lu. */
@@ -158,6 +159,7 @@ const EMPRUNT_NON_NOTE = "Intervention enregistrée, mais la pièce empruntée n
 export function StoreProvider({ children, userId, onDeconnexion }: { children: ReactNode; userId: string; onDeconnexion: () => void }) {
   const qc = useQueryClient();
   const marquerSecretaire = useServerFn(marquerFeuilleEnvoyee);
+  const epinglerRappel = useServerFn(epinglerRappelSecondaire);
   const envoyerLotArticles = useServerFn(importerLotArticles);
   const envoyerLotFermes = useServerFn(appliquerFermes);
   const corriger = useServerFn(corrigerHoraires);
@@ -648,7 +650,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       if (!resultat.pieces.ok) throw new Error(resultat.pieces.erreur);
       // Le rappel « à prévoir » est épinglé par la base sur le premier robot : il est recopié sur les autres robots cochés.
       if (i.aPrevoir.trim()) {
-        void Promise.allSettled(robots.slice(1).map((robot) => donnees.ajouterRappel(robot, i.aPrevoir.trim()))).then(copies => {
+        void Promise.allSettled(robots.slice(1).map(async robot => { const r = await epinglerRappel({ data: { interventionId: id, equipementId: robot } }); if (!r.ok) throw new Error("Rappel non épinglé"); })).then(copies => {
           if (copies.some(c => c.status === "rejected")) toast.warning("Intervention enregistrée, mais le rappel « À prévoir » n'a pas pu être épinglé sur tous les robots.");
         });
       }
@@ -674,7 +676,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       void qc.cancelQueries({ queryKey: CLES.interventions }).then(() => qc.invalidateQueries({ queryKey: CLES.interventions }));
       return id;
     },
-    [qc, CLES, enInspection, ecrireSuivi, creerEtCompleter, rafraichirAgenda],
+    [qc, CLES, enInspection, ecrireSuivi, creerEtCompleter, rafraichirAgenda, epinglerRappel],
   );
   const modifierIntervention = useCallback(
     async (m: SaisieModification) => {
@@ -705,36 +707,32 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [qc, CLES],
   );
   const basculerCodial = useCallback(
-    (interventionId: string) => {
-      const actuelle = qc.getQueryData<Intervention[]>(CLES.interventions)?.find((i) => i.id === interventionId);
+    async (interventionId: string, ouverte?: Intervention) => {
+      const actuelle = ouverte ?? qc.getQueryData<Intervention[]>(CLES.interventions)?.find((i) => i.id === interventionId);
       if (!actuelle) return;
-      const appliquer = (saisi: boolean) =>
-        qc.setQueryData<Intervention[]>(CLES.interventions, (prev) =>
-          prev?.map((i) => (i.id === interventionId ? { ...i, saisiCodial: saisi } : i)),
-        );
-      appliquer(!actuelle.saisiCodial);
-      donnees.marquerCodial(interventionId, !actuelle.saisiCodial).catch(() => {
-        appliquer(actuelle.saisiCodial);
-        toast.error("La saisie Codial n'a pas pu être enregistrée. Vérifiez le réseau et réessayez.");
-      });
-    },
-    [qc, CLES],
+      try {
+        await donnees.marquerCodial(interventionId, !actuelle.saisiCodial, actuelle.revision);
+        qc.setQueryData<Intervention[]>(CLES.interventions, (prev) => prev?.map((i) => i.id === interventionId ? { ...i, saisiCodial: !actuelle.saisiCodial, ...(!actuelle.saisiCodial ? { modifieApresSaisie: false } : {}) } : i));
+      } catch (e) {
+        await qc.invalidateQueries({ queryKey: CLES.interventions });
+        throw e;
+      }
+    }, [qc, CLES],
   );
 
   const validerCodialGroupe = useCallback(
-    async (interventionIds: string[]) => {
+    async (interventionIds: string[], revisions?: Readonly<Record<string, number | undefined>>) => {
       if (interventionIds.length === 0) return;
       const ids = new Set(interventionIds);
+      const versions = revisions ?? Object.fromEntries((qc.getQueryData<Intervention[]>(CLES.interventions) ?? []).map(i => [i.id, i.revision]));
       try {
-        await donnees.marquerCodialGroupe(interventionIds);
-        qc.setQueryData<Intervention[]>(CLES.interventions, (prev) => prev?.map((i) => (ids.has(i.id) ? { ...i, saisiCodial: true } : i)));
+        await donnees.marquerCodialGroupe(interventionIds, versions);
+        qc.setQueryData<Intervention[]>(CLES.interventions, (prev) => prev?.map((i) => ids.has(i.id) ? { ...i, saisiCodial: true, modifieApresSaisie: false } : i));
       } catch (e) {
-        // Un lot a pu passer avant l'échec : la liste est relue pour afficher l'état réel.
-        void qc.invalidateQueries({ queryKey: CLES.interventions });
+        await qc.invalidateQueries({ queryKey: CLES.interventions });
         throw e;
       }
-    },
-    [qc, CLES],
+    }, [qc, CLES],
   );
 
   const enService = useMemo(() => (equipements.data ?? []).filter((e) => !estSupprime(e)), [equipements.data]);
