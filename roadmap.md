@@ -150,3 +150,7 @@
 - [x] Script `fix-rls-chat.sql` (règles par opération, droits navigateurs retirés), contrôle automatique de l'import du client d'administration, `.env.example` ; 668 tests réussis.
 - [ ] (attend l'exécution par le propriétaire dans Supabase) `.lovable/sql/fix-rls-chat.sql`.
 - [x] `.env` conservé dans Git, au choix du propriétaire (29/12/2026) : valeurs publiques seulement, nécessaires à la construction du site.
+
+## Modification tout ou rien (29/12/2026)
+- [x] Fonction SQL unique, contrôle de version, repli tant que le script manque ; 680 tests réussis.
+- [ ] (attend l'exécution par le propriétaire dans Supabase) `.lovable/sql/rpc-modifier-intervention.sql`.

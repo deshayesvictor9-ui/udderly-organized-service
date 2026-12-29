@@ -103,6 +103,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
   // Saisie telle qu'à l'ouverture : sert à savoir si quelque chose a été modifié avant de fermer.
   const [depart, setDepart] = useState("");
   const [abandon, setAbandon] = useState(false);
+  // Version du rapport affiché à l'ouverture, et identifiant de cette saisie : un collègue n'est jamais écrasé,
+  // et un second essai après une coupure reste accepté.
+  const [version, setVersion] = useState<{ revision: number | null; envoiId: string }>({ revision: null, envoiId: "" });
   const [reportes, setReportes] = useState<string[]>([]);
   const [photosDepart, setPhotosDepart] = useState("");
   const [photosEcartees, setPhotosEcartees] = useState(0);
@@ -152,6 +155,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
     setPhotosEcartees(enPlus.length - gardees.length);
     setPhotosDepart(gardees.map((p) => p.id).join());
     setS(initiale);
+    setVersion({ revision: i.revision ?? null, envoiId: crypto.randomUUID() });
     setDepart(JSON.stringify(initiale));
     setAbandon(false);
     setPretsLus(prets.disponible);
@@ -239,6 +243,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
         photos: [...s.photosGardees, ...chemins],
         pieces: conseil ? [] : piecesAEnregistrer(s.pieces, contexte),
         emprunts: !conseil && pretsLus ? empruntsDe(s.pieces) : null,
+        ...version,
       };
       await modifierIntervention(saisie);
       toast.success("Intervention modifiée");
