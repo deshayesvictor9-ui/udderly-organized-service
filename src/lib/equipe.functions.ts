@@ -17,6 +17,13 @@ const nouveauMembre = z.object({
 
 type Client = SupabaseClient<Database>;
 
+/** Ce rôle ouvre l'onglet et la case « Conseil de performance » : seul le Super-Admin peut le donner. */
+async function refusRole(supabase: Client, role: z.infer<typeof ROLES>): Promise<string | null> {
+  if (role !== "conseiller_performance") return null;
+  const superAdmin = await supabase.rpc("is_super_admin");
+  return superAdmin.data === true ? null : "Seul le Super-Admin peut attribuer le rôle « Conseiller en performance ».";
+}
+
 /** Vérifie, avec les droits de l'appelant, qu'il est admin (ou Super-Admin, quel que soit son rôle de base) et renvoie sa concession. */
 async function concessionAdmin(supabase: Client, userId: string, action: string): Promise<{ concessionId: string } | { erreur: string }> {
   const [admin, superAdmin] = await Promise.all([supabase.rpc("has_role", { _user_id: userId, _role: "admin" }), supabase.rpc("is_super_admin")]);
@@ -37,6 +44,8 @@ export const ajouterMembre = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<Resultat> => {
     const appelant = await concessionAdmin(context.supabase, context.userId, "ajouter des membres");
     if ("erreur" in appelant) return { ok: false, erreur: appelant.erreur };
+    const interdit = await refusRole(context.supabase, data.role);
+    if (interdit) return { ok: false, erreur: interdit };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     return creerCompteRattache(supabaseAdmin, { ...data, concessionId: appelant.concessionId });
   });
@@ -62,7 +71,7 @@ export const changerRoleMembre = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => cible.extend({ role: ROLES }).parse(d))
   .handler(async ({ data, context }): Promise<Resultat> => {
-    const refus = await verifierCible(context.supabase, context.userId, data.id, "modifier les rôles");
+    const refus = (await verifierCible(context.supabase, context.userId, data.id, "modifier les rôles")) ?? (await refusRole(context.supabase, data.role));
     if (refus) return { ok: false, erreur: refus };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const maj = await supabaseAdmin.from("user_roles").upsert({ user_id: data.id, role: data.role as "tech" }, { onConflict: "user_id" });

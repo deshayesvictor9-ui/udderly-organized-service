@@ -150,13 +150,17 @@ export function minutesDepuisReleve(maintenant: Date, releve: string): number {
 }
 
 /**
- * Alerte prioritaire d'un relais réglé : le bon numéro n'est toujours pas confirmé `delaiMin` après la relève, ou le
+ * Alerte prioritaire d'un relais réglé : le bon numéro n'est toujours pas confirmé, depuis la dernière relève,
+ * `delaiMin` après celle-ci (une simple lecture du numéro ne vaut pas confirmation), ou le
  * téléphone n'a plus donné signe de vie depuis plus de 3 heures. Sans technicien désigné avec un numéro, aucune
  * confirmation n'est attendue.
  */
-export function alerteRelais(e: { configure: boolean; releve: string; delaiMin: number; attendu: { nom: string; telephone: string }; confirme: string | null; dernierContact: string | null }, maintenant: Date = new Date()): AlerteRelais | null {
+export function alerteRelais(e: { configure: boolean; releve: string; delaiMin: number; attendu: { nom: string; telephone: string }; confirme: string | null; confirmeLe: string | null; dernierContact: string | null }, maintenant: Date = new Date()): AlerteRelais | null {
   if (!e.configure) return null;
-  if (e.attendu.telephone && minutesDepuisReleve(maintenant, e.releve) >= e.delaiMin && !memeTelephone(e.confirme, e.attendu.telephone))
+  const ecoulees = minutesDepuisReleve(maintenant, e.releve);
+  const debutGarde = Math.floor(maintenant.getTime() / 60_000) * 60_000 - ecoulees * 60_000;
+  const confirmeCetteGarde = e.confirmeLe !== null && new Date(e.confirmeLe).getTime() >= debutGarde && memeTelephone(e.confirme, e.attendu.telephone);
+  if (e.attendu.telephone && ecoulees >= e.delaiMin && !confirmeCetteGarde)
     return { type: "non-confirme", message: `Relais non confirmé : le renvoi vers ${e.attendu.nom || "le technicien d'astreinte"} (${telephoneLisible(e.attendu.telephone)}) n'est pas confirmé par le téléphone relais.` };
   const contact = e.dernierContact ? new Date(e.dernierContact).getTime() : Number.NaN;
   if (!Number.isNaN(contact) && maintenant.getTime() - contact > DELAI_SILENCE_MS)

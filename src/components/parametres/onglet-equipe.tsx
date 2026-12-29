@@ -81,7 +81,8 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
   const equipe = useQuery({ queryKey: ["equipe", profil.id], queryFn: () => chargerEquipe(profil.concessionId) });
   // Le rôle et les cases « Conseil de performance » n'existent qu'une fois le script exécuté.
   const moduleConseil = equipe.data?.some((m) => m.conseilCreer !== undefined) === true;
-  const ROLES = moduleConseil ? [...ROLES_DE_BASE, "conseiller_performance" as const] : ROLES_DE_BASE;
+  // Ce rôle ouvre le Conseil de performance : seul le Super-Admin le propose (un membre qui l'a déjà le garde affiché).
+  const rolesPour = (actuel?: Role): Role[] => (moduleConseil && (profil.superAdmin || actuel === "conseiller_performance") ? [...ROLES_DE_BASE, "conseiller_performance"] : ROLES_DE_BASE);
   const reglerConseil = useServerFn(definirDroitConseil);
   const [conseilEnCours, setConseilEnCours] = useState<string | null>(null);
   async function basculerConseil(m: Membre, droit: "onglet" | "creer", actif: boolean) {
@@ -282,7 +283,7 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
                     disabled={modifRole.isPending}
                     onChange={(e) => modifRole.mutate({ id: m.id, role: enRole(e.target.value), nom: m.nomComplet })}
                   >
-                    {ROLES.map((r) => (
+                    {rolesPour(m.role).map((r) => (
                       <option key={r} value={r}>
                         {LIBELLE_ROLE[r]}
                       </option>
@@ -365,7 +366,7 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
             <label className={etiquette}>
               Rôle
               <select className="field font-normal" value={role} onChange={(e) => setRole(enRole(e.target.value))}>
-                {ROLES.map((r) => (
+                {rolesPour().map((r) => (
                   <option key={r} value={r}>
                     {LIBELLE_ROLE[r]}
                   </option>

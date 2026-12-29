@@ -15,6 +15,7 @@ import { envoyerRapportMail } from "@/lib/rapport-mail.functions";
 import { repondre } from "@/lib/assistant.server";
 import { DEMANDE_EN_ATTENTE, refusConcession } from "@/lib/acces-concession.server";
 import { creerConseil, reglerDroitConseil } from "@/lib/conseil.server";
+import { ajouterMembre } from "@/lib/equipe.functions";
 import { voter } from "@/lib/avis-ia.server";
 import { restaurer } from "@/lib/suppressions.server";
 import { alerteRelais, renvoiDepuis } from "@/lib/relais-regles";
@@ -179,6 +180,15 @@ describe("rôle « Conseiller en performance »", () => {
     expect(appels).toEqual([]);
   });
 
+  it("un admin de concession ne peut pas donner le rôle qui ouvre le Conseil de performance", async () => {
+    admin.from.mockReset();
+    const ajouter = ajouterMembre as unknown as (x: unknown) => Promise<{ ok: boolean; erreur?: string }>;
+    const supabase = client({}, { has_role: true, is_super_admin: false, current_concession_id: "c" });
+    const r = await ajouter({ data: { nomComplet: "Dorian", email: "d@example.com", motDePasse: "secret1", role: "conseiller_performance" }, context: { supabase, userId: "u" } });
+    expect(r).toMatchObject({ ok: false, erreur: expect.stringContaining("Super-Admin") });
+    expect(admin.from).not.toHaveBeenCalled();
+  });
+
   it("seul le Super-Admin active ou désactive l'onglet et la case", async () => {
     const appels: { table: string; action: string; valeur?: unknown }[] = [];
     const serveur = () => client({ user_roles: [{ data: { role: "secretaire" }, error: null }], profiles: [{ data: [{ id: "m" }], error: null }] }, {}, appels);
@@ -190,7 +200,7 @@ describe("rôle « Conseiller en performance »", () => {
 });
 
 describe("supervision du relais d'astreinte", () => {
-  const base = { configure: true, releve: "08:00", delaiMin: 60, attendu: { nom: "Pierre", telephone: "0611111111" }, confirme: "0622222222", dernierContact: "2026-12-29T07:00:00Z" };
+  const base = { configure: true, releve: "08:00", delaiMin: 60, attendu: { nom: "Pierre", telephone: "0611111111" }, confirme: "0622222222", confirmeLe: "2026-12-29T07:00:00Z", dernierContact: "2026-12-29T07:00:00Z" };
   // 29 décembre : Paris = UTC + 1.
   const a = (utc: string, plus = {}) => alerteRelais({ ...base, ...plus }, new Date(`2026-12-29T${utc}:00Z`))?.type ?? null;
 
@@ -200,6 +210,12 @@ describe("supervision du relais d'astreinte", () => {
     expect(a("08:05", { confirme: "+33 6 11 11 11 11" })).toBeNull();
     expect(a("10:30", { confirme: "0611111111" })).toBe("silencieux");
     expect(a("10:30", { configure: false })).toBeNull();
+  });
+
+  it("la confirmation d'hier ne vaut pas pour aujourd'hui, même si le téléphone continue de lire le numéro", () => {
+    const hier = { confirme: "0611111111", confirmeLe: "2026-12-28T09:00:00Z", dernierContact: "2026-12-29T08:00:00Z" };
+    expect(a("07:30", hier)).toBeNull();
+    expect(a("08:05", hier)).toBe("non-confirme");
   });
 
   it("dit depuis quand les appels vont au numéro actuel", () => {

@@ -56,7 +56,7 @@ export async function superviser(concessionId: string, maintenant: Date = new Da
   const dernierContact = [journal.lignes[0]?.recuLe, relais.confirmation].filter((d): d is string => Boolean(d)).sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? null;
   const configure = relais.webhook !== null || relais.confirmation !== null;
   return {
-    alerte: alerteRelais({ configure, releve, delaiMin: reglage.delaiMin, attendu, confirme: relais.numero, dernierContact }, maintenant),
+    alerte: alerteRelais({ configure, releve, delaiMin: reglage.delaiMin, attendu, confirme: relais.numero, confirmeLe: relais.confirmation, dernierContact }, maintenant),
     attendu: { nom: attendu.nom, telephone: attendu.telephone },
     confirme: { numero: relais.numero, nom: relais.nom, depuis: renvoiDepuis(journal.lignes, relais.numero) ?? relais.confirmation, derniere: relais.confirmation },
     dernierContact,
