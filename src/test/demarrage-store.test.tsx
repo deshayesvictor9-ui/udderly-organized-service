@@ -45,6 +45,21 @@ describe("Démarrage progressif", () => {
    ouvrir(); await screen.findByText("0 rapports");
    await act(async () => { const id=await magasin.ajouterIntervention({ equipementId: "r", fermeId: "f", date: "2026-12-28", type: "depannage", technicien: "Victor", dureeMinutes: 30, probleme: "Joint", travaux: "", remarques: "", pieces: [], numeroVisite: null, photos: [], aPrevoir: "", astreinte: false, heureDebut: null, heureFin: null, motifAstreinte: "", demande: "test-demarrage" }); expect(id).toBe("nouveau"); });
  });
+ it("un envoi lent n’est plus coupé par une durée totale fixe : seul le silence du réseau l’interrompt", async () => {
+   etat.interventions.mockResolvedValue([]);
+   ouvrir(); await screen.findByText("0 rapports");
+   etat.enregistrer.mockImplementation(() => new Promise((r) => setTimeout(() => r({ ok: true, id: "lent", complete: true, pieces: { ok: true }, emprunts: true }), 20_000)));
+   vi.useFakeTimers();
+   try {
+     await act(async () => {
+       const attendu = expect(magasin.ajouterIntervention({ equipementId: "r", fermeId: "f", date: "2026-12-28", type: "depannage", technicien: "Victor", dureeMinutes: 30, probleme: "Joint", travaux: "", remarques: "", pieces: [], numeroVisite: null, photos: [], aPrevoir: "", astreinte: false, heureDebut: null, heureFin: null, motifAstreinte: "", demande: "test-lent" })).resolves.toBe("lent");
+       await vi.advanceTimersByTimeAsync(20_000);
+       await attendu;
+     });
+   } finally { vi.useRealTimers(); }
+   // L’en-tête qui soumet cet envoi au délai d’inactivité est bien posé.
+   expect(etat.enregistrer.mock.calls[0]?.[0].headers).toEqual({ "x-laits-rapport": "1" });
+ });
  it("Marquer fait sans kit conserve sa visite après relecture puis avance à l’action suivante", async () => {
    etat.interventions.mockResolvedValueOnce([]).mockResolvedValue([{id:"rapport",equipementId:"r",equipementIds:["r"],type:"preventif",numeroVisite:1,date:"2026-12-29"}]);
    etat.equipements.mockResolvedValue([{id:"r",fermeId:"f",categorie:"Station de traite",nom:"Robot"}]);

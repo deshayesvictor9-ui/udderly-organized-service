@@ -184,7 +184,8 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       const pieces = i.pieces
         .filter((p) => p.reference.trim() && (p.sousGarantie || p.equipementId))
         .map((p) => ({ reference: p.reference, quantite: p.quantite, sousGarantie: p.sousGarantie === true, equipementId: p.equipementId ?? null, garantieAuto: p.garantieAuto === true, posePrecedente: p.posePrecedente ?? null }));
-      const resultat = await bornerAttente(enregistrerServeur({ headers: { "x-laits-rapport": "1" }, data: { creation: argumentsCreation(i), suite, pieces, emprunts: i.emprunts ?? [] } }), 15_000);
+      // Pas de durée totale imposée ici : l'envoi n'est coupé que par le silence du réseau (en-tête « x-laits-rapport »).
+      const resultat = await enregistrerServeur({ headers: { "x-laits-rapport": "1" }, data: { creation: argumentsCreation(i), suite, pieces, emprunts: i.emprunts ?? [] } });
       if (!resultat.ok) {
         if (!resultat.dejaEnregistre) throw new Error(resultat.erreur);
         void qc.invalidateQueries({ queryKey: ["interventions"] });
@@ -368,7 +369,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [qc, CLES, profil.data?.role, marquerSecretaire],
   );
   const modifierHorairesIntervention = useCallback(async (i: Intervention, astreinte: boolean, debut: string, fin: string, motif: string) => {
-    const corrige = await bornerAttente(corriger({ headers: { "x-laits-rapport": "1" }, data: { id: i.id, astreinte, debut, fin, motif } }), 15_000);
+    const corrige = await corriger({ headers: { "x-laits-rapport": "1" }, data: { id: i.id, astreinte, debut, fin, motif } });
     if (corrige?.aResaisir) toast.info("Ce rapport était déjà saisi dans Codial : il repasse « À saisir » et le secrétariat est prévenu.", { duration: 10000 });
     void Promise.all([qc.invalidateQueries({ queryKey: CLES.interventions }), qc.invalidateQueries({ queryKey: CLES.astreintes })]);
   }, [qc, CLES, corriger]);
@@ -695,7 +696,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       if (!i.equipementId && !i.fermeId) throw new Error("Ferme manquante");
       // Conseil de performance : un enregistrement à part, sans pièces, astreinte, stock camion ni échéance préventive.
       if (i.type === "conseil_performance") {
-        const r = await bornerAttente(enregistrerConseilServeur({ data: { demande: i.demande, fermeId: i.fermeId ?? "", equipementIds: robotsDe(i), autre: Boolean(i.autreLibelle?.trim()) || robotsDe(i).length === 0, autreLibelle: robotsDe(i).length === 0 && i.autreLibelle === AUTRE_EQUIPEMENT ? "" : (i.autreLibelle?.trim() ?? ""), date: i.date, dureeMinutes: i.dureeMinutes, conseils: i.probleme, technicien: i.technicien, photos: i.photos } }), 15_000);
+        const r = await enregistrerConseilServeur({ headers: { "x-laits-rapport": "1" }, data: { demande: i.demande, fermeId: i.fermeId ?? "", equipementIds: robotsDe(i), autre: Boolean(i.autreLibelle?.trim()) || robotsDe(i).length === 0, autreLibelle: robotsDe(i).length === 0 && i.autreLibelle === AUTRE_EQUIPEMENT ? "" : (i.autreLibelle?.trim() ?? ""), date: i.date, dureeMinutes: i.dureeMinutes, conseils: i.probleme, technicien: i.technicien, photos: i.photos } });
         if (!r.ok) {
           if (!r.dejaEnregistre) throw new Error(r.erreur);
           void qc.invalidateQueries({ queryKey: CLES.interventions });
@@ -736,7 +737,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   );
   const modifierIntervention = useCallback(
     async (m: SaisieModification) => {
-      const resultat = await bornerAttente(modifierInter({ headers: { "x-laits-rapport": "1" }, data: m }), 15_000);
+      const resultat = await modifierInter({ headers: { "x-laits-rapport": "1" }, data: m });
       // L'échéance préventive d'une ferme peut avoir été recalculée.
       void Promise.all([CLES.interventions, CLES.astreintes, CLES.fermes, CLES.equipements].map((queryKey) => qc.invalidateQueries({ queryKey })));
       if (!resultat.ok) throw new Error(resultat.erreur);
