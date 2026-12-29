@@ -949,6 +949,7 @@ export type Database = {
           problem_description: string
           processed_erp: boolean
           request_id: string | null
+          revision_brouillon: number
           start_time: string | null
           tech_id: string | null
           tech_name: string
@@ -975,6 +976,7 @@ export type Database = {
           problem_description?: string
           processed_erp?: boolean
           request_id?: string | null
+          revision_brouillon?: number
           start_time?: string | null
           tech_id?: string | null
           tech_name: string
@@ -1000,6 +1002,7 @@ export type Database = {
           problem_description?: string
           processed_erp?: boolean
           request_id?: string | null
+          revision_brouillon?: number
           start_time?: string | null
           tech_id?: string | null
           tech_name?: string
@@ -2125,6 +2128,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      appliquer_details_pieces_creation: {
+        Args: { p_id: string; p_lots: Json }
+        Returns: undefined
+      }
+      cle_nom_astreinte: { Args: { nom: string }; Returns: string }
       compte_actif: { Args: Record<PropertyKey, never>; Returns: boolean }
       corriger_horaires_intervention: {
         Args: {
@@ -2196,6 +2204,10 @@ export type Database = {
       }
       desactiver_membre: {
         Args: { p_actor: string; p_id: string }
+        Returns: undefined
+      }
+      desactiver_membre_remplace: {
+        Args: { p_actor: string; p_id: string; p_remplacant?: string }
         Returns: undefined
       }
       etat_acces: { Args: Record<PropertyKey, never>; Returns: Json }
@@ -2294,6 +2306,10 @@ export type Database = {
           prix_ttc: number
           stock: number
         }[]
+      }
+      invalider_brouillon_intervention: {
+        Args: { p_id: string }
+        Returns: undefined
       }
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
     }
