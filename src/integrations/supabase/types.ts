@@ -266,6 +266,33 @@ export type Database = {
         }
         Relationships: []
       }
+      dictee_usage: {
+        Row: {
+          appels: number
+          jour: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          appels?: number
+          jour: string
+          user_id: string
+        }
+        Update: {
+          appels?: number
+          jour?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dictee_usage_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       documents_ia_chunks: {
         Row: {
           chemin: string
@@ -1177,6 +1204,33 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "liens_documents_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mail_rapport_usage: {
+        Row: {
+          concession_id: string
+          envois: number
+          jour: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          envois?: number
+          jour: string
+        }
+        Update: {
+          concession_id?: string
+          envois?: number
+          jour?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mail_rapport_usage_concession_id_fkey"
             columns: ["concession_id"]
             isOneToOne: false
             referencedRelation: "concessions"
@@ -2406,6 +2460,14 @@ export type Database = {
         Args: { p_actor: string; p_id: string; p_remplacant?: string }
         Returns: undefined
       }
+      dictee_consommer_appel: {
+        Args: { p_jour: string; p_limite: number; p_user: string }
+        Returns: number
+      }
+      dictee_rendre_appel: {
+        Args: { p_jour: string; p_user: string }
+        Returns: undefined
+      }
       droit_creer_conseil: { Args: { _uid: string }; Returns: boolean }
       etat_acces: { Args: Record<PropertyKey, never>; Returns: Json }
       has_role: {
@@ -2509,6 +2571,14 @@ export type Database = {
         Returns: undefined
       }
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      mail_rapport_consommer: {
+        Args: { p_concession: string; p_jour: string; p_limite: number }
+        Returns: number
+      }
+      mail_rapport_rendre: {
+        Args: { p_concession: string; p_jour: string }
+        Returns: undefined
+      }
       modifier_intervention: {
         Args: {
           p_actor: string
