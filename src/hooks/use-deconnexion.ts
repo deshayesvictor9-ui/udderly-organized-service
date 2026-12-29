@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect } from "react";
+import { fermerCompteHorsLigne } from "@/lib/cache-hors-ligne";
 import { useDesinscriptionPush } from "@/lib/push";
-import { fermerSessionLocale } from "@/lib/session-locale";
+import { compteSurAppareil, fermerSessionLocale } from "@/lib/session-locale";
 
 export function useDeconnexion() {
   const qc = useQueryClient();
@@ -19,6 +20,9 @@ export function useDeconnexion() {
   return useCallback(async () => {
     await qc.cancelQueries();
     qc.clear();
+    // Les données gardées sur l'appareil partent tout de suite, avant toute attente du réseau.
+    const compte = await compteSurAppareil();
+    if (compte) await fermerCompteHorsLigne(compte.id);
     // Tant que la session existe encore : cet appareil ne doit plus recevoir les messages de ce compte.
     await desinscrire().catch(() => undefined);
     await fermerSessionLocale();

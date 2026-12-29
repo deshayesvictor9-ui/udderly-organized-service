@@ -159,3 +159,5 @@
 - [x] Concessions en attente bloquées (notifications, liste de dépannage et services liés), recherche web sur `GEMINI_WEB_SEARCH=true`, « Copier réf. », adresse du relais stricte ; 701 tests réussis.
 - [ ] (attend l'exécution par le propriétaire dans Supabase) `.lovable/sql/durcissement-final.sql`.
 - [ ] (impossible ici) Retrait de `.env` de Git : `.gitignore` est géré par Lovable et non modifiable.
+- [x] Ouverture à froid sans réseau (mode Avion) : parc, historique récent et saisie en brouillon ; essayé en navigateur avec des données fictives.
+- [ ] (connexion de test indisponible) Vérification du hors ligne sur un vrai téléphone connecté

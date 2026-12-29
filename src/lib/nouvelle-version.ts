@@ -1,6 +1,8 @@
 // Détection d'une nouvelle publication et mise à l'abri de la saisie avant de recharger.
 // Chaque construction écrit son identifiant dans le code et dans /version.json (voir vite.config.ts).
 
+import { perimerCoquille } from "./service-worker";
+
 declare const __VERSION_APPLICATION__: string | undefined;
 
 /** Identifiant de la version ouverte ; "" en développement et dans les tests (aucune vérification). */
@@ -46,6 +48,7 @@ export async function mettreAJour(recharger: () => void = () => window.location.
     if (!reponse.ok) return reponse.motif;
     if (reponse.avantRechargement) dernieres.push(reponse.avantRechargement);
   }
+  await perimerCoquille();
   dernieres.forEach((action) => action());
   recharger();
   return null;

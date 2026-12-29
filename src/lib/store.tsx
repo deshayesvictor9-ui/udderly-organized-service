@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
 import { bornerAttente } from "./reseau-borne";
+import { useSocleHorsLigne } from "./socle-hors-ligne";
 import { cleEnvoiPreventif, demandeEnvoiPreventif, visiteEnvoiPreventif, oublierEnvoisPreventif } from "./envois-preventif";
 import { AUTRE_EQUIPEMENT, argumentsCreation, NoteModifiee, fusionnerRecherche, classerPieces, motsRecherche, RECHERCHE_PIECES_MIN, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, estSupprime, pieceEnDoublon, SUFFIXE_SUPPRIME, suiviNouveauPreventif, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, RapportDejaEnregistre, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
@@ -793,7 +794,9 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   );
 
   const enService = useMemo(() => (equipements.data ?? []).filter((e) => !estSupprime(e)), [equipements.data]);
-  const nonAJour = profil.isRefetchError || fermes.isRefetchError || equipements.isRefetchError || interventions.isError;
+  // Ouverture sans réseau : le socle terrain est repris sur l'appareil, et gardé après chaque lecture réussie.
+  const depuisCache = useSocleHorsLigne(userId, CLES, { profil, fermes, equipements, interventions, rappels, equipe }, debutRecent);
+  const nonAJour = depuisCache || profil.isRefetchError || fermes.isRefetchError || equipements.isRefetchError || interventions.isError;
   const value = useMemo<Store | null>(
     () =>
       profil.data?.id === userId && fermes.data && equipements.data
@@ -1021,7 +1024,9 @@ export function useHistoriqueDe(equipementIds: string[], actif = true, /** Fiche
       anciennes ?? [],
     );
   }, [interventions, anciennes, ids, fermeId]);
-  return { interventions: toutes, chargement: actif && (interventionsEnChargement || (aLire && q.isPending)), erreur: actif && (interventionsEnErreur || (aLire && q.isError)) };
+  // Sans réseau, la lecture des archives est suspendue : ne pas l'attendre, et dire qu'elles manquent.
+  const suspendue = aLire && q.isPending && q.fetchStatus === "paused";
+  return { interventions: toutes, chargement: actif && (interventionsEnChargement || (aLire && q.isPending && !suspendue)), erreur: actif && (interventionsEnErreur || suspendue || (aLire && q.isError)) };
 }
 
 /**

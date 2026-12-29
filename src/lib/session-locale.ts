@@ -2,6 +2,7 @@
 // Les données restent protégées par la base, qui vérifie le jeton à chaque requête.
 import { supabase } from "@/integrations/supabase/client";
 
+import { fermerCompteHorsLigne } from "./cache-hors-ligne";
 import { bornerFetch, bornerAttente } from "./reseau-borne";
 
 let prepare = false;
@@ -62,6 +63,8 @@ export const DELAI_DECONNEXION_MS = 4_000;
 export async function fermerSessionLocale(delai = DELAI_DECONNEXION_MS): Promise<void> {
   const auth = supabase.auth as unknown as { _removeSession?: () => Promise<void>; storageKey?: string; storage?: { removeItem: (k: string) => void | Promise<void> } };
   const enLigne = typeof navigator === "undefined" || navigator.onLine;
+  const compte = await compteSurAppareil();
+  if (compte) await fermerCompteHorsLigne(compte.id);
   if (enLigne) await bornerAttente(Promise.resolve().then(() => supabase.auth.signOut({ scope: "local" })), delai).catch(() => undefined);
   if (enLigne && !(await compteSurAppareil())) return;
   try {

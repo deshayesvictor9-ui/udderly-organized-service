@@ -14,6 +14,8 @@ import appCss from "../styles.css?url";
 import { Toaster } from "../components/ui/sonner";
 import { supabase } from "../integrations/supabase/client";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { fermerCompteHorsLigne } from "../lib/cache-hors-ligne";
+import { compteSurAppareil } from "../lib/session-locale";
 
 function NotFoundComponent() {
   return (
@@ -132,12 +134,22 @@ function RootComponent() {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       // Changement de personne (y compris depuis un autre onglet) : on jette tout ce qui est en cache.
       const id = session?.user.id ?? null;
-      const change = utilisateur.current !== undefined && utilisateur.current !== id;
+      const precedent = utilisateur.current;
+      const change = precedent !== undefined && precedent !== id;
       if (change) {
         void queryClient.cancelQueries();
         queryClient.clear();
+        // Les données gardées pour l'ouverture sans réseau partent avec le compte.
+        if (precedent) void fermerCompteHorsLigne(precedent);
       }
       utilisateur.current = id;
+      // Ouverture sans réseau avec un jeton à renouveler : la session est annoncée vide alors qu'elle est toujours
+      // sur l'appareil. Son retour ne doit pas passer pour un changement de personne.
+      if (event === "INITIAL_SESSION" && !session) {
+        void compteSurAppareil().then((compte) => {
+          if (compte && utilisateur.current === null) utilisateur.current = compte.id;
+        });
+      }
       // Revenir sur l'application redéclenche « SIGNED_IN » pour le même compte : rien n'est alors relu.
       // La garde d'accès et les données ne repartent que pour un vrai changement de compte (ou du compte lui-même).
       if (!change && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;

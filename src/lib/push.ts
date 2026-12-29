@@ -24,8 +24,8 @@ function cleLocale(): string | null {
 }
 
 /**
- * Enregistre /sw.js. Il ne contient aucun cache ni écouteur « fetch » et n'est jamais lu depuis le cache du navigateur :
- * il ne peut pas retenir une ancienne version de l'application.
+ * Enregistre /sw.js (notifications et ouverture sans réseau, voir `service-worker.ts`). Il n'est jamais lu depuis le
+ * cache du navigateur, et les pages viennent toujours du réseau quand il répond.
  */
 export async function enregistrerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (!pushSupporte()) return null;

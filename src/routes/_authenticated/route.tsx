@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, redirect, useLocation } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { AlerteRelaisSuperAdmin } from "@/components/alerte-relais";
 import { AppHeader } from "@/components/app-header";
 import { BandeauMiseAJour } from "@/components/bandeau-mise-a-jour";
@@ -16,6 +16,7 @@ import { ChatProvider } from "@/lib/chat";
 import { FileAttenteProvider } from "@/lib/file-attente";
 import { MenuProvider, useMenu } from "@/lib/menu";
 import { PreferencesProvider } from "@/lib/preferences";
+import { demarrerServiceWorker } from "@/lib/service-worker";
 import { compteSurAppareil } from "@/lib/session-locale";
 import { StockCamionProvider } from "@/lib/stock-camion";
 import { StoreProvider } from "@/lib/store";
@@ -44,6 +45,12 @@ function StockCamion({ children }: { children: ReactNode }) {
 function Espace() {
   const deconnexion = useDeconnexion();
   const { userId } = Route.useRouteContext();
+  // Ouverture sans réseau, que les notifications soient activées ou non.
+  useEffect(() => {
+    let arreter: (() => void) | undefined;
+    void demarrerServiceWorker().then((fin) => (arreter = fin));
+    return () => arreter?.();
+  }, []);
   return (
     <PreferencesProvider userId={userId}>
       <StoreProvider userId={userId} onDeconnexion={() => void deconnexion()}>
