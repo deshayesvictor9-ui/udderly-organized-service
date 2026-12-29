@@ -1007,6 +1007,8 @@ export type Database = {
           id: string
           is_on_call: boolean
           maintenance_remarks: string
+          modification_envoi: string | null
+          modification_revision: number | null
           modified_after_erp: boolean
           other_equipment_label: string | null
           photo_urls: string[]
@@ -1034,6 +1036,8 @@ export type Database = {
           id?: string
           is_on_call?: boolean
           maintenance_remarks?: string
+          modification_envoi?: string | null
+          modification_revision?: number | null
           modified_after_erp?: boolean
           other_equipment_label?: string | null
           photo_urls?: string[]
@@ -1060,6 +1064,8 @@ export type Database = {
           id?: string
           is_on_call?: boolean
           maintenance_remarks?: string
+          modification_envoi?: string | null
+          modification_revision?: number | null
           modified_after_erp?: boolean
           other_equipment_label?: string | null
           photo_urls?: string[]
@@ -2503,6 +2509,20 @@ export type Database = {
         Returns: undefined
       }
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      modifier_intervention: {
+        Args: {
+          p_actor: string
+          p_contenu_change: boolean
+          p_envoi: string
+          p_horaires: Json
+          p_id: string
+          p_pieces: Json
+          p_rapport: Json
+          p_revision: number
+          p_suivi: Json
+        }
+        Returns: Json
+      }
     }
     Enums: {
       app_role: "admin" | "tech" | "secretaire" | "conseiller_performance"
