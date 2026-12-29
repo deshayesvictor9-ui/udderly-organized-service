@@ -76,17 +76,77 @@ async function filsDirects(concessionId: string, userId: string): Promise<{ id: 
 
 /** Date de lecture envoyée par l'appareil, gardée telle quelle (microsecondes comprises) si elle en est bien une. */
 const DATE_LECTURE = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/;
+const dateLecture = (lu: string | undefined): string | null => (lu && DATE_LECTURE.test(lu) && !Number.isNaN(Date.parse(lu)) ? lu : null);
+
+type Dernier = { sender_id: string; body: string; created_at: string };
+
+function versSalon(id: string, type: TypeSalon, autre: { id: string | null; nom: string | null }, dernier: Dernier | null, nomAuteur: string | null, nonLus: number): SalonChat {
+  return {
+    id,
+    type,
+    autreId: autre.id,
+    titre: type === "technicians" ? TITRE_CANAL_TECHNICIENS : type === "general" ? TITRE_CANAL_GENERAL : (autre.nom ?? "Ancien membre"),
+    dernier: dernier ? { corps: apercuMessage(dernier.body), date: dernier.created_at, auteurId: dernier.sender_id, auteurNom: nomAuteur ?? "Ancien membre" } : null,
+    nonLus,
+  };
+}
+
+type LigneListe = {
+  salon_id: string;
+  type: "general" | "technicians" | "direct";
+  autre_id: string | null;
+  autre_nom: string | null;
+  dernier_corps: string | null;
+  dernier_date: string | null;
+  dernier_auteur_id: string | null;
+  dernier_auteur_nom: string | null;
+  non_lus: number;
+};
+
+/** Réponses de la base quand la fonction n'existe pas encore (script SQL pas lancé). */
+const FONCTION_ABSENTE = ["PGRST202", "42883"];
 
 /**
- * Dernier message d'un fil et nombre de non lus, demandés à la base pour CE fil : l'activité des autres fils
- * ne peut jamais les masquer.
+ * Toute la liste en une seule requête : fils accessibles, dernier message et non lus (fonction
+ * `chat_liste_conversations`, réservée au serveur). `null` tant que son script n'a pas été lancé.
+ */
+async function listeGroupee(acces: AccesChat, userId: string, lus: Record<string, string>): Promise<SalonChat[] | null> {
+  // La fonction n'est pas dans les types générés : son script est lancé par le propriétaire.
+  const base = supabaseAdmin as unknown as SupabaseClient;
+  const lire = () =>
+    base.rpc("chat_liste_conversations", {
+      p_concession_id: acces.concessionId,
+      p_user_id: userId,
+      p_techniciens: acces.peutTechniciens,
+      p_lus: Object.fromEntries(Object.entries(lus).filter(([, lu]) => dateLecture(lu))),
+      p_titre_general: TITRE_CANAL_GENERAL,
+    });
+  const premier = await lire();
+  if (premier.error && FONCTION_ABSENTE.includes(premier.error.code)) return null;
+  let lignes = verifier(premier, "liste") as LigneListe[];
+  // Première ouverture de la concession : les canaux sont créés, puis la liste est relue.
+  const canaux = acces.peutTechniciens ? (["general", "technicians"] as const) : (["general"] as const);
+  const manquants = canaux.filter((type) => !lignes.some((l) => l.type === type));
+  if (manquants.length > 0) {
+    await Promise.all(manquants.map((type) => salonCanal(acces.concessionId, userId, type)));
+    lignes = verifier(await lire(), "liste") as LigneListe[];
+  }
+  return lignes.map((l) => {
+    const dernier = l.dernier_date && l.dernier_auteur_id ? { sender_id: l.dernier_auteur_id, body: l.dernier_corps ?? "", created_at: l.dernier_date } : null;
+    return versSalon(l.salon_id, l.type, { id: l.autre_id, nom: l.autre_nom }, dernier, l.dernier_auteur_nom, l.non_lus);
+  });
+}
+
+/**
+ * Secours sans la fonction SQL. Dernier message d'un fil et nombre de non lus, demandés à la base pour CE fil :
+ * l'activité des autres fils ne peut jamais les masquer.
  */
 async function etatDuFil(salonId: string, moi: string, lu: string | undefined) {
   const dernier = verifier(
     await supabaseAdmin.from("chat_messages").select("room_id, sender_id, body, created_at").eq("room_id", salonId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     "dernier message",
   );
-  const depuis = lu && DATE_LECTURE.test(lu) ? lu : null;
+  const depuis = dateLecture(lu);
   if (!dernier || (depuis && Date.parse(dernier.created_at) <= Date.parse(depuis))) return { dernier, nonLus: 0 };
   const base = supabaseAdmin.from("chat_messages").select("id", { count: "exact", head: true }).eq("room_id", salonId).neq("sender_id", moi);
   const comptage = await (depuis ? base.gt("created_at", depuis) : base);
@@ -94,8 +154,8 @@ async function etatDuFil(salonId: string, moi: string, lu: string | undefined) {
   return { dernier, nonLus: comptage.count ?? 0 };
 }
 
-/** Tous les fils visibles par ce compte, avec leur dernier message et le nombre de non lus (d'après les lectures de l'appareil). */
-export async function chargerSalons(acces: AccesChat, userId: string, lus: Record<string, string>): Promise<SalonChat[]> {
+/** Secours sans la fonction SQL : la même liste, construite fil par fil. */
+async function listeFilParFil(acces: AccesChat, userId: string, lus: Record<string, string>): Promise<SalonChat[]> {
   const [general, canal] = await Promise.all([salonCanal(acces.concessionId, userId, "general"), acces.peutTechniciens ? salonCanal(acces.concessionId, userId, "technicians") : null]);
   // Un seul fil par interlocuteur : le plus ancien si deux ont été ouverts en même temps.
   const directs = (await filsDirects(acces.concessionId, userId)).filter((d, i, tous) => tous.findIndex((x) => x.autreId === d.autreId) === i);
@@ -103,17 +163,15 @@ export async function chargerSalons(acces: AccesChat, userId: string, lus: Recor
   const etats = new Map(await Promise.all(ids.map(async (id) => [id, await etatDuFil(id, userId, lus[id])] as const)));
   const nom = await noms([...directs.flatMap((d) => (d.autreId ? [d.autreId] : [])), ...[...etats.values()].flatMap((e) => (e.dernier ? [e.dernier.sender_id] : []))]);
   const salon = (id: string, type: TypeSalon, autreId: string | null): SalonChat => {
-    const d = etats.get(id)?.dernier;
-    return {
-      id,
-      type,
-      autreId,
-      titre: type === "technicians" ? TITRE_CANAL_TECHNICIENS : type === "general" ? TITRE_CANAL_GENERAL : (nom.get(autreId ?? "") ?? "Ancien membre"),
-      dernier: d ? { corps: apercuMessage(d.body), date: d.created_at, auteurId: d.sender_id, auteurNom: nom.get(d.sender_id) ?? "Ancien membre" } : null,
-      nonLus: etats.get(id)?.nonLus ?? 0,
-    };
+    const d = etats.get(id)?.dernier ?? null;
+    return versSalon(id, type, { id: autreId, nom: nom.get(autreId ?? "") ?? null }, d, d ? (nom.get(d.sender_id) ?? null) : null, etats.get(id)?.nonLus ?? 0);
   };
   return [salon(general, "general", null), ...(canal ? [salon(canal, "technicians", null)] : []), ...directs.map((d) => salon(d.id, "direct", d.autreId))];
+}
+
+/** Tous les fils visibles par ce compte, avec leur dernier message et le nombre de non lus (d'après les lectures de l'appareil). */
+export async function chargerSalons(acces: AccesChat, userId: string, lus: Record<string, string>): Promise<SalonChat[]> {
+  return (await listeGroupee(acces, userId, lus)) ?? listeFilParFil(acces, userId, lus);
 }
 
 /** Le fil, si ce compte y a droit : canal Général pour toute la concession, canal Techniciens pour les techniciens, fil direct seulement pour ses deux membres. */

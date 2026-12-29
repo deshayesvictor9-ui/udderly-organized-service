@@ -136,3 +136,7 @@
 - [x] Saisie : quantités par robot, confirmations, erreurs françaises, libération micro, destinataires actifs.
 - [x] Stats et anonymisation de toutes les questions IA.
 - [x] TypeScript et 610 tests réussis ; point de droits relevé par la relecture corrigé sans migration, navigateur /auth vérifié.
+
+## Performance et maintenabilité (29/12/2026)
+- [x] Liste des conversations en une requête (avec repli), polices auto-hébergées, `traite.ts` découpé par domaine, bandeau « Mettre à jour » sans perte de brouillon.
+- [ ] (attend l'exécution par le propriétaire dans Supabase) `.lovable/sql/messagerie-liste-conversations.sql`.

@@ -15,6 +15,8 @@ const chrono = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2
 /** Les enregistrements pas encore transcrits sont rangés sur l'appareil, à côté des photos du brouillon. */
 const cleEnregistrements = (cleBrouillon: string) => `${cleBrouillon}:dictee`;
 export const oublierDictee = (cleBrouillon: string) => garderPhotosBrouillon(cleEnregistrements(cleBrouillon), []);
+/** Nombre d'enregistrements réellement gardés sur l'appareil pour ce brouillon. */
+export const audiosGardes = async (cleBrouillon: string) => (await lirePhotosBrouillon(cleEnregistrements(cleBrouillon))).length;
 
 export type EtatDictee = { occupee: boolean; enAttente: number };
 

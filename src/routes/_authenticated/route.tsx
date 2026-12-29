@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet, redirect, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AppHeader } from "@/components/app-header";
+import { BandeauMiseAJour } from "@/components/bandeau-mise-a-jour";
 import { BarreBasse } from "@/components/barre-basse";
 import { AlerteRetourReseau } from "@/components/brouillons-attente";
 import { InviteNotifications } from "@/components/chat";
@@ -55,6 +56,7 @@ function Espace() {
           <div className="sticky top-0 z-40">
             <BandeauSuperAdmin />
             <AppHeader />
+            <BandeauMiseAJour />
           </div>
           <Outlet />
           <InviteNotifications />

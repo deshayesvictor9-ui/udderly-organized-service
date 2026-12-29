@@ -2,7 +2,7 @@ import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { Check, CloudOff, Loader2, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { DicteeVocale, oublierDictee, type EtatDictee } from "@/components/dictee-vocale";
+import { audiosGardes, DicteeVocale, oublierDictee, type EtatDictee } from "@/components/dictee-vocale";
 import { QuestionClientPresent } from "@/components/client-present";
 import { demanderEnvoiRapport } from "@/lib/envoi-rapport";
 import { ChoixRobots } from "@/components/choix-robots";
@@ -13,6 +13,7 @@ import { BandeauTantQueTuYEs } from "@/components/tant-que-tu-y-es";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ChampHeure } from "@/components/champ-heure";
 import { cibleFerme, cleBrouillon as cle } from "@/lib/brouillon";
+import { surveillerRechargement, type MiseALAbri } from "@/lib/nouvelle-version";
 import { garderPhotosBrouillon, lirePhotosBrouillon } from "@/lib/photos-brouillon";
 import { useHistoriqueDe, useStore } from "@/lib/store";
 import {
@@ -260,6 +261,35 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       setSortieEnCours(false);
     }
   }
+
+  // « Mettre à jour » (nouvelle version) : la page n'est rechargée qu'une fois ce brouillon relu sur l'appareil.
+  const mettreALAbri = useRef<() => Promise<MiseALAbri>>(async () => ({ ok: true }));
+  mettreALAbri.current = async () => {
+    if (envoi || sortieEnCours) return { ok: false, motif: "Un envoi est en cours : mettez à jour après sa confirmation." };
+    if (preparation) return { ok: false, motif: "Des photos sont en préparation : réessayez dans quelques secondes." };
+    if (dictee.occupee) return { ok: false, motif: "La dictée n'est pas terminée : attendez son texte, ou annulez-la, avant de mettre à jour." };
+    if (!aGarder) return { ok: true };
+    const echec: MiseALAbri = { ok: false, motif: "Le brouillon n'a pas pu être enregistré sur cet appareil. Terminez l'intervention avant de mettre à jour." };
+    try {
+      if (brouillonEnAttente(cible, aRanger)) {
+        const texte = JSON.stringify(aRanger);
+        window.localStorage.setItem(cle(cible), texte);
+        if (window.localStorage.getItem(cle(cible)) !== texte) return echec;
+      }
+      // Le stockage des photos et de l'audio échoue sans bruit : on relit ce qui est réellement gardé.
+      if (photosChargees && photos.length > 0) {
+        await sauvegardePhotos.current;
+        await garderPhotosBrouillon(cle(cible), photos);
+        if ((await lirePhotosBrouillon(cle(cible))).length !== photos.length) return echec;
+      }
+      if (dictee.enAttente > 0 && (await audiosGardes(cle(cible))) < dictee.enAttente) return echec;
+    } catch {
+      return echec;
+    }
+    // Le brouillon est en sécurité : le navigateur n'a pas à redemander confirmation.
+    return { ok: true, avantRechargement: () => { sortieConfirmee.current = true; } };
+  };
+  useEffect(() => surveillerRechargement(() => mettreALAbri.current()), []);
 
   const eq = equipementId ? tousEquipements.find((e) => e.id === equipementId) : undefined;
   const ferme = fermes.find((f) => f.id === fermeId);

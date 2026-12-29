@@ -37,7 +37,9 @@ const base = vi.hoisted(() => {
     return q;
   }
   const auth = { signOut: vi.fn(), _removeSession: vi.fn(), getSession: async () => ({ data: { session: null } }), storageKey: "session-test", storage: { getItem: (k: string) => window.localStorage.getItem(k), removeItem: (k: string) => window.localStorage.removeItem(k) } };
-  return { tables, client: { from, auth, rest: {}, channel: vi.fn(), removeChannel: vi.fn() } };
+  // Fonction SQL de la liste de discussion pas encore installée : la messagerie lit fil par fil.
+  const rpc = async () => ({ data: null, error: { code: "PGRST202", message: "introuvable" } });
+  return { tables, client: { from, rpc, auth, rest: {}, channel: vi.fn(), removeChannel: vi.fn() } };
 });
 const faire = vi.hoisted(() => ({ charger: vi.fn(), prendre: vi.fn() }));
 const notes = vi.hoisted(() => ({ enregistrer: vi.fn() }));

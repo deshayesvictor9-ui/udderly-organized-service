@@ -86,6 +86,24 @@ describe("Envoi en cours", () => {
   });
 });
 
+describe("Mise à jour de l'application pendant une saisie", () => {
+  it("enregistre le brouillon sur l'appareil avant de recharger", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ version: "v2" }))));
+    const { mettreAJour } = await import("@/lib/nouvelle-version");
+    render(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" />);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Robot 1" })).toBeChecked());
+    fireEvent.change(screen.getByRole("textbox", { name: "Compte-rendu / Travaux effectués" }), { target: { value: "Collecteur à revoir" } });
+    // La sauvegarde automatique est effacée : seule la mise à l'abri peut la refaire avant le rechargement.
+    localStorage.clear();
+    let auRechargement: unknown = null;
+    const recharger = vi.fn(() => { auRechargement = JSON.parse(localStorage.getItem("traitetrack:brouillon:robot-1") ?? "null"); });
+    expect(await mettreAJour(recharger)).toBeNull();
+    expect(recharger).toHaveBeenCalledTimes(1);
+    expect(auRechargement).toMatchObject({ probleme: "Collecteur à revoir" });
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("Choix du brouillon en quittant une intervention", () => {
   it("intercepte une vraie navigation, reprend le brouillon conservé puis le supprime à la sortie suivante", async () => {
     etat.routeurReel = true;

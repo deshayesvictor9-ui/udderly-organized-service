@@ -9,9 +9,20 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { workflowsPlugin } from "@lovable.dev/workflows-sdk/vite";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import type { Plugin } from "vite";
+
+// Identifiant de cette construction : écrit dans le code et dans /version.json, pour signaler une nouvelle publication.
+const VERSION_CONSTRUITE = Date.now().toString(36);
+const versionPubliee = (): Plugin => ({
+  name: "version-publiee",
+  config: (_config, { command }) => ({ define: { __VERSION_APPLICATION__: JSON.stringify(command === "build" ? VERSION_CONSTRUITE : "") } }),
+  generateBundle() {
+    if (this.environment.name === "client") this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ version: VERSION_CONSTRUITE }) });
+  },
+});
 
 export default defineConfig({
-  plugins: [workflowsPlugin()],
+  plugins: [workflowsPlugin(), versionPubliee()],
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
