@@ -129,6 +129,9 @@ const ID_CHAMP: Record<ChampObligatoire, string> = { clientPresent: "champ-clien
 const LIBELLE = "flex min-w-0 flex-col gap-0.5 text-xs font-semibold text-muted-foreground";
 const SECTION = "text-xs font-bold uppercase tracking-wide text-muted-foreground";
 
+/** Les éléments relus sur l'appareil sont exactement ceux attendus. */
+const memesElements = (gardes: readonly { id: string }[], attendus: readonly string[]) => gardes.length === attendus.length && attendus.every((id) => gardes.some((g) => g.id === id));
+
 /**
  * Formulaire « Nouvelle intervention », compact et rangé du plus important au moins important : ferme, robots
  * (un ou plusieurs, et / ou « Autre (hors robot) »), type / date / temps, « Tant que tu y es », compte-rendu, puis pièces,
@@ -159,7 +162,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const sauvegardePhotos = useRef(Promise.resolve());
   const [sortieEnCours, setSortieEnCours] = useState(false);
   // Dictée en cours, ou audio gardé qui attend sa transcription ; la version repart de zéro après « Vider le brouillon ».
-  const [dictee, setDictee] = useState<EtatDictee>({ occupee: false, enAttente: 0 });
+  const [dictee, setDictee] = useState<EtatDictee>({ occupee: false, enAttente: 0, audios: [] });
   const [versionDictee, setVersionDictee] = useState(0);
   /** Ce qui est rangé sur l'appareil, avec le nombre de photos et de dictées en attente. */
   const aRanger = { ...b, nombrePhotos: photos.length, nombreAudios: dictee.enAttente };
@@ -277,12 +280,13 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         if (window.localStorage.getItem(cle(cible)) !== texte) return echec;
       }
       // Le stockage des photos et de l'audio échoue sans bruit : on relit ce qui est réellement gardé.
-      if (photosChargees && photos.length > 0) {
+      // Le même nombre ne suffit pas : une écriture refusée laisse l'ancienne liste en place.
+      if (photosChargees) {
         await sauvegardePhotos.current;
         await garderPhotosBrouillon(cle(cible), photos);
-        if ((await lirePhotosBrouillon(cle(cible))).length !== photos.length) return echec;
+        if (!memesElements(await lirePhotosBrouillon(cle(cible)), photos.map((p) => p.id))) return echec;
       }
-      if (dictee.enAttente > 0 && (await audiosGardes(cle(cible))) < dictee.enAttente) return echec;
+      if (dictee.enAttente > 0 && !memesElements(await audiosGardes(cle(cible)), dictee.audios)) return echec;
     } catch {
       return echec;
     }

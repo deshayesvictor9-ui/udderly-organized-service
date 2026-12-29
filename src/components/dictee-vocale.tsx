@@ -15,10 +15,10 @@ const chrono = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2
 /** Les enregistrements pas encore transcrits sont rangés sur l'appareil, à côté des photos du brouillon. */
 const cleEnregistrements = (cleBrouillon: string) => `${cleBrouillon}:dictee`;
 export const oublierDictee = (cleBrouillon: string) => garderPhotosBrouillon(cleEnregistrements(cleBrouillon), []);
-/** Nombre d'enregistrements réellement gardés sur l'appareil pour ce brouillon. */
-export const audiosGardes = async (cleBrouillon: string) => (await lirePhotosBrouillon(cleEnregistrements(cleBrouillon))).length;
+/** Enregistrements réellement gardés sur l'appareil pour ce brouillon. */
+export const audiosGardes = (cleBrouillon: string) => lirePhotosBrouillon(cleEnregistrements(cleBrouillon));
 
-export type EtatDictee = { occupee: boolean; enAttente: number };
+export type EtatDictee = { occupee: boolean; enAttente: number; /** Identifiants des enregistrements en attente. */ audios: string[] };
 
 export function DicteeVocale({ onChamps, cleAudio, onEtat }: { onChamps: (champs: ChampsDictes) => void; /** Brouillon auquel rattacher l'audio : il survit à une fermeture de l'écran. */ cleAudio?: string; onEtat?: (etat: EtatDictee) => void }) {
   const envoyer = useServerFn(analyserAudioIntervention);
@@ -51,7 +51,7 @@ export function DicteeVocale({ onChamps, cleAudio, onEtat }: { onChamps: (champs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cleAudio]);
 
-  useEffect(() => onEtat?.({ occupee: etat !== "repos", enAttente: attente.length }), [etat, attente.length, onEtat]);
+  useEffect(() => onEtat?.({ occupee: etat !== "repos", enAttente: attente.length, audios: attente.map((a) => a.id) }), [etat, attente, onEtat]);
 
   // Coupe le micro si l'on quitte l'écran en cours de dictée.
   const autorisation = useRef<AbortController | null>(null);

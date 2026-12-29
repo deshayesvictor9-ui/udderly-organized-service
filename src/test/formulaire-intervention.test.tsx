@@ -102,6 +102,23 @@ describe("Mise à jour de l'application pendant une saisie", () => {
     expect(auRechargement).toMatchObject({ probleme: "Collecteur à revoir" });
     vi.unstubAllGlobals();
   });
+
+  it("refuse de recharger si l'appareil garde une ancienne photo à la place de la nouvelle", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ version: "v2" }))));
+    URL.createObjectURL = vi.fn(() => "blob:essai");
+    const { lirePhotosBrouillon } = await import("@/lib/photos-brouillon");
+    const { mettreAJour } = await import("@/lib/nouvelle-version");
+    const image = new Blob(["x"]);
+    // À l'écran : la photo « nouvelle ». Sur l'appareil, faute de place : toujours « ancienne ».
+    vi.mocked(lirePhotosBrouillon).mockResolvedValueOnce([{ id: "nouvelle", image }]).mockResolvedValue([{ id: "ancienne", image }]);
+    render(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Valider l'intervention" })).toBeEnabled());
+    const recharger = vi.fn();
+    expect(await mettreAJour(recharger)).toMatch(/brouillon n'a pas pu être enregistré/);
+    expect(recharger).not.toHaveBeenCalled();
+    vi.mocked(lirePhotosBrouillon).mockResolvedValue([]);
+    vi.unstubAllGlobals();
+  });
 });
 
 describe("Choix du brouillon en quittant une intervention", () => {
