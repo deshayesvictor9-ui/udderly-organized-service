@@ -6,6 +6,9 @@ import type { Profil } from "@/lib/traite";
 import { fauxIndexedDB } from "./faux-indexeddb";
 
 const etat = vi.hoisted(() => ({ profil: vi.fn(), fermes: vi.fn(), equipements: vi.fn(), interventions: vi.fn() }));
+const session = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { getSession: session } } }));
+const jeton = (dansSecondes: number) => ({ data: { session: { expires_at: Math.floor(Date.now() / 1000) + dansSecondes } } });
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/donnees", () => ({ chargerProfil: etat.profil, chargerFermes: etat.fermes, chargerEquipements: etat.equipements, chargerInterventions: etat.interventions, chargerCatalogue: async () => [], chargerInterventionsAnciennes: async () => [], chargerDocs: async () => [], chargerRappels: async () => [], chargerAstreintes: async () => [], chargerEquipe: async () => [] }));
 for (const module of ["catalogue", "fermes-import", "rappels-source", "astreinte", "equipements", "conseil", "suppressions", "interventions", "optitraite", "preventifs", "agenda-tant-quon-y-est"]) {
@@ -34,6 +37,7 @@ async function ouvrir() {
 let faux: ReturnType<typeof fauxIndexedDB>;
 
 beforeEach(() => {
+  session.mockResolvedValue(jeton(3600));
   faux = fauxIndexedDB();
   vi.stubGlobal("indexedDB", faux.indexedDB);
   etat.profil.mockResolvedValue(profil);
@@ -57,15 +61,43 @@ describe("ouverture sans réseau", () => {
     expect(screen.getByText("Données non à jour")).toBeVisible();
   });
 
-  it("un refus du serveur ne rouvre rien depuis le téléphone, et un accès suspendu efface la copie", async () => {
+  const copie = () => {
     faux.donnees.set("victor:profil", profil);
     faux.donnees.set("victor:fermes", [{ id: "f", nom: "GAEC des Prés" }]);
     faux.donnees.set("victor:equipements", []);
+  };
+
+  it("un accès refusé après une réouverture sans réseau efface la copie et ce qui en est affiché", async () => {
+    copie();
+    for (const lecture of Object.values(etat)) lecture.mockImplementation(panne);
+    await ouvrir();
+    await screen.findByRole("heading", { name: "GAEC des Prés" });
+    for (const lecture of Object.values(etat)) lecture.mockRejectedValue(new Error("permission denied for function etat_acces"));
+    await qc.refetchQueries();
+    await screen.findByRole("alert");
+    expect(screen.queryByText("GAEC des Prés")).not.toBeInTheDocument();
+    await waitFor(() => expect(faux.donnees.size).toBe(0));
+  });
+
+  it("un refus faute de jeton renouvelé (réseau faible) ne détruit pas la copie", async () => {
+    copie();
+    session.mockResolvedValue({ data: { session: null } });
+    etat.profil.mockRejectedValue(new Error("permission denied for function etat_acces"));
+    await ouvrir();
+    await screen.findByRole("alert");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(faux.donnees.size).toBe(3);
+  });
+
+  it("un refus du serveur ne rouvre rien depuis le téléphone, et un accès suspendu efface la copie", async () => {
+    copie();
     etat.profil.mockRejectedValue(new Error("permission denied"));
     await ouvrir();
     await screen.findByRole("alert");
     expect(screen.queryByText("GAEC des Prés")).not.toBeInTheDocument();
+    await waitFor(() => expect(faux.donnees.size).toBe(0));
     cleanup();
+    copie();
     etat.profil.mockResolvedValue({ ...profil, suspendue: true });
     await ouvrir();
     await screen.findByText("Accès suspendu");

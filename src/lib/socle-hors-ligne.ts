@@ -1,7 +1,8 @@
 // Branche le cache hors ligne sur les lectures de `StoreProvider` : sauvegarde après chaque lecture réussie,
 // restauration quand le réseau manque.
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import { effacerHorsLigne, garderHorsLigne, lireHorsLigne, NOMS_SOCLE, ouvrirCompteHorsLigne, type NomSocle, type Socle } from "./cache-hors-ligne";
 import { estPanneReseau } from "./traite";
 
@@ -16,6 +17,22 @@ export type LecturesSocle = { [N in NomSocle]: N extends "profil" ? Lecture<Socl
 const coupee = (q: Lecture<unknown>) =>
   q.data === undefined &&
   (q.fetchStatus === "paused" || (q.failureReason != null && (estPanneReseau(q.failureReason) || /délai réseau/i.test(String((q.failureReason as Error).message)))));
+
+/** Le serveur a répondu et refuse l'accès : ce n'est pas une panne de réseau. */
+const estRefus = (erreur: unknown) => erreur instanceof Error && /permission denied|row-level security|not authorized|unauthorized|forbidden|jwt|jws/i.test(erreur.message);
+
+/**
+ * Sans jeton valable (renouvellement impossible sur réseau faible), la demande part sans le compte et la base la
+ * refuse : ce refus-là ne dit rien des droits de la personne.
+ */
+async function jetonValable(): Promise<boolean> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    return Boolean(data.session && (data.session.expires_at ?? 0) * 1000 > Date.now());
+  } catch {
+    return false;
+  }
+}
 
 /** Garde chaque lecture réussie du serveur ; une donnée relue de l'appareil n'est jamais réécrite. */
 function useGarder<N extends NomSocle>(userId: string, autorise: boolean, nom: N, lecture: Lecture<Socle[N]>, filtrer?: (v: Socle[N]) => Socle[N]): void {
@@ -32,7 +49,26 @@ export function useSocleHorsLigne(userId: string, cles: Record<NomSocle, QueryKe
   const qc = useQueryClient();
   useEffect(() => ouvrirCompteHorsLigne(userId), [userId]);
 
-  const coupure = NOMS_SOCLE.some((n) => coupee(lectures[n])) || (lectures.profil.data === undefined && typeof navigator !== "undefined" && !navigator.onLine);
+  // Accès refusé à ce compte : sa copie part, ce qui en était affiché aussi, jusqu'à une nouvelle lecture réussie.
+  const [refuse, setRefuse] = useState(false);
+  const motif = lectures.profil.failureReason;
+  useEffect(() => {
+    if (!estRefus(motif)) return;
+    void jetonValable().then((valable) => {
+      if (!valable) return;
+      setRefuse(true);
+      void effacerHorsLigne(userId);
+      for (const nom of NOMS_SOCLE) {
+        if (qc.getQueryState(cles[nom])?.dataUpdatedAt === DU_CACHE) void qc.resetQueries({ queryKey: cles[nom], exact: true });
+      }
+    });
+  }, [motif, userId, cles, qc]);
+  const profilLu = lectures.profil.dataUpdatedAt;
+  useEffect(() => {
+    if (profilLu > DU_CACHE) setRefuse(false);
+  }, [profilLu]);
+
+  const coupure = !refuse && (NOMS_SOCLE.some((n) => coupee(lectures[n])) || (lectures.profil.data === undefined && typeof navigator !== "undefined" && !navigator.onLine));
   useEffect(() => {
     if (!coupure) return;
     let actif = true;
@@ -51,7 +87,7 @@ export function useSocleHorsLigne(userId: string, cles: Record<NomSocle, QueryKe
   const profil = lectures.profil.dataUpdatedAt > DU_CACHE ? lectures.profil.data : undefined;
   // Réponse du serveur « pas d'accès » ou concession consultée par le Super-Admin : rien ne reste sur l'appareil.
   const interdit = profil === null || Boolean(profil && (profil.suspendue || profil.enAttente || profil.inspection));
-  const autorise = !interdit && Boolean(lectures.profil.data);
+  const autorise = !refuse && !interdit && Boolean(lectures.profil.data);
   useEffect(() => {
     if (interdit) void effacerHorsLigne(userId);
   }, [interdit, userId]);
