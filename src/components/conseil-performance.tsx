@@ -9,7 +9,7 @@ import { BoutonRapportClient } from "@/components/rapport-mail";
 import { ChampDateBorne } from "@/components/stats/champ-date";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { htmlConseil } from "@/lib/rapport-mail";
-import { useConseils, useStore } from "@/lib/store";
+import { useConseils, useEnvoisMail, useStore } from "@/lib/store";
 import { compteRendu, conseilsParFerme, formatDate, formatTemps, nomEquipementDe, type FiltresConseils, type Intervention } from "@/lib/traite";
 
 const VIDE: FiltresConseils = { ferme: "", robot: "", q: "", du: "", au: "" };
@@ -17,6 +17,7 @@ const VIDE: FiltresConseils = { ferme: "", robot: "", q: "", du: "", au: "" };
 export function ConseilPerformance() {
   const { profil, fermes, tousEquipements, concession } = useStore();
   const q = useConseils();
+  const envois = useEnvoisMail();
   const [f, setF] = useState<FiltresConseils>(VIDE);
   const [detail, setDetail] = useState<string | null>(null);
   const [apercu, setApercu] = useState<Intervention | null>(null);
@@ -139,7 +140,7 @@ export function ConseilPerformance() {
                     Ouvrir le détail
                   </button>
                 </div>
-                <BoutonRapportClient intervention={i} />
+                <BoutonRapportClient intervention={i} dejaEnvoye={envois.data?.has(i.id) ?? false} />
               </li>
             ))}
           </ul>

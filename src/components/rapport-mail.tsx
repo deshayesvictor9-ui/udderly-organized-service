@@ -177,7 +177,7 @@ export function DialogueEnvoiRapport({ intervention, open, onOpenChange, apresVa
 }
 
 /** Sur la fiche d'une intervention : dernier envoi connu sur cet appareil, et bouton pour envoyer ou renvoyer le rapport. */
-export function BoutonRapportClient({ intervention }: { intervention: Intervention }) {
+export function BoutonRapportClient({ intervention, dejaEnvoye = false }: { intervention: Intervention; /** Envoi enregistré pour toute l'équipe, même fait depuis un autre appareil. */ dejaEnvoye?: boolean }) {
   const { profil } = useStore();
   const suivi = useSuiviEnvoi(intervention.id);
   const [ouvert, setOuvert] = useState(false);
@@ -203,7 +203,7 @@ export function BoutonRapportClient({ intervention }: { intervention: Interventi
       )}
       <button type="button" className={"tap w-full " + (suivi?.etat === "echec" ? "tap-primary" : "tap-outline")} onClick={() => setOuvert(true)}>
         <Send className="size-6 shrink-0" aria-hidden />
-        {suivi ? (estConseil(intervention) ? "Renvoyer le compte-rendu par e-mail" : "Renvoyer le rapport par e-mail") : estConseil(intervention) ? "Envoyer le compte-rendu au client" : "Envoyer le rapport au client"}
+        {suivi || dejaEnvoye ? (estConseil(intervention) ? "Renvoyer le compte-rendu par e-mail" : "Renvoyer le rapport par e-mail") : estConseil(intervention) ? "Envoyer le compte-rendu au client" : "Envoyer le rapport au client"}
       </button>
       <DialogueEnvoiRapport intervention={intervention} open={ouvert} onOpenChange={setOuvert} />
     </div>
