@@ -148,9 +148,14 @@
 
 ## Sécurité messagerie et clés (29/12/2026)
 - [x] Script `fix-rls-chat.sql` (règles par opération, droits navigateurs retirés), contrôle automatique de l'import du client d'administration, `.env.example` ; 668 tests réussis.
-- [ ] (attend l'exécution par le propriétaire dans Supabase) `.lovable/sql/fix-rls-chat.sql`.
+- [x] `.lovable/sql/fix-rls-chat.sql` en place dans la base (vérifié le 29/12).
 - [x] `.env` conservé dans Git, au choix du propriétaire (29/12/2026) : valeurs publiques seulement, nécessaires à la construction du site.
 
 ## Modification tout ou rien (29/12/2026)
 - [x] Fonction SQL unique, contrôle de version, repli tant que le script manque ; 680 tests réussis.
-- [ ] (attend l'exécution par le propriétaire dans Supabase) `.lovable/sql/rpc-modifier-intervention.sql`.
+- [x] `.lovable/sql/rpc-modifier-intervention.sql` en place dans la base (vérifié le 29/12).
+
+## Six correctifs de durcissement (29/12/2026)
+- [x] Concessions en attente bloquées (notifications, liste de dépannage et services liés), recherche web sur `GEMINI_WEB_SEARCH=true`, « Copier réf. », adresse du relais stricte ; 701 tests réussis.
+- [ ] (attend l'exécution par le propriétaire dans Supabase) `.lovable/sql/durcissement-final.sql`.
+- [ ] (impossible ici) Retrait de `.env` de Git : `.gitignore` est géré par Lovable et non modifiable.

@@ -23,7 +23,7 @@ function verifier<R extends Reponse>(res: R, quoi: string): Extract<R, { error: 
 export async function accesAFaire(supabase: Client): Promise<AccesAFaire | null> {
   const [concession, acces] = await Promise.all([supabase.rpc("current_concession_id"), supabase.rpc("etat_acces")]);
   const etat = acces.error ? null : lireEtatAcces(acces.data);
-  if (concession.error || !concession.data || !etat || etat.suspendue) return null;
+  if (concession.error || !concession.data || !etat || etat.suspendue || etat.enAttente) return null;
   return { concessionId: concession.data, ecriture: !etat.inspection };
 }
 

@@ -46,6 +46,15 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
     }
   }
 
+  async function copierReference(reference: string) {
+    try {
+      await navigator.clipboard.writeText(reference);
+      toast.success(`Référence ${reference} copiée`, { duration: 2000 });
+    } catch {
+      toast.error("La copie a été refusée par le navigateur.");
+    }
+  }
+
   return (
     <Sheet open={ligne !== null} onOpenChange={(o) => !o && onFermer()}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-2xl [&>button]:text-primary-foreground [&>button]:opacity-100 [&>button_svg]:size-6">
@@ -121,7 +130,15 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
                               </p>
                             )}
                           </div>
-                          <span className="whitespace-nowrap rounded-full bg-primary px-3 py-1 font-display text-lg font-bold text-primary-foreground tabular-nums">× {p.quantite}</span>
+                          <div className="flex flex-col items-end gap-2">
+                            <span className="whitespace-nowrap rounded-full bg-primary px-3 py-1 font-display text-lg font-bold text-primary-foreground tabular-nums">× {p.quantite}</span>
+                            {p.reference.trim() && (
+                              <button type="button" className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-lg border-2 border-primary bg-card px-3 text-sm font-bold" aria-label={`Copier la référence ${p.reference}`} onClick={() => void copierReference(p.reference)}>
+                                <ClipboardCopy className="size-4 shrink-0" aria-hidden />
+                                Copier réf.
+                              </button>
+                            )}
+                          </div>
                         </li>
                       ))}
                     </ul>

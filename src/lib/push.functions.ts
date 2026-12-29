@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { refusConcession } from "./acces-concession.server";
 import { endpointPushAccepte } from "./push-regles";
 import { clePubliquePush, enregistrerAbonnement, retirerAbonnement, testerAbonnement } from "./push.server";
 
@@ -12,7 +13,10 @@ const cle = z.string().min(8).max(400).regex(/^[A-Za-z0-9_\-+/=]+$/);
 /** Clé publique d'abonnement (une clé publique n'est pas un secret). */
 export const configPush = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async (): Promise<{ cle: string | null }> => ({ cle: clePubliquePush() }));
+  .handler(async ({ context }): Promise<{ cle: string | null; erreur?: string }> => {
+    const refus = await refusConcession(context.supabase);
+    return refus ? { cle: null, erreur: refus } : { cle: clePubliquePush() };
+  });
 
 /** Inscrit cet appareil pour le compte connecté ; la concession est lue sur son profil, jamais reçue du navigateur. */
 export const inscrirePush = createServerFn({ method: "POST" })
@@ -20,6 +24,8 @@ export const inscrirePush = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ endpoint, p256dh: cle, auth: cle, userAgent: z.string().max(400).nullable() }).parse(d))
   .handler(async ({ data, context }): Promise<ResultatPush> => {
     try {
+      const refus = await refusConcession(context.supabase);
+      if (refus) return { ok: false, erreur: refus };
       const profil = await context.supabase.from("profiles").select("concession_id").eq("id", context.userId).maybeSingle();
       if (profil.error || !profil.data?.concession_id) return { ok: false, erreur: "Votre compte n'a pas pu être vérifié. Réessayez." };
       const fait = await enregistrerAbonnement(context.userId, profil.data.concession_id, data);
@@ -47,6 +53,8 @@ export const testerPush = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ endpoint }).parse(d))
   .handler(async ({ data, context }): Promise<ResultatPush> => {
     try {
+      const refus = await refusConcession(context.supabase);
+      if (refus) return { ok: false, erreur: refus };
       const issue = await testerAbonnement(context.userId, data.endpoint, 5000);
       if (issue === "ok") return { ok: true };
       const erreur = {

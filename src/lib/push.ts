@@ -120,7 +120,12 @@ export function useAppareilPush(userId: string, actif = true): AppareilPush {
       if (!pushSupporte()) return echec(iphoneHorsEcranAccueil() ? AIDE_IPHONE : "Ce navigateur ne propose pas les notifications push.");
       if (Notification.permission !== "granted") return echec("Les notifications ne sont pas autorisées sur cet appareil.");
       try {
-        const cle = cleLocale() ?? (await config()).cle;
+        let cle = cleLocale();
+        if (!cle) {
+          const reglage = await config();
+          if (reglage.erreur) return echec(reglage.erreur);
+          cle = reglage.cle;
+        }
         if (!cle) return echec("Les clés de notification ne sont pas encore configurées sur le serveur.");
         const json = (await abonner(cle, forcer)).toJSON();
         const p256dh = json.keys?.["p256dh"];

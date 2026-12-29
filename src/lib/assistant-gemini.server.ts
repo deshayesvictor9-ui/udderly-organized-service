@@ -53,7 +53,7 @@ export async function vectoriser(textes: string[], tache: "RETRIEVAL_DOCUMENT" |
   }
 }
 
-/** Réponse de Gemini 3.5 Flash, température 0.2, avec la recherche Google quand la clé y a droit. */
+/** Réponse de Gemini 3.5 Flash, température 0.2. La recherche Google n'est demandée que si `GEMINI_WEB_SEARCH` vaut « true ». */
 export async function genererReponse(cle: string, consigne: string, tours: readonly Tour[]): Promise<ReponseIa> {
   const signal = AbortSignal.timeout(DELAI_REPONSE_MS);
   const debut = Date.now();
@@ -65,10 +65,10 @@ export async function genererReponse(cle: string, consigne: string, tours: reado
   });
   const url = `${API}/${MODELE_ASSISTANT}:generateContent`;
   try {
-    let avecWeb = true;
+    let avecWeb = process.env["GEMINI_WEB_SEARCH"] === "true";
     let brut = await appeler(url, cle, corps(avecWeb), signal);
     // Recherche web refusée (quota de la clé, outil non pris en charge) : même question sans elle.
-    if (brut.status === 429 || brut.status === 400) {
+    if (avecWeb && (brut.status === 429 || brut.status === 400)) {
       console.warn("assistant : recherche web refusée", brut.status);
       await brut.body?.cancel();
       avecWeb = false;

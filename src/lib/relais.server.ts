@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { BaseAgendaAbsente, lireAgenda, type ContenuAgenda } from "./agenda.server";
-import { memeTelephone, finTransfert, jourFinTransfert, type DureeTransfert, destinataireAppels, jetonValide, jourDeGarde, nettoyerTelephone, nomRelais, reponseDuJour, telephoneValide, TELEPHONE_MAX, transfertActif, type ReponseRelais, type Transfert } from "./relais-regles";
+import { memeTelephone, finTransfert, jourFinTransfert, type DureeTransfert, destinataireAppels, jetonValide, jourDeGarde, nettoyerTelephone, nomRelais, reponseDuJour, telephoneValide, TELEPHONE_MAX, transfertActif, webhookValide, type ReponseRelais, type Transfert } from "./relais-regles";
 
 // La table et la colonne sont créées par le propriétaire et ne figurent pas dans les types générés.
 const base = supabaseAdmin as unknown as SupabaseClient;
@@ -198,7 +198,12 @@ export async function declencherRelais(concessionId: string): Promise<"ok" | "no
   try {
     const { webhook } = await lireRelais(concessionId);
     if (!webhook) return "non-configure";
-    const reponse = await fetch(webhook, { method: "GET", signal: AbortSignal.timeout(4000) });
+    // Revérifiée au moment de l'appel, et aucune redirection suivie : pas d'appel vers une autre destination.
+    if (!webhookValide(webhook)) {
+      console.error("relais (appel du téléphone): adresse refusée");
+      return "echec";
+    }
+    const reponse = await fetch(webhook, { method: "GET", redirect: "manual", signal: AbortSignal.timeout(4000) });
     if (!reponse.ok) console.error("relais (appel du téléphone):", reponse.status);
     return reponse.ok ? "ok" : "echec";
   } catch (e) {

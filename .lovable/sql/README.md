@@ -1,5 +1,9 @@
 # Scripts SQL Lait's Track
 
+## Durcissement final (29 décembre 2026)
+
+Exécuter `durcissement-final.sql` en entier dans l'éditeur SQL Supabase, **en dernier** (après `corrections-critiques-v3.sql`). Transactionnel et réexécutable ; aucune donnée n'est modifiée ni supprimée. Si `corrections-critiques-v3.sql` est relancé un jour, relancer ensuite ce fichier. Il resserre les règles d'accès de huit tables, retire aux navigateurs des droits inutiles, garde le nom de la ferme sur la feuille d'astreinte des interventions « Autre équipement », ajoute un index et autorise les photos PNG et WebP.
+
 ## Modification d'une intervention tout ou rien (29 décembre 2026)
 
 Exécuter `rpc-modifier-intervention.sql` en entier dans l'éditeur SQL Supabase, après `corrections-critiques-v3.sql`. Transactionnel et réexécutable ; aucune donnée n'est modifiée. Il ajoute deux colonnes à `interventions` et la fonction `modifier_intervention`, réservée au serveur. Tant qu'il n'est pas lancé, la modification fonctionne comme avant, en plusieurs étapes.

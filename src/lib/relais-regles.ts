@@ -92,11 +92,11 @@ export function jetonValide(recu: string | null | undefined, attendu: string | n
   return ecart === 0;
 }
 
-/** Seule une adresse sécurisée de MacroDroid est acceptée : le serveur n'appelle jamais une autre destination. */
+/** Seule une adresse https de trigger.macrodroid.com est acceptée : le serveur n'appelle jamais une autre destination. */
 export function webhookValide(url: string): boolean {
   try {
     const u = new URL(url.trim());
-    return u.protocol === "https:" && (u.hostname === "macrodroid.com" || u.hostname.endsWith(".macrodroid.com")) && u.pathname.length > 1 && url.trim().length <= 500;
+    return u.protocol === "https:" && u.hostname === "trigger.macrodroid.com" && !u.port && !u.username && !u.password && u.pathname.length > 1 && url.trim().length <= 500;
   } catch {
     return false;
   }
