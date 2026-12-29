@@ -1,5 +1,6 @@
 -- Corrections critiques Lait's Track. Exécuter en entier avant publication.
 BEGIN;
+ALTER TABLE public.interventions ADD COLUMN IF NOT EXISTS revision_brouillon integer NOT NULL DEFAULT 0;
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS actif boolean NOT NULL DEFAULT true;
 ALTER TABLE public.on_call_relay ADD COLUMN IF NOT EXISTS releve_heure text NOT NULL DEFAULT '08:00' CHECK (releve_heure ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');
 CREATE INDEX IF NOT EXISTS chat_messages_room_date_idx ON public.chat_messages(room_id,created_at DESC);
@@ -16,7 +17,7 @@ BEGIN
  IF TG_TABLE_NAME='profiles' THEN cible=OLD.id; ELSE cible=coalesce(OLD.user_id,NEW.user_id); END IF;
  IF EXISTS(SELECT 1 FROM public.super_admins WHERE user_id=cible) THEN
    IF TG_TABLE_NAME='profiles' AND TG_OP='UPDATE' THEN
-     IF (NEW.id,NEW.full_name,NEW.concession_id,NEW.actif,NEW.telephone,NEW.voir_valeur_pieces) IS DISTINCT FROM (OLD.id,OLD.full_name,OLD.concession_id,OLD.actif,OLD.telephone,OLD.voir_valeur_pieces) THEN RAISE EXCEPTION 'Compte Super-Admin protégé'; END IF;
+     IF (NEW.id,NEW.concession_id,NEW.actif) IS DISTINCT FROM (OLD.id,OLD.concession_id,OLD.actif) THEN RAISE EXCEPTION 'Compte Super-Admin protégé'; END IF;
    ELSE RAISE EXCEPTION 'Compte Super-Admin protégé'; END IF;
  END IF;
  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
@@ -27,17 +28,44 @@ CREATE TRIGGER proteger_compte_super_admin BEFORE UPDATE OR DELETE ON public.pro
 DROP TRIGGER IF EXISTS proteger_role_super_admin ON public.user_roles;
 CREATE TRIGGER proteger_role_super_admin BEFORE INSERT OR UPDATE OR DELETE ON public.user_roles FOR EACH ROW EXECUTE FUNCTION public.proteger_compte_super_admin();
 
-CREATE OR REPLACE FUNCTION public.desactiver_membre(p_id uuid,p_actor uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
-DECLARE v_concession uuid; v_super boolean;
+-- Même rapprochement que l'agenda : noms sans accents/parenthèses, mots triés.
+CREATE OR REPLACE FUNCTION public.cle_nom_astreinte(nom text) RETURNS text LANGUAGE sql IMMUTABLE SET search_path=public AS $$
+ SELECT coalesce(string_agg(mot,' ' ORDER BY mot),'') FROM regexp_split_to_table(translate(lower(regexp_replace(coalesce(nom,''),'\([^)]*\)',' ','g')),'àâäéèêëîïôöùûüç','aaaeeeeiioouuuc'),'[^a-z0-9]+') mot WHERE mot<>''
+$$;
+-- Remplacement et désactivation atomiques : aucun appel ne peut contourner ce contrôle.
+CREATE OR REPLACE FUNCTION public.desactiver_membre_remplace(p_id uuid,p_actor uuid,p_remplacant uuid DEFAULT NULL) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+DECLARE v_concession uuid; v_cible uuid; v_super boolean; v_nom text; v_tel text; v_programme boolean; v_jour date; v_heure text; v_nom_cible text;
 BEGIN
  SELECT EXISTS(SELECT 1 FROM public.super_admins WHERE user_id=p_actor) INTO v_super;
  SELECT concession_id INTO v_concession FROM public.profiles WHERE id=p_actor AND actif;
+ IF v_super THEN SELECT coalesce(inspected_concession_id,v_concession) INTO v_concession FROM public.super_admins WHERE user_id=p_actor; END IF;
  IF v_concession IS NULL OR p_actor=p_id OR EXISTS(SELECT 1 FROM public.super_admins WHERE user_id=p_id) THEN RAISE EXCEPTION 'Compte protégé ou accès refusé'; END IF;
  IF NOT v_super AND NOT public.has_role(p_actor,'admin') THEN RAISE EXCEPTION 'Administrateur requis'; END IF;
- UPDATE public.profiles SET actif=false WHERE id=p_id AND (v_super OR concession_id=v_concession);
- IF NOT FOUND THEN RAISE EXCEPTION 'Membre introuvable'; END IF;
+ SELECT concession_id,full_name INTO v_cible,v_nom_cible FROM public.profiles WHERE id=p_id FOR UPDATE;
+ IF v_cible IS DISTINCT FROM v_concession THEN RAISE EXCEPTION 'Membre introuvable'; END IF;
+ -- Sérialise avec les écritures du planning : un ajout concurrent ne peut pas échapper au contrôle.
+ LOCK TABLE public.on_call_rotation,public.on_call_overrides,public.on_call_relay IN SHARE ROW EXCLUSIVE MODE;
+ SELECT coalesce((SELECT releve_heure FROM public.on_call_relay WHERE concession_id=v_concession),'08:00') INTO v_heure;
+ v_jour := (now() AT TIME ZONE 'Europe/Paris')::date;
+ IF to_char(now() AT TIME ZONE 'Europe/Paris','HH24:MI') < v_heure THEN v_jour:=v_jour-1; END IF;
+ SELECT EXISTS(SELECT 1 FROM public.on_call_rotation WHERE concession_id=v_concession AND ((tech1_id=p_id OR (tech1_id IS NULL AND public.cle_nom_astreinte(tech1_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')) OR (tech2_id=p_id OR (tech2_id IS NULL AND public.cle_nom_astreinte(tech2_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>''))))
+ OR EXISTS(SELECT 1 FROM public.on_call_overrides WHERE concession_id=v_concession AND week_start+6>=v_jour AND ((tech1_id=p_id OR (tech1_id IS NULL AND public.cle_nom_astreinte(tech1_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')) OR (tech2_id=p_id OR (tech2_id IS NULL AND public.cle_nom_astreinte(tech2_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>''))))
+ OR EXISTS(SELECT 1 FROM public.on_call_relay WHERE concession_id=v_concession AND transfert_user_id=p_id AND transfert_jour>=v_jour) INTO v_programme;
+ IF v_programme THEN
+   SELECT full_name,regexp_replace(coalesce(telephone,''),'[[:space:].()-]','','g') INTO v_nom,v_tel FROM public.profiles
+    WHERE id=p_remplacant AND id<>p_id AND concession_id=v_concession AND actif AND (public.has_role(id,'tech') OR public.has_role(id,'admin')) FOR UPDATE;
+   IF v_nom IS NULL OR v_tel !~ '^\+?[0-9]{6,15}$' THEN RAISE EXCEPTION 'REMPLACANT_REQUIS'; END IF;
+   UPDATE public.on_call_rotation SET tech1_id=CASE WHEN (tech1_id=p_id OR (tech1_id IS NULL AND public.cle_nom_astreinte(tech1_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')) THEN p_remplacant ELSE tech1_id END,tech1_label=CASE WHEN (tech1_id=p_id OR (tech1_id IS NULL AND public.cle_nom_astreinte(tech1_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')) THEN v_nom ELSE tech1_label END,tech2_id=CASE WHEN (tech2_id=p_id OR (tech2_id IS NULL AND public.cle_nom_astreinte(tech2_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')) THEN p_remplacant ELSE tech2_id END,tech2_label=CASE WHEN (tech2_id=p_id OR (tech2_id IS NULL AND public.cle_nom_astreinte(tech2_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')) THEN v_nom ELSE tech2_label END,updated_at=now() WHERE concession_id=v_concession AND ((tech1_id=p_id OR (tech1_id IS NULL AND public.cle_nom_astreinte(tech1_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')) OR (tech2_id=p_id OR (tech2_id IS NULL AND public.cle_nom_astreinte(tech2_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')));
+   UPDATE public.on_call_overrides SET tech1_id=CASE WHEN (tech1_id=p_id OR (tech1_id IS NULL AND public.cle_nom_astreinte(tech1_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')) THEN p_remplacant ELSE tech1_id END,tech1_label=CASE WHEN (tech1_id=p_id OR (tech1_id IS NULL AND public.cle_nom_astreinte(tech1_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')) THEN v_nom ELSE tech1_label END,tech2_id=CASE WHEN (tech2_id=p_id OR (tech2_id IS NULL AND public.cle_nom_astreinte(tech2_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')) THEN p_remplacant ELSE tech2_id END,tech2_label=CASE WHEN (tech2_id=p_id OR (tech2_id IS NULL AND public.cle_nom_astreinte(tech2_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')) THEN v_nom ELSE tech2_label END,updated_at=now() WHERE concession_id=v_concession AND week_start+6>=v_jour AND ((tech1_id=p_id OR (tech1_id IS NULL AND public.cle_nom_astreinte(tech1_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')) OR (tech2_id=p_id OR (tech2_id IS NULL AND public.cle_nom_astreinte(tech2_label)=public.cle_nom_astreinte(v_nom_cible) AND public.cle_nom_astreinte(v_nom_cible)<>'')));
+   UPDATE public.on_call_relay SET transfert_user_id=p_remplacant,transfert_nom=v_nom,updated_at=now() WHERE concession_id=v_concession AND transfert_user_id=p_id AND transfert_jour>=v_jour;
+ END IF;
+ UPDATE public.on_call_relay SET relais_dernier_numero=NULL,relais_dernier_nom=NULL,relais_derniere_confirmation=NULL,updated_at=now() WHERE concession_id=v_concession;
+ UPDATE public.profiles SET actif=false WHERE id=p_id AND concession_id=v_concession;
  DELETE FROM public.push_subscriptions WHERE user_id=p_id;
 END $$;
+REVOKE ALL ON FUNCTION public.desactiver_membre_remplace(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.desactiver_membre_remplace(uuid,uuid,uuid) TO service_role;
+CREATE OR REPLACE FUNCTION public.desactiver_membre(p_id uuid,p_actor uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ BEGIN PERFORM public.desactiver_membre_remplace(p_id,p_actor,NULL); END $$;
 REVOKE ALL ON FUNCTION public.desactiver_membre(uuid,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.desactiver_membre(uuid,uuid) TO service_role;
 
@@ -48,7 +76,7 @@ GRANT EXECUTE ON FUNCTION public.compte_actif() TO authenticated,service_role;
 DO $$ DECLARE t record; BEGIN
  FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='public' LOOP
    EXECUTE format('DROP POLICY IF EXISTS "Compte actif requis" ON public.%I',t.tablename);
-   EXECUTE format('CREATE POLICY "Compte actif requis" ON public.%I AS RESTRICTIVE FOR ALL TO authenticated USING (public.compte_actif()) WITH CHECK (public.compte_actif())',t.tablename);
+   EXECUTE format('CREATE POLICY "Compte actif requis" ON public.%I AS RESTRICTIVE FOR ALL TO authenticated USING ((select public.compte_actif())) WITH CHECK ((select public.compte_actif()))',t.tablename);
  END LOOP;
 END $$;
 
@@ -70,6 +98,35 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$
 $$;
 REVOKE ALL ON FUNCTION public.infos_catalogue(integer,integer) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.infos_catalogue(integer,integer) TO authenticated,service_role;
+CREATE OR REPLACE FUNCTION public.proteger_revision_brouillon() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$
+BEGIN
+ IF NEW.revision_brouillon IS DISTINCT FROM OLD.revision_brouillon AND current_user NOT IN ('postgres','service_role','supabase_admin') THEN RAISE EXCEPTION 'Révision réservée au serveur'; END IF;
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS proteger_revision_brouillon ON public.interventions;
+CREATE TRIGGER proteger_revision_brouillon BEFORE UPDATE ON public.interventions FOR EACH ROW EXECUTE FUNCTION public.proteger_revision_brouillon();
+-- La révision est invalidée AVANT les écritures d'une correction volontaire.
+CREATE OR REPLACE FUNCTION public.invalider_brouillon_intervention(p_id uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+BEGIN
+ UPDATE public.interventions SET revision_brouillon=revision_brouillon+1 WHERE id=p_id AND concession_id=public.current_concession_id() AND (tech_id=auth.uid() OR public.has_role(auth.uid(),'admin'));
+ IF NOT FOUND THEN RAISE EXCEPTION 'Correction non autorisée'; END IF;
+END $$;
+REVOKE ALL ON FUNCTION public.invalider_brouillon_intervention(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.invalider_brouillon_intervention(uuid) TO authenticated,service_role;
+-- Détails de création : le verrou de la ligne du rapport sérialise cette suite avec une correction.
+CREATE OR REPLACE FUNCTION public.appliquer_details_pieces_creation(p_id uuid,p_lots jsonb) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+DECLARE v public.interventions%rowtype; lot jsonb;
+BEGIN
+ SELECT * INTO v FROM public.interventions WHERE id=p_id AND concession_id=public.current_concession_id() FOR UPDATE;
+ IF v.id IS NULL OR (v.tech_id IS DISTINCT FROM auth.uid() AND NOT public.has_role(auth.uid(),'admin')) THEN RAISE EXCEPTION 'Accès refusé'; END IF;
+ IF v.revision_brouillon>0 THEN RAISE EXCEPTION 'RAPPORT_MODIFIE : rechargez le rapport avant correction'; END IF;
+ FOR lot IN SELECT value FROM jsonb_array_elements(p_lots) LOOP
+  IF nullif(lot->'valeurs'->>'equipement_id','') IS NOT NULL AND NOT coalesce(((lot->'valeurs'->>'equipement_id')::uuid=ANY(coalesce(v.equipement_ids,'{}')) OR (lot->'valeurs'->>'equipement_id')::uuid=v.equipement_id),false) THEN RAISE EXCEPTION 'Robot non concerné'; END IF;
+  UPDATE public.intervention_parts SET under_warranty=(lot->'valeurs'->>'under_warranty')::boolean,equipement_id=nullif(lot->'valeurs'->>'equipement_id','')::uuid,is_warranty_auto=(lot->'valeurs'->>'is_warranty_auto')::boolean,warranty_previous_date=nullif(lot->'valeurs'->>'warranty_previous_date','')::date WHERE intervention_id=p_id AND concession_id=v.concession_id AND id IN (SELECT value::uuid FROM jsonb_array_elements_text(lot->'ids'));
+ END LOOP;
+END $$;
+REVOKE ALL ON FUNCTION public.appliquer_details_pieces_creation(uuid,jsonb) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.appliquer_details_pieces_creation(uuid,jsonb) TO authenticated,service_role;
 CREATE OR REPLACE FUNCTION public.creer_intervention_astreinte(p_request_id uuid, p_equipement_id uuid, p_date date, p_type text, p_tech_name text, p_duration_minutes integer, p_problem_description text, p_work_done text, p_maintenance_remarks text, p_parts jsonb, p_visit_number integer, p_photo_urls text[], p_followup text, p_is_on_call boolean, p_start_time text, p_end_time text, p_on_call_entries jsonb, p_on_call_reason text)
  RETURNS uuid
  LANGUAGE plpgsql SECURITY DEFINER
@@ -102,20 +159,23 @@ begin
     if v_c.tech_id is distinct from auth.uid() then raise exception 'Seul l’auteur peut renvoyer ce rapport'; end if;
     if v_c.ferme_id is not null and p_equipement_id is not null and not exists(select 1 from public.equipements where id=p_equipement_id and ferme_id=v_c.ferme_id and concession_id=v_concession) then raise exception 'Robot d’une autre ferme'; end if;
     v_id := v_c.id;
-    v_modifie := (v_c.date,v_c.type,v_c.duration_minutes,v_c.is_on_call,coalesce(v_c.start_time,''),coalesce(v_c.end_time,''),coalesce(nullif(v_c.problem_description,''),v_c.work_done,''))
+    v_modifie := (v_c.date,v_c.type,CASE WHEN v_c.type='preventif' AND v_c.duration_minutes IS NULL THEN p_duration_minutes ELSE coalesce(v_c.duration_minutes,0) END,v_c.is_on_call,coalesce(v_c.start_time,''),coalesce(v_c.end_time,''),coalesce(nullif(v_c.problem_description,''),v_c.work_done,''))
       IS DISTINCT FROM (p_date,p_type,p_duration_minutes,v_astreinte,coalesce(p_start_time,''),coalesce(p_end_time,''),coalesce(nullif(p_problem_description,''),p_work_done,''))
       OR coalesce((SELECT jsonb_agg(jsonb_build_array(part_ref,part_name,quantity,to_reorder) ORDER BY part_ref,part_name,quantity,to_reorder) FROM public.intervention_parts WHERE intervention_id=v_id AND concession_id=v_concession),'[]'::jsonb)
          IS DISTINCT FROM coalesce((SELECT jsonb_agg(jsonb_build_array(btrim(x.part_ref),coalesce(btrim(x.part_name),''),greatest(coalesce(x.quantity,1),1),coalesce(x.to_reorder,false)) ORDER BY btrim(x.part_ref),coalesce(btrim(x.part_name),''),greatest(coalesce(x.quantity,1),1),coalesce(x.to_reorder,false)) FROM jsonb_to_recordset(coalesce(p_parts,'[]'::jsonb)) AS x(part_ref text,part_name text,quantity integer,to_reorder boolean)),'[]'::jsonb);
-    update public.interventions set equipement_id=p_equipement_id, equipement_ids=case when p_equipement_id is null then '{}'::uuid[] else array[p_equipement_id] end,
-      date=p_date,type=p_type,tech_name=p_tech_name,duration_minutes=p_duration_minutes,
-      problem_description=case when p_type='depannage' then coalesce(p_problem_description,'') else '' end,
-      work_done=coalesce(p_work_done,''),maintenance_remarks=case when p_type='preventif' then coalesce(p_maintenance_remarks,'') else '' end,
-      preventive_visit_number=case when p_type='preventif' then p_visit_number end,
-      photo_urls=v_photos,is_on_call=v_astreinte,start_time=nullif(btrim(coalesce(p_start_time,'')),''),end_time=nullif(btrim(coalesce(p_end_time,'')),''),
-      modified_after_erp=modified_after_erp OR (processed_erp AND v_modifie), processed_erp=processed_erp AND NOT v_modifie
-    where id=v_id and concession_id=v_concession;
-    delete from public.intervention_parts where intervention_id=v_id and concession_id=v_concession;
-    delete from public.on_call_entries where intervention_id=v_id and concession_id=v_concession;
+    -- La révision et le contenu protègent tout renvoi, y compris les anciens brouillons. Un renvoi est strictement idempotent,
+    -- jamais une édition. Le formulaire de modification est le seul chemin pour corriger un rapport.
+    -- Les deux rangements historiques du compte-rendu préventif restent compatibles.
+    IF v_c.revision_brouillon>0 OR v_modifie
+      OR v_c.equipement_id IS DISTINCT FROM p_equipement_id
+      OR v_c.tech_name IS DISTINCT FROM p_tech_name
+      OR coalesce(v_c.maintenance_remarks,'') IS DISTINCT FROM (CASE WHEN p_type='preventif' THEN coalesce(p_maintenance_remarks,'') ELSE '' END)
+      OR v_c.preventive_visit_number IS DISTINCT FROM (CASE WHEN p_type='preventif' THEN p_visit_number ELSE NULL END)
+      OR coalesce(v_c.photo_urls,'{}') IS DISTINCT FROM v_photos
+      OR (p_type='depannage' AND coalesce(v_c.work_done,'') IS DISTINCT FROM coalesce(p_work_done,''))
+    THEN RAISE EXCEPTION USING ERRCODE='P0001', MESSAGE='RAPPORT_MODIFIE : ce rapport existe avec des modifications. Rechargez-le avant toute correction ; votre brouillon est conservé.'; END IF;
+    -- Ne remplace ni pièces, ni garanties, ni feuille d'astreinte déjà confirmée.
+    RETURN v_id;
   else
   insert into public.interventions
     (request_id, equipement_id, tech_id, tech_name, date, type, duration_minutes, problem_description, work_done, maintenance_remarks, preventive_visit_number, photo_urls, is_on_call, start_time, end_time)

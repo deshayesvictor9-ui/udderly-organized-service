@@ -16,7 +16,8 @@ import { enregistrerSuiviFerme as enregistrerSuiviServeur } from "./preventifs.f
 import { toast } from "sonner";
 import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
-import { cleEnvoiPreventif, demandeEnvoiPreventif, oublierEnvoisPreventif } from "./envois-preventif";
+import { bornerAttente } from "./reseau-borne";
+import { cleEnvoiPreventif, demandeEnvoiPreventif, visiteEnvoiPreventif, oublierEnvoisPreventif } from "./envois-preventif";
 import { argumentsCreation, NoteModifiee, fusionnerRecherche, classerPieces, motsRecherche, RECHERCHE_PIECES_MIN, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, estSupprime, pieceEnDoublon, SUFFIXE_SUPPRIME, suiviNouveauPreventif, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
@@ -174,7 +175,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       const pieces = i.pieces
         .filter((p) => p.reference.trim() && (p.sousGarantie || p.equipementId))
         .map((p) => ({ reference: p.reference, quantite: p.quantite, sousGarantie: p.sousGarantie === true, equipementId: p.equipementId ?? null, garantieAuto: p.garantieAuto === true, posePrecedente: p.posePrecedente ?? null }));
-      const resultat = await enregistrerServeur({ data: { creation: argumentsCreation(i), suite, pieces, emprunts: i.emprunts ?? [] } });
+      const resultat = await bornerAttente(enregistrerServeur({ headers: { "x-laits-rapport": "1" }, data: { creation: argumentsCreation(i), suite, pieces, emprunts: i.emprunts ?? [] } }), 15_000);
       if (!resultat.ok) throw new Error(resultat.erreur);
       // Info interne à l'équipe : son échec ne remet jamais en cause le rapport, mais il est signalé.
       if (!resultat.emprunts) toast.warning(EMPRUNT_NON_NOTE, { duration: 12000 });
@@ -354,9 +355,9 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [qc, CLES, profil.data?.role, marquerSecretaire],
   );
   const modifierHorairesIntervention = useCallback(async (i: Intervention, astreinte: boolean, debut: string, fin: string, motif: string) => {
-    const corrige = await corriger({ data: { id: i.id, astreinte, debut, fin, motif } });
+    const corrige = await bornerAttente(corriger({ headers: { "x-laits-rapport": "1" }, data: { id: i.id, astreinte, debut, fin, motif } }), 15_000);
     if (corrige?.aResaisir) toast.info("Ce rapport était déjà saisi dans Codial : il repasse « À saisir » et le secrétariat est prévenu.", { duration: 10000 });
-    await Promise.all([qc.invalidateQueries({ queryKey: CLES.interventions }), qc.invalidateQueries({ queryKey: CLES.astreintes })]);
+    void Promise.all([qc.invalidateQueries({ queryKey: CLES.interventions }), qc.invalidateQueries({ queryKey: CLES.astreintes })]);
   }, [qc, CLES, corriger]);
   const ajouterDoc = useCallback(
     async (d: SaisieDoc, pdf: Blob) => {
@@ -543,7 +544,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       if (resultat.ok) {
         qc.setQueryData<Ferme[]>(CLES.fermes, (prev) => prev?.map((f) => (f.id === fermeId ? { ...f, ...suivi } : f)));
       }
-      await Promise.all([qc.invalidateQueries({ queryKey: CLES.fermes }), qc.invalidateQueries({ queryKey: CLES.equipements })]);
+      void Promise.all([qc.invalidateQueries({ queryKey: CLES.fermes }), qc.invalidateQueries({ queryKey: CLES.equipements })]);
       if (!resultat.ok) throw new Error(resultat.erreur);
     },
     [qc, CLES, suiviServeur],
@@ -568,7 +569,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       if (v.creerRapport && v.kit === null && qc.getQueryData(CLES.interventions) === undefined) {
         await qc.ensureQueryData({ queryKey: CLES.interventions, queryFn: () => donnees.chargerInterventions(toutDemande.current ? null : debutRecent) });
       }
-      await ecrireSuivi(v.fermeId, suiviApresEntretien(v.date, v.kit));
+      await bornerAttente(ecrireSuivi(v.fermeId, suiviApresEntretien(v.date, v.kit)), 15_000);
       if (!v.creerRapport) return;
       // Un rapport par robot coché dans « Marquer fait » : c'est par robot que le secrétariat saisit dans Codial.
       const toutesLesStations = (qc.getQueryData<Equipement[]>(CLES.equipements) ?? []).filter((e) => e.fermeId === v.fermeId && e.categorie === "Station de traite" && !estSupprime(e));
@@ -579,7 +580,6 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       const toutes = fusionnerInterventions(recentes, archives);
       // Travaux, pièces hors kit et durée saisis dans « Marquer fait » : portés par le rapport du robot choisi (le premier à défaut).
       const cible = stations.find((e) => e.id === v.details?.equipementId) ?? stations[0];
-      let garantieManquee = false;
       // Un identifiant d'envoi par robot, le même d'une tentative à l'autre : après un échec partiel, rejouer
       // « Marquer fait » retrouve les rapports déjà créés au lieu d'en ajouter.
       const envois = stations.map((e) => cleEnvoiPreventif(userId, v.fermeId, v.date, v.kit, e.id));
@@ -601,7 +601,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
               travaux: "",
               remarques: "",
               pieces: pieces.map((p) => ({ ...p, equipementId: e.id })),
-              numeroVisite: v.kit ?? prochaineVisite(toutes.filter((i) => concerneRobot(i, e.id))),
+              numeroVisite: v.kit ?? visiteEnvoiPreventif(cleEnvoiPreventif(userId, v.fermeId, v.date, v.kit, e.id), () => prochaineVisite(toutes.filter((i) => concerneRobot(i, e.id)))),
               photos: [],
               aPrevoir: "",
               astreinte: false,
@@ -613,17 +613,15 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             // Compte-rendu rangé à sa place, ferme et durée enregistrées ; en cas d'échec le rapport reste lisible tel quel.
             { fermeId: v.fermeId, autreLibelle: "", dureeMinutes: plus?.dureeMinutes ?? null, equipementIds: [], autre: false },
           );
-          if (!resultat.pieces.ok) garantieManquee = true;
+          if (!resultat.complete) throw new Error("Finalisation du rapport non confirmée");
+          if (!resultat.pieces.ok) throw new Error(resultat.pieces.erreur);
         }
         oublierEnvoisPreventif(envois);
-        // Bien visible et durable : sans cette mention, des pièces à renvoyer au constructeur pourraient être jetées.
-        if (garantieManquee)
-          toast.error("Rapport créé, mais la mention « Garantie (à conserver) » n'a pas pu être enregistrée sur les pièces. Conservez-les et prévenez le secrétariat.", { duration: 15000 });
-      } catch {
-        throw new Error("Le préventif est validé, mais le rapport d'intervention n'a pas pu être créé pour tous les robots. Saisissez-le depuis la fiche du robot.");
+      } catch (erreur) {
+        if (erreur instanceof Error && /RAPPORT_MODIFIE/.test(erreur.message)) throw erreur;
+        throw new Error("Le préventif est validé, mais le rapport d'intervention n'a pas pu être créé pour tous les robots. Réessayez ici : le même identifiant sera réutilisé, sans doublon.");
       } finally {
-        await qc.cancelQueries({ queryKey: CLES.interventions });
-        await qc.invalidateQueries({ queryKey: CLES.interventions });
+        void qc.cancelQueries({ queryKey: CLES.interventions }).then(() => qc.invalidateQueries({ queryKey: CLES.interventions }));
       }
     },
     [qc, CLES, userId, enInspection, ecrireSuivi, profil.data?.nomComplet, debutRecent, creerEtCompleter],
@@ -650,8 +648,9 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       if (!resultat.pieces.ok) throw new Error(resultat.pieces.erreur);
       // Le rappel « à prévoir » est épinglé par la base sur le premier robot : il est recopié sur les autres robots cochés.
       if (i.aPrevoir.trim()) {
-        const copies = await Promise.allSettled(robots.slice(1).map((robot) => donnees.ajouterRappel(robot, i.aPrevoir.trim())));
-        if (copies.some((c) => c.status === "rejected")) toast.warning("Intervention enregistrée, mais le rappel « À prévoir » n'a pas pu être épinglé sur tous les robots.");
+        void Promise.allSettled(robots.slice(1).map((robot) => donnees.ajouterRappel(robot, i.aPrevoir.trim()))).then(copies => {
+          if (copies.some(c => c.status === "rejected")) toast.warning("Intervention enregistrée, mais le rappel « À prévoir » n'a pas pu être épinglé sur tous les robots.");
+        });
       }
       // Préventif sur une station de traite : l'échéance et le kit de la ferme suivent, sauf si l'intervention est plus ancienne que son dernier entretien.
       if (i.type === "preventif") {
@@ -661,7 +660,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         const suivi = robot?.categorie === "Station de traite" && ferme ? suiviNouveauPreventif(ferme, i.date, i.numeroVisite) : null;
         if (ferme && suivi) {
           // L'intervention est enregistrée : un échec ici ne doit pas la faire croire perdue.
-          await ecrireSuivi(ferme.id, suivi).catch(() =>
+          void ecrireSuivi(ferme.id, suivi).catch(() =>
             toast.warning("Intervention enregistrée, mais l'échéance préventive de la ferme n'a pas pu être mise à jour. Corrigez-la dans « Préventifs »."),
           );
         }
@@ -672,17 +671,16 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       }
       if (i.astreinte) void qc.invalidateQueries({ queryKey: CLES.astreintes });
       // Un premier chargement démarré avant la création ne doit pas livrer une liste sans le nouveau rapport.
-      await qc.cancelQueries({ queryKey: CLES.interventions });
-      await qc.invalidateQueries({ queryKey: CLES.interventions });
+      void qc.cancelQueries({ queryKey: CLES.interventions }).then(() => qc.invalidateQueries({ queryKey: CLES.interventions }));
       return id;
     },
     [qc, CLES, enInspection, ecrireSuivi, creerEtCompleter, rafraichirAgenda],
   );
   const modifierIntervention = useCallback(
     async (m: SaisieModification) => {
-      const resultat = await modifierInter({ data: m });
+      const resultat = await bornerAttente(modifierInter({ headers: { "x-laits-rapport": "1" }, data: m }), 15_000);
       // L'échéance préventive d'une ferme peut avoir été recalculée.
-      await Promise.all([CLES.interventions, CLES.astreintes, CLES.fermes, CLES.equipements].map((queryKey) => qc.invalidateQueries({ queryKey })));
+      void Promise.all([CLES.interventions, CLES.astreintes, CLES.fermes, CLES.equipements].map((queryKey) => qc.invalidateQueries({ queryKey })));
       if (!resultat.ok) throw new Error(resultat.erreur);
       if (resultat.echeanceNonRecalculee) toast.warning(ECHEANCE_NON_RECALCULEE, { duration: 12000 });
       if (resultat.aResaisir) toast.info("Ce rapport était déjà saisi dans Codial : il repasse « À saisir » et le secrétariat est prévenu.", { duration: 10000 });

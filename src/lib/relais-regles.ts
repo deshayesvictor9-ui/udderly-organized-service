@@ -48,7 +48,7 @@ export function gardeDuJour(date: string, creneaux: readonly Creneau[], surcharg
 export type Transfert = { userId: string | null; nom: string; jour: string };
 
 export function transfertActif(transfert: Transfert | null | undefined, date: string): Transfert | null {
-  return transfert && transfert.jour === date && transfert.nom.trim() ? transfert : null;
+  return transfert && transfert.jour >= date && transfert.nom.trim() ? transfert : null;
 }
 
 /** Qui reçoit les appels ce jour-là : le transfert manuel du jour prime toujours sur le planning (roulement et remplacements). */
@@ -116,4 +116,18 @@ export function libelleConfirmation(confirmation: string | null, maintenant: Dat
   const deux = (n: number) => String(n).padStart(2, "0");
   const heure = `${deux(d.getHours())}:${deux(d.getMinutes())}`;
   return d.toDateString() === maintenant.toDateString() ? `confirmé à ${heure}` : `confirmé le ${deux(d.getDate())}/${deux(d.getMonth() + 1)} à ${heure}`;
+}
+
+export type DureeTransfert = "prochaine" | "demain";
+/** Jour de garde qui expire à la relève demandée (dates civiles de Paris, même au changement d'heure). */
+export function jourFinTransfert(maintenant: Date, releve: string, duree: DureeTransfert): string {
+  return duree === "demain" ? jourParis(maintenant) : jourDeGarde(maintenant, releve);
+}
+export function finTransfert(jour: string, releve: string): string { return `${ajouterJours(jour, 1)} ${releve}`; }
+/** Présence dans le cycle, un remplacement futur ou le transfert en cours. */
+export function technicienProgramme(id: string, date: string, creneaux: readonly Creneau[], surcharges: readonly Surcharge[], transfert: Transfert | null): boolean {
+  return creneaux.some(c => c.techs.some(t => t.id === id)) || surcharges.some(s => ajouterJours(s.semaine, 6) >= date && s.techs.some(t => t.id === id)) || transfertActif(transfert, date)?.userId === id;
+}
+export function remplaçantValide(cible: string, remplaçant: { id: string; actif: boolean; telephone: string } | null): boolean {
+  return !!remplaçant && cible !== remplaçant.id && remplaçant.actif && !!nettoyerTelephone(remplaçant.telephone) && telephoneValide(nettoyerTelephone(remplaçant.telephone));
 }

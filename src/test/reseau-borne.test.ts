@@ -8,6 +8,16 @@ describe('délais réseau', () => {
     const p = f('https://exemple.test'); const assertion = expect(p).rejects.toThrow(/Délai/);
     await vi.advanceTimersByTimeAsync(10000); await assertion; expect(signal?.aborted).toBe(true);
   });
+  it('maintient la borne après les en-têtes quand le corps ne termine pas', async () => {
+    vi.useFakeTimers();
+    const f=bornerFetch((async () => new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('début'));}}))) as typeof fetch);
+    const attente=f('https://exemple.test'); const assertion=expect(attente).rejects.toThrow(/Délai/);
+    await vi.advanceTimersByTimeAsync(10000); await assertion;
+  });
+  it('préserve un corps entièrement reçu et les en-têtes', async () => {
+    const r=await bornerFetch((async () => new Response('ok',{status:201,headers:{'x-test':'oui'}})) as typeof fetch)('https://exemple.test');
+    expect(r.status).toBe(201); expect(r.headers.get('x-test')).toBe('oui'); expect(await r.text()).toBe('ok');
+  });
   it('une session sans réponse ne bloque pas indéfiniment', async () => {
     vi.useFakeTimers(); const p=bornerAttente(new Promise(()=>{})); const assertion=expect(p).rejects.toThrow(/Délai/);
     await vi.advanceTimersByTimeAsync(10000); await assertion;

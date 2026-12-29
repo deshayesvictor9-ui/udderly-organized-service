@@ -119,3 +119,13 @@
 - [ ] MacroDroid : remplacer les deux adresses par celles de la concession dans le réglage du relais ; confirmez l’heure de relève (08:00 provisoire).
 - [ ] Supabase Auth : autoriser /reinitialiser-mot-de-passe sur le site publié et l’aperçu dans Authentication → URL Configuration → Redirect URLs ; envoi et réception d’un vrai e-mail non vérifiés.
 - [ ] Vérifier les parcours connectés réels des interventions, relais et désactivations après application SQL ; essais actuels unitaires et base jetable, pas avec le compte du propriétaire.
+
+## Correctifs prioritaires du 29/12/2026
+- [x] Corriger le script SQL de sécurité et archiver les scripts IA/indexation/messagerie sans les appliquer en production.
+- [x] Proposer les deux fins de transfert, afficher leur échéance exacte.
+- [x] Protéger le retrait d'un technicien programmé avec remplacement et notification du relais.
+- [x] Réactiver les membres désactivés sans recréer leur compte.
+- [x] Borner les envois jusqu'au corps complet et relire l'historique sans bloquer.
+- [x] Réessayer « Marquer fait » avec le même identifiant ; tests et relecture.
+
+- [ ] (attend l’exécution par le propriétaire dans Supabase) Appliquer le script SQL prioritaire corrigé avant publication, puis vérifier le renvoi sur le téléphone MacroDroid réel.

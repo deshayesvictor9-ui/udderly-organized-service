@@ -7,8 +7,8 @@ import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { chargerEquipe } from "@/lib/donnees";
-import { ajouterMembre, changerRoleMembre, chargerDroitsValeurEquipe, chargerTelephonesEquipe, definirTelephoneMembre, definirValeurPiecesMembre, retirerMembre, reinitialiserMotDePasseMembre } from "@/lib/equipe.functions";
-import { nettoyerTelephone, telephoneValide } from "@/lib/relais-regles";
+import { ajouterMembre, changerRoleMembre, chargerDroitsValeurEquipe, chargerTelephonesEquipe, definirTelephoneMembre, definirValeurPiecesMembre, retirerMembre, reactiverMembre, reinitialiserMotDePasseMembre } from "@/lib/equipe.functions";
+import { remplaçantValide, nettoyerTelephone, telephoneValide } from "@/lib/relais-regles";
 import { useStore } from "@/lib/store";
 import { LIBELLE_ROLE, type Membre, type Role } from "@/lib/traite";
 
@@ -62,6 +62,9 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
   const ajouter = useServerFn(ajouterMembre);
   const changerRole = useServerFn(changerRoleMembre);
   const retirer = useServerFn(retirerMembre);
+  const reactiver = useServerFn(reactiverMembre);
+  const reactivation = useMutation({ mutationFn: (id: string) => reactiver({ data: { id } }), onSuccess: r => r.ok ? toast.success("Membre réactivé : il peut se connecter avec son compte existant.") : toast.error(r.erreur), onError: e => toast.error(messageEchec(e)), onSettled: () => void qc.invalidateQueries({ queryKey: ["equipe", profil.id] }) });
+  const [remplacantId, setRemplacantId] = useState("");
   const reinitialiser = useServerFn(reinitialiserMotDePasseMembre);
   const reset = useMutation({ mutationFn: (id: string) => reinitialiser({ data: { id } }), onSuccess: (r) => r.ok ? toast.success("E-mail de réinitialisation envoyé.") : toast.error(r.erreur), onError: () => toast.error("E-mail non envoyé. Réessayez.") });
   const lireTelephones = useServerFn(chargerTelephonesEquipe);
@@ -145,7 +148,7 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
   });
 
   const retrait = useMutation({
-    mutationFn: (m: Membre) => retirer({ data: { id: m.id } }),
+    mutationFn: (m: Membre) => retirer({ data: { id: m.id, remplacantId: remplacantId || null } }),
     onSuccess: (resultat, m) => {
       if (!resultat.ok) return void toast.error(resultat.erreur);
       toast.success(`${m.nomComplet || "Le membre"} a été désactivé`);
@@ -246,11 +249,12 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
                       </option>
                     ))}
                   </select>
-                  <button type="button" className={carre + " text-destructive"} aria-label={`Retirer ${m.nomComplet || "ce membre"} de l'équipe`} onClick={() => setARetirer(m)}>
+                  <button type="button" className={carre + " text-destructive"} aria-label={`Retirer ${m.nomComplet || "ce membre"} de l'équipe`} onClick={() => { setRemplacantId(""); setARetirer(m); }}>
                     <Trash2 className="size-6" aria-hidden />
                   </button>
                 </div>
               )}
+              {admin && !moi && m.actif === false && <button type="button" className="tap tap-outline" disabled={reactivation.isPending} onClick={() => reactivation.mutate(m.id)}>Réactiver</button>}
               {gerable && <button type="button" className="tap tap-outline" disabled={reset.isPending} onClick={() => reset.mutate(m.id)}>Réinitialiser le mot de passe</button>}
               {admin && m.actif !== false && m.role === "tech" && droitsValeur && (
                 <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 border-border bg-background px-3 py-2">
@@ -348,6 +352,12 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
               Son compte sera désactivé et il ne pourra plus accéder à l’application. Ses messages, interventions, feuilles d’astreinte et stock camion sont conservés intégralement.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <label className="flex flex-col gap-2 font-semibold">Remplaçant pour les gardes (obligatoire si programmé)
+            <select className="field" value={remplacantId} disabled={retrait.isPending} onChange={e => setRemplacantId(e.target.value)}>
+              <option value="">Aucun remplaçant</option>
+              {equipe.data?.filter(m => m.id !== aRetirer?.id && m.actif !== false && (m.role === "tech" || m.role === "admin") && remplaçantValide(aRetirer?.id ?? "", { id: m.id, actif: true, telephone: numeros?.[m.id] ?? "" })).map(m => <option key={m.id} value={m.id}>{m.nomComplet}</option>)}
+            </select>
+          </label>
           <AlertDialogFooter>
             <AlertDialogCancel className="tap tap-outline" disabled={retrait.isPending}>
               Annuler

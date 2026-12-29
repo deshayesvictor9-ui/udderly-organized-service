@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { BandeauGarantie } from "@/components/garantie";
 import { SelecteurPieces } from "@/components/pieces-intervention";
@@ -42,10 +42,14 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
   // Robots concernés par le rapport : tous cochés à l'ouverture, l'utilisateur garde ceux qu'il veut.
   const [robotsSel, setRobotsSel] = useState<string[]>([]);
   const [enCours, setEnCours] = useState(false);
+  const [echecEnvoi, setEchecEnvoi] = useState("");
+  const tentative = useRef<Parameters<typeof validerPreventifFerme>[0] | null>(null);
   const id = ferme?.id;
 
   useEffect(() => {
     if (!ferme) return;
+    tentative.current = null;
+    setEchecEnvoi("");
     setDate(aujourdhui());
     setKit(undefined);
     setRapport(false);
@@ -62,24 +66,27 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
 
   async function valider(e: FormEvent) {
     e.preventDefault();
-    if (!ferme || !date) return;
+    if (!ferme || !date || enCours) return;
     setEnCours(true);
     try {
       const minutes = Math.round(Number(duree));
-      await validerPreventifFerme({
+      const saisie = tentative.current ?? {
         fermeId: ferme.id,
         date,
         kit,
         creerRapport: rapport,
         ...(rapport ? { equipementIds: selection.map((e) => e.id) } : {}),
         ...(rapport && robot ? { details: { equipementId: robot.id, travaux, pieces, dureeMinutes: minutes > 0 ? minutes : null } } : {}),
-      });
+      };
+      tentative.current = saisie;
+      await validerPreventifFerme(saisie);
+      tentative.current = null;
       toast.success(`${ferme.nom} : préventif validé`, { description: `Prochain entretien le ${formatDateCourte(ajouterMois(date, INTERVALLE_PREVENTIF_MOIS))}` });
       onOpenChange(false);
     } catch (err) {
       toast.error(messageEchec(err));
-      // Seul le rapport a échoué : la ferme est déjà validée, la fenêtre se ferme.
-      if (messageEchec(err).startsWith("Le préventif est validé")) onOpenChange(false);
+      // Garder la saisie exacte et la fenêtre : un nouvel appui rejoue la même demande.
+      setEchecEnvoi(messageEchec(err));
     } finally {
       setEnCours(false);
     }
@@ -101,6 +108,7 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
           <DialogDescription className="text-base">{ferme?.nom}</DialogDescription>
         </DialogHeader>
         <form onSubmit={valider} className="flex flex-col gap-4">
+          <fieldset disabled={enCours || !!echecEnvoi} className="flex min-w-0 flex-col gap-4">
           <label className={ETIQUETTE}>
             Date de l'entretien réalisé
             <input type="date" className="field font-normal" value={date} max={aujourdhui()} onChange={(e) => setDate(e.target.value)} required />
@@ -178,8 +186,10 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
               {selection.length > 1 && <p className="text-sm leading-snug text-muted-foreground">Un rapport est créé pour les {selection.length} robots cochés ; les travaux, pièces et durée ci-dessus vont sur le robot choisi.</p>}
             </section>
           )}
+          </fieldset>
+          {echecEnvoi && <p role="alert">{echecEnvoi}</p>}
           <button type="submit" className="tap tap-action w-full" disabled={enCours || (rapport && stations.length > 0 && selection.length === 0)}>
-            {enCours ? "Enregistrement…" : "Valider"}
+            {enCours ? "Enregistrement…" : echecEnvoi ? "Réessayer" : "Valider"}
           </button>
         </form>
       </DialogContent>

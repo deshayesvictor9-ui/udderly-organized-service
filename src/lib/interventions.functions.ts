@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { synchroniserEmprunts } from "./a-redonner.server";
-import { completerIntervention, nommerFermeAstreinte, poserDetailsPieces, remettreASaisir, type ResultatGarantie } from "./interventions.server";
+import { completerIntervention, invaliderBrouillon, nommerFermeAstreinte, poserDetailsPieces, remettreASaisir, type ResultatGarantie } from "./interventions.server";
 import { recalculerPreventifFerme } from "./preventifs.server";
 import { envoiDejaTraite, suivreIntervention } from "./stock-camion.server";
 import { retirerPhotos } from "./suppressions.server";
@@ -100,6 +100,7 @@ export const modifierIntervention = createServerFn({ method: "POST" })
     // La durée est gardée telle qu'envoyée, préventif compris : une correction ne l'efface jamais.
     const duree = data.dureeMinutes;
 
+    await invaliderBrouillon(context.supabase, data.id);
     // 1. Pièces : les nouvelles lignes sont posées avant de retirer les anciennes, pour ne jamais en perdre.
     const existantes = await supabaseAdmin.from("intervention_parts").select("id, part_ref, part_name, quantity, to_reorder, under_warranty, equipement_id, is_warranty_auto, warranty_previous_date").eq("intervention_id", data.id).eq("concession_id", concessionId);
     if (existantes.error) return { ok: false, erreur: ECHEC };
@@ -302,7 +303,10 @@ export const enregistrerIntervention = createServerFn({ method: "POST" })
     const id = cree.data;
     // La suite se joue de serveur à base : un second essai couvre un incident passager.
     let complete = false;
-    for (let essai = 0; essai < 2 && !complete; essai++) complete = (await completerIntervention(context.supabase, context.userId, { id, ...data.suite }).catch(() => ({ ok: false }))).ok;
+    for (let essai = 0; essai < 2 && !complete; essai++) {
+      try { complete = (await completerIntervention(context.supabase, context.userId, { id, ...data.suite })).ok; }
+      catch (e) { if (e instanceof Error && /RAPPORT_MODIFIE/.test(e.message)) return { ok: false, erreur: e.message }; }
+    }
     let pieces: ResultatGarantie = { ok: true };
     if (data.pieces.length > 0) {
       const echec: ResultatGarantie = { ok: false, erreur: "Le robot et la mention « Garantie » n'ont pas pu être enregistrés sur les pièces." };

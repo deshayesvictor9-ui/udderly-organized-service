@@ -6,9 +6,10 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { chargerRelais, forcerBasculeRelais, reglerRelais, transfererAppelsAstreinte, type EtatRelais, type ResultatRelais } from "@/lib/relais.functions";
-import { libelleConfirmation, nomRelais, telephoneLisible, voyantRelais, webhookValide } from "@/lib/relais-regles";
+import { type DureeTransfert, libelleConfirmation, nomRelais, telephoneLisible, voyantRelais, webhookValide } from "@/lib/relais-regles";
 import { useStore } from "@/lib/store";
 
+const finLisible = (fin: string) => { const [date, heure] = fin.split(" "); return `${date?.split("-").reverse().join("/")} à ${heure} (heure de Paris)`; };
 const ECHEC = "Action impossible. Vérifiez le réseau et réessayez.";
 const VOYANT = { attente: "bg-muted-foreground/40", vert: "bg-success", orange: "bg-warning" } as const;
 
@@ -56,7 +57,7 @@ export function CarteTransfert() {
         ? `Alerte : dernier renvoi confirmé vers ${etat.nom || "numéro inconnu"} ${telephoneLisible(etat.numero)} (${libelleConfirmation(etat.confirmation)})`
         : "Relais réglé — en attente de confirmation";
 
-  async function choisir(userId: string | null, nom: string) {
+  async function choisir(userId: string | null, nom: string, duree: DureeTransfert) {
     if (envoi) return;
     setEnvoi(true);
     // L'écran change tout de suite ; la relecture qui suit rétablit toujours ce que contient la base.
@@ -66,7 +67,7 @@ export function CarteTransfert() {
       qc.setQueryData<EtatRelais>(cle, (e) => (e?.etat === "ok" && e.appels ? { ...e, appels: { ...e.appels, manuel: true, personne: { id: userId, nom, court: nomRelais(nom), telephone: "" } } } : e));
     setChoix(false);
     try {
-      const r = await transferer({ data: { userId } });
+      const r = await transferer({ data: { userId, duree } });
       if (!r.ok) {
         qc.setQueryData(cle, avant);
         toast.error(r.erreur, { id: "transfert" });
@@ -104,17 +105,19 @@ export function CarteTransfert() {
           <span className="block text-base">
             {appels.personne ? (appels.personne.telephone ? telephoneLisible(appels.personne.telephone) : "Numéro non renseigné") : "Personne n'est désigné pour aujourd'hui."}
           </span>
-          <span className="mt-0.5 block text-sm text-muted-foreground">{appels.manuel ? `Choisi à la main pour aujourd'hui${appels.prevu ? ` · planning : ${appels.prevu}` : ""}` : "D'après le planning d'astreinte"}</span>
+          <span className="mt-0.5 block text-sm text-muted-foreground">{appels.manuel ? `Transfert manuel${appels.prevu ? ` · planning : ${appels.prevu}` : ""}` : "D'après le planning d'astreinte"}</span>
         </span>
         {modifiable && <span className="tap-sm tap-primary">{envoi ? "Envoi…" : "Changer"}</span>}
       </button>
+      {appels.manuel && appels.fin && <p className="font-semibold">Fin du transfert : {finLisible(appels.fin)}</p>}
       {etat.ecriture && !etat.transfertPossible && <p className="text-sm text-muted-foreground">Le changement en un clic n'est pas encore activé dans la base.</p>}
-      {choix && <DialogueTransfert etat={etat} envoi={envoi} fermer={() => setChoix(false)} choisir={(id, nom) => void choisir(id, nom)} />}
+      {choix && <DialogueTransfert etat={etat} envoi={envoi} fermer={() => setChoix(false)} choisir={(id, nom, duree) => void choisir(id, nom, duree)} />}
     </section>
   );
 }
 
-function DialogueTransfert({ etat, envoi, fermer, choisir }: { etat: RelaisOk; envoi: boolean; fermer: () => void; choisir: (userId: string | null, nom: string) => void }) {
+function DialogueTransfert({ etat, envoi, fermer, choisir }: { etat: RelaisOk; envoi: boolean; fermer: () => void; choisir: (userId: string | null, nom: string, duree: DureeTransfert) => void }) {
+  const [duree, setDuree] = useState<DureeTransfert>("prochaine");
   const appels = etat.appels;
   if (!appels) return null;
   const actuel = appels.personne?.id ?? null;
@@ -126,17 +129,21 @@ function DialogueTransfert({ etat, envoi, fermer, choisir }: { etat: RelaisOk; e
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">Qui prend les appels ?</DialogTitle>
-          <DialogDescription>Un seul appui suffit. Le choix vaut pour aujourd'hui ; demain, le planning reprend tout seul.</DialogDescription>
+          <DialogDescription>Choisissez la fin du transfert, puis le technicien qui reçoit les appels.</DialogDescription>
         </DialogHeader>
+        <fieldset className="flex flex-col gap-2" disabled={envoi}>
+          <legend className="font-semibold">Fin du transfert</legend>
+          {(["prochaine", "demain"] as const).map(d => <label key={d} className="flex min-h-14 items-center gap-3"><input type="radio" name="fin-transfert" checked={duree === d} onChange={() => setDuree(d)} /><span>{d === "prochaine" ? "Jusqu'à la prochaine relève" : "Jusqu'à la relève de demain"}{appels.fins && <span className="block text-sm">{finLisible(appels.fins[d])}</span>}</span></label>)}
+        </fieldset>
         <div className="flex flex-col gap-2">
           {moi && (
-            <button type="button" className={LIGNE + "tap-primary"} disabled={envoi || actuel === moi.id} onClick={() => choisir(moi.id, moi.nom)}>
+            <button type="button" className={LIGNE + "tap-primary"} disabled={envoi} onClick={() => choisir(moi.id, moi.nom, duree)}>
               <PhoneCall className="size-6 shrink-0" aria-hidden />
               <span className="min-w-0 truncate">{actuel === moi.id ? "Vous avez déjà les appels" : "Prendre les appels moi-même"}</span>
             </button>
           )}
           {autres.map((m) => (
-            <button key={m.id} type="button" className={LIGNE + "tap-outline"} disabled={envoi || actuel === m.id} onClick={() => choisir(m.id, m.nom)}>
+            <button key={m.id} type="button" className={LIGNE + "tap-outline"} disabled={envoi} onClick={() => choisir(m.id, m.nom, duree)}>
               {actuel === m.id ? <Check className="size-6 shrink-0" aria-hidden /> : <UserRound className="size-6 shrink-0" aria-hidden />}
               <span className="min-w-0 truncate">{m.nom}</span>
               {actuel === m.id && <span className="ml-auto shrink-0 text-sm font-normal">a les appels</span>}
@@ -144,7 +151,7 @@ function DialogueTransfert({ etat, envoi, fermer, choisir }: { etat: RelaisOk; e
           ))}
           {appels.membres.length === 0 && <p className="text-muted-foreground">Aucun technicien dans l'équipe.</p>}
           {appels.manuel && (
-            <button type="button" className={LIGNE + "tap-outline"} disabled={envoi} onClick={() => choisir(null, "")}>
+            <button type="button" className={LIGNE + "tap-outline"} disabled={envoi} onClick={() => choisir(null, "", duree)}>
               <RotateCcw className="size-6 shrink-0" aria-hidden />
               <span className="min-w-0 truncate">Revenir au planning auto{appels.prevu ? ` (${appels.prevu})` : ""}</span>
             </button>

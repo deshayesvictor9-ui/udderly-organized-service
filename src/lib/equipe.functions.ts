@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { creerCompteRattache, type Resultat } from "./equipe.server";
-import { nettoyerTelephone, telephoneValide } from "./relais-regles";
+import { jourDeGarde, remplaçantValide, technicienProgramme, nettoyerTelephone, telephoneValide } from "./relais-regles";
 
 const ROLES = z.enum(["tech", "secretaire", "admin"]);
 
@@ -73,16 +73,33 @@ export const changerRoleMembre = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Retire un autre membre de l'équipe : son compte est supprimé, ses interventions restent (nom du technicien conservé). */
+/** Désactive un membre sans effacer son historique et remplace ses gardes avant le blocage. */
 export const retirerMembre = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => cible.parse(d))
+  .inputValidator((d) => cible.extend({ remplacantId: z.string().uuid().nullable().default(null) }).parse(d))
   .handler(async ({ data, context }): Promise<Resultat> => {
     const refus = await verifierCible(context.supabase, context.userId, data.id, "retirer des membres");
     if (refus) return { ok: false, erreur: refus };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { desactiverCompte } = await import("./equipe-securite.server");
-    return desactiverCompte(supabaseAdmin, data.id, context.userId);
+    const appelant = await concessionAdmin(context.supabase, context.userId, "retirer des membres");
+    if ("erreur" in appelant) return { ok: false, erreur: appelant.erreur };
+    const { lireAgenda } = await import("./agenda.server");
+    const { lireRelais, releveDe } = await import("./relais.server");
+    const [agenda, relais, releve] = await Promise.all([lireAgenda({ concessionId: appelant.concessionId, userId: context.userId, ecriture: true, gestion: true }), lireRelais(appelant.concessionId), releveDe(appelant.concessionId)]);
+    if (technicienProgramme(data.id, jourDeGarde(new Date(), releve), agenda.creneaux, agenda.surcharges, relais.transfert)) {
+      const remplacant = data.remplacantId ? await supabaseAdmin.from("profiles").select("id,actif,telephone").eq("id", data.remplacantId).eq("concession_id", appelant.concessionId).maybeSingle() : null;
+      if (!remplaçantValide(data.id, remplacant?.data ? { ...remplacant.data, telephone: remplacant.data.telephone ?? "" } : null)) return { ok: false, erreur: "Ce technicien est de garde ou programmé. Désignez un remplaçant actif avec un téléphone valide." };
+    }
+    const r = await desactiverCompte(supabaseAdmin, data.id, context.userId, data.remplacantId);
+    // La transaction remplace les gardes et invalide l'ancienne confirmation avant le blocage Auth.
+    const { declencherRelais, signalerTransfert } = await import("./relais.server");
+    if (r.ok || r.erreur.startsWith("Accès aux données désactivé")) {
+      const relais = await declencherRelais(appelant.concessionId);
+      await signalerTransfert(appelant.concessionId);
+      if (relais === "echec") return { ok: false, erreur: "Membre désactivé et gardes remplacées, mais le relais n'a pas répondu. Utilisez « Forcer la bascule maintenant » et vérifiez le renvoi." };
+    }
+    return r;
   });
 
 export type TelephonesEquipe = { ok: true; /** Faux tant que la colonne des numéros n'existe pas dans la base. */ colonne: boolean; telephones: Record<string, string> } | { ok: false; erreur: string };
@@ -178,4 +195,17 @@ export const reinitialiserMotDePasseMembre = createServerFn({ method: "POST" })
     if (user.error || !user.data.user?.email) return { ok: false, erreur: "Adresse e-mail du membre indisponible." };
     const r = await context.supabase.auth.resetPasswordForEmail(user.data.user.email, { redirectTo: "https://udderly-organized-service.lovable.app/reinitialiser-mot-de-passe" });
     return r.error ? { ok: false, erreur: "E-mail de réinitialisation non envoyé. Réessayez." } : { ok: true };
+  });
+
+export const reactiverMembre = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => cible.parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const refus = await verifierCible(context.supabase, context.userId, data.id, "réactiver des membres");
+    if (refus) return { ok: false, erreur: refus };
+    const appelant = await concessionAdmin(context.supabase, context.userId, "réactiver des membres");
+    if ("erreur" in appelant) return { ok: false, erreur: appelant.erreur };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { reactiverCompte } = await import("./equipe.server");
+    return reactiverCompte(supabaseAdmin, data.id, appelant.concessionId);
   });

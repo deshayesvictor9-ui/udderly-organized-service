@@ -31,6 +31,7 @@ export async function completerIntervention(supabase: Client, userId: string, da
     .maybeSingle();
   if (lue.error || !lue.data || lue.data.tech_id !== userId) return { ok: false };
   const i = lue.data;
+  const revision = await revisionBrouillon(supabase, i.id);
   const maj: { problem_description?: string; work_done?: string; ferme_id?: string; other_equipment_label?: string; duration_minutes?: number; equipement_ids?: string[] } = {};
   if (i.type === "preventif" && i.problem_description === "" && i.work_done !== "") {
     maj.problem_description = i.work_done;
@@ -55,14 +56,20 @@ export async function completerIntervention(supabase: Client, userId: string, da
     const valides = new Set((lus?.data ?? []).filter((e) => e.ferme_id === fermeId).map((e) => e.id));
     if (autres.some((id) => !valides.has(id))) return { ok: false };
     const voulus = [i.equipement_id, ...autres];
-    if (JSON.stringify(i.equipement_ids ?? []) !== JSON.stringify(voulus)) maj.equipement_ids = voulus;
+    if (JSON.stringify(i.equipement_ids ?? []) !== JSON.stringify(voulus)) {
+      if ((i.equipement_ids ?? []).some(id => id !== i.equipement_id)) throw new Error("RAPPORT_MODIFIE : les robots de ce rapport ont changé. Rechargez le rapport ; votre brouillon est conservé.");
+      maj.equipement_ids = voulus;
+    }
     if (data.autre && !i.other_equipment_label) maj.other_equipment_label = data.autreLibelle || AUTRE_EQUIPEMENT;
   }
   if (i.type === "preventif" && i.duration_minutes === null && data.dureeMinutes) maj.duration_minutes = data.dureeMinutes;
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   if (Object.keys(maj).length > 0) {
-    const ecriture = await supabaseAdmin.from("interventions").update(maj).eq("id", i.id).eq("concession_id", i.concession_id);
+    let requete = (supabaseAdmin as unknown as SupabaseClient).from("interventions").update(maj).eq("id", i.id).eq("concession_id", i.concession_id);
+    if (revision !== null) requete = requete.eq("revision_brouillon", revision);
+    const ecriture = await requete.select("id");
+    if (!ecriture.error && ecriture.data?.length !== 1) throw new Error("RAPPORT_MODIFIE : rechargez ce rapport ; votre brouillon est conservé.");
     if (ecriture.error) {
       console.error("finaliserIntervention:", ecriture.error.message);
       return { ok: false };
@@ -113,6 +120,9 @@ export async function poserDetailsPieces(supabase: Client, userId: string, data:
     lots.set(cle, lot);
   }
   if (lots.size === 0) return { ok: true };
+  const atomique = await (supabase as unknown as SupabaseClient).rpc("appliquer_details_pieces_creation", { p_id: data.interventionId, p_lots: [...lots.values()] });
+  if (!atomique.error) return { ok: true };
+  if (atomique.error.code !== "PGRST202") return { ok: false, erreur: atomique.error.message.includes("RAPPORT_MODIFIE") ? "RAPPORT_MODIFIE : rechargez le rapport ; votre brouillon est conservé." : "Les détails des pièces n'ont pas pu être enregistrés." };
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   for (const lot of lots.values()) {
     const maj = await supabaseAdmin.from("intervention_parts").update(lot.valeurs).in("id", lot.ids).eq("intervention_id", data.interventionId);
@@ -132,4 +142,18 @@ export async function remettreASaisir(admin: SupabaseClient<Database>, id: strin
     const simple = await cible().update({ processed_erp: false }).eq("id", id).eq("concession_id", concessionId);
     if (simple.error) console.error("remettreASaisir:", simple.error.message);
   }
+}
+
+/** La correction invalide les créations encore en attente ; ancien schéma compatible avant application du script. */
+export async function invaliderBrouillon(supabase: Client, id: string): Promise<void> {
+  const r = await (supabase as unknown as SupabaseClient).rpc("invalider_brouillon_intervention", { p_id: id });
+  if (r.error && r.error.code !== "PGRST202") throw new Error("La protection du rapport n'a pas pu être enregistrée. Réessayez.");
+}
+async function revisionBrouillon(supabase: Client, id: string): Promise<number | null> {
+  const r = await (supabase as unknown as SupabaseClient).from("interventions").select("revision_brouillon").eq("id", id).single();
+  if (r.error?.code === "42703" || r.error?.code === "PGRST204") return null;
+  if (r.error) throw new Error("Lecture de la version du rapport impossible.");
+  const revision = Number(r.data?.revision_brouillon ?? 0);
+  if (revision > 0) throw new Error("RAPPORT_MODIFIE : rechargez ce rapport ; votre brouillon est conservé.");
+  return revision;
 }

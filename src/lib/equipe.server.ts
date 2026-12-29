@@ -55,3 +55,19 @@ export async function creerCompteRattache(supabaseAdmin: SupabaseClient<Database
   await supprimerConcessionVide(ancienne);
   return { ok: true };
 }
+
+/** Rétablit le même compte ; si Auth échoue, l'accès aux données reste bloqué. */
+export async function reactiverCompte(admin: SupabaseClient<Database>, id: string, concessionId: string): Promise<Resultat> {
+  const { compteProtege } = await import("./equipe-securite.server");
+  if (await compteProtege(admin, id)) return { ok: false, erreur: "Compte Super-Admin protégé." };
+  const avant = await admin.from("profiles").select("id, actif").eq("id", id).eq("concession_id", concessionId).maybeSingle();
+  if (avant.error || !avant.data) return { ok: false, erreur: "Membre introuvable dans votre concession." };
+  const auth = await admin.auth.admin.updateUserById(id, { ban_duration: "none" });
+  if (auth.error) return { ok: false, erreur: "Connexion non réactivée. Réessayez." };
+  const maj = await admin.from("profiles").update({ actif: true }).eq("id", id).eq("concession_id", concessionId).select("id");
+  if (maj.error || maj.data?.length !== 1) {
+    if (!avant.data.actif) await admin.auth.admin.updateUserById(id, { ban_duration: "876000h" });
+    return { ok: false, erreur: "Accès aux données non réactivé. Réessayez." };
+  }
+  return { ok: true };
+}

@@ -1,6 +1,7 @@
 import { createStart, createCsrfMiddleware, createMiddleware } from "@tanstack/react-start";
 
 import { installerDelaiSupabase } from "./lib/reseau-borne.server";
+import { fetchRapports } from "./lib/reseau-borne";
 import { renderErrorPage } from "./lib/error-page";
 import { attachSupabaseAuth } from "./lib/supabase-bearer";
 
@@ -36,4 +37,5 @@ const csrfMiddleware = createCsrfMiddleware({
 export const startInstance = createStart(() => ({
   requestMiddleware: [errorMiddleware, csrfMiddleware],
   functionMiddleware: [attachSupabaseAuth],
+  serverFns: { fetch: fetchRapports },
 }));

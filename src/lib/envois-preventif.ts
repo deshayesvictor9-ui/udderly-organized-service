@@ -42,6 +42,18 @@ export function demandeEnvoiPreventif(cle: string, creer: () => string): string 
 /** Tous les rapports sont créés : leurs identifiants ne servent plus. */
 export function oublierEnvoisPreventif(cles: readonly string[]): void {
   relire();
-  for (const cle of cles) memoire.delete(cle);
+  for (const cle of cles) { memoire.delete(cle); memoire.delete(`${cle}:visite`); }
   garder();
+}
+
+/** Un kit non précisé est déduit une seule fois, pas à nouveau après lecture du rapport créé. */
+export function visiteEnvoiPreventif(cle: string, calculer: () => number): number {
+  relire();
+  const key = `${cle}:visite`;
+  const connu = Number(memoire.get(key));
+  if (Number.isInteger(connu) && connu >= 1 && connu <= 12) return connu;
+  const visite = calculer();
+  memoire.set(key, String(visite));
+  garder();
+  return visite;
 }

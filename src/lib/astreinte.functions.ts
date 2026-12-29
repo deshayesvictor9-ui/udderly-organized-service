@@ -44,6 +44,8 @@ export const corrigerHoraires = createServerFn({ method: "POST" })
     if (intervention.error) throw new Error("Intervention introuvable.");
     const admin = await context.supabase.rpc("has_role",{ _user_id:context.userId, _role:"admin" });
     if (intervention.data.tech_id !== context.userId && (admin.error || admin.data !== true)) throw new Error("Modification non autorisée.");
+    const { invaliderBrouillon } = await import("./interventions.server");
+    await invaliderBrouillon(context.supabase, data.id);
     const entries = data.astreinte ? lignesFeuilleAstreinte(intervention.data.date, data.debut, data.fin, intervention.data.duration_minutes) : [];
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const resultat = await supabaseAdmin.rpc("corriger_horaires_intervention", {p_actor:context.userId,p_id:data.id,p_is_on_call:data.astreinte,p_start_time:data.debut,p_end_time:data.fin,p_reason:data.motif,p_entries:entries});

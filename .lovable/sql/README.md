@@ -1,0 +1,22 @@
+# Scripts SQL Lait's Track
+
+## Avant publication des correctifs prioritaires du 29 décembre 2026
+
+Exécuter `corrections-critiques-v3.sql` en entier dans l'éditeur SQL Supabase du projet. Le script est transactionnel et réexécutable. Il est testé sur une base PostgreSQL jetable, jamais appliqué automatiquement aux données de production.
+
+Il protège les coordonnées du Super-Admin sans autoriser sa suppression ou désactivation, optimise la vérification des comptes actifs, remplace les gardes avant désactivation et ajoute `interventions.revision_brouillon`. Cette révision est invalidée avant une correction volontaire : un ancien envoi ne peut plus remettre son texte, ses robots ou ses garanties à la place d'un rapport corrigé. Un renvoi d'enregistrement n'est pas une modification ; utiliser le formulaire de modification pour corriger un rapport déjà enregistré.
+
+Après exécution, vérifier les actions Équipe et le renvoi sur le téléphone MacroDroid réel. En cas d'absence de réponse du relais, utiliser « Forcer la bascule maintenant » et vérifier le numéro réellement renvoyé.
+
+## Archives — ne pas réexécuter pour cette mise à jour
+
+- `assistant-ia-depannage.sql` : tables et fonctions de l'assistant IA.
+- `indexation-pdf-file.sql` : file d'indexation durable.
+- `contact-prive-super-admin.sql` : messagerie privée de contact.
+- `messagerie-acces-serveur.sql` : droits serveur des tables de chat existantes.
+
+Les archives conservent les scripts fournis précédemment, sans modifier le schéma actuel.
+
+## Vérifications
+
+`bun run test --maxWorkers=2` comprend les tests du script SQL avec PostgreSQL jetable. Le test utilise le paquet PostgreSQL complet de Nix quand disponible ; il ne lit aucune configuration de connexion ni aucun secret de l'application.

@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { BaseAgendaAbsente, lireAgenda, type ContenuAgenda } from "./agenda.server";
-import { destinataireAppels, jetonValide, jourDeGarde, nettoyerTelephone, nomRelais, reponseDuJour, telephoneValide, TELEPHONE_MAX, transfertActif, type ReponseRelais, type Transfert } from "./relais-regles";
+import { finTransfert, jourFinTransfert, type DureeTransfert, destinataireAppels, jetonValide, jourDeGarde, nettoyerTelephone, nomRelais, reponseDuJour, telephoneValide, TELEPHONE_MAX, transfertActif, type ReponseRelais, type Transfert } from "./relais-regles";
 
 // La table et la colonne sont créées par le propriétaire et ne figurent pas dans les types générés.
 const base = supabaseAdmin as unknown as SupabaseClient;
@@ -86,9 +86,9 @@ export async function ecrireTelephone(concessionId: string, membreId: string, te
 }
 
 /** Transfert d'appel manuel pour aujourd'hui (`cible` null : retour au planning automatique). */
-export async function ecrireTransfert(concessionId: string, cible: { userId: string; nom: string } | null, par: string, maintenant: Date = new Date()): Promise<void> {
+export async function ecrireTransfert(concessionId: string, cible: { userId: string; nom: string } | null, par: string, maintenant: Date = new Date(), duree: DureeTransfert = "prochaine"): Promise<void> {
   const valeurs: LigneTransfert = cible
-    ? { transfert_user_id: cible.userId, transfert_nom: cible.nom, transfert_jour: jourDeGarde(maintenant, await releveDe(concessionId)), transfert_par: par, transfert_le: maintenant.toISOString() }
+    ? { transfert_user_id: cible.userId, transfert_nom: cible.nom, transfert_jour: jourFinTransfert(maintenant, await releveDe(concessionId), duree), transfert_par: par, transfert_le: maintenant.toISOString() }
     : { transfert_user_id: null, transfert_nom: null, transfert_jour: null, transfert_par: par, transfert_le: maintenant.toISOString() };
   await ecrire(concessionId, valeurs, "transfert d'appel");
 }
@@ -121,6 +121,8 @@ export async function astreinteDuJour(concessionId: string, maintenant: Date = n
 }
 
 export type AppelsDuJour = {
+  fin?: string | null;
+  fins?: { prochaine: string; demain: string };
   /** Personne qui reçoit les appels maintenant ; null : personne de désigné (« À définir »). */
   personne: { id: string | null; nom: string; court: string; telephone: string } | null;
   /** Vrai : choisi à la main aujourd'hui ; faux : d'après le planning. */
@@ -132,11 +134,14 @@ export type AppelsDuJour = {
 
 /** Pour la carte « Transfert d'appel » : qui a les appels, d'où vient ce choix, et les techniciens proposés. */
 export async function appelsDuJour(concessionId: string, relais: EtatRelaisBase, maintenant: Date = new Date()): Promise<AppelsDuJour> {
-  const date = jourDeGarde(maintenant, await releveDe(concessionId));
+  const releve = await releveDe(concessionId);
+  const date = jourDeGarde(maintenant, releve);
   const [agenda, numeros] = await Promise.all([planning(concessionId), telephonesDe(concessionId)]);
   const { personne, manuel } = destinataireAppels(date, agenda.creneaux, agenda.surcharges, relais.transfert);
   const prevu = destinataireAppels(date, agenda.creneaux, agenda.surcharges, null).personne;
   return {
+    fin: manuel && relais.transfert ? finTransfert(relais.transfert.jour, releve) : null,
+    fins: { prochaine: finTransfert(jourFinTransfert(maintenant, releve, "prochaine"), releve), demain: finTransfert(jourFinTransfert(maintenant, releve, "demain"), releve) },
     personne: personne ? { id: personne.id, nom: personne.nom, court: nomRelais(personne.nom), telephone: (personne.id && numeros.telephones[personne.id]) || "" } : null,
     manuel,
     prevu: prevu ? nomRelais(prevu.nom) : null,
@@ -148,15 +153,17 @@ export async function appelsDuJour(concessionId: string, relais: EtatRelaisBase,
  * Enregistre le transfert d'appel du jour vers un membre de la concession (null : retour au planning).
  * "inconnu" : la personne n'est pas un technicien de cette concession ; "inutile" : rien à annuler.
  */
-export async function transfererAppels(concessionId: string, userId: string | null, par: string): Promise<"ok" | "inconnu" | "inutile"> {
+export async function transfererAppels(concessionId: string, userId: string | null, par: string, duree: DureeTransfert = "prochaine"): Promise<"ok" | "inconnu" | "inutile"> {
   if (userId === null) {
     if (!transfertActif(await transfertDe(concessionId), jourDeGarde(new Date(), await releveDe(concessionId)))) return "inutile";
     await ecrireTransfert(concessionId, null, par);
     return "ok";
   }
   const membre = (await planning(concessionId)).membres.find((m) => m.id === userId && m.terrain);
-  if (!membre) return "inconnu";
-  await ecrireTransfert(concessionId, { userId: membre.id, nom: membre.nom }, par);
+  const numeros = await telephonesDe(concessionId);
+  const numero = nettoyerTelephone(numeros.telephones[userId] ?? "");
+  if (!membre || !numero || !telephoneValide(numero)) return "inconnu";
+  await ecrireTransfert(concessionId, { userId: membre.id, nom: membre.nom }, par, new Date(), duree);
   return "ok";
 }
 

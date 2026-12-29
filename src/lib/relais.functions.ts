@@ -91,15 +91,15 @@ export const forcerBasculeRelais = createServerFn({ method: "POST" })
  */
 export const transfererAppelsAstreinte = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ userId: z.string().uuid().nullable() }).parse(d))
+  .inputValidator((d) => z.object({ userId: z.string().uuid().nullable(), duree: z.enum(["prochaine", "demain"]).default("prochaine") }).parse(d))
   .handler(async ({ data, context }): Promise<ResultatRelais> => {
     try {
       const acces = await accesRelais(context);
       if (!acces) return { ok: false, erreur: "Transfert indisponible pour le moment. Réessayez." };
       if (!acces.ecriture) return { ok: false, erreur: "Mode Super-Admin : le transfert se fait depuis un compte de la concession." };
       if (!(await lireRelais(acces.concessionId)).transfertPossible) return { ok: false, erreur: "Le transfert d'appel manuel n'est pas encore activé dans la base." };
-      const fait = await transfererAppels(acces.concessionId, data.userId, context.userId);
-      if (fait === "inconnu") return { ok: false, erreur: "Cette personne ne fait pas partie des techniciens de votre concession." };
+      const fait = await transfererAppels(acces.concessionId, data.userId, context.userId, data.duree);
+      if (fait === "inconnu") return { ok: false, erreur: "Choisissez un technicien actif de votre concession avec un numéro de téléphone valide." };
       // L'enregistrement est fait : ni le téléphone relais ni le signal à l'équipe ne peuvent le faire échouer.
       await Promise.all([prevenirRelais(acces.concessionId), signalerTransfert(acces.concessionId)]);
       return { ok: true };
