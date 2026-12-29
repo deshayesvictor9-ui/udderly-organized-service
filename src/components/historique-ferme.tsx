@@ -2,8 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
+import { BadgeType, StatutMailConseil } from "@/components/badge-type";
 import { useHistoriqueDe } from "@/lib/store";
-import { compteRendu, formatDate, formatTemps, libelleIntervention, nomEquipementDe, trierParDateDesc, type Equipement, type Intervention } from "@/lib/traite";
+import { compteRendu, estConseil, formatDate, formatTemps, nomEquipementDe, trierParDateDesc, type Equipement, type Intervention } from "@/lib/traite";
 
 const PAS = 20;
 
@@ -57,11 +58,10 @@ export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: s
                 >
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
-                    <span className={"rounded-full px-3 py-0.5 text-sm font-bold " + (depannage ? "bg-action text-action-foreground" : "bg-primary text-primary-foreground")}>
-                      {libelleIntervention(i)}
-                    </span>
+                    <BadgeType intervention={i} />
                     <BadgeAstreinte intervention={i} />
-                    {depannage && <span className="font-semibold">{formatTemps(i)}</span>}
+                    {(depannage || (estConseil(i) && i.dureeMinutes)) && <span className="font-semibold">{formatTemps(i)}</span>}
+                    <StatutMailConseil intervention={i} />
                   </span>
                   <span className="mt-1 flex flex-wrap items-center gap-x-3 text-muted-foreground">
                     <span className="font-semibold text-foreground">{nomDe(i)}</span>
@@ -70,7 +70,12 @@ export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: s
                       {i.technicien}
                     </span>
                   </span>
-                  {cr.principal && <span className="mt-2 block whitespace-pre-line leading-snug">{cr.principal}</span>}
+                  {cr.principal && (
+                    <span className="mt-2 block whitespace-pre-line leading-snug">
+                      {estConseil(i) && <span className="font-bold">Conseils effectués : </span>}
+                      {cr.principal}
+                    </span>
+                  )}
                   {cr.complement && (
                     <span className="mt-1 block whitespace-pre-line leading-snug">
                       <span className="font-bold">Travaux effectués : </span>

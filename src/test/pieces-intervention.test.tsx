@@ -67,7 +67,7 @@ describe("Pièces d'une intervention", () => {
     render(<Essai robots={vms} />);
     ouvrir();
     expect(screen.getByText("Pièce < 1 an • Garantie")).toBeInTheDocument();
-    expect(screen.getByText("Déjà posée le 12/04/2026 sur VMS 1")).toBeInTheDocument();
+    expect(screen.getByText("Déjà posée sur ce robot (VMS 1) le 12/04/2026 — vérifier garantie pièce ou panne récurrente")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Garantie" })).toBeChecked();
 
     fireEvent.click(robotsPiece().getByRole("checkbox", { name: "VMS 2" }));
@@ -87,6 +87,17 @@ describe("Pièces d'une intervention", () => {
     // Le dernier robot ne se décoche pas.
     fireEvent.click(robotsPiece().getByRole("checkbox", { name: "VMS 2" }));
     expect(robotsPiece().getByRole("checkbox", { name: "VMS 2" })).toBeChecked();
+  });
+
+  it("alerte sans bloquer, même pièce repliée, si la référence a été posée sur ce robot depuis moins de 12 mois", () => {
+    render(<Essai robots={[vms[0]!]} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Déjà posée sur ce robot le 12/04/2026 — vérifier garantie pièce ou panne récurrente");
+    expect(screen.queryByRole("button", { name: "Valider la pièce" })).not.toBeInTheDocument();
+  });
+
+  it("n'alerte pas pour un autre robot", () => {
+    render(<Essai robots={[vms[1]!]} />);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("laisse décocher la garantie à la main", () => {

@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect, useLocation } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { AlerteRelaisSuperAdmin } from "@/components/alerte-relais";
 import { AppHeader } from "@/components/app-header";
 import { BandeauMiseAJour } from "@/components/bandeau-mise-a-jour";
 import { BarreBasse } from "@/components/barre-basse";
@@ -55,6 +56,7 @@ function Espace() {
           {/* Le bandeau Super-Admin et l'en-tête restent ensemble en haut de l'écran. */}
           <div className="sticky top-0 z-40">
             <BandeauSuperAdmin />
+            <AlerteRelaisSuperAdmin />
             <AppHeader />
             <BandeauMiseAJour />
           </div>

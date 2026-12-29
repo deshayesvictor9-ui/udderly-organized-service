@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, FileText, KeyRound, LockKeyhole, Mail, MapPin, Pencil, Phone, Plus, Settings2, Trash2, TriangleAlert, Wind } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useBarre, useOuvrirIntervention } from "@/components/barre-basse";
+import { EquipementsSupprimes } from "@/components/equipements-supprimes";
 import { EquipementDialog, FermeDialog } from "@/components/fiche-dialogs";
 import { BadgeCompresseur, BoutonSecteur } from "@/components/compresseurs";
 import { BilanAnnuel } from "@/components/bilan-annuel";
@@ -220,6 +221,7 @@ function FicheFerme() {
         ))}
       </ul>
       {eqs.length === 0 && <p className="panel mt-3 p-6 text-center text-lg">Aucun équipement. Ajoutez-en un depuis « Gérer », en haut de la fiche.</p>}
+      {droits.equipement && <EquipementsSupprimes fermeId={ferme.id} />}
 
       <HistoriqueFerme fermeId={ferme.id} equipements={tousEquipements.filter((e) => e.fermeId === ferme.id)} onOuvrir={setDetail} />
       <DetailIntervention interventionId={detail} parmi={historique.interventions} onFermer={() => setDetail(null)} />

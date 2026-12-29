@@ -62,7 +62,7 @@ export function EmpruntPiece({ no, preteur, onChange }: { no: number; preteur: P
                     className={"flex min-h-11 w-full items-center gap-2 rounded-lg border-2 px-2.5 text-left text-sm font-semibold focus-visible:outline-3 focus-visible:outline-ring " + (choisi ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-secondary")}
                   >
                     <span className="min-w-0 flex-1 truncate">{c.nom}</span>
-                    {c.role !== "tech" && <span className="shrink-0 text-xs font-normal opacity-80">{c.role === "admin" ? "Admin" : c.role === "secretaire" ? "Secrétariat" : ""}</span>}
+                    {c.role !== "tech" && <span className="shrink-0 text-xs font-normal opacity-80">{c.role === "admin" ? "Admin" : c.role === "secretaire" ? "Secrétariat" : c.role === "conseiller_performance" ? "Conseiller" : ""}</span>}
                     {choisi && <Check className="size-4 shrink-0" aria-hidden />}
                   </button>
                 </li>

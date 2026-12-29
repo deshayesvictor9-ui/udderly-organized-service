@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { refusConcession } from "./acces-concession.server";
 import { analyserAvecGemini } from "./dictee.server";
 import { champsDepuisDictee, type ChampsDictes } from "./traite";
 
@@ -26,7 +27,9 @@ export type ResultatDictee = { ok: true; champs: ChampsDictes } | { ok: false; e
 export const analyserAudioIntervention = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => dictee.parse(d))
-  .handler(async ({ data }): Promise<ResultatDictee> => {
+  .handler(async ({ data, context }): Promise<ResultatDictee> => {
+    const refus = await refusConcession(context.supabase);
+    if (refus) return { ok: false, erreur: refus };
     const reponse = await analyserAvecGemini(data.audio, data.mimeType, process.env["GEMINI_API_KEY"]);
     if (!reponse.ok) return reponse;
     const champs = champsDepuisDictee(reponse.donnees);

@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { BaseAgendaAbsente, lireAgenda, type ContenuAgenda } from "./agenda.server";
-import { finTransfert, jourFinTransfert, type DureeTransfert, destinataireAppels, jetonValide, jourDeGarde, nettoyerTelephone, nomRelais, reponseDuJour, telephoneValide, TELEPHONE_MAX, transfertActif, type ReponseRelais, type Transfert } from "./relais-regles";
+import { memeTelephone, finTransfert, jourFinTransfert, type DureeTransfert, destinataireAppels, jetonValide, jourDeGarde, nettoyerTelephone, nomRelais, reponseDuJour, telephoneValide, TELEPHONE_MAX, transfertActif, type ReponseRelais, type Transfert } from "./relais-regles";
 
 // La table et la colonne sont créées par le propriétaire et ne figurent pas dans les types générés.
 const base = supabaseAdmin as unknown as SupabaseClient;
@@ -240,14 +240,49 @@ async function concessionAutorisee(request: Request, url: URL): Promise<string |
 
 const REFUS = () => json({ ok: false, erreur: "Jeton invalide." }, 401);
 
+export type AppelRelais = { origine: "lecture" | "confirmation"; statut: number; telephone?: string | null; nom?: string | null };
+
+/**
+ * Journal des appels du téléphone relais (10 derniers affichés à l'administrateur, 30 jours gardés). Il ne fait jamais
+ * échouer l'appel du téléphone, et reste silencieux tant que sa table n'existe pas.
+ */
+export async function journaliser(concessionId: string, a: AppelRelais, attendu?: ReponseRelais): Promise<void> {
+  try {
+    const jour = attendu ?? (await astreinteDuJour(concessionId));
+    const confirmation = a.origine === "confirmation" && a.statut === 200;
+    const ecrit = await base.from("on_call_relay_journal").insert({
+      concession_id: concessionId,
+      origine: a.origine,
+      statut_http: a.statut,
+      telephone: a.telephone?.slice(0, TELEPHONE_MAX) || null,
+      nom: a.nom?.slice(0, 80) || null,
+      attendu_telephone: jour.telephone || null,
+      attendu_nom: jour.nom || null,
+      coherent: confirmation && jour.telephone ? memeTelephone(a.telephone, jour.telephone) : null,
+    });
+    if (ecrit.error) {
+      if (!absente(ecrit.error)) console.error("relais (journal):", ecrit.error.message);
+      return;
+    }
+    if (a.origine === "confirmation") await base.from("on_call_relay_journal").delete().eq("concession_id", concessionId).lt("recu_le", new Date(Date.now() - 30 * 86_400_000).toISOString());
+  } catch (e) {
+    console.error("relais (journal):", e instanceof Error ? e.message : e);
+  }
+}
+
 /** GET /api/astreinte-relais : numéro du technicien d'astreinte aujourd'hui. */
 export async function repondreRelais(request: Request): Promise<Response> {
   const url = new URL(request.url);
+  let concessionId: string | null = null;
   try {
-    const concessionId = await concessionAutorisee(request, url);
-    return concessionId ? json(await astreinteDuJour(concessionId)) : REFUS();
+    concessionId = await concessionAutorisee(request, url);
+    if (!concessionId) return REFUS();
+    const reponse = await astreinteDuJour(concessionId);
+    await journaliser(concessionId, { origine: "lecture", statut: 200 }, reponse);
+    return json(reponse);
   } catch (e) {
     console.error("relais (lecture du jour):", e instanceof Error ? e.message : e);
+    if (concessionId) await journaliser(concessionId, { origine: "lecture", statut: 503 }, { telephone: "", nom: "", date: "", a_definir: true });
     return json({ ok: false, erreur: "Planning d'astreinte indisponible." }, 503);
   }
 }
@@ -264,15 +299,21 @@ export async function confirmerRelais(request: Request): Promise<Response> {
   try {
     lu = confirmation.parse(await request.json());
   } catch {
+    await journaliser(concessionId, { origine: "confirmation", statut: 400 });
     return json({ ok: false, erreur: 'Corps attendu : { "telephone": "...", "nom": "..." }' }, 400);
   }
   const telephone = nettoyerTelephone(lu.telephone).slice(0, TELEPHONE_MAX);
-  if (!telephoneValide(telephone)) return json({ ok: false, erreur: "Numéro de téléphone invalide." }, 400);
+  if (!telephoneValide(telephone)) {
+    await journaliser(concessionId, { origine: "confirmation", statut: 400, nom: lu.nom });
+    return json({ ok: false, erreur: "Numéro de téléphone invalide." }, 400);
+  }
   try {
     await ecrire(concessionId, { relais_dernier_numero: telephone || null, relais_dernier_nom: lu.nom || null, relais_derniere_confirmation: new Date().toISOString() }, "confirmation");
+    await journaliser(concessionId, { origine: "confirmation", statut: 200, telephone, nom: lu.nom });
     return json({ ok: true });
   } catch (e) {
     console.error("relais (confirmation):", e instanceof Error ? e.message : e);
+    await journaliser(concessionId, { origine: "confirmation", statut: 503, telephone, nom: lu.nom });
     return json({ ok: false, erreur: e instanceof BaseRelaisAbsente ? "Relais pas encore activé dans la base." : "Confirmation non enregistrée." }, 503);
   }
 }

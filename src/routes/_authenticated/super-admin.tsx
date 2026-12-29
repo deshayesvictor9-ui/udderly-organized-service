@@ -1,13 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Building2, DoorOpen, Pencil, Plus, ShieldCheck, Trash2, Users } from "lucide-react";
+import { Building2, Check, DoorOpen, Pencil, Plus, ShieldCheck, Trash2, Users } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
+import { AvisIa } from "@/components/super-admin/avis-ia";
 import { Page } from "@/components/page";
 import { messageEchec, useBasculeConcession } from "@/components/super-admin/bandeau";
 import { CLE_CONCESSIONS, ConcessionDialog, EquipeDialog, SupprimerDialog } from "@/components/super-admin/dialogues";
 import { useStore } from "@/lib/store";
-import { listerConcessions, type ConcessionGeree } from "@/lib/super-admin.functions";
+import { accepterConcession, listerConcessions, type ConcessionGeree } from "@/lib/super-admin.functions";
 
 const DESCRIPTION = "Gestion de toutes les concessions clientes de Lait's Track, réservée au propriétaire de l'application.";
 
@@ -43,10 +45,10 @@ function Compteur({ titre, valeur }: { titre: string; valeur: number }) {
   );
 }
 
-function Statut({ active }: { active: boolean }) {
+function Statut({ active, enAttente }: { active: boolean; enAttente: boolean }) {
   return (
-    <span className={"shrink-0 rounded-full border-2 px-3 py-0.5 text-sm font-bold " + (active ? "border-success bg-success/10 text-success" : "border-destructive bg-destructive/10 text-destructive")}>
-      {active ? "Active" : "Suspendue"}
+    <span className={"shrink-0 rounded-full border-2 px-3 py-0.5 text-sm font-bold " + (enAttente ? "border-warning bg-warning-soft text-warning-soft-foreground" : active ? "border-success bg-success/10 text-success" : "border-destructive bg-destructive/10 text-destructive")}>
+      {enAttente ? "En attente" : active ? "Active" : "Suspendue"}
     </span>
   );
 }
@@ -56,6 +58,14 @@ function SuperAdmin() {
   const lister = useServerFn(listerConcessions);
   const liste = useQuery({ queryKey: CLE_CONCESSIONS, queryFn: () => lister() });
   const bascule = useBasculeConcession();
+  const qc = useQueryClient();
+  const accepter = useServerFn(accepterConcession);
+  const acceptation = useMutation({
+    mutationFn: (id: string) => accepter({ data: { id } }),
+    onSuccess: (r) => (r.ok ? toast.success("Concession acceptée : elle est ouverte.") : toast.error(r.erreur)),
+    onError: (e) => toast.error(messageEchec(e)),
+    onSettled: () => void qc.invalidateQueries({ queryKey: CLE_CONCESSIONS }),
+  });
   const [ouvert, setOuvert] = useState<Ouvert | null>(null);
   const concessions = liste.data?.concessions ?? [];
   const maConcessionId = liste.data?.maConcessionId ?? "";
@@ -73,7 +83,7 @@ function SuperAdmin() {
       <p className="mt-1 text-lg text-muted-foreground">Toutes les concessions clientes de Lait's Track.</p>
 
       <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Compteur titre="Concessions actives" valeur={concessions.filter((c) => c.active).length} />
+        <Compteur titre="Concessions actives" valeur={concessions.filter((c) => c.active && !c.enAttente).length} />
         <Compteur titre="Utilisateurs" valeur={total("membres")} />
         <Compteur titre="Robots suivis" valeur={total("robots")} />
       </div>
@@ -82,6 +92,8 @@ function SuperAdmin() {
         <Plus className="size-6" aria-hidden />
         Nouvelle concession
       </button>
+
+      <AvisIa />
 
       <h2 className="mt-7 text-2xl font-bold">Concessions{liste.data ? ` (${concessions.length})` : ""}</h2>
       {liste.isPending && (
@@ -114,7 +126,7 @@ function SuperAdmin() {
                     {[laMienne ? "Votre concession" : "", c.adresse, c.telephone, c.emailSecretariat].filter(Boolean).join(" · ") || "Coordonnées non renseignées"}
                   </p>
                 </div>
-                <Statut active={c.active} />
+                <Statut active={c.active} enAttente={c.enAttente === true} />
               </div>
 
               <dl className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
@@ -133,6 +145,13 @@ function SuperAdmin() {
                 ))}
               </dl>
 
+              {c.enAttente && (
+                <button type="button" className="tap tap-action mt-3 w-full" disabled={acceptation.isPending} onClick={() => acceptation.mutate(c.id)}>
+                  <Check className="size-5 shrink-0" aria-hidden />
+                  Accepter
+                </button>
+              )}
+
               <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
                 <button type="button" className={action} onClick={() => setOuvert({ quoi: "modifier", concession: c })}>
                   <Pencil className="size-5 shrink-0" aria-hidden />
@@ -145,11 +164,11 @@ function SuperAdmin() {
                 <button
                   type="button"
                   className="tap tap-primary col-span-2 min-w-0 px-3 text-lg lg:col-span-1"
-                  disabled={!c.active || affichee || bascule.isPending}
+                  disabled={!c.active || c.enAttente === true || affichee || bascule.isPending}
                   onClick={() => bascule.mutate(c.id)}
                 >
                   <DoorOpen className="size-5 shrink-0" aria-hidden />
-                  {affichee ? "Concession affichée" : !c.active ? "Suspendue : réactivez pour ouvrir" : "Ouvrir cette concession"}
+                  {affichee ? "Concession affichée" : c.enAttente ? "En attente : acceptez d'abord" : !c.active ? "Suspendue : réactivez pour ouvrir" : "Ouvrir cette concession"}
                 </button>
                 <button
                   type="button"

@@ -140,3 +140,8 @@
 ## Performance et maintenabilité (29/12/2026)
 - [x] Liste des conversations en une requête (avec repli), polices auto-hébergées, `traite.ts` découpé par domaine, bandeau « Mettre à jour » sans perte de brouillon.
 - [ ] (attend l'exécution par le propriétaire dans Supabase) `.lovable/sql/messagerie-liste-conversations.sql`.
+
+## Six améliorations (29/12/2026)
+- [x] Relais (journal, test, alerte Super-Admin), avis IA et rapport pré-rempli, restauration de robot, alerte pièce < 12 mois, concessions en attente, module « Conseil de performance » ; tests et script SQL essayé sur base jetable.
+- [ ] (attend l'exécution par le propriétaire dans Supabase) `.lovable/sql/six-ameliorations.sql`, puis publier.
+- [ ] (connexion de test indisponible pour Supabase externe) Vérification des nouveaux écrans en étant connecté, et d'un appel réel du téléphone MacroDroid.

@@ -66,6 +66,7 @@
   --color-action: var(--action);
   --color-action-foreground: var(--action-foreground);
   --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
   --color-warranty: var(--warranty);
   --color-warranty-foreground: var(--warranty-foreground);
   --color-warranty-soft: var(--warranty-soft);
@@ -123,6 +124,7 @@
   --destructive: oklch(0.5771 0.2152 27.33);
   --destructive-foreground: oklch(1 0 0);
   --success: oklch(0.5 0.13 155);
+  --success-foreground: oklch(1 0 0);
   /* Garantie constructeur : vert émeraude (aplat fixe, fond léger adapté au mode sombre). */
   --warranty: oklch(0.52 0.13 162);
   --warranty-foreground: oklch(1 0 0);
@@ -171,6 +173,7 @@
   --primary-text: oklch(0.82 0.09 245);
   --destructive-text: oklch(0.76 0.16 25);
   --success: oklch(0.75 0.14 155);
+  --success-foreground: oklch(0.2 0.03 155);
   --warranty-soft: oklch(0.3 0.06 162);
   --warranty-soft-foreground: oklch(0.94 0.07 162);
   --warning-soft: oklch(0.3 0.06 75);

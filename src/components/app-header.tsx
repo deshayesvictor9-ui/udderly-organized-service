@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeftRight, BarChart3, Bot, CalendarClock, CalendarDays, ChevronDown, Fan, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Tractor, Truck, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, BarChart3, Bot, CalendarClock, CalendarDays, ChevronDown, Fan, ClipboardList, Gauge, History, ListChecks, LogOut, MessagesSquare, MoonStar, Menu, Settings, ShieldCheck, Sprout, Tractor, Truck, type LucideIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { PastilleNonLus } from "@/components/chat";
 import { ActionsEnEchec, BadgeReseau, BandeReseau } from "@/components/compresseurs";
@@ -25,6 +25,7 @@ const LIENS = {
   compresseurs: { to: "/compresseurs", icon: Fan },
   optitraite: { to: "/optitraite", icon: Gauge },
   chronologie: { to: "/chronologie", icon: History },
+  "conseil-performance": { to: "/conseil-performance", icon: Sprout },
   agenda: { to: "/agenda", icon: CalendarDays, icone: true },
   astreinte: { to: "/astreinte", icon: MoonStar },
   messages: { to: "/messages", icon: MessagesSquare },

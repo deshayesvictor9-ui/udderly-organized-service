@@ -3,7 +3,7 @@
 import type { Categorie, Generation, Modele, OptionEquipement, Orientation } from "./equipements";
 import type { Precision, Robots } from "./interne";
 
-export type TypeIntervention = "depannage" | "preventif";
+export type TypeIntervention = "depannage" | "preventif" | "conseil_performance";
 
 export type Ferme = {
   id: string;
@@ -68,12 +68,13 @@ export type Equipement = {
   notesOptitraite: string;
 };
 
-export type Role = "admin" | "tech" | "secretaire";
+export type Role = "admin" | "tech" | "secretaire" | "conseiller_performance";
 
 export const LIBELLE_ROLE: Record<Role, string> = {
   admin: "Admin",
   tech: "Technicien",
   secretaire: "Secrétaire",
+  conseiller_performance: "Conseiller en performance",
 };
 
 /** Réglage par défaut du détecteur de pannes récurrentes. */
@@ -108,9 +109,15 @@ export type Profil = {
   inviteNotificationsVue: boolean;
   /** Case « Voir valeur des pièces » de ce compte ; absente tant que le réglage n'existe pas dans la base. */
   valeurPieces?: boolean;
+  /** Nouvelle concession pas encore acceptée par le Super-Admin : l'application reste fermée. */
+  enAttente?: boolean;
+  /** Onglet et case « Conseil de performance » de ce compte ; absent tant que le module n'est pas activé dans la base. */
+  conseil?: { onglet: boolean; creer: boolean; /** Script pas encore exécuté (affiché au Super-Admin seulement). */ inactif?: boolean };
 };
 
-export type EtatAcces = Pick<Profil, "nomComplet" | "role" | "concessionId" | "concessionNom" | "superAdmin" | "suspendue" | "inspection"> & {
+export type EtatAcces = Pick<Profil, "nomComplet" | "role" | "concessionId" | "concessionNom" | "superAdmin" | "suspendue" | "inspection" | "enAttente"> & {
+  /** Choix du Super-Admin pour « Conseil de performance » ; absent tant que le script SQL n'est pas exécuté. */
+  choixConseil?: { onglet: boolean | null; creer: boolean | null };
   /** Concession dont les données sont visibles ; null quand l'accès est fermé. */
   concessionEffectiveId: string | null;
 };
@@ -130,12 +137,14 @@ export function lireEtatAcces(brut: unknown): EtatAcces | null {
   const role = texte("role");
   return {
     nomComplet: texte("nom_complet"),
-    role: role === "admin" || role === "secretaire" ? role : "tech",
+    role: role === "admin" || role === "secretaire" || role === "conseiller_performance" ? role : "tech",
     concessionId,
     concessionNom: texte("concession_nom"),
     superAdmin,
     // Le Super-Admin n'est jamais bloqué : il doit pouvoir réactiver une concession.
     suspendue: !superAdmin && e["concession_active"] === false,
+    ...(!superAdmin && e["concession_statut"] === "en_attente" ? { enAttente: true } : {}),
+    ...("peut_creer_conseil" in e ? { choixConseil: { onglet: typeof e["acces_onglet_conseil"] === "boolean" ? e["acces_onglet_conseil"] : null, creer: typeof e["peut_creer_conseil"] === "boolean" ? e["peut_creer_conseil"] : null } } : {}),
     inspection: superAdmin && inspecteeId && inspecteeId !== concessionId ? { id: inspecteeId, nom: texte("concession_inspectee_nom") } : null,
     concessionEffectiveId: texte("concession_effective_id") || null,
   };
@@ -151,7 +160,7 @@ export type PieceCatalogue = {
   anciennesRefs?: string;
 };
 
-export type Membre = { id: string; nomComplet: string; role: Role; actif?: boolean };
+export type Membre = { id: string; nomComplet: string; role: Role; actif?: boolean; /** Choix du Super-Admin ; null : défaut du rôle ; absent : module pas activé. */ conseilOnglet?: boolean | null; conseilCreer?: boolean | null };
 
 export type Piece = {
   reference: string;
@@ -294,6 +303,7 @@ export function situerIntervention<E extends Pick<Equipement, "id" | "nom" | "fe
 export const LIBELLE_TYPE: Record<TypeIntervention, string> = {
   depannage: "Dépannage",
   preventif: "Maintenance préventive",
+  conseil_performance: "Conseil de performance",
 };
 
 const MOIS = [

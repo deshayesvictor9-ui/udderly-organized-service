@@ -62,3 +62,5 @@ use the editor.
 - The generated Supabase client is never edited; network deadlines wrap its existing auth/PostgREST transports on device and only Supabase requests on server. Why: bound offline waits without changing Gemini deadlines or creating a second auth session.
 
 - Deleting an equipment renames it with the « (supprimé) » suffix instead of removing the row; `useStore().equipements` lists active equipment, `tousEquipements` is for history, names, parts and warranties. Why: a real delete cascades to reports, and the user manages the schema so there is no deleted flag column.
+
+- « Conseil de performance » is its own intervention type (`traite/conseil.ts`, `conseil.server.ts`): rights resolve through `droitsConseil()` (role default, Super-Admin override); Codial queue, preventive deadlines and failure statistics must exclude it with `horsConseil()` / `estConseil()`, while farm and robot histories keep it. Why: advice is not a repair and must not move any deadline.

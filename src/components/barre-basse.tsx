@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate, useParams } from "@tanstack/react-router";
-import { ArrowLeftRight, BarChart3, Bot, CalendarClock, CalendarDays, ChevronRight, ClipboardList, Fan, Gauge, History, ListChecks, MessagesSquare, MoonStar, Plus, ScanBarcode, Search, Tractor, Truck, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, BarChart3, Bot, CalendarClock, CalendarDays, ChevronRight, ClipboardList, Fan, Gauge, History, ListChecks, MessagesSquare, MoonStar, Plus, ScanBarcode, Search, Sprout, Tractor, Truck, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PastilleNonLus } from "@/components/chat";
@@ -9,7 +9,7 @@ import { useChat } from "@/lib/chat";
 import { useMenu } from "@/lib/menu";
 import { usePreferences } from "@/lib/preferences";
 import { useStockCamion } from "@/lib/stock-camion";
-import { cibleFerme, deposerDepannage } from "@/lib/brouillon";
+import { cibleFerme, deposerDepannage, deposerIa } from "@/lib/brouillon";
 import { useStore } from "@/lib/store";
 import { ONGLETS_BARRE, positionPlus, reglageBarre, robotParDefaut, sansAccents, type OngletBarre } from "@/lib/traite";
 
@@ -26,6 +26,7 @@ const DESTINATION = {
   "a-redonner": { to: "/a-redonner", icon: ArrowLeftRight },
   "stock-camion": { to: "/stock-camion", icon: Truck },
   chronologie: { to: "/chronologie", icon: History },
+  "conseil-performance": { to: "/conseil-performance", icon: Sprout },
   messages: { to: "/messages", icon: MessagesSquare },
   agenda: { to: "/agenda", icon: CalendarDays },
   astreinte: { to: "/astreinte", icon: MoonStar },
@@ -166,7 +167,7 @@ export function useOuvrirIntervention(): (fermeId: string, prerempli?: string, e
 }
 
 /** Choix de la ferme d'une nouvelle intervention ; le formulaire s'ouvre ensuite directement, robots à cocher dedans. */
-export function NouvelleInterventionDialog({ open, onOpenChange, prerempli }: { open: boolean; onOpenChange: (o: boolean) => void; prerempli?: string }) {
+export function NouvelleInterventionDialog({ open, onOpenChange, prerempli, ia }: { open: boolean; onOpenChange: (o: boolean) => void; prerempli?: string; /** Brouillon tiré d'une réponse de l'assistant. */ ia?: { resume: string; pieces: { reference: string; designation: string }[] } }) {
   const { fermes } = useStore();
   const ouvrirIntervention = useOuvrirIntervention();
   const [recherche, setRecherche] = useState("");
@@ -175,8 +176,15 @@ export function NouvelleInterventionDialog({ open, onOpenChange, prerempli }: { 
     if (open) setRecherche("");
   }, [open]);
 
+  const { equipements, profil } = useStore();
   const choisir = (id: string) => {
     onOpenChange(false);
+    if (ia) {
+      const robot = robotParDefaut(equipements, id);
+      if (!deposerIa(robot ? robot.id : cibleFerme(id), ia.resume, ia.pieces, profil.nomComplet)) toast.warning("La réponse n'a pas pu être reprise sur cet appareil.");
+      ouvrirIntervention(id, undefined, robot?.id);
+      return;
+    }
     ouvrirIntervention(id, prerempli);
   };
 

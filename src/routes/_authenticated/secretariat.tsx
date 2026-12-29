@@ -2,7 +2,7 @@ import { ChargementInterventions } from "@/components/chargement-interventions";
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { CheckCheck, ClipboardCopy, Eye, Search, ShoppingCart, X } from "lucide-react";
 import { ActionCodial } from "@/components/action-codial";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -25,6 +25,7 @@ import {
   formatDate,
   formatTemps,
   libelleIntervention,
+  horsConseil,
   nombrePieces,
   recapCommandes,
   textePieces,
@@ -244,7 +245,9 @@ function ValidationGroupee({ lignes, open, onOpenChange, onValidee }: { lignes: 
 }
 
 function Secretariat() {
-  const { interventions, interventionsEnChargement, interventionsEnErreur, tousEquipements, fermes, basculerCodial, profil } = useStore();
+  const { interventions: chargees, interventionsEnChargement, interventionsEnErreur, tousEquipements, fermes, basculerCodial, profil } = useStore();
+  // Les conseils de performance ne passent jamais par la saisie Codial.
+  const interventions = useMemo(() => horsConseil(chargees), [chargees]);
   const f = Route.useSearch();
   const navigate = Route.useNavigate();
   const maj = (patch: Partial<typeof SANS_FILTRE>) => void navigate({ to: ".", search: (prev) => ({ ...prev, ...patch }), replace: true });

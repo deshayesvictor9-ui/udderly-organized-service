@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const etat=vi.hoisted(()=>({charger:vi.fn(),regler:vi.fn().mockResolvedValue({ok:true}),transferer:vi.fn().mockResolvedValue({ok:true})}));
 vi.mock('@tanstack/react-start',()=>({useServerFn:(fn:unknown)=>fn}));
-vi.mock('@/lib/relais.functions',()=>({chargerRelais:etat.charger,transfererAppelsAstreinte:etat.transferer,forcerBasculeRelais:vi.fn(),reglerRelais:etat.regler}));
+vi.mock('@/lib/relais.functions',()=>({chargerRelais:etat.charger,transfererAppelsAstreinte:etat.transferer,forcerBasculeRelais:vi.fn(),reglerRelais:etat.regler,testerRelaisAstreinte:vi.fn(),chargerJournalRelais:vi.fn().mockResolvedValue({ok:true,actif:true,lignes:[]})}));
 vi.mock('@/lib/store',()=>({useStore:()=>({profil:{id:'v',concessionId:'c'}})}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{}}));
 import { CarteTransfert, CarteRelais } from '@/components/relais-astreinte';

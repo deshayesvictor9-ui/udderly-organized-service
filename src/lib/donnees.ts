@@ -1,11 +1,12 @@
 // Accès aux données Supabase depuis le navigateur. Le cloisonnement par concession est
 // imposé par la base (RLS) : aucun filtre de concession n'est nécessaire ici.
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { docTechniqueObsolete } from "./documents-regles";
 import type { InfosArticle } from "./catalogue-regles";
 import { enDataUrl } from "./images";
 import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
-import { classerPieces, NoteModifiee, NoteTropLongue, motifRecherche, motsRecherche, ALERTE_DEFAUT, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, motifReferenceExacte, pieceEnDoublon, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase } from "./traite";
+import { droitsConseil, classerPieces, NoteModifiee, NoteTropLongue, motifRecherche, motsRecherche, ALERTE_DEFAUT, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, motifReferenceExacte, pieceEnDoublon, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (res.error) throw new Error(res.error.message);
@@ -51,6 +52,9 @@ export async function chargerProfil(userId: string): Promise<Profil | null> {
     inspection: etat.inspection,
     inviteNotificationsVue: moi.error ? true : moi.data?.notification_prompt_shown === true,
     ...(!moi.error && moi.data ? { valeurPieces: moi.data.voir_valeur_pieces === true } : {}),
+    // Colonnes du module absentes (script pas encore exécuté) : seul le Super-Admin voit l'onglet, avec l'explication.
+    ...(etat.enAttente ? { enAttente: true } : {}),
+    ...(etat.choixConseil ? { conseil: droitsConseil({ role: etat.role, superAdmin: etat.superAdmin, ...etat.choixConseil }) } : etat.superAdmin ? { conseil: { onglet: true, creer: false, inactif: true } } : {}),
   };
 }
 
@@ -61,7 +65,10 @@ export async function chargerEquipe(concessionId: string): Promise<Membre[]> {
     supabase.from("user_roles").select("user_id, role"),
   ]);
   const parId = new Map(verifier(roles).map((r) => [r.user_id, r.role]));
-  return verifier(profils).map((p) => ({ id: p.id, nomComplet: p.full_name, role: parId.get(p.id) ?? "tech", actif: (p as unknown as { actif?: boolean }).actif !== false }));
+  return verifier(profils).map((p) => {
+    const extra = p as unknown as { actif?: boolean; acces_onglet_conseil?: boolean | null; peut_creer_conseil?: boolean | null };
+    return { id: p.id, nomComplet: p.full_name, role: parId.get(p.id) ?? "tech", actif: extra.actif !== false, ...(extra.peut_creer_conseil !== undefined ? { conseilOnglet: extra.acces_onglet_conseil ?? null, conseilCreer: extra.peut_creer_conseil } : {}) };
+  });
 }
 
 const PAGE = 1000;
@@ -130,6 +137,27 @@ export function chargerInterventionsAnciennes(equipementIds: string[], avant: st
   return lireInterventions((r) => r.or(`${duRobot}ferme_id.eq.${fermeId}`).lt("date", avant));
 }
 
+const typeDepuisBase = (type: string): TypeIntervention => (type === "preventif" || type === "conseil_performance" ? type : "depannage");
+
+/** Tous les conseils de performance de la concession, toutes années confondues (onglet dédié). */
+export function chargerConseils(): Promise<Intervention[]> {
+  return lireInterventions((r) => r.eq("type", "conseil_performance"));
+}
+
+/** Comptes-rendus envoyés au client, par intervention. Table absente (script pas encore exécuté) : liste vide. */
+export async function chargerEnvoisMail(): Promise<Map<string, { destinataire: string; envoyeLe: string }>> {
+  const envois = new Map<string, { destinataire: string; envoyeLe: string }>();
+  for (let debut = 0; ; debut += PAGE) {
+    const r = await (supabase as unknown as SupabaseClient).from("interventions_mail").select("intervention_id, destinataire, envoye_le").order("intervention_id").range(debut, debut + PAGE - 1);
+    if (r.error) {
+      if (r.error.code === "42P01" || r.error.code === "PGRST205") return envois;
+      throw new Error(r.error.message);
+    }
+    for (const l of (r.data ?? []) as { intervention_id: string; destinataire: string; envoye_le: string }[]) envois.set(l.intervention_id, { destinataire: l.destinataire, envoyeLe: l.envoye_le });
+    if ((r.data ?? []).length < PAGE) return envois;
+  }
+}
+
 /** Lecture par pages (Supabase renvoie 1000 lignes au plus par requête). */
 async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteInterventions): Promise<Intervention[]> {
   const resultat: Intervention[] = [];
@@ -155,7 +183,7 @@ async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteIn
         fermeId: i.ferme_id,
         autreLibelle: i.other_equipment_label ?? "",
         date: i.date,
-        type: (i.type === "preventif" ? "preventif" : "depannage") satisfies TypeIntervention,
+        type: typeDepuisBase(i.type),
         technicien: i.tech_name,
         dureeMinutes: i.duration_minutes,
         probleme: probleme.texte,

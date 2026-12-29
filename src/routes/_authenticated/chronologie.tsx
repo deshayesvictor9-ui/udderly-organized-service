@@ -3,12 +3,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ChevronRight, Search, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
+import { BadgeType, StatutMailConseil } from "@/components/badge-type";
 import { DetailIntervention } from "@/components/detail-intervention";
 import { HistoriqueComplet } from "@/components/historique-complet";
 import { Pastille } from "@/components/identite-technique";
 import { Page } from "@/components/page";
 import { useStore } from "@/lib/store";
-import { compteRendu, filtrerChronologie, formatDate, formatTemps, libelleIntervention, situerIntervention, trierParDateDesc, type FiltresChronologie, type LigneSecretariat } from "@/lib/traite";
+import { compteRendu, estConseil, filtrerChronologie, formatDate, formatTemps, situerIntervention, trierParDateDesc, type FiltresChronologie, type LigneSecretariat } from "@/lib/traite";
 
 const DESCRIPTION = "Toutes les interventions de la concession, de la plus récente à la plus ancienne, avec filtres.";
 const PAS = 30;
@@ -42,6 +43,7 @@ const TYPES = [
   { id: "", label: "Tous" },
   { id: "depannage", label: "Dépannage" },
   { id: "preventif", label: "Préventif" },
+  { id: "conseil_performance", label: "Conseil perf." },
 ] as const;
 
 function Chronologie() {
@@ -57,7 +59,7 @@ function Chronologie() {
     // Pas de filtre par robot : les anciennes fiches importées n'ont pas toujours le bon numéro de robot.
     equipement: "",
     tech: s.tech ?? "",
-    type: s.type === "depannage" || s.type === "preventif" ? s.type : "",
+    type: s.type === "depannage" || s.type === "preventif" || s.type === "conseil_performance" ? s.type : "",
     astreinte: s.astreinte ?? false,
   };
   const cle = JSON.stringify(f);
@@ -180,11 +182,10 @@ function Chronologie() {
                 <span className="min-w-0">
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
-                    <span className={"rounded-full px-3 py-0.5 text-sm font-bold " + (depannage ? "bg-action text-action-foreground" : "bg-primary text-primary-foreground")}>
-                      {libelleIntervention(i)}
-                    </span>
+                    <BadgeType intervention={i} />
                     <BadgeAstreinte intervention={i} />
-                    {depannage && <span className="font-semibold">{formatTemps(i)}</span>}
+                    {(depannage || (estConseil(i) && i.dureeMinutes)) && <span className="font-semibold">{formatTemps(i)}</span>}
+                    <StatutMailConseil intervention={i} />
                   </span>
                   <span className="mt-1 block truncate text-lg font-semibold">
                     {ferme} · {equipement}

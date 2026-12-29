@@ -126,6 +126,8 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   const robots = eqsFerme.filter((e) => s.equipementIds.includes(e.id));
   const premier = robots[0] ?? null;
   const depannage = s.type === "depannage";
+  // Conseil de performance : ni pièces, ni astreinte, ni visite, ni « client présent » ; le type ne change pas.
+  const conseil = i.type === "conseil_performance";
   const maj = <K extends keyof Saisie>(champ: K, valeur: Saisie[K]) => setS((p) => ({ ...p, [champ]: valeur }));
   // Heures tapées au clavier : « 1830 » ou « 8h30 » valent 18:30 et 08:30.
   const heureDebut = reconnaitreHeure(s.heureDebut) ?? "";
@@ -133,7 +135,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
   const dureeSaisie = (Number(s.heures) || 0) * 60 + (Number(s.minutes) || 0);
   // Durée gardée pour les deux types : celle d'un préventif n'est jamais effacée par une simple correction.
   const duree = dureeSaisie || (dureeHoraire(heureDebut || null, heureFin || null) ?? 0) || (depannage ? 0 : null);
-  const astreinte = s.astreinte ?? astreinteDetectee(s.date, heureDebut || null, heureFin || null);
+  const astreinte = !conseil && (s.astreinte ?? astreinteDetectee(s.date, heureDebut || null, heureFin || null));
   // L'intervention modifiée est exclue de la recherche d'une pose de moins d'un an.
   const contexte: ContextePieces = { robots, autre: s.autre, date: s.date, historique, exclureId: i.id, remplacements };
   const sousGarantieConstructeur = robots.filter((e) => sousGarantie(e.miseEnRoute, s.date));
@@ -178,7 +180,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
     heureDebut: heureDebut || null,
     heureFin: heureFin || null,
     compteRendu: s.compteRendu,
-    clientPresent: sansReponse ? (s.clientPresent ?? false) : s.clientPresent,
+    clientPresent: conseil || sansReponse ? (s.clientPresent ?? false) : s.clientPresent,
     // Heures d'astreinte obligatoires, sauf sur un ancien rapport déjà en astreinte sans heures, corrigé sans y toucher.
     astreinte: astreinte && !(i.astreinte && !i.heureDebut && !i.heureFin && !s.heureDebut.trim() && !s.heureFin.trim()),
   });
@@ -196,7 +198,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
       champ?.focus({ preventScroll: true });
       return;
     }
-    if (s.pieces.some(p => !p.reference.trim())) { toast.error("Renseignez la référence de chaque pièce ou supprimez sa ligne avant l’envoi."); return; }
+    if (!conseil && s.pieces.some(p => !p.reference.trim())) { toast.error("Renseignez la référence de chaque pièce ou supprimez sa ligne avant l’envoi."); return; }
     setEnvoi(true);
     try {
       // Une photo déjà envoyée lors d'un essai précédent n'est pas renvoyée.
@@ -217,16 +219,16 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
         type: s.type,
         dureeMinutes: duree,
         compteRendu: s.compteRendu.trim(),
-        clientPresent: s.clientPresent,
-        remarques: depannage ? "" : s.remarques.trim(),
-        numeroVisite: depannage || !premier ? null : s.visite,
+        clientPresent: conseil ? null : s.clientPresent,
+        remarques: depannage || conseil ? "" : s.remarques.trim(),
+        numeroVisite: depannage || conseil || !premier ? null : s.visite,
         astreinte,
-        heureDebut,
-        heureFin,
+        heureDebut: conseil ? "" : heureDebut,
+        heureFin: conseil ? "" : heureFin,
         motif: s.compteRendu.trim().slice(0, 200),
         photos: [...s.photosGardees, ...chemins],
-        pieces: piecesAEnregistrer(s.pieces, contexte),
-        emprunts: pretsLus ? empruntsDe(s.pieces) : null,
+        pieces: conseil ? [] : piecesAEnregistrer(s.pieces, contexte),
+        emprunts: !conseil && pretsLus ? empruntsDe(s.pieces) : null,
       });
       toast.success("Intervention modifiée");
       fermer();
@@ -265,13 +267,15 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                 disabled={envoi}
               />
 
-              <div role="radiogroup" aria-label="Type d'intervention" className="grid grid-cols-2 gap-1 rounded-lg border-2 border-primary bg-card p-1">
+              {conseil ? (
+                <p className="rounded-lg bg-success px-3 py-1.5 text-center text-sm font-bold text-success-foreground">{LIBELLE_TYPE.conseil_performance}</p>
+              ) : <div role="radiogroup" aria-label="Type d'intervention" className="grid grid-cols-2 gap-1 rounded-lg border-2 border-primary bg-card p-1">
                 {(["depannage", "preventif"] as const).map((t) => (
                   <button key={t} type="button" role="radio" aria-checked={s.type === t} onClick={() => maj("type", t)} className={"tap-sm min-h-9 " + (s.type === t ? (t === "depannage" ? "tap-action" : "tap-primary") : "text-primary hover:bg-secondary")}>
                     {LIBELLE_TYPE[t]}
                   </button>
                 ))}
-              </div>
+              </div>}
 
               <div className="grid grid-cols-2 gap-2">
                 <label className={LIBELLE}>
@@ -296,7 +300,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                   </div>
                 </fieldset>
               </div>
-              {!depannage && premier && (
+              {!depannage && !conseil && premier && (
                 <label className={LIBELLE}>
                   Numéro de visite (cycle 1 à {VISITES_CYCLE})
                   <select className="field-sm text-foreground" value={s.visite} onChange={(e) => maj("visite", Number(e.target.value))}>
@@ -310,7 +314,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
               )}
 
               <label className={LIBELLE}>
-                Compte-rendu / Travaux effectués
+                {conseil ? "Conseils effectués" : "Compte-rendu / Travaux effectués"}
                 <textarea
                   className="field-sm min-h-28 text-foreground"
                   value={s.compteRendu}
@@ -323,9 +327,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                 />
               </label>
 
-              <ChoixClientPresent id="modif-clientPresent" valeur={s.clientPresent} onChange={(present) => maj("clientPresent", present)} invalide={invalide("clientPresent")} optionnel={sansReponse} compact />
+              {!conseil && <ChoixClientPresent id="modif-clientPresent" valeur={s.clientPresent} onChange={(present) => maj("clientPresent", present)} invalide={invalide("clientPresent")} optionnel={sansReponse} compact />}
 
-              <section className="panel p-3" aria-labelledby="modif-titre-pieces">
+              {!conseil && <section className="panel p-3" aria-labelledby="modif-titre-pieces">
                 <h3 id="modif-titre-pieces" className={SECTION}>
                   Pièces remplacées{s.pieces.length > 0 ? ` (${s.pieces.length})` : ""}
                 </h3>
@@ -336,7 +340,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                   </p>
                 )}
                 <SelecteurPieces pieces={s.pieces} onChange={(pieces) => maj("pieces", pieces)} garantie={false} prefixe="modif-piece" contexte={contexte} />
-              </section>
+              </section>}
 
               {s.photosGardees.length > 0 && (
                 <section className="panel p-3">
@@ -358,14 +362,14 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
               )}
               <SelecteurPhotos photos={nouvelles} onChange={setNouvelles} onPreparation={setPreparation} disabled={envoi} dejaPrises={s.photosGardees.length} />
 
-              {!depannage && (
+              {!depannage && !conseil && (
                 <label className={LIBELLE}>
                   Remarques complémentaires (maintenance)
                   <textarea className="field-sm min-h-16 text-foreground" value={s.remarques} onChange={(e) => maj("remarques", e.target.value)} maxLength={5000} />
                 </label>
               )}
 
-              <div className="flex flex-col gap-1.5">
+              {!conseil && <div className="flex flex-col gap-1.5">
                 <label className={"flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-lg border-2 px-2.5 py-1 text-sm font-bold " + (astreinte ? "border-warning bg-warning-soft text-warning-soft-foreground" : "border-border")}>
                   Intervention en astreinte
                   <input type="checkbox" role="switch" className="size-6 shrink-0 cursor-pointer accent-primary" checked={astreinte} onChange={(e) => maj("astreinte", e.target.checked)} />
@@ -394,7 +398,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "" }: 
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground">Si vous changez l'astreinte, les horaires ou la date, les lignes de la feuille d'astreinte liées sont recalculées.</p>
-              </div>
+              </div>}
             </div>
             <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-border bg-card p-3">
               <button type="button" className="tap tap-outline w-full" onClick={fermer} disabled={envoi}>

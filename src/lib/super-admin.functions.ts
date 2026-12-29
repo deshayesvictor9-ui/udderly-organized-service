@@ -19,6 +19,8 @@ export type ConcessionGeree = {
   telephone: string;
   emailSecretariat: string;
   active: boolean;
+  /** Nouvelle inscription à accepter. */
+  enAttente?: boolean;
   membres: number;
   fermes: number;
   equipements: number;
@@ -28,7 +30,7 @@ export type ConcessionGeree = {
 export type ListeConcessions = { concessions: ConcessionGeree[]; maConcessionId: string; inspecteeId: string | null };
 export type UtilisateurGere = { id: string; nomComplet: string; email: string; role: Role; actif?: boolean };
 
-const ROLES = z.enum(["tech", "secretaire", "admin"]);
+const ROLES = z.enum(["tech", "secretaire", "admin", "conseiller_performance"]);
 const uuid = z.string().uuid();
 const coordonnees = z.object({
   nom: z.string().trim().min(1).max(200),
@@ -70,6 +72,9 @@ export const listerConcessions = createServerFn({ method: "GET" })
       admin.from("super_admins").select("inspected_concession_id").eq("user_id", context.userId).maybeSingle(),
     ]);
     if (liste.error) throw new Error(`Liste des concessions illisible : ${liste.error.message}`);
+    // Colonne créée par le script « six-ameliorations » : absente, aucune demande n'est en attente.
+    const statuts = await (admin as unknown as SupabaseClient).from("concessions").select("id, statut").eq("statut", "en_attente");
+    const attente = new Set(((statuts.error ? [] : statuts.data) ?? []).map((s: { id: string }) => s.id));
     const nombre = (r: { count: number | null; error: { message: string } | null }) => {
       if (r.error) throw new Error(`Compteurs illisibles : ${r.error.message}`);
       return r.count ?? 0;
@@ -91,6 +96,7 @@ export const listerConcessions = createServerFn({ method: "GET" })
           telephone: c.phone ?? "",
           emailSecretariat: c.secretary_email ?? "",
           active: c.is_active,
+          ...(attente.has(c.id) ? { enAttente: true } : {}),
           membres: nombre(membres),
           fermes: nombre(fermes),
           equipements: nombre(equipements),
@@ -116,6 +122,12 @@ export const creerConcession = createServerFn({ method: "POST" })
       .select("id")
       .single();
     if (creee.error) return echec("La concession n'a pas pu être créée", creee.error.message);
+    // Créée par le Super-Admin : active tout de suite (les nouvelles inscriptions, elles, attendent son accord).
+    const ouverte = await passerActive(admin, creee.data.id);
+    if (ouverte) {
+      await admin.from("concessions").delete().eq("id", creee.data.id);
+      return echec("La concession n'a pas pu être créée", ouverte);
+    }
     if (!data.admin) return { ok: true };
     const premier = await creerCompteRattache(admin, { ...data.admin, concessionId: creee.data.id, role: "admin" });
     if (!premier.ok) {
@@ -124,6 +136,24 @@ export const creerConcession = createServerFn({ method: "POST" })
       return { ok: false, erreur: `Rien n'a été créé. ${premier.erreur}` };
     }
     return { ok: true };
+  });
+
+/** Passe la concession « active » ; rend le message d'erreur, ou null (colonne absente comprise). */
+async function passerActive(admin: Client, id: string): Promise<string | null> {
+  const r = await (admin as unknown as SupabaseClient).from("concessions").update({ statut: "active" }).eq("id", id);
+  if (!r.error || r.error.code === "42703" || r.error.code === "PGRST204") return null;
+  console.error("super-admin: statut:", r.error.message);
+  return r.error.message;
+}
+
+/** « Accepter » une nouvelle inscription : la concession s'ouvre (données, dictée, IA, e-mails). */
+export const accepterConcession = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: uuid }).parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const admin = await exigerSuperAdmin(context.supabase);
+    const erreur = await passerActive(admin, data.id);
+    return erreur ? echec("La concession n'a pas pu être acceptée", erreur) : { ok: true };
   });
 
 export const modifierConcession = createServerFn({ method: "POST" })
@@ -219,6 +249,8 @@ export const ouvrirConcession = createServerFn({ method: "POST" })
     let cible = data.id;
     if (cible) {
       const concession = await admin.from("concessions").select("id, is_active").eq("id", cible).maybeSingle();
+      const statut = await (admin as unknown as SupabaseClient).from("concessions").select("statut").eq("id", cible).maybeSingle();
+      if ((statut.data as { statut?: string } | null)?.statut === "en_attente") return { ok: false, erreur: "Acceptez cette demande avant d'ouvrir la concession." };
       if (concession.error) return echec("Concession illisible", concession.error.message);
       if (!concession.data) return { ok: false, erreur: "Cette concession n'existe plus." };
       if (!concession.data.is_active) return { ok: false, erreur: "Cette concession est suspendue : réactivez-la avant de l'ouvrir." };
@@ -277,7 +309,7 @@ export const changerRoleUtilisateur = createServerFn({ method: "POST" })
     const admin = await exigerSuperAdmin(context.supabase);
     const refus = await refusCible(admin, context.userId, data);
     if (refus) return { ok: false, erreur: refus };
-    const maj = await admin.from("user_roles").upsert({ user_id: data.id, role: data.role }, { onConflict: "user_id" });
+    const maj = await admin.from("user_roles").upsert({ user_id: data.id, role: data.role as "tech" }, { onConflict: "user_id" });
     return maj.error ? echec("Le rôle n'a pas pu être modifié", maj.error.message) : { ok: true };
   });
 

@@ -22,12 +22,13 @@ import {
   type TriPieces,
 } from "@/lib/stats";
 import { useStore } from "@/lib/store";
-import { compteursCompresseurs, formatDateCourte, formatDuree, listeCompresseurs, topPannes } from "@/lib/traite";
+import { compteursCompresseurs, formatDateCourte, formatDuree, horsConseil, listeCompresseurs, topPannes } from "@/lib/traite";
 
 const TOP = 20;
 
 export function VueParc({ contexte, onFerme }: { contexte: ContexteStats; onFerme: (id: string) => void }) {
-  const { fermes, interventions } = useStore();
+  const { fermes, interventions: chargees } = useStore();
+  const interventions = useMemo(() => horsConseil(chargees), [chargees]);
   const { bornes, precedente, situees, situeesPrecedentes, classement, moyennes, jour } = contexte;
   const [tri, setTri] = useState<TriClassement>("interventions");
   const [triPieces, setTriPieces] = useState<TriPieces>("quantite");

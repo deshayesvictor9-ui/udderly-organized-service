@@ -1,5 +1,5 @@
 // Brouillon d'intervention gardé sur l'appareil : un par équipement, et un par ferme pour « Autre (hors robot) ».
-import { aujourdhui, brouillonDepuisDepannage, brouillonEnAttente, type BrouillonEnAttente, type CopieIntervention } from "./traite";
+import { aujourdhui, brouillonDepuisDepannage, brouillonDepuisIa, brouillonEnAttente, type BrouillonEnAttente, type CopieIntervention } from "./traite";
 
 import { deplacerPhotosBrouillon } from "./photos-brouillon";
 
@@ -91,6 +91,22 @@ export function deposerDepannage(cible: string, texte: string, technicien: strin
       // Ancien brouillon illisible : remplacé.
     }
     window.localStorage.setItem(cleBrouillon(cible), JSON.stringify(brouillonDepuisDepannage(ancien, texte, aujourdhui(), technicien)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Passerelle IA Dépannage → Nouvelle intervention : voir `brouillonDepuisIa`. */
+export function deposerIa(cible: string, resume: string, pieces: readonly { reference: string; designation: string }[], technicien: string): boolean {
+  try {
+    let ancien: unknown = null;
+    try {
+      ancien = JSON.parse(window.localStorage.getItem(cleBrouillon(cible)) ?? "null");
+    } catch {
+      // Ancien brouillon illisible : remplacé.
+    }
+    window.localStorage.setItem(cleBrouillon(cible), JSON.stringify(brouillonDepuisIa(ancien, resume, pieces, aujourdhui(), technicien)));
     return true;
   } catch {
     return false;

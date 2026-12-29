@@ -6,7 +6,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { creerCompteRattache, type Resultat } from "./equipe.server";
 import { jourDeGarde, remplaçantValide, technicienProgramme, nettoyerTelephone, telephoneValide } from "./relais-regles";
 
-const ROLES = z.enum(["tech", "secretaire", "admin"]);
+const ROLES = z.enum(["tech", "secretaire", "admin", "conseiller_performance"]);
 
 const nouveauMembre = z.object({
   nomComplet: z.string().trim().min(1).max(200),
@@ -65,7 +65,7 @@ export const changerRoleMembre = createServerFn({ method: "POST" })
     const refus = await verifierCible(context.supabase, context.userId, data.id, "modifier les rôles");
     if (refus) return { ok: false, erreur: refus };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const maj = await supabaseAdmin.from("user_roles").upsert({ user_id: data.id, role: data.role }, { onConflict: "user_id" });
+    const maj = await supabaseAdmin.from("user_roles").upsert({ user_id: data.id, role: data.role as "tech" }, { onConflict: "user_id" });
     if (maj.error) {
       console.error("changerRoleMembre:", maj.error.message);
       return { ok: false, erreur: `Le rôle n'a pas pu être modifié : ${maj.error.message}` };

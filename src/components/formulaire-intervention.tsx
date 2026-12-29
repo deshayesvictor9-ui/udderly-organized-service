@@ -1,5 +1,5 @@
 import { useBlocker, useNavigate } from "@tanstack/react-router";
-import { Check, CloudOff, Loader2, ShieldCheck } from "lucide-react";
+import { Check, CloudOff, Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { audiosGardes, DicteeVocale, oublierDictee, type EtatDictee } from "@/components/dictee-vocale";
@@ -47,6 +47,7 @@ import {
   completerDesignations,
   fusionDictee,
   messageDictee,
+  dicteePourConseil,
   texteCompteRendu,
   LIBELLE_TYPE,
   prochaineVisite,
@@ -96,6 +97,8 @@ type Brouillon = {
   depuisListe?: boolean;
   /** « Astreinte » cochée d'office à l'ouverture (week-end ou hors 8h–17h) ; faux dès que le technicien touche la case. */
   astreintePrecochee?: boolean;
+  /** Pré-rempli depuis une réponse de l'assistant IA : un bandeau demande de vérifier avant envoi. */
+  depuisIa?: boolean;
 };
 
 /** Nouvelle intervention : la case « Astreinte » suit le jour et l'heure d'ouverture, et reste modifiable à la main. */
@@ -145,6 +148,9 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const cible = equipementId ?? cibleFerme(fermeId);
   // Champs obligatoires signalés en rouge après une tentative de validation.
   const [manquants, setManquants] = useState<ChampObligatoire[]>([]);
+  // Conseil de performance : case visible seulement pour les comptes autorisés ; pré-choisie pour un conseiller.
+  const peutConseiller = profil.conseil?.creer === true;
+  const typeParDefaut: TypeIntervention = peutConseiller && profil.role === "conseiller_performance" ? "conseil_performance" : "depannage";
   const navigate = useNavigate();
   const [b, setB] = useState<Brouillon>(VIDE);
   // Le cycle préventif consulte tout l'historique des robots cochés, pas seulement les 12 derniers mois.
@@ -193,7 +199,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   }, [photos, photosChargees, charge, cible]);
   // Reprise du brouillon enregistré sur l'appareil.
   useEffect(() => {
-    let depart: Brouillon = { ...VIDE, ...precochage(), date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId };
+    let depart: Brouillon = { ...VIDE, ...precochage(), type: typeParDefaut, date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId };
     try {
       const brut = window.localStorage.getItem(cle(cible));
       if (brut && brouillonEnAttente(cible, JSON.parse(brut)) !== null) {
@@ -203,7 +209,8 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         const jamaisOuvert = garde.depuisListe === true && garde.astreintePrecochee === undefined && garde.astreinte == null && !garde.heureDebut && !garde.heureFin;
         depart = { ...depart, astreinte: null, astreintePrecochee: false, ...garde, ...(jamaisOuvert || garde.astreintePrecochee ? precochage() : {}) };
         // Les brouillons d'avant la base utilisaient un autre libellé interne.
-        if (depart.type !== "depannage") depart.type = "preventif";
+        if (depart.type === "conseil_performance") depart.type = peutConseiller ? "conseil_performance" : "depannage";
+        else if (depart.type !== "depannage") depart.type = "preventif";
         if (!depart.technicien) depart.technicien = profil.nomComplet;
         if (typeof depart.demande !== "string") depart.demande = "";
         if (typeof depart.autreLibelle !== "string") depart.autreLibelle = "";
@@ -305,6 +312,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const premier = robotsSelectionnes[0] ?? null;
   const cochee = robotsSelectionnes.length > 0 || b.autre;
   const jour = b.date || aujourdhui();
+  const conseil = b.type === "conseil_performance";
   const depannage = b.type === "depannage";
   // Cycle préventif : le prochain kit de la ferme s'il est connu, sinon dernière visite + 1 ; le technicien peut choisir un autre numéro.
   // Campagne en cours (autre robot de la ferme fait ce jour-là ou les jours voisins) : même kit, le cycle n'avance pas deux fois.
@@ -317,13 +325,13 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const debutSaisi = reconnaitreHeure(b.heureDebut);
   const finSaisie = reconnaitreHeure(b.heureFin);
   const astreinteAuto = astreinteDetectee(jour, debutSaisi, finSaisie);
-  const astreinte = b.astreinte ?? astreinteAuto;
+  const astreinte = !conseil && (b.astreinte ?? astreinteAuto);
   // Les heures de début et de fin ne servent qu'à l'astreinte : hors astreinte, elles ne sont ni affichées ni enregistrées.
   const heureDebut = astreinte ? debutSaisi : null;
   const heureFin = astreinte ? finSaisie : null;
   const dureeSaisie = (Number(b.heures) || 0) * 60 + (Number(b.minutes) || 0);
   // Dépannage : la durée saisie, sinon celle que donnent les heures de début et de fin. Préventif : jamais de temps passé (on y reste la journée).
-  const dureeRetenue = depannage ? dureeSaisie || (dureeHoraire(heureDebut, heureFin) ?? 0) : null;
+  const dureeRetenue = depannage ? dureeSaisie || (dureeHoraire(heureDebut, heureFin) ?? 0) : conseil ? dureeSaisie || null : null;
   const portions = astreinte ? segmentsAstreinte(jour, heureDebut, heureFin, dureeRetenue) : [];
 
   // Pièces : rattachées à un robot coché ; la garantie (constructeur, ou pièce de moins d'un an sur ce robot) suit le robot et la date.
@@ -353,6 +361,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   }
 
   const saisieObligatoire = { type: b.type, technicien: b.technicien, date: b.date, ferme: true, equipement: cochee, dureeMinutes: dureeRetenue ?? 0, heureDebut, heureFin, compteRendu: b.probleme, clientPresent: true, astreinte };
+  const libelleChamp = (c: ChampObligatoire) => (conseil && c === "compteRendu" ? "Conseils effectués" : LIBELLE_CHAMP[c]);
   // « Client présent » n'est pas un champ du formulaire : la question est posée après l'appui sur « Valider l'intervention ».
   // Le rouge disparaît dès que le champ est rempli, sans attendre une nouvelle validation.
   const invalide = (champ: ChampObligatoire) => manquants.includes(champ) && champsManquants(saisieObligatoire).includes(champ);
@@ -365,7 +374,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       toast.error("La dictée n'est pas terminée : attendez son texte, ou annulez l'analyse, avant de valider.");
       return;
     }
-    if (b.pieces.some((p) => !p.reference.trim())) {
+    if (!conseil && b.pieces.some((p) => !p.reference.trim())) {
       toast.error("Renseignez la référence de chaque pièce ou supprimez la ligne avant de valider.");
       return;
     }
@@ -374,7 +383,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     setManquants(absents);
     const premierAbsent = absents[0];
     if (premierAbsent) {
-      toast.error(`Il manque : ${absents.map((c) => LIBELLE_CHAMP[c]).join(", ")}.`, { id: "champs-manquants" });
+      toast.error(`Il manque : ${absents.map(libelleChamp).join(", ")}.`, { id: "champs-manquants" });
       const champ = document.getElementById(ID_CHAMP[premierAbsent]);
       champ?.scrollIntoView({ behavior: "smooth", block: "center" });
       champ?.focus({ preventScroll: true });
@@ -382,11 +391,13 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     }
     const alertes = [dureeRetenue !== null && dureeRetenue > 12 * 60 ? "La durée dépasse 12 heures. Confirmez-vous cette durée ?" : "", jour > aujourdhui() ? "La date est dans le futur. Confirmez-vous cette date ?" : ""].filter(Boolean);
     for (const alerte of alertes) if (!window.confirm(alerte)) return;
-    setQuestion(true);
+    // Pas de question « Client présent » pour un conseil.
+    if (conseil) void envoyer(null);
+    else setQuestion(true);
   }
 
   /** Dernière étape : la réponse « Client présent » vient d'être donnée, une seule fiche part pour tous les robots cochés. */
-  async function envoyer(clientPresent: boolean) {
+  async function envoyer(clientPresent: boolean | null) {
     if (envoi || !cochee) return;
     setQuestion(false);
     setEnvoi(true);
@@ -419,13 +430,14 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         dureeMinutes: dureeRetenue,
         probleme: b.probleme.trim(),
         travaux: "",
-        remarques: depannage ? "" : b.remarques.trim(),
-        pieces: piecesAEnregistrer(b.pieces, contexte),
-        emprunts: empruntsDe(b.pieces),
+        remarques: depannage || conseil ? "" : b.remarques.trim(),
+        // Un conseil ne porte ni pièces, ni emprunts, ni visite préventive, ni rappel.
+        pieces: conseil ? [] : piecesAEnregistrer(b.pieces, contexte),
+        emprunts: conseil ? [] : empruntsDe(b.pieces),
         // Hors robot seul, un préventif n'entre dans aucun cycle de visites.
-        numeroVisite: depannage || !premier ? null : visite,
+        numeroVisite: depannage || conseil || !premier ? null : visite,
         photos: chemins,
-        aPrevoir: premier ? b.aPrevoir.trim() : "",
+        aPrevoir: premier && !conseil ? b.aPrevoir.trim() : "",
         astreinte,
         heureDebut,
         heureFin,
@@ -447,7 +459,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       return;
     }
     // L'intervention est enregistrée : les rappels cochés « Fait lors de cette visite » et encore ouverts sont clôturés sur leur robot.
-    const aClore = profil.inspection ? [] : rappelsAClore(b.rappelsFaits, aPenser);
+    const aClore = profil.inspection || conseil ? [] : rappelsAClore(b.rappelsFaits, aPenser);
     if (aClore.length > 0) {
       const clotures = await Promise.allSettled(aClore.map((rappel) => marquerRappelFait(rappel)));
       if (clotures.some((c) => c.status === "rejected")) toast.warning("Intervention enregistrée, mais un rappel « À prévoir » n'a pas pu être retiré : marquez-le fait sur la fiche du robot.", { duration: 12000 });
@@ -468,7 +480,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
       void navigate({ to: "/fermes/$fermeId", params: { fermeId } });
       return;
     }
-    if (eqsFerme.some((x) => x.id !== premier.id) && id) {
+    if (!conseil && eqsFerme.some((x) => x.id !== premier.id) && id) {
       toast.success("Intervention enregistrée", {
         duration: 15000,
         action: { label: "Dupliquer sur un autre robot", onClick: () => void navigate({ to: "/equipements/$equipementId", params: { equipementId: premier.id }, search: { dupliquer: id } }) },
@@ -489,6 +501,13 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         </span>
       </p>
 
+      {b.depuisIa && (
+        <p role="alert" className="mt-2 flex items-start gap-2 rounded-xl border-2 border-warning bg-warning-soft p-3 font-bold leading-snug text-warning-soft-foreground">
+          <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+          Pré-rempli depuis l'IA — vérifiez les références et le diagnostic avant envoi
+        </p>
+      )}
+
       <form onSubmit={enregistrer} noValidate className="mt-2 pb-8">
         {/* Pendant l'envoi, tout est verrouillé : une saisie faite à ce moment-là ne partirait pas. */}
         <fieldset disabled={envoi} className="flex min-w-0 flex-col gap-3">
@@ -500,6 +519,13 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
           onChamps={(champs) => {
             // Pré-remplissage seulement : rien n'est enregistré tant que le technicien ne valide pas.
             // Seuls les champs réellement dictés changent : un temps seul ne touche pas au compte-rendu, et inversement.
+            if (conseil) {
+              const retenu = dicteePourConseil(champs);
+              const dicte = fusionDictee({ ...b, type: "depannage" }, retenu);
+              setB((p) => ({ ...p, ...fusionDictee({ ...p, type: "depannage" }, retenu).champs }));
+              toast.success(messageDictee(dicte.remplis));
+              return;
+            }
             const dicte = fusionDictee(b, champs, completerDesignations(champs.pieces, catalogue));
             setB((p) => ({ ...p, ...fusionDictee(p, champs, completerDesignations(champs.pieces, catalogue)).champs, travaux: "" }));
             toast.success(messageDictee(dicte.remplis));
@@ -526,9 +552,9 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
             disabled={envoi}
           />
 
-          <div role="radiogroup" aria-label="Type d'intervention" className="grid grid-cols-2 gap-1 rounded-lg border-2 border-primary bg-card p-1">
-            {(["depannage", "preventif"] as const).map((t) => (
-              <button key={t} type="button" role="radio" aria-checked={b.type === t} onClick={() => maj("type", t)} className={"tap-sm min-h-9 " + (b.type === t ? (t === "depannage" ? "tap-action" : "tap-primary") : "text-primary hover:bg-secondary")}>
+          <div role="radiogroup" aria-label="Type d'intervention" className={"grid gap-1 rounded-lg border-2 border-primary bg-card p-1 " + (peutConseiller ? "grid-cols-3" : "grid-cols-2")}>
+            {(peutConseiller ? (["depannage", "preventif", "conseil_performance"] as const) : (["depannage", "preventif"] as const)).map((t) => (
+              <button key={t} type="button" role="radio" aria-checked={b.type === t} onClick={() => maj("type", t)} className={"tap-sm min-h-9 " + (b.type === t ? (t === "depannage" ? "tap-action" : t === "conseil_performance" ? "bg-success text-success-foreground" : "tap-primary") : "text-primary hover:bg-secondary")}>
                 {LIBELLE_TYPE[t]}
               </button>
             ))}
@@ -539,7 +565,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
               Date
               <input id="champ-date" type="date" className="field-sm text-foreground" value={b.date} onChange={(e) => maj("date", e.target.value)} aria-invalid={invalide("date")} aria-required />
             </label>
-            {depannage ? (
+            {depannage || conseil ? (
               <fieldset className={LIBELLE}>
                 <legend className="contents">Temps passé</legend>
                 <div className="grid grid-cols-2 gap-1">
@@ -576,29 +602,29 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         </section>
 
         {/* 2. Ce qui était déjà à prévoir sur les robots de cette ferme. */}
-        {rappelsNonCharges && (
+        {!conseil && rappelsNonCharges && (
           <p role="status" className="rounded-xl border-2 border-dashed border-warning p-3 text-sm font-semibold">
             Rappels « À prévoir » : non chargés (réseau). Vérifiez la fiche du robot dès que la connexion revient.
           </p>
         )}
-        <BandeauTantQueTuYEs rappels={aPenser} faits={b.rappelsFaits} onBasculer={basculerRappel} disabled={envoi || Boolean(profil.inspection)} />
+        {!conseil && <BandeauTantQueTuYEs rappels={aPenser} faits={b.rappelsFaits} onBasculer={basculerRappel} disabled={envoi || Boolean(profil.inspection)} />}
 
         {/* 3. Le rapport. */}
         <section className="panel flex flex-col gap-2 p-3" aria-label="Compte-rendu">
           <label className={LIBELLE}>
-            Compte-rendu / Travaux effectués
+            {conseil ? "Conseils effectués" : "Compte-rendu / Travaux effectués"}
             <textarea
               className="field-sm min-h-28 text-foreground"
               value={b.probleme}
               onChange={(e) => maj("probleme", e.target.value)}
-              placeholder="Problème constaté et travaux effectués…"
+              placeholder={conseil ? "Réglages vérifiés, conseils donnés à l'éleveur…" : "Problème constaté et travaux effectués…"}
               maxLength={10000}
               id="champ-compte-rendu"
               aria-invalid={invalide("compteRendu")}
               aria-required
             />
           </label>
-          {!depannage && (
+          {!depannage && !conseil && (
             <label className={LIBELLE}>
               Remarques complémentaires (optionnel)
               <textarea className="field-sm min-h-16 text-foreground" value={b.remarques} onChange={(e) => maj("remarques", e.target.value)} />
@@ -608,7 +634,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
 
 
         {/* 4. Les pièces, chacune rattachée à son robot. */}
-        <section className="panel p-3" aria-labelledby="titre-pieces">
+        {!conseil && <section className="panel p-3" aria-labelledby="titre-pieces">
           <h2 id="titre-pieces" className={SECTION}>
             Pièces remplacées{b.pieces.length > 0 ? ` (${b.pieces.length})` : ""}
           </h2>
@@ -621,13 +647,13 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
             </p>
           )}
           <SelecteurPieces pieces={b.pieces} onChange={(pieces) => setB((p) => ({ ...p, pieces }))} garantie={false} contexte={contexte} />
-        </section>
+        </section>}
 
         {/* 5. Les photos. */}
         <SelecteurPhotos photos={photos} onChange={setPhotos} onPreparation={setPreparation} disabled={envoi || !photosChargees} />
 
         {/* 6. Pour la suite : ce qu'il restera à faire sur le robot. */}
-        {premier && (
+        {premier && !conseil && (
           <section className="panel p-3" aria-label="À prévoir à la prochaine visite">
             <label className={LIBELLE}>
               À prévoir à la prochaine visite (optionnel)
@@ -644,7 +670,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         )}
 
         {/* 7. Astreinte : le seul cas où les heures de début et de fin comptent. */}
-        <section className="panel flex flex-col gap-2 p-3" aria-label="Astreinte">
+        {!conseil && <section className="panel flex flex-col gap-2 p-3" aria-label="Astreinte">
           <label className={"flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-lg border-2 px-2.5 py-1 text-sm font-bold " + (astreinte ? "border-warning bg-warning-soft text-warning-soft-foreground" : "border-border")}>
             Intervention en astreinte
             <input type="checkbox" role="switch" className="size-6 shrink-0 cursor-pointer accent-primary" checked={astreinte} onChange={(e) => setB((p) => ({ ...p, astreinte: e.target.checked, astreintePrecochee: false }))} />
@@ -672,7 +698,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
               </p>
             </>
           )}
-        </section>
+        </section>}
 
         <section className="panel p-3" aria-label="Technicien">
           <label className={LIBELLE}>
@@ -701,7 +727,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
           type="button"
           className="mb-16 min-h-10 w-full text-sm text-muted-foreground underline underline-offset-4"
           onClick={() => {
-            const vide = { ...VIDE, ...precochage(), date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId, demande: crypto.randomUUID() };
+            const vide = { ...VIDE, ...precochage(), type: typeParDefaut, date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId, demande: crypto.randomUUID() };
             departInitial.current = JSON.stringify(vide);
             setB(vide);
             for (const p of photos) URL.revokeObjectURL(p.apercu);

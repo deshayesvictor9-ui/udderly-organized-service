@@ -1,5 +1,6 @@
 // Statistiques, bilans, chronologie, historique récent et accès à la valeur des pièces.
 
+import { estConseil, horsConseil } from "./conseil";
 import type { LigneAstreinte } from "./astreinte";
 import type { Concession, Equipement, Ferme, Intervention, TypeIntervention } from "./commun";
 import { AUTRE_EQUIPEMENT, ajouterJours, ajouterMois, concerneRobot, estDeLaFerme, formatDateCourte, nomEquipementDe, normaliserReference, robotsDe, sansAccents } from "./commun";
@@ -87,13 +88,13 @@ export function donneesBilan(
     ferme: ferme.nom,
     ville: ferme.commune,
     equipements: eqs.map((e) => ({ nom: e.nom, detail: [libelleModele(e) || e.categorie, e.numeroSerie ? `N° ${e.numeroSerie}` : ""].filter(Boolean).join(" · ") })),
-    preventifs: liste.length - depannages.length,
+    preventifs: liste.filter((i) => i.type === "preventif").length,
     depannages: depannages.length,
     minutesDepannage: depannages.reduce((n, i) => n + Math.max(0, i.dureeMinutes ?? 0), 0),
     lignes: liste.map((i) => ({
       date: i.date,
       equipement: nomEquipementDe(i, null, (id) => noms.get(id)).replace(/^—$/, ""),
-      libelle: i.type === "depannage" ? "Dépannage" : i.numeroVisite ? `Préventif — Visite ${i.numeroVisite}` : "Préventif",
+      libelle: i.type === "depannage" ? "Dépannage" : estConseil(i) ? "Conseil de performance" : i.numeroVisite ? `Préventif — Visite ${i.numeroVisite}` : "Préventif",
       technicien: i.technicien,
       temps: i.type === "depannage" ? formatTemps(i) : "",
       resume: [compteRendu(i).principal, compteRendu(i).complement, i.type === "depannage" ? "" : i.remarques].map((t) => t.trim()).filter(Boolean).join(" — "),
@@ -147,7 +148,7 @@ export function statistiques(
   debut: string,
   fin: string,
 ): Statistiques {
-  const liste = interventions.filter((i) => i.date >= debut && i.date <= fin);
+  const liste = horsConseil(interventions.filter((i) => i.date >= debut && i.date <= fin));
   const depannages = liste.filter((i) => i.type === "depannage");
   const parEquipement = new Map<string, { depannages: number; minutes: number }>();
   for (const i of depannages) {

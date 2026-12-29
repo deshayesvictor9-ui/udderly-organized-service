@@ -11,7 +11,7 @@ import { VueParc } from "@/components/stats/vue-parc";
 import { ChampDateBorne } from "@/components/stats/champ-date";
 import { bornesClient, bornesPeriode, classementFermes, debutsParFerme, moyennesParc, PERIODES_BILAN, periodeBilanDepuisUrl, periodePrecedente, selectionner } from "@/lib/stats";
 import { useStore } from "@/lib/store";
-import { aujourdhui, estAdminConcession, formatDateCourte, voitStats } from "@/lib/traite";
+import { aujourdhui, estAdminConcession, formatDateCourte, voitStats, horsConseil } from "@/lib/traite";
 
 const DESCRIPTION = "Statistiques de la concession : vue globale du parc et bilan par client pour le renouvellement de contrat.";
 
@@ -51,7 +51,9 @@ export const Route = createFileRoute("/_authenticated/stats")({
 });
 
 function Stats() {
-  const { profil, interventions, interventionsEnChargement, interventionsEnErreur, equipements, tousEquipements, fermes, debutHistorique, chargementHistorique, chargerHistoriqueComplet } = useStore();
+  const { profil, interventions: chargees, interventionsEnChargement, interventionsEnErreur, equipements, tousEquipements, fermes, debutHistorique, chargementHistorique, chargerHistoriqueComplet } = useStore();
+  // Statistiques techniques : les conseils de performance n'y comptent ni comme dépannage, ni comme intervention.
+  const interventions = useMemo(() => horsConseil(chargees), [chargees]);
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const admin = estAdminConcession(profil);

@@ -131,3 +131,46 @@ export function technicienProgramme(id: string, date: string, creneaux: readonly
 export function remplaçantValide(cible: string, remplaçant: { id: string; actif: boolean; telephone: string } | null): boolean {
   return !!remplaçant && cible !== remplaçant.id && remplaçant.actif && !!nettoyerTelephone(remplaçant.telephone) && telephoneValide(nettoyerTelephone(remplaçant.telephone));
 }
+
+// ---------------------------------------------------------------------------
+// Supervision : « Relais non confirmé » et relais silencieux
+// ---------------------------------------------------------------------------
+
+/** Sans aucun appel du téléphone relais pendant ce temps, il est considéré comme ne répondant plus. */
+export const DELAI_SILENCE_MS = 3 * 60 * 60 * 1000;
+/** Délai par défaut, après la relève, pour que le bon numéro soit confirmé (réglable). */
+export const DELAI_ALERTE_DEFAUT_MIN = 60;
+
+export type AlerteRelais = { type: "non-confirme" | "silencieux"; message: string };
+
+/** Minutes écoulées depuis la dernière relève, en heure de Paris. */
+export function minutesDepuisReleve(maintenant: Date, releve: string): number {
+  const enMinutes = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  return (enMinutes(momentParis(maintenant).heure) - enMinutes(releve) + 1440) % 1440;
+}
+
+/**
+ * Alerte prioritaire d'un relais réglé : le bon numéro n'est toujours pas confirmé `delaiMin` après la relève, ou le
+ * téléphone n'a plus donné signe de vie depuis plus de 3 heures. Sans technicien désigné avec un numéro, aucune
+ * confirmation n'est attendue.
+ */
+export function alerteRelais(e: { configure: boolean; releve: string; delaiMin: number; attendu: { nom: string; telephone: string }; confirme: string | null; dernierContact: string | null }, maintenant: Date = new Date()): AlerteRelais | null {
+  if (!e.configure) return null;
+  if (e.attendu.telephone && minutesDepuisReleve(maintenant, e.releve) >= e.delaiMin && !memeTelephone(e.confirme, e.attendu.telephone))
+    return { type: "non-confirme", message: `Relais non confirmé : le renvoi vers ${e.attendu.nom || "le technicien d'astreinte"} (${telephoneLisible(e.attendu.telephone)}) n'est pas confirmé par le téléphone relais.` };
+  const contact = e.dernierContact ? new Date(e.dernierContact).getTime() : Number.NaN;
+  if (!Number.isNaN(contact) && maintenant.getTime() - contact > DELAI_SILENCE_MS)
+    return { type: "silencieux", message: `Le téléphone relais ne répond plus depuis ${Math.floor((maintenant.getTime() - contact) / 3_600_000)} h. Vérifiez qu'il est allumé, chargé et connecté.` };
+  return null;
+}
+
+/** Depuis quand les appels vont à ce numéro : la plus ancienne confirmation de la série en cours (journal du plus récent au plus ancien). */
+export function renvoiDepuis(journal: readonly { recuLe: string; origine: string; statut: number; telephone: string | null }[], numero: string | null): string | null {
+  let depuis: string | null = null;
+  for (const l of journal) {
+    if (l.origine !== "confirmation" || l.statut !== 200) continue;
+    if (!memeTelephone(l.telephone, numero)) break;
+    depuis = l.recuLe;
+  }
+  return depuis;
+}

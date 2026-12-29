@@ -20,7 +20,7 @@ import {
 import { LIBELLE_ROLE, type Role } from "@/lib/traite";
 import { messageEchec } from "./bandeau";
 
-const ROLES: Role[] = ["tech", "secretaire", "admin"];
+const ROLES: Role[] = ["tech", "secretaire", "admin", "conseiller_performance"];
 const enRole = (v: string): Role => ROLES.find((r) => r === v) ?? "tech";
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 const CONTENU = "max-h-[90dvh] overflow-y-auto sm:max-w-xl";

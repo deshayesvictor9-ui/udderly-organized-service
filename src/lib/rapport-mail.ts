@@ -19,7 +19,7 @@ export function emailValide(adresse: string | null | undefined): boolean {
 export const rapportMail = z.object({
   concession: z.string().max(200),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  type: z.enum(["depannage", "preventif"]),
+  type: z.enum(["depannage", "preventif", "conseil_performance"]),
   numeroVisite: z.number().int().min(1).max(12).nullable(),
   technicien: z.string().max(200),
   ferme: z.string().max(300),
@@ -40,7 +40,7 @@ export type RapportMail = z.infer<typeof rapportMail>;
 
 const echapper = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const paragraphe = (t: string) => echapper(t.trim()).replace(/\r?\n/g, "<br>");
-const typeRapport = (d: Pick<RapportMail, "type" | "numeroVisite">) => (d.type === "depannage" ? "Dépannage" : `Maintenance préventive${d.numeroVisite ? ` — Visite ${d.numeroVisite}/12` : ""}`);
+const typeRapport = (d: Pick<RapportMail, "type" | "numeroVisite">) => (d.type === "depannage" ? "Dépannage" : d.type === "conseil_performance" ? "Conseil de performance" : `Maintenance préventive${d.numeroVisite ? ` — Visite ${d.numeroVisite}/12` : ""}`);
 
 export function objetRapport(d: Pick<RapportMail, "ferme" | "date">): string {
   return `Rapport d'intervention - ${d.ferme.trim() || "Votre exploitation"} - ${formatDate(d.date)}`.replace(/[\r\n]+/g, " ").slice(0, 200);
@@ -136,3 +136,42 @@ export function erreurBrevo(statut: number, corps: string): string {
 }
 
 export type ResultatEnvoiRapport = { ok: true; email: string; /** Faux : l'adresse n'a pas pu être gardée sur la fiche ferme. */ memorise: boolean } | { ok: false; erreur: string };
+
+// ---------------------------------------------------------------------------
+// Compte-rendu « Conseil de performance » : modèle distinct, sans pièces détachées ni vocabulaire de dépannage.
+// ---------------------------------------------------------------------------
+
+export const TITRE_CONSEIL = "Compte-rendu — Conseil de performance";
+
+export type CompteRenduConseil = { concession: string; ferme: string; ville: string; robots: string; date: string; dureeMinutes: number | null; conseils: string; conseiller: string };
+
+export function objetConseil(d: Pick<CompteRenduConseil, "ferme" | "date">): string {
+  return `${TITRE_CONSEIL} - ${d.ferme.trim() || "Votre exploitation"} - ${formatDate(d.date)}`.replace(/[\r\n]+/g, " ").slice(0, 200);
+}
+
+export function htmlConseil(d: CompteRenduConseil): string {
+  const infos: [string, string][] = [
+    ["Exploitation", [d.ferme, d.ville].filter((x) => x.trim()).join(" — ")],
+    ["Robot(s)", d.robots],
+    ["Date", formatDate(d.date)],
+    ["Temps passé", (d.dureeMinutes ?? 0) > 0 ? formatTemps({ type: "conseil_performance", dureeMinutes: d.dureeMinutes }) : ""],
+    ["Conseiller", d.conseiller],
+  ];
+  const lignes = infos
+    .filter(([, v]) => v.trim())
+    .map(([l, v]) => `<tr><td style="padding:6px 12px 6px 0;color:${GRIS};font-size:13px;white-space:nowrap;vertical-align:top">${echapper(l)}</td><td style="padding:6px 0;color:${TEXTE};font-size:15px;font-weight:bold">${echapper(v)}</td></tr>`)
+    .join("");
+  const emetteur = d.concession.trim() || "Lait's Track";
+  return `<!doctype html><html lang="fr"><body style="margin:0;padding:0;background:${FOND};font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${FOND}"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border:1px solid ${BORD};border-radius:8px;overflow:hidden">
+<tr><td style="background:${BLEU};padding:20px 24px;color:#ffffff"><div style="font-size:13px;letter-spacing:.06em;text-transform:uppercase;opacity:.9">${echapper(emetteur)}</div><div style="font-size:22px;font-weight:bold;margin-top:4px">${echapper(TITRE_CONSEIL)}</div></td></tr>
+<tr><td style="padding:24px">
+<p style="margin:0 0 16px;color:${TEXTE};font-size:15px;line-height:1.5">Bonjour,<br>Voici le compte-rendu de notre visite de conseil du ${echapper(formatDate(d.date))}.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${FOND};border-radius:6px"><tr><td style="padding:10px 16px"><table role="presentation" cellpadding="0" cellspacing="0">${lignes}</table></td></tr></table>
+<h2 style="margin:24px 0 8px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:${BLEU}">Conseils effectués</h2>
+<div style="border-left:3px solid #059669;padding:2px 0 2px 12px;color:${TEXTE};font-size:15px;line-height:1.5">${paragraphe(d.conseils) || "—"}</div>
+</td></tr>
+<tr><td style="padding:16px 24px;border-top:1px solid ${BORD};color:${GRIS};font-size:12px;line-height:1.5">Document généré via Lait's Track — ${echapper(emetteur)}.</td></tr>
+</table></td></tr></table></body></html>`;
+}

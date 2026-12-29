@@ -32,12 +32,14 @@ async function lireProfils(filtre: { id: string } | { concessionId: string }): P
 export async function droitValeurPieces(supabase: Client, userId: string): Promise<boolean> {
   const [admin, superAdmin] = await Promise.all([supabase.rpc("has_role", { _user_id: userId, _role: "admin" }), supabase.rpc("is_super_admin")]);
   if (admin.data === true || superAdmin.data === true) return true;
-  const tech = await supabase.rpc("has_role", { _user_id: userId, _role: "tech" });
-  if (tech.data !== true) return false;
+  // Technicien ou conseiller : seulement avec la case « Voir valeur des pièces » (lue sur le rôle réel du compte).
+  const lu = await supabase.from("user_roles").select("role").eq("user_id", userId).maybeSingle();
+  const role = (lu.data?.role ?? "") as string;
+  if (role !== "tech" && role !== "conseiller_performance") return false;
   const { colonne, lignes } = await lireProfils({ id: userId });
   const moi = lignes[0];
   if (!moi) return false;
-  return voitValeurPieces({ role: "tech", superAdmin: false, nomComplet: moi.full_name ?? "", ...(colonne ? { valeurPieces: moi.voir_valeur_pieces === true } : {}) });
+  return voitValeurPieces({ role, superAdmin: false, nomComplet: moi.full_name ?? "", ...(colonne ? { valeurPieces: moi.voir_valeur_pieces === true } : {}) });
 }
 
 /** Tarifs € HT du catalogue de la concession visible, lus avec les droits du compte (cloisonnement par la base). */
@@ -69,8 +71,9 @@ export async function droitsValeurDe(concessionId: string): Promise<{ colonne: b
   const roleDe = new Map((roles.data ?? []).map((r) => [r.user_id, r.role as string]));
   const droits: Record<string, boolean> = {};
   for (const l of lignes) {
-    if (roleDe.get(l.id) !== "tech") continue;
-    droits[l.id] = voitValeurPieces({ role: "tech", superAdmin: false, nomComplet: l.full_name ?? "", ...(colonne ? { valeurPieces: l.voir_valeur_pieces === true } : {}) });
+    const role = roleDe.get(l.id);
+    if (role !== "tech" && role !== "conseiller_performance") continue;
+    droits[l.id] = voitValeurPieces({ role, superAdmin: false, nomComplet: l.full_name ?? "", ...(colonne ? { valeurPieces: l.voir_valeur_pieces === true } : {}) });
   }
   return { colonne, droits };
 }

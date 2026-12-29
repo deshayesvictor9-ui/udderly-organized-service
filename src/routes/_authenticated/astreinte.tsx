@@ -227,7 +227,7 @@ function FeuilleAstreinte() {
   const jours = Math.round((Date.parse(fin) - Date.parse(debut)) / 86_400_000) + 1;
 
   // Un technicien ne voit que sa feuille ; l'admin et le secrétariat choisissent le technicien.
-  const gestion = profil.role !== "tech";
+  const gestion = profil.role === "admin" || profil.role === "secretaire";
   const techId = gestion && s.tech && equipe.some((m) => m.id === s.tech) ? s.tech : profil.id;
   const technicien = equipe.find((m) => m.id === techId)?.nomComplet ?? profil.nomComplet;
   const modifiable = techId === profil.id || profil.role === "admin";

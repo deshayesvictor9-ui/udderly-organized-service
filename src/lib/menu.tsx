@@ -92,6 +92,7 @@ export function MenuProvider({ userId, children }: { userId: string; children: R
 
   const role = profil.role;
   const superAdmin = profil.superAdmin;
+  const ongletConseil = profil.conseil?.onglet === true;
   const appliquer = useCallback(
     (prefs: NavPreferences | null) => {
       const apres: Garde = { prefs, aEnvoyer: true };
@@ -103,10 +104,10 @@ export function MenuProvider({ userId, children }: { userId: string; children: R
     },
     [userId, envoyer],
   );
-  const changer = useCallback((lignes: LigneMenu[]) => appliquer(navPreferencesDe(lignes, { role, superAdmin })), [appliquer, role, superAdmin]);
+  const changer = useCallback((lignes: LigneMenu[]) => appliquer(navPreferencesDe(lignes, { role, superAdmin, conseil: { onglet: ongletConseil } })), [appliquer, role, superAdmin, ongletConseil]);
   const reinitialiser = useCallback(() => appliquer(null), [appliquer]);
 
-  const valeur = useMemo<Valeur>(() => ({ lignes: reglageMenu(garde.prefs, { role, superAdmin }), changer, reinitialiser, enAttente: garde.aEnvoyer }), [garde, role, superAdmin, changer, reinitialiser]);
+  const valeur = useMemo<Valeur>(() => ({ lignes: reglageMenu(garde.prefs, { role, superAdmin, conseil: { onglet: ongletConseil } }), changer, reinitialiser, enAttente: garde.aEnvoyer }), [garde, role, superAdmin, ongletConseil, changer, reinitialiser]);
   return <Contexte.Provider value={valeur}>{children}</Contexte.Provider>;
 }
 
@@ -118,8 +119,10 @@ export function useMenu(): ValeurMenu {
   const { profil } = useStore();
   const role = profil.role;
   const superAdmin = profil.superAdmin;
+  const ongletConseil = profil.conseil?.onglet === true;
   return useMemo(() => {
-    const base: Valeur = fourni ?? { lignes: reglageMenu(null, { role, superAdmin }), changer: SANS_EFFET, reinitialiser: SANS_EFFET, enAttente: false };
-    return { ...base, visibles: menuVisible(base.lignes), personnalise: navPreferencesDe(base.lignes, { role, superAdmin }) !== null };
-  }, [fourni, role, superAdmin]);
+    const compte = { role, superAdmin, conseil: { onglet: ongletConseil } };
+    const base: Valeur = fourni ?? { lignes: reglageMenu(null, compte), changer: SANS_EFFET, reinitialiser: SANS_EFFET, enAttente: false };
+    return { ...base, visibles: menuVisible(base.lignes), personnalise: navPreferencesDe(base.lignes, compte) !== null };
+  }, [fourni, role, superAdmin, ongletConseil]);
 }

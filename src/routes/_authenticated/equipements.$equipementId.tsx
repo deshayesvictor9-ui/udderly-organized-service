@@ -5,6 +5,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { CalendarCheck, CalendarClock, Copy, Lock, Pencil, Plus, TriangleAlert, Wrench } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { BadgeType, StatutMailConseil } from "@/components/badge-type";
 import { BadgeAstreinte } from "@/components/astreinte";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { DupliquerDialog } from "@/components/dupliquer-dialog";
@@ -24,7 +25,7 @@ import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { listerDocuments } from "@/lib/documents.functions";
 import { documentsDuRobot } from "@/lib/documents-robots";
 import { useHistoriqueDe, useStore } from "@/lib/store";
-import { estSupprime, aujourdhui, interventionsDuRobot, nomEquipementDe, robotDePiece, robotsDe, compteRendu, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, libelleIntervention, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
+import { estSupprime, aujourdhui, interventionsDuRobot, nomEquipementDe, robotDePiece, robotsDe, compteRendu, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, estConseil, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
   // `dupliquer` : intervention dont la copie vers un autre robot est proposée.
@@ -219,23 +220,19 @@ function FicheEquipement() {
                 <li key={i.id} className="panel p-4">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
-                    <span
-                      className={
-                        i.type === "depannage"
-                          ? "rounded-full bg-action px-3 py-0.5 text-sm font-bold text-action-foreground"
-                          : "rounded-full bg-primary px-3 py-0.5 text-sm font-bold text-primary-foreground"
-                      }
-                    >
-                      {libelleIntervention(i)}
-                    </span>
+                    <BadgeType intervention={i} />
                     <BadgeAstreinte intervention={i} />
-                    {i.type === "depannage" && <span className="font-semibold">{formatTemps(i)}</span>}
+                    {(i.type === "depannage" || (estConseil(i) && i.dureeMinutes)) && <span className="font-semibold">{formatTemps(i)}</span>}
+                    <StatutMailConseil intervention={i} />
                   </div>
                   <p className="mt-1 flex items-center gap-1.5 text-muted-foreground">
                     <Wrench className="size-4" aria-hidden />
                     {i.technicien}
                   </p>
-                  <p className="mt-2 whitespace-pre-line text-lg leading-snug">{compteRendu(i).principal}</p>
+                  <p className="mt-2 whitespace-pre-line text-lg leading-snug">
+                    {estConseil(i) && <span className="font-bold">Conseils effectués : </span>}
+                    {compteRendu(i).principal}
+                  </p>
                   {compteRendu(i).complement && (
                     <p className="mt-1 whitespace-pre-line text-lg leading-snug">
                       <span className="font-bold">Travaux effectués : </span>
@@ -270,11 +267,11 @@ function FicheEquipement() {
                     </div>
                   )}
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                    <BoutonPdf intervention={i} />
-                    <BoutonMail intervention={i} />
+                    {!estConseil(i) && <BoutonPdf intervention={i} />}
+                    {!estConseil(i) && <BoutonMail intervention={i} />}
                     <BoutonModifierIntervention intervention={i} />
-                    <HorairesIntervention intervention={i} />
-                    {autresRobots && (
+                    {!estConseil(i) && <HorairesIntervention intervention={i} />}
+                    {autresRobots && !estConseil(i) && (
                       <button type="button" className="tap tap-outline w-full sm:col-span-2" onClick={() => void navigate({ to: ".", search: { dupliquer: i.id }, replace: true })}>
                         <Copy className="size-6 shrink-0" aria-hidden />
                         Dupliquer sur un autre robot

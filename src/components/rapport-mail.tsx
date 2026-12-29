@@ -9,7 +9,7 @@ import { emailValide, PDF_JOINT_MAX, type ResultatEnvoiRapport } from "@/lib/rap
 import { envoyerRapportMail } from "@/lib/rapport-mail.functions";
 import { useOptionsConcession } from "@/lib/options-concession";
 import { photosDuRapport, useStore } from "@/lib/store";
-import { donneesRapport, fermeIdDe, type Intervention } from "@/lib/traite";
+import { donneesRapport, estConseil, fermeIdDe, type Intervention } from "@/lib/traite";
 
 function enBase64(octets: ArrayBuffer): string {
   const o = new Uint8Array(octets);
@@ -52,6 +52,8 @@ function useEnvoiRapport() {
         let pdf: string | null = null;
         let nomFichier = "rapport.pdf";
         try {
+          // Conseil de performance : le modèle du serveur suffit, sans le PDF d'intervention technique.
+          if (estConseil(intervention)) throw new Error("sans-pdf");
           const { octetsRapportPdf, nomFichierRapport } = await import("@/lib/rapport-pdf");
           const chemins = intervention.photos;
           const photos = chemins.length > 0 ? await Promise.race([photosDuRapport(chemins).catch(() => [] as string[]), new Promise<string[]>((ok) => setTimeout(() => ok([]), 6000))]) : [];
@@ -71,6 +73,7 @@ function useEnvoiRapport() {
       const quand = new Date().toISOString();
       noterSuiviEnvoi(intervention.id, resultat.ok ? { etat: "envoye", email: resultat.email, quand } : { etat: "echec", email, quand, erreur: resultat.erreur });
       if (resultat.ok && memoriser && resultat.memorise) void qc.invalidateQueries({ queryKey: ["fermes"] });
+      if (resultat.ok && estConseil(intervention)) void qc.invalidateQueries({ queryKey: ["interventions-mail"] });
       return resultat;
     },
     [concession, tousEquipements, fermes, logoUrl, envoyerServeur, qc],
@@ -132,7 +135,9 @@ export function DialogueEnvoiRapport({ intervention, open, onOpenChange, apresVa
           <DialogDescription className="text-base text-foreground">
             {apresValidation
               ? `${ferme?.nom ?? "Cette ferme"} n'a pas d'adresse e-mail. Saisissez-la pour envoyer le rapport au client, ou validez sans envoyer.`
-              : `Le compte-rendu et le PDF partent par e-mail${ferme?.nom ? ` pour ${ferme.nom}` : ""}.`}
+              : intervention && estConseil(intervention)
+                ? `Le compte-rendu « Conseil de performance » part par e-mail${ferme?.nom ? ` pour ${ferme.nom}` : ""}.`
+                : `Le compte-rendu et le PDF partent par e-mail${ferme?.nom ? ` pour ${ferme.nom}` : ""}.`}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -198,7 +203,7 @@ export function BoutonRapportClient({ intervention }: { intervention: Interventi
       )}
       <button type="button" className={"tap w-full " + (suivi?.etat === "echec" ? "tap-primary" : "tap-outline")} onClick={() => setOuvert(true)}>
         <Send className="size-6 shrink-0" aria-hidden />
-        {suivi ? "Renvoyer le rapport par e-mail" : "Envoyer le rapport au client"}
+        {suivi ? (estConseil(intervention) ? "Renvoyer le compte-rendu par e-mail" : "Renvoyer le rapport par e-mail") : estConseil(intervention) ? "Envoyer le compte-rendu au client" : "Envoyer le rapport au client"}
       </button>
       <DialogueEnvoiRapport intervention={intervention} open={ouvert} onOpenChange={setOuvert} />
     </div>

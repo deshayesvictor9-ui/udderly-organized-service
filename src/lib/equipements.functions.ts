@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { droitsDe } from "./suppressions.server";
+import { droitsDe, restaurer, type ResultatRestauration } from "./suppressions.server";
 import { confirmationSuppression, estSupprime, SUFFIXE_SUPPRIME } from "./traite";
 
 export type ResultatSuppression = { ok: true } | { ok: false; erreur: string };
@@ -31,3 +31,9 @@ export const supprimerEquipement = createServerFn({ method: "POST" })
     }
     return { ok: true };
   });
+
+/** « Restaurer » un équipement supprimé par erreur (Admin / Super-Admin). */
+export const restaurerEquipement = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.string().uuid() }).parse(d))
+  .handler(async ({ data, context }): Promise<ResultatRestauration> => restaurer(context.supabase, context.userId, data.id));

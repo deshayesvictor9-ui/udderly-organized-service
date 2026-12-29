@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { droitsSuppression, lireEtatAcces, type DroitsSuppression } from "./traite";
+import { droitsSuppression, estSupprime, lireEtatAcces, SUFFIXE_SUPPRIME, type DroitsSuppression } from "./traite";
 
 type Client = SupabaseClient<Database>;
 const PHOTOS = "intervention-photos";
@@ -57,4 +57,34 @@ export async function nettoyerControles(admin: Client, cible: { fermeId: string 
         ])
       : [await admin.from("optitraite_checks").delete().eq("equipement_id", cible.equipementId).eq("concession_id", concessionId)];
   for (const r of retraits) if (r.error) console.error("nettoyerControles:", r.error.message);
+}
+
+export type ResultatRestauration = { ok: true; nom: string; /** Le nom d'origine était déjà repris par un autre équipement. */ renomme: boolean } | { ok: false; erreur: string };
+
+/**
+ * Remet en service un équipement supprimé (le suffixe « (supprimé) » est retiré) : mêmes droits que la suppression,
+ * donc Admin / Super-Admin, jamais en consultation. Son historique, ses pièces et ses garanties n'ont jamais bougé.
+ * Si un équipement actif de la ferme porte déjà son nom, il revient sous « Nom (restauré) ».
+ */
+export async function restaurer(supabase: Client, userId: string, id: string): Promise<ResultatRestauration> {
+  const droits = await droitsDe(supabase, userId);
+  if (!droits.equipement) return { ok: false, erreur: "Seuls les admins peuvent restaurer un équipement." };
+  const cible = await supabase.from("equipements").select("id, concession_id, ferme_id, name").eq("id", id).maybeSingle();
+  if (cible.error || !cible.data) return { ok: false, erreur: "Équipement introuvable dans votre concession." };
+  const actuel = cible.data.name;
+  if (!estSupprime({ nom: actuel })) return { ok: true, nom: actuel, renomme: false };
+  let nom = actuel;
+  while (nom.endsWith(SUFFIXE_SUPPRIME)) nom = nom.slice(0, -SUFFIXE_SUPPRIME.length);
+  const voisins = await supabase.from("equipements").select("name").eq("ferme_id", cible.data.ferme_id);
+  if (voisins.error) return { ok: false, erreur: "La restauration a échoué. Réessayez." };
+  const pris = new Set(voisins.data.map((v) => v.name.trim().toLocaleLowerCase("fr")));
+  const origine = nom;
+  for (let n = 1; pris.has(nom.trim().toLocaleLowerCase("fr")); n++) nom = `${origine} (restauré${n > 1 ? ` ${n}` : ""})`;
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const maj = await supabaseAdmin.from("equipements").update({ name: nom }).eq("id", id).eq("concession_id", cible.data.concession_id).eq("name", actuel).select("id");
+  if (maj.error || maj.data.length !== 1) {
+    if (maj.error) console.error("restaurer:", maj.error.message);
+    return { ok: false, erreur: "La restauration a échoué. Rechargez la fiche puis réessayez." };
+  }
+  return { ok: true, nom, renomme: nom !== origine };
 }

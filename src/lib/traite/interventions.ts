@@ -500,7 +500,7 @@ export function brouillonEnAttente(equipementId: string, brut: unknown): Brouill
   // Une dictée pas encore transcrite est une vraie saisie, même si le formulaire est vide.
   const avecAudio = typeof b["nombreAudios"] === "number" && b["nombreAudios"] > 0;
   if (!nonEnvoye && !avecPiece && !avecPhotos && !avecAudio && !["probleme", "travaux", "remarques", "aPrevoir", "heures", "minutes", "heureDebut", "heureFin"].some((c) => rempli(b[c]))) return null;
-  return { equipementId, date: rempli(b["date"]) ? String(b["date"]) : "", type: b["type"] === "depannage" ? "depannage" : "preventif", nonEnvoye };
+  return { equipementId, date: rempli(b["date"]) ? String(b["date"]) : "", type: b["type"] === "depannage" || b["type"] === "conseil_performance" ? b["type"] : "preventif", nonEnvoye };
 }
 
 /**
@@ -515,6 +515,20 @@ export function brouillonDepuisDepannage(ancien: unknown, texte: string, jour: s
   const ligne = texte.trim();
   delete garde["nonEnvoye"];
   return { ...garde, type: "depannage", date: jour, technicien, probleme: avant.includes(ligne) ? avant : [ligne, avant].filter(Boolean).join("\n\n"), travaux: "", remarques: "", visite: null, clientPresent: null, demande: "", depuisListe: true };
+}
+
+/**
+ * Brouillon « Nouvelle intervention » ouvert depuis une réponse de l'assistant IA : dépannage du jour, résumé du
+ * diagnostic et références citées, marqué « à vérifier ». Un brouillon déjà commencé sur la cible est complété : son
+ * texte passe dessous, ses pièces restent, sans doublon.
+ */
+export function brouillonDepuisIa(ancien: unknown, resume: string, pieces: readonly { reference: string; designation: string }[], jour: string, technicien: string): Record<string, unknown> {
+  const base = brouillonDepuisDepannage(ancien, resume, jour, technicien);
+  const deja: unknown[] = Array.isArray(base["pieces"]) ? base["pieces"] : [];
+  const refs = new Set(deja.flatMap((p) => (typeof p === "object" && p !== null && "reference" in p && typeof p.reference === "string" ? [normaliserReference(p.reference)] : [])));
+  const ajout = pieces.filter((p) => !refs.has(normaliserReference(p.reference))).map((p) => ({ reference: p.reference, designation: p.designation, quantite: 1, aRecommander: false }));
+  delete base["depuisListe"];
+  return { ...base, pieces: [...deja, ...ajout], depuisIa: true };
 }
 
 /** Validation Codial groupée : parmi les rapports cochés, ceux encore affichés et pas encore saisis, dans l'ordre de la liste. */

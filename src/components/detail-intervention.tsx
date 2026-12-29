@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, Copy, Wrench } from "lucide-react";
 import { useRef, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
+import { BadgeType, StatutMailConseil } from "@/components/badge-type";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { DupliquerDialog } from "@/components/dupliquer-dialog";
 import { GarantiePiece } from "@/components/garantie";
@@ -12,7 +13,7 @@ import { BoutonRapportClient } from "@/components/rapport-mail";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useStore } from "@/lib/store";
-import { aResaisir, AUTRE_EQUIPEMENT, BADGE_MODIFIE_APRES_SAISIE, compteRendu, mentionPresenceClient, fermeIdDe, nomEquipementDe, robotDePiece, robotsDe, formatDate, formatTemps, libelleIntervention, type Intervention } from "@/lib/traite";
+import { aResaisir, AUTRE_EQUIPEMENT, BADGE_MODIFIE_APRES_SAISIE, compteRendu, mentionPresenceClient, fermeIdDe, nomEquipementDe, robotDePiece, robotsDe, formatDate, formatTemps, estConseil, type Intervention } from "@/lib/traite";
 
 function Bloc({ titre, children }: { titre: string; children: React.ReactNode }) {
   return (
@@ -66,11 +67,15 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
               </SheetHeader>
               <div className="flex flex-1 flex-col gap-4 p-5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={"rounded-full px-3 py-0.5 text-sm font-bold " + (depannage ? "bg-action text-action-foreground" : "bg-primary text-primary-foreground")}>{libelleIntervention(i)}</span>
+                  <BadgeType intervention={i} />
                   <BadgeAstreinte intervention={i} />
-                  <span className={"rounded-full border-2 px-3 py-0.5 text-sm font-bold " + (i.saisiCodial ? "border-border text-muted-foreground" : "border-warning text-foreground")}>
-                    {i.saisiCodial ? "Saisi dans Codial" : "À saisir dans Codial"}
-                  </span>
+                  {estConseil(i) ? (
+                    <StatutMailConseil intervention={i} />
+                  ) : (
+                    <span className={"rounded-full border-2 px-3 py-0.5 text-sm font-bold " + (i.saisiCodial ? "border-border text-muted-foreground" : "border-warning text-foreground")}>
+                      {i.saisiCodial ? "Saisi dans Codial" : "À saisir dans Codial"}
+                    </span>
+                  )}
                   {aResaisir(i) && <span className="rounded-full bg-warning px-3 py-0.5 text-sm font-bold text-warning-foreground">{BADGE_MODIFIE_APRES_SAISIE}</span>}
                 </div>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -97,11 +102,11 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                     </dd>
                   </div>
                 </dl>
-                <Bloc titre="Compte-rendu / Travaux effectués">{compteRendu(i).principal || "—"}</Bloc>
+                <Bloc titre={estConseil(i) ? "Conseils effectués" : "Compte-rendu / Travaux effectués"}>{compteRendu(i).principal || "—"}</Bloc>
                 {compteRendu(i).complement && <Bloc titre="Travaux effectués">{compteRendu(i).complement}</Bloc>}
-                <Bloc titre="Remarques">{i.remarques || "—"}</Bloc>
+                {!estConseil(i) && <Bloc titre="Remarques">{i.remarques || "—"}</Bloc>}
                 {mentionPresenceClient(i.clientPresent) && <Bloc titre="Présence du client">{mentionPresenceClient(i.clientPresent)}</Bloc>}
-                <div>
+                {!estConseil(i) && <div>
                   <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Pièces posées ({i.pieces.length})</h3>
                   {i.pieces.length === 0 ? (
                     <p className="mt-0.5 text-lg">Aucune pièce.</p>
@@ -119,18 +124,18 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                       ))}
                     </ul>
                   )}
-                </div>
+                </div>}
                 <div>
                   <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Photos ({i.photos.length})</h3>
                   {i.photos.length === 0 ? <p className="mt-0.5 text-lg">Aucune photo.</p> : <div className="mt-1"><PhotosIntervention chemins={i.photos} /></div>}
                 </div>
                 <div className="mt-2 flex flex-col gap-2 border-t border-border pt-4">
                   <BoutonModifierIntervention intervention={i} />
-                  <BoutonPdf intervention={i} fiche />
+                  {!estConseil(i) && <BoutonPdf intervention={i} fiche />}
                   <BoutonRapportClient intervention={i} />
-                  <BoutonMail intervention={i} />
-                  <HorairesIntervention intervention={i} />
-                  {autresRobots && (
+                  {!estConseil(i) && <BoutonMail intervention={i} />}
+                  {!estConseil(i) && <HorairesIntervention intervention={i} />}
+                  {autresRobots && !estConseil(i) && (
                     <button type="button" className="tap tap-outline w-full" onClick={() => setADupliquer(i)}>
                       <Copy className="size-6 shrink-0" aria-hidden />
                       Dupliquer sur un autre robot

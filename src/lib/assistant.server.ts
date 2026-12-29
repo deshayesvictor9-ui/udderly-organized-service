@@ -11,7 +11,8 @@ import {
 } from "./assistant-regles";
 import { prefixeDe } from "./documents.server";
 import { optionsDe } from "./options-concession.server";
-import { separerPresenceClient } from "./traite";
+import { refusConcession } from "./acces-concession.server";
+import { estConseil, separerPresenceClient } from "./traite";
 
 type Client = SupabaseClient<Database>;
 // Tables créées par le script SQL du propriétaire : absentes des types générés.
@@ -99,7 +100,8 @@ type LigneCas = { date_intervention: string; type_intervention: string; modele: 
 async function casProches(concessionId: string, recherche: string, modele: ModeleIa | null): Promise<CasAtelier[]> {
   const lu = await base().rpc("ia_chercher_interventions", { p_concession: concessionId, p_question: recherche, p_modele: robotDeBase(modele), p_limite: CAS_MAX });
   verifier(lu.error, "recherche dans les dépannages");
-  return ((lu.data ?? []) as LigneCas[]).map((l) => {
+  // Un conseil de performance n'est ni un dépannage ni une panne : il ne sert pas de précédent.
+  return ((lu.data ?? []) as LigneCas[]).filter((l) => !estConseil({ type: l.type_intervention })).map((l) => {
     const ferme = l.ferme ?? "";
     return {
       date: l.date_intervention,
@@ -136,6 +138,9 @@ async function anonymiserEchanges(supabase: Client, textes: string[]): Promise<s
 }
 
 export async function repondre(supabase: Client, userId: string, demande: DemandeQuestion, cle: string | undefined, ia: Moteur = moteur): Promise<ResultatQuestion> {
+  // Concession en attente : ni recherche, ni quota, ni appel Gemini.
+  const refus = await refusConcession(supabase);
+  if (refus) return { ok: false, erreur: refus };
   const acces = await accesAFaire(supabase);
   if (!acces) return { ok: false, erreur: "Accès à la concession impossible." };
   const { concessionId } = acces;
@@ -192,9 +197,11 @@ export async function repondre(supabase: Client, userId: string, demande: Demand
       const ecrit = await base().from("ia_messages").insert([
         { ...commun, role: "question", contenu: demande.question, sources: null, created_at: new Date(maintenant).toISOString() },
         { ...commun, role: "reponse", contenu: reponse.contenu, sources, created_at: reponse.date },
-      ]);
+      ]).select("id, role");
       verifier(ecrit.error, "messages");
-      return { ok: true, conversationId, reponse, quota };
+      // Identifiant réel de la réponse : nécessaire pour voter tout de suite.
+      const idReponse = (ecrit.data as { id: string; role: string }[] | null)?.find((m) => m.role === "reponse")?.id;
+      return { ok: true, conversationId, reponse: idReponse ? { ...reponse, id: idReponse } : reponse, quota };
     } catch {
       return { ok: true, conversationId: demande.conversationId ?? "", reponse, quota, nonGardee: true };
     }

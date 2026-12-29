@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, PhoneCall, PhoneForwarded, RotateCcw, Settings2, UserRound } from "lucide-react";
+import { Activity, TriangleAlert, Check, PhoneCall, PhoneForwarded, RotateCcw, Settings2, UserRound } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
-import { chargerRelais, forcerBasculeRelais, reglerRelais, transfererAppelsAstreinte, type EtatRelais, type ResultatRelais } from "@/lib/relais.functions";
+import { chargerJournalRelais, chargerRelais, forcerBasculeRelais, reglerRelais, testerRelaisAstreinte, transfererAppelsAstreinte, type EtatRelais, type ResultatRelais, type ResultatTestRelais } from "@/lib/relais.functions";
 import { type DureeTransfert, libelleConfirmation, nomRelais, telephoneLisible, voyantRelais, webhookValide } from "@/lib/relais-regles";
 import { useStore } from "@/lib/store";
 
@@ -193,6 +193,7 @@ export function CarteRelais() {
   }
 
   if (!etat || etat.etat === "indisponible") return null;
+  const alerte = etat.etat === "ok" ? etat.alerte : null;
   const configure = etat.etat === "ok" && etat.configure;
   const voyant = etat.etat === "ok" ? voyantRelais(etat.configure, etat.confirmation, new Date(), etat.numero, etat.appels?.personne?.telephone) : "attente";
   const message =
@@ -210,6 +211,12 @@ export function CarteRelais() {
         <PhoneForwarded className="size-5 shrink-0" aria-hidden />
         Relais téléphonique d'astreinte
       </h2>
+      {alerte && (
+        <p role="alert" className="flex items-start gap-2 rounded-lg border-2 border-destructive bg-destructive/10 p-3 font-bold text-destructive-text">
+          <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+          <span className="min-w-0">{alerte.message}</span>
+        </p>
+      )}
       <p role="status" className={"grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2 " + (configure ? "font-semibold" : "text-muted-foreground")}>
         <span aria-hidden className={"mt-1.5 size-3 rounded-full " + VOYANT[voyant]} />
         <span className="break-words">
@@ -217,6 +224,7 @@ export function CarteRelais() {
           {voyant === "orange" && etat.etat === "ok" && etat.confirmation && <span className="block text-sm font-normal text-muted-foreground">Numéro différent du technicien attendu, ou confirmation trop ancienne.</span>}
         </span>
       </p>
+      {configure && <TestRelais apres={() => void qc.invalidateQueries({ queryKey: cle })} />}
       {etat.etat === "ok" && (configure ? etat.ecriture : etat.admin) && (
         <div className="flex flex-wrap gap-2">
           {configure && (
@@ -233,22 +241,114 @@ export function CarteRelais() {
           )}
         </div>
       )}
-      {reglage && <DialogueRelais releve={etat.etat === "ok" ? etat.releve : "08:00"} connexion={etat.etat === "ok" ? etat.connexionRelais : null} configure={configure} fermer={() => setReglage(false)} apres={() => void qc.invalidateQueries({ queryKey: cle })} />}
+      {reglage && <DialogueRelais delaiAlerte={etat.etat === "ok" ? etat.delaiAlerte : undefined} releve={etat.etat === "ok" ? etat.releve : "08:00"} connexion={etat.etat === "ok" ? etat.connexionRelais : null} configure={configure} fermer={() => setReglage(false)} apres={() => void qc.invalidateQueries({ queryKey: cle })} />}
     </section>
   );
 }
 
-function DialogueRelais({ configure, fermer, apres, releve, connexion }: { configure: boolean; fermer: () => void; apres: () => void; releve: string; connexion: { token: string; concessionId: string } | null }) {
+const quandLisible = (iso: string | null) => (iso ? new Date(iso).toLocaleString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "jamais");
+
+/** « Tester le relais » : vers quel numéro les appels sont renvoyés maintenant, et depuis quand. */
+function TestRelais({ apres }: { apres: () => void }) {
+  const tester = useServerFn(testerRelaisAstreinte);
+  const [envoi, setEnvoi] = useState(false);
+  const [resultat, setResultat] = useState<Extract<ResultatTestRelais, { ok: true }> | null>(null);
+  async function lancer() {
+    setEnvoi(true);
+    setResultat(null);
+    try {
+      const r = await tester();
+      if (r.ok) setResultat(r);
+      else toast.error(r.erreur, { id: "relais" });
+    } catch {
+      toast.error(ECHEC, { id: "relais" });
+    } finally {
+      setEnvoi(false);
+      apres();
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <button type="button" className="tap tap-outline min-h-12 w-full" disabled={envoi} onClick={() => void lancer()}>
+        <Activity className="size-5 shrink-0" aria-hidden />
+        {envoi ? "Test en cours…" : "Tester le relais"}
+      </button>
+      {resultat && (
+        <div role="status" className={"rounded-lg border-2 p-3 " + (resultat.coherent && !resultat.alerte ? "border-success" : "border-warning bg-warning-soft text-warning-soft-foreground")}>
+          <p className="font-bold">
+            {resultat.appel === "echec"
+              ? "Le téléphone relais n'a pas répondu à l'appel."
+              : resultat.appel === "non-lance"
+                ? "État connu (consultation : le téléphone n'est pas appelé)."
+                : resultat.repondu
+                  ? "Le téléphone relais a répondu."
+                  : "Appel envoyé, pas encore de confirmation du téléphone."}
+          </p>
+          <p className="mt-1 text-lg">
+            Appels renvoyés vers{" "}
+            <strong>{resultat.confirme.numero ? `${resultat.confirme.nom || "numéro"} ${telephoneLisible(resultat.confirme.numero)}` : "aucun numéro confirmé"}</strong>
+            {resultat.confirme.numero ? ` depuis ${quandLisible(resultat.confirme.depuis)}` : ""}.
+          </p>
+          <p>
+            Attendu : {resultat.attendu.telephone ? `${resultat.attendu.nom} ${telephoneLisible(resultat.attendu.telephone)}` : "personne avec un numéro"} —{" "}
+            <strong>{resultat.coherent ? "cohérent" : "différent"}</strong>
+          </p>
+          <p className="text-sm">Dernière confirmation : {quandLisible(resultat.confirme.derniere)} · dernier signe de vie : {quandLisible(resultat.dernierContact)}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Les 10 derniers appels reçus du téléphone relais. */
+function JournalRelais() {
+  const { profil } = useStore();
+  const charger = useServerFn(chargerJournalRelais);
+  const q = useQuery({ queryKey: ["agenda", profil.id, profil.concessionId, "relais-journal"], queryFn: () => charger() });
+  return (
+    <section aria-label="Journal du relais" className="rounded-xl border p-3">
+      <h3 className="font-bold">10 derniers appels du relais</h3>
+      {q.isPending && <p role="status" className="text-sm text-muted-foreground">Chargement…</p>}
+      {(q.isError || q.data?.ok === false) && <p role="alert" className="text-sm">Journal non chargé.</p>}
+      {q.data?.ok && !q.data.actif && <p className="text-sm text-muted-foreground">Le journal n'est pas encore activé dans la base (script « six-ameliorations »).</p>}
+      {q.data?.ok && q.data.actif && q.data.lignes.length === 0 && <p className="text-sm text-muted-foreground">Aucun appel reçu pour l'instant.</p>}
+      {q.data?.ok && q.data.lignes.length > 0 && (
+        <ul className="mt-1 flex flex-col divide-y divide-border text-sm">
+          {q.data.lignes.map((l, n) => (
+            <li key={n} className="py-1.5">
+              <span className="font-semibold">{quandLisible(l.recuLe)}</span> · {l.origine === "confirmation" ? "Confirmation" : "Lecture du numéro"} ·{" "}
+              <span className={l.statut === 200 ? "" : "font-bold text-destructive-text"}>HTTP {l.statut}</span>
+              <span className="block">
+                {l.origine === "confirmation" ? (
+                  <>
+                    Numéro confirmé : {l.telephone ? telephoneLisible(l.telephone) : "—"}
+                    {l.nom ? ` (${l.nom})` : ""} ·{" "}
+                    {l.coherent === null ? "—" : l.coherent ? <span className="font-semibold text-success">conforme au technicien attendu</span> : <span className="font-semibold text-destructive-text">différent de {l.attenduNom || "l'attendu"}</span>}
+                  </>
+                ) : (
+                  <>Numéro transmis : {l.attenduTelephone ? `${l.attenduNom ?? ""} ${telephoneLisible(l.attenduTelephone)}` : "aucun"}</>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function DialogueRelais({ configure, fermer, apres, releve, connexion, delaiAlerte }: { configure: boolean; fermer: () => void; apres: () => void; releve: string; connexion: { token: string; concessionId: string } | null; delaiAlerte?: number | undefined }) {
   const regler = useServerFn(reglerRelais);
   const [url, setUrl] = useState("");
   const [heure, setHeure] = useState(releve);
+  const [delai, setDelai] = useState(delaiAlerte ?? 60);
   const [envoi, setEnvoi] = useState(false);
   const valide = webhookValide(url) || (configure && !url.trim());
 
   async function envoyer(valeur: string | null | undefined, succes: string) {
     setEnvoi(true);
     try {
-      const r: ResultatRelais = await regler({ data: { ...(valeur !== undefined ? { url: valeur } : {}), releve: heure } });
+      const r: ResultatRelais = await regler({ data: { ...(valeur !== undefined ? { url: valeur } : {}), releve: heure, ...(delaiAlerte !== undefined && delai !== delaiAlerte ? { delaiAlerte: delai } : {}) } });
       if (!r.ok) return void toast.error(r.erreur, { id: "relais" });
       toast.success(succes, { id: "relais" });
       apres();
@@ -261,7 +361,7 @@ function DialogueRelais({ configure, fermer, apres, releve, connexion }: { confi
   }
   function valider(e: FormEvent) {
     e.preventDefault();
-    if (valide && !envoi) void envoyer(url.trim() || undefined, url.trim() ? "Téléphone relais enregistré." : "Heure de relève enregistrée.");
+    if (valide && !envoi) void envoyer(url.trim() || undefined, url.trim() ? "Téléphone relais enregistré." : "Réglage enregistré.");
   }
 
   return (
@@ -275,6 +375,20 @@ function DialogueRelais({ configure, fermer, apres, releve, connexion }: { confi
         </DialogHeader>
         <form onSubmit={valider} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1.5 font-semibold">Heure de relève (Paris)<input type="time" className="field" value={heure} required onChange={e => setHeure(e.target.value)} /></label>
+          {delaiAlerte !== undefined && (
+            <label className="flex flex-col gap-1.5 font-semibold">
+              Alerte « Relais non confirmé » après la relève
+              <select className="field font-normal" value={delai} onChange={(e) => setDelai(Number(e.target.value))}>
+                {[...new Set([60, 120, 180, 240, delaiAlerte])].sort((a, b) => a - b).map((m) => (
+                  <option key={m} value={m}>
+                    {m % 60 === 0 ? `${m / 60} h` : `${m} min`}
+                  </option>
+                ))}
+              </select>
+              <span className="text-sm font-normal text-muted-foreground">Vérification automatique chaque heure ; alerte aussi si le téléphone se tait plus de 3 h.</span>
+            </label>
+          )}
+          <JournalRelais />
           {connexion && <div className="rounded-xl border p-3 text-sm"><p>Remplacez les deux adresses MacroDroid par celles de cette concession :</p>{["astreinte-relais", "astreinte-relais-ack"].map(n => <label key={n} className="mt-2 block">{n}<input className="field text-xs" readOnly value={`https://udderly-organized-service.lovable.app/api/public/${n}?concession_id=${connexion.concessionId}&token=${connexion.token}`} /></label>)}</div>}
           <label className="flex flex-col gap-1.5 font-semibold">
             Adresse Webhook MacroDroid

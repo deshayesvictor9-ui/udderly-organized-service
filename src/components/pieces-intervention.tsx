@@ -1,4 +1,4 @@
-import { ArrowRight, Barcode, Check, Minus, Pencil, Plus, ScanBarcode, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowRight, Barcode, Check, Minus, Pencil, Plus, ScanBarcode, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ChampSuggere } from "@/components/champ-suggere";
@@ -17,7 +17,7 @@ import {
   grouperPieces,
   preRemplissagePiece,
   quantiteAjustee,
-  rappelPosePrecedente,
+  formatDateCourte,
   remplacementDe,
   trouverParCodeBarres,
   type ContextePieces,
@@ -180,6 +180,16 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
           const ouverte = ouverts.includes(premiere) || enSaisie || !p.reference.trim();
           const robots = [...new Set(lignes.flatMap((l) => (l.etat ? [l.etat.equipementId ? l.etat.robot : AUTRE_EQUIPEMENT] : [])))];
           const garantieQuelquePart = lignes.some((l) => l.sousGarantie);
+          // Même référence déjà posée sur ce robot depuis moins d'un an : signalé, sans bloquer.
+          const dejaPosee = lignes.flatMap((l) => (l.etat?.posePrecedente ? [{ n: l.n, date: l.etat.posePrecedente, robot: l.etat.robot }] : []));
+          const alerteDejaPosee = dejaPosee.map((d) => (
+            <p key={d.n} role="alert" className="col-span-2 mb-1 flex items-start gap-1.5 rounded-lg border-2 border-warning bg-warning-soft px-2 py-1.5 text-sm font-semibold leading-snug text-warning-soft-foreground">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span className="min-w-0">
+                Déjà posée sur ce robot{cibles.length > 1 ? ` (${d.robot})` : ""} le {formatDateCourte(d.date)} — vérifier garantie pièce ou panne récurrente
+              </span>
+            </p>
+          ));
 
           // Emprunt à un collègue (intervention seulement) : une icône discrète, la même sur la pièce repliée ou ouverte.
           const emprunt = contexte ? <EmpruntPiece no={no} preteur={p.empruntA ?? null} onChange={(empruntA) => majGroupe(g, { empruntA })} /> : null;
@@ -212,6 +222,7 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
                     <Trash2 className="size-4" aria-hidden />
                   </button>
                 </div>
+                {alerteDejaPosee}
               </li>
             );
           }
@@ -297,15 +308,15 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
                 </div>
               )}
 
+              {alerteDejaPosee}
               {lignes.map(
                 (l) =>
                   l.etat?.posePrecedente && (
-                    <p key={l.n} role="status" className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                    <p key={l.n} role="status" className="mb-1 text-xs">
                       <span className={"inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-bold " + (l.sousGarantie ? "bg-warranty text-warranty-foreground" : "border border-warranty text-foreground")}>
                         <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
                         {l.sousGarantie ? `${BADGE_PIECE_MOINS_UN_AN} • Garantie` : `${BADGE_PIECE_MOINS_UN_AN} (garantie décochée)`}
                       </span>
-                      <span className="text-muted-foreground">{rappelPosePrecedente(l.etat.posePrecedente, l.etat.robot)}</span>
                     </p>
                   ),
               )}

@@ -1,5 +1,13 @@
 # Scripts SQL Lait's Track
 
+## Six améliorations (29 décembre 2026)
+
+Exécuter `six-ameliorations.sql` en entier dans l'éditeur SQL Supabase, **après** `corrections-critiques-v3.sql`. Transactionnel et réexécutable ; aucune donnée n'est supprimée.
+
+Il ajoute le rôle `conseiller_performance`, le type d'intervention `conseil_performance` et ses droits (modifiables par le Super-Admin seul), le statut des concessions (`en_attente` pour les nouvelles inscriptions, `active` pour les existantes), le suivi des comptes-rendus envoyés, les avis sur l'IA et le journal / l'alerte du relais d'astreinte. Tant qu'il n'est pas lancé, ces fonctions restent masquées ou indiquent qu'elles ne sont pas activées ; le reste de l'application fonctionne comme avant. La restauration d'un robot et l'alerte « pièce déjà posée » ne dépendent pas de ce script.
+
+L'alerte automatique du relais est un passage horaire (App Workflows), actif sur le site publié.
+
 ## Avant publication des correctifs prioritaires du 29 décembre 2026
 
 Exécuter `corrections-critiques-v3.sql` en entier dans l'éditeur SQL Supabase du projet. Le script est transactionnel et réexécutable. Il est testé sur une base PostgreSQL jetable, jamais appliqué automatiquement aux données de production.

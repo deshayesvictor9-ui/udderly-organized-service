@@ -67,8 +67,8 @@ type CompteValeur = Pick<Profil, "role" | "superAdmin"> & { nomComplet?: string 
  */
 export function voitValeurPieces(p: CompteValeur): boolean {
   if (estAdminConcession(p)) return true;
-  if (p.role !== "tech") return false;
-  return p.valeurPieces ?? estAurelienLeroy(p.nomComplet);
+  if (p.role !== "tech" && p.role !== "conseiller_performance") return false;
+  return p.valeurPieces ?? (p.role === "tech" && estAurelienLeroy(p.nomComplet));
 }
 
 /** Onglet Stats : l'administration, et le technicien autorisé à voir la valeur des pièces (il n'y voit que cela). */
@@ -78,7 +78,7 @@ export function voitStats(p: CompteValeur): boolean {
 
 /** Lien « Secrétariat » du menu : secrétaire, admin et Super-Admin ; masqué pour un technicien standard. */
 export function voitSecretariat(p: Pick<Profil, "role" | "superAdmin">): boolean {
-  return p.superAdmin || p.role !== "tech";
+  return p.superAdmin || p.role === "admin" || p.role === "secretaire";
 }
 
 // ---------------------------------------------------------------------------

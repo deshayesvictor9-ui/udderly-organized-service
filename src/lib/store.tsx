@@ -5,9 +5,10 @@ import { importerLotArticles } from "./catalogue.functions";
 import { appliquerFermes } from "./fermes-import.functions";
 import { ImportFermesInterrompu, LOT_FERMES, type BilanFermes, type OperationFerme } from "./fermes-import-regles";
 import { ImportInterrompu, LOT_IMPORT, preparerArticles, type BilanArticles, type ChampFacultatif, type ColonnesArticles } from "./catalogue-regles";
+import { enregistrerConseil } from "./conseil.functions";
 import { epinglerRappelSecondaire } from "./rappels-source.functions";
 import { corrigerHoraires, marquerFeuilleEnvoyee } from "./astreinte.functions";
-import { supprimerEquipement as supprimerEquipementServeur } from "./equipements.functions";
+import { supprimerEquipement as supprimerEquipementServeur, restaurerEquipement as restaurerEquipementServeur } from "./equipements.functions";
 import { supprimerFerme as supprimerFermeServeur, supprimerIntervention as supprimerInterventionServeur } from "./suppressions.functions";
 import { modifierIntervention as modifierInterventionServeur, enregistrerIntervention, type SaisieModification } from "./interventions.functions";
 import { listerOptitraite, supprimerControleOptitraite as supprimerControleServeur, validerOptitraite as validerOptitraiteServeur } from "./optitraite.functions";
@@ -19,7 +20,7 @@ import * as donnees from "./donnees";
 import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, SaisieFerme, SaisieIntervention, SaisiePieceCatalogue } from "./donnees";
 import { bornerAttente } from "./reseau-borne";
 import { cleEnvoiPreventif, demandeEnvoiPreventif, visiteEnvoiPreventif, oublierEnvoisPreventif } from "./envois-preventif";
-import { argumentsCreation, NoteModifiee, fusionnerRecherche, classerPieces, motsRecherche, RECHERCHE_PIECES_MIN, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, estSupprime, pieceEnDoublon, SUFFIXE_SUPPRIME, suiviNouveauPreventif, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
+import { AUTRE_EQUIPEMENT, argumentsCreation, NoteModifiee, fusionnerRecherche, classerPieces, motsRecherche, RECHERCHE_PIECES_MIN, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, estSupprime, pieceEnDoublon, SUFFIXE_SUPPRIME, suiviNouveauPreventif, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 const ECHEANCE_NON_RECALCULEE = "Enregistré, mais l'échéance préventive de la ferme n'a pas pu être recalculée. Vérifiez-la dans « Préventifs ».";
@@ -49,6 +50,8 @@ type Store = {
   enregistrerEquipement: (e: SaisieEquipement) => Promise<string>;
   /** Admin / Super-Admin : retire un équipement du service en gardant son historique ; l'erreur porte le motif du refus. */
   supprimerEquipement: (id: string, confirmation: string) => Promise<void>;
+  /** Admin / Super-Admin : remet en service un équipement supprimé ; rend le nom sous lequel il revient. */
+  restaurerEquipement: (id: string) => Promise<{ nom: string; renomme: boolean }>;
   /** Admin / Super-Admin : supprime une intervention. */
   supprimerIntervention: (id: string) => Promise<void>;
   /** Super-Admin seul : supprime une ferme, ses équipements et leur historique (`nom` = nom exact retapé). */
@@ -164,10 +167,12 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const envoyerLotFermes = useServerFn(appliquerFermes);
   const corriger = useServerFn(corrigerHoraires);
   const supprimerEq = useServerFn(supprimerEquipementServeur);
+  const restaurerEq = useServerFn(restaurerEquipementServeur);
   const supprimerInter = useServerFn(supprimerInterventionServeur);
   const supprimerFe = useServerFn(supprimerFermeServeur);
   const modifierInter = useServerFn(modifierInterventionServeur);
   const enregistrerServeur = useServerFn(enregistrerIntervention);
+  const enregistrerConseilServeur = useServerFn(enregistrerConseil);
   /**
    * Création d'une intervention et sa suite (ferme, robots, compte-rendu rangé, détail des pièces) en UN SEUL envoi :
    * une coupure réseau ne peut plus tomber entre les deux. Partagé par le formulaire et « Marquer fait ».
@@ -197,7 +202,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const [optitraiteDemande, setOptitraiteDemande] = useState(false);
   const demanderCatalogue = useCallback(() => setCatalogueDemande(true), []);
   const demanderOptitraite = useCallback(() => setOptitraiteDemande(true), []);
-  const pret = profil.data?.id === userId && !profil.data.suspendue;
+  const pret = profil.data?.id === userId && !profil.data.suspendue && !profil.data.enAttente;
   const concessionVue = profil.data?.concessionId ?? "";
   const enInspection = Boolean(profil.data?.inspection);
   // Fermes et catalogue changent peu : gardés quelques minutes, ils ne sont pas relus à chaque retour sur l'application
@@ -517,6 +522,16 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     },
     [qc, CLES, supprimerEq],
   );
+  const restaurerEquipement = useCallback(
+    async (id: string) => {
+      const r = await restaurerEq({ data: { id } });
+      if (!r.ok) throw new Error(r.erreur);
+      qc.setQueryData<Equipement[]>(CLES.equipements, (prev) => prev?.map((e) => (e.id === id ? { ...e, nom: r.nom } : e)));
+      await qc.invalidateQueries({ queryKey: CLES.equipements });
+      return { nom: r.nom, renomme: r.renomme };
+    },
+    [qc, CLES, restaurerEq],
+  );
   const supprimerIntervention = useCallback(
     async (id: string) => {
       const resultat = await supprimerInter({ data: { id } });
@@ -636,6 +651,13 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         throw new Error(SAISIE_EN_VISITE);
       }
       if (!i.equipementId && !i.fermeId) throw new Error("Ferme manquante");
+      // Conseil de performance : un enregistrement à part, sans pièces, astreinte, stock camion ni échéance préventive.
+      if (i.type === "conseil_performance") {
+        const r = await bornerAttente(enregistrerConseilServeur({ data: { demande: i.demande, fermeId: i.fermeId ?? "", equipementIds: robotsDe(i), autre: Boolean(i.autreLibelle?.trim()) || robotsDe(i).length === 0, autreLibelle: robotsDe(i).length === 0 && i.autreLibelle === AUTRE_EQUIPEMENT ? "" : (i.autreLibelle?.trim() ?? ""), date: i.date, dureeMinutes: i.dureeMinutes, conseils: i.probleme, technicien: i.technicien, photos: i.photos } }), 15_000);
+        if (!r.ok) throw new Error(r.erreur);
+        void qc.cancelQueries({ queryKey: CLES.interventions }).then(() => qc.invalidateQueries({ queryKey: CLES.interventions }));
+        return r.id;
+      }
       // Création et suite en un seul envoi : ferme toujours enregistrée, précision « hors robot », robots cochés,
       // compte-rendu et durée d'un préventif rangés à leur place, robot et garantie de chaque pièce.
       const robots = robotsDe(i);
@@ -676,7 +698,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       void qc.cancelQueries({ queryKey: CLES.interventions }).then(() => qc.invalidateQueries({ queryKey: CLES.interventions }));
       return id;
     },
-    [qc, CLES, enInspection, ecrireSuivi, creerEtCompleter, rafraichirAgenda, epinglerRappel],
+    [qc, CLES, userId, enInspection, ecrireSuivi, creerEtCompleter, enregistrerConseilServeur, rafraichirAgenda, epinglerRappel],
   );
   const modifierIntervention = useCallback(
     async (m: SaisieModification) => {
@@ -755,6 +777,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             enregistrerFerme,
             enregistrerEquipement,
             supprimerEquipement,
+            restaurerEquipement,
             supprimerIntervention,
             supprimerFerme,
             ajouterIntervention,
@@ -806,7 +829,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             validerPreventifFerme,
           }
         : null,
-    [userId, enService, chercherDoublonPiece, demanderCatalogue, demanderOptitraite, chercherPieceScannee, interventions.isError, reessayerInterventions, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, importerFermes, enregistrerEquipement, supprimerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerArticles, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, rappels.isError, nonAJour, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
+    [userId, enService, chercherDoublonPiece, demanderCatalogue, demanderOptitraite, chercherPieceScannee, interventions.isError, reessayerInterventions, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, importerFermes, enregistrerEquipement, supprimerEquipement, restaurerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerArticles, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, rappels.isError, nonAJour, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
   );
 
   // Écran bloquant seulement au tout premier chargement, quand il n'y a rien à montrer. Une relecture qui échoue
@@ -831,6 +854,23 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
         </p>
         <button type="button" className="tap tap-outline w-full" onClick={onDeconnexion}>
           Se déconnecter
+        </button>
+      </Etat>
+    );
+  }
+  // Nouvelle concession : rien n'est ouvert (ni dictée, ni IA, ni e-mail) tant que le Super-Admin ne l'a pas acceptée.
+  if (profil.data?.enAttente) {
+    return (
+      <Etat>
+        <h1 className="text-2xl font-bold">Votre demande d'accès est en cours de validation</h1>
+        <p role="status" className="text-muted-foreground">
+          L'administrateur Lait's Track doit accepter votre concession avant son ouverture.
+        </p>
+        <button type="button" className="tap tap-primary w-full" onClick={() => void profil.refetch()}>
+          Vérifier à nouveau
+        </button>
+        <button type="button" className="tap tap-outline w-full" onClick={onDeconnexion}>
+          Déconnexion
         </button>
       </Etat>
     );
@@ -985,4 +1025,16 @@ export function useRecherchePieces(texte: string): { resultats: PieceCatalogue[]
   // La réponse de la base complète les résultats de l'appareil sans jamais en retirer : même règle, même classement.
   const resultats = useMemo(() => (aJour && q.data ? fusionnerRecherche(local, q.data, texte) : local), [aJour, local, q.data, texte]);
   return { resultats, actif, chargement: actif && !aJour && !q.isError };
+}
+
+/** Onglet « Conseil de performance » : tous les conseils de la concession, relus avec les interventions. */
+export function useConseils() {
+  const { profil } = useStore();
+  return useQuery({ queryKey: ["interventions", profil.id, "conseils", profil.concessionId], queryFn: donnees.chargerConseils, staleTime: 60_000 });
+}
+
+/** Comptes-rendus de conseil envoyés, pour toute l'équipe (vide tant que la table n'existe pas). */
+export function useEnvoisMail() {
+  const { profil } = useStore();
+  return useQuery({ queryKey: ["interventions-mail", profil.id, profil.concessionId], queryFn: donnees.chargerEnvoisMail, staleTime: 60_000 });
 }

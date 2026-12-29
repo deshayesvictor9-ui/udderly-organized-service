@@ -6,7 +6,7 @@ import { completerIntervention, invaliderBrouillon, nommerFermeAstreinte, poserD
 import { recalculerPreventifFerme } from "./preventifs.server";
 import { envoiDejaTraite, suivreIntervention } from "./stock-camion.server";
 import { retirerPhotos } from "./suppressions.server";
-import { AUTRE_EQUIPEMENT, AUTRE_LIBELLE_MAX, avecPresenceClient, identiteRapportChangee, lignesFeuilleAstreinte, lireEtatAcces, PHOTOS_MAX, robotsDe, separerPresenceClient, texteCompteRendu } from "./traite";
+import { estConseil, AUTRE_EQUIPEMENT, AUTRE_LIBELLE_MAX, avecPresenceClient, identiteRapportChangee, lignesFeuilleAstreinte, lireEtatAcces, PHOTOS_MAX, robotsDe, separerPresenceClient, texteCompteRendu } from "./traite";
 
 export type ResultatModification = { ok: true; /** Faux : les pièces empruntées n'ont pas pu être notées dans « Pièces à redonner ». */ emprunts: boolean; /** Le rapport était saisi dans Codial : il est repassé « À saisir ». */ aResaisir?: boolean; /** L'échéance préventive de la ferme n'a pas pu être recalculée. */ echeanceNonRecalculee?: boolean } | { ok: false; erreur: string };
 const ECHEC = "La modification n'a pas pu être enregistrée. Réessayez.";
@@ -23,7 +23,7 @@ const saisie = z.object({
   autre: z.boolean(),
   autreLibelle: z.string().trim().max(AUTRE_LIBELLE_MAX),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  type: z.enum(["depannage", "preventif"]),
+  type: z.enum(["depannage", "preventif", "conseil_performance"]),
   dureeMinutes: z.number().int().min(0).max(2880).nullable(),
   compteRendu: z.string().trim().min(1).max(10000),
   /** Réponse « Client présent ? » ; null : question jamais posée sur ce rapport. */
@@ -96,6 +96,22 @@ export const modifierIntervention = createServerFn({ method: "POST" })
     if (data.photos.some((c) => !anciennesPhotos.includes(c) && (!c.startsWith(`${concessionId}/`) || c.includes("..")))) return { ok: false, erreur: "Photo refusée." };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // Un conseil de performance reste un conseil, et un rapport technique ne le devient jamais.
+    if (estConseil(avant) !== estConseil(data)) return { ok: false, erreur: "Le type d'un conseil de performance ne se change pas." };
+    if (estConseil(data)) {
+      // Ni pièces, ni astreinte, ni Codial, ni échéance préventive : seul le conseil lui-même est corrigé.
+      const maj = await supabaseAdmin
+        .from("interventions")
+        .update({ equipement_id: premier, equipement_ids: ids, ferme_id: fermeId, other_equipment_label: data.autre ? data.autreLibelle || (premier ? AUTRE_EQUIPEMENT : null) : null, date: data.date, duration_minutes: data.dureeMinutes, problem_description: data.compteRendu, work_done: "", photo_urls: data.photos })
+        .eq("id", data.id)
+        .eq("concession_id", concessionId);
+      if (maj.error) {
+        console.error("modifierIntervention (conseil):", maj.error.message);
+        return { ok: false, erreur: ECHEC };
+      }
+      await retirerPhotos(supabaseAdmin, anciennesPhotos.filter((c) => !data.photos.includes(c)), concessionId);
+      return { ok: true, emprunts: true };
+    }
     const depannage = data.type === "depannage";
     // La durée est gardée telle qu'envoyée, préventif compris : une correction ne l'efface jamais.
     const duree = data.dureeMinutes;

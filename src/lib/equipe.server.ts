@@ -42,7 +42,7 @@ export async function creerCompteRattache(supabaseAdmin: SupabaseClient<Database
   const avant = await supabaseAdmin.from("profiles").select("concession_id").eq("id", id).maybeSingle();
   const ancienne = avant.data?.concession_id;
   const profil = await supabaseAdmin.from("profiles").upsert({ id, concession_id: concessionId, full_name: compte.nomComplet }, { onConflict: "id" });
-  const role = profil.error ? null : await supabaseAdmin.from("user_roles").upsert({ user_id: id, role: compte.role }, { onConflict: "user_id" });
+  const role = profil.error ? null : await supabaseAdmin.from("user_roles").upsert({ user_id: id, role: compte.role as "tech" }, { onConflict: "user_id" });
   const verif = role && !role.error ? await supabaseAdmin.from("profiles").select("concession_id").eq("id", id).maybeSingle() : null;
 
   if (verif?.data?.concession_id !== concessionId) {

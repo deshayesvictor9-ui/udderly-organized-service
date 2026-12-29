@@ -23,7 +23,7 @@ function verifier<R extends Reponse>(res: R, quoi: string): Extract<R, { error: 
   return res.data as Extract<R, { error: null }>["data"];
 }
 
-const roleValide = (r: string): Role | null => (r === "admin" || r === "tech" || r === "secretaire" ? r : null);
+const roleValide = (r: string): Role | null => (r === "admin" || r === "tech" || r === "secretaire" || r === "conseiller_performance" ? r : null);
 
 /** Équipe de la concession visible, dans l'ordre d'arrivée (couleurs) avec le rôle de chacun. */
 async function equipeDe(concessionId: string): Promise<MembrePret[]> {

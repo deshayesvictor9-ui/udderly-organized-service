@@ -2,7 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { accesAFaire } from "./a-faire.server";
-import { webhookValide } from "./relais-regles";
+import { webhookValide, type AlerteRelais } from "./relais-regles";
+import { alertesEnCours, lireJournal, lireReglageAlerte, reglerDelaiAlerte, superviser, testerRelais, type AlerteConcession, type LigneJournal, type ResultatTest } from "./relais-supervision.server";
 import { appelsDuJour, BaseRelaisAbsente, canalRelais, declencherRelais, lireRelais, prevenirRelais, reglerWebhook, reglerReleve, releveDe, jetonConcession, signalerTransfert, transfererAppels, type AppelsDuJour } from "./relais.server";
 
 /** L'adresse du téléphone relais n'est jamais renvoyée au navigateur : seulement « réglé » ou non. */
@@ -25,6 +26,10 @@ export type EtatRelais =
       moi: string;
       /** Canal temps réel (sans contenu) qui annonce un changement à toute l'équipe ; "" si indisponible. */
       canal: string;
+      /** Alerte « Relais non confirmé » ou téléphone silencieux ; null : rien à signaler. */
+      alerte?: AlerteRelais | null;
+      /** Minutes après la relève avant l'alerte. */
+      delaiAlerte?: number;
     }
   | { etat: "base-absente"; admin: boolean }
   | { etat: "indisponible" };
@@ -47,8 +52,8 @@ export const chargerRelais = createServerFn({ method: "GET" })
       if (!acces) return { etat: "indisponible" };
       admin = acces.admin;
       const relais = await lireRelais(acces.concessionId);
-      const [appels, canal] = await Promise.all([appelsDuJour(acces.concessionId, relais).catch(() => null), canalRelais(acces.concessionId).catch(() => "")]);
-      return { etat: "ok", numero: relais.numero, releve: await releveDe(acces.concessionId), connexionRelais: acces.admin ? { token: await jetonConcession(acces.concessionId), concessionId: acces.concessionId } : null, configure: relais.webhook !== null, nom: relais.nom, confirmation: relais.confirmation, ecriture: acces.ecriture, admin, appels, transfertPossible: relais.transfertPossible, moi: context.userId, canal };
+      const [appels, canal, supervision, reglage] = await Promise.all([appelsDuJour(acces.concessionId, relais).catch(() => null), canalRelais(acces.concessionId).catch(() => ""), superviser(acces.concessionId).catch(() => null), lireReglageAlerte(acces.concessionId).catch(() => null)]);
+      return { etat: "ok", numero: relais.numero, releve: await releveDe(acces.concessionId), connexionRelais: acces.admin ? { token: await jetonConcession(acces.concessionId), concessionId: acces.concessionId } : null, configure: relais.webhook !== null, nom: relais.nom, confirmation: relais.confirmation, ecriture: acces.ecriture, admin, appels, transfertPossible: relais.transfertPossible, moi: context.userId, canal, alerte: supervision?.alerte ?? null, ...(reglage ? { delaiAlerte: reglage.delaiMin } : {}) };
     } catch (e) {
       return e instanceof BaseRelaisAbsente ? { etat: "base-absente", admin } : { etat: "indisponible" };
     }
@@ -57,7 +62,7 @@ export const chargerRelais = createServerFn({ method: "GET" })
 /** Adresse Webhook MacroDroid du téléphone relais (null : la retirer). Administrateurs seulement. */
 export const reglerRelais = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ url: z.string().trim().max(500).nullable().optional(), releve: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).optional() }).parse(d))
+  .inputValidator((d) => z.object({ url: z.string().trim().max(500).nullable().optional(), releve: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/).optional(), delaiAlerte: z.number().int().min(15).max(720).optional() }).parse(d))
   .handler(async ({ data, context }): Promise<ResultatRelais> => {
     try {
       const acces = await accesRelais(context);
@@ -65,6 +70,7 @@ export const reglerRelais = createServerFn({ method: "POST" })
       const url = data.url || null;
       if (url && !webhookValide(url)) return { ok: false, erreur: "Collez l'adresse Webhook donnée par MacroDroid (elle commence par https://trigger.macrodroid.com/)." };
       if (data.releve) await reglerReleve(acces.concessionId, data.releve);
+      if (data.delaiAlerte !== undefined) await reglerDelaiAlerte(acces.concessionId, data.delaiAlerte);
       if (data.url !== undefined) await reglerWebhook(acces.concessionId, url);
       return { ok: true };
     } catch (e) {
@@ -106,5 +112,49 @@ export const transfererAppelsAstreinte = createServerFn({ method: "POST" })
       return { ok: true };
     } catch (e) {
       return { ok: false, erreur: e instanceof BaseRelaisAbsente ? "Le relais téléphonique n'est pas encore activé dans la base." : "Transfert non enregistré. Réessayez." };
+    }
+  });
+
+export type ResultatTestRelais = ({ ok: true } & ResultatTest) | { ok: false; erreur: string };
+
+/** « Tester le relais » : appelle le téléphone (hors consultation Super-Admin) et rend le numéro réellement renvoyé. */
+export const testerRelaisAstreinte = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<ResultatTestRelais> => {
+    try {
+      const acces = await accesRelais(context);
+      if (!acces) return { ok: false, erreur: "Relais indisponible pour le moment. Réessayez." };
+      return { ok: true, ...(await testerRelais(acces.concessionId, acces.ecriture)) };
+    } catch (e) {
+      return { ok: false, erreur: e instanceof BaseRelaisAbsente ? "Le relais téléphonique n'est pas encore activé dans la base." : "Le test n'a pas pu être lancé. Réessayez." };
+    }
+  });
+
+/** Les 10 derniers appels du téléphone relais : administrateurs seulement. */
+export const chargerJournalRelais = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ ok: true; actif: boolean; lignes: LigneJournal[] } | { ok: false }> => {
+    try {
+      const acces = await accesRelais(context);
+      if (!acces) return { ok: false };
+      const admin = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+      const superAdmin = await context.supabase.rpc("is_super_admin");
+      if (admin.data !== true && superAdmin.data !== true) return { ok: false };
+      return { ok: true, ...(await lireJournal(acces.concessionId, 10)) };
+    } catch {
+      return { ok: false };
+    }
+  });
+
+/** Alertes de relais de toutes les concessions : Super-Admin seulement. */
+export const alertesRelaisSuperAdmin = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<AlerteConcession[]> => {
+    const superAdmin = await context.supabase.rpc("is_super_admin");
+    if (superAdmin.error || superAdmin.data !== true) return [];
+    try {
+      return await alertesEnCours();
+    } catch {
+      return [];
     }
   });

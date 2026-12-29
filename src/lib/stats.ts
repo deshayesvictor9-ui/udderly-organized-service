@@ -14,8 +14,7 @@ import {
   texteCompteRendu,
   type Equipement,
   type Ferme,
-  type Intervention,
-} from "./traite";
+  type Intervention, estConseil } from "./traite";
 
 // ---------------------------------------------------------------------------
 // Période et comparaison
@@ -123,7 +122,8 @@ export function selectionner<I extends Inter>(interventions: readonly I[], equip
   const parId = new Map(equipements.map((e) => [e.id, e]));
   const resultat: Situee<I>[] = [];
   for (const i of interventions) {
-    if (i.date < b.debut || i.date > b.fin || (!archives && estArchiveExcel(i))) continue;
+    // Un conseil de performance n'est pas une intervention technique : aucune statistique ne le compte.
+    if (i.date < b.debut || i.date > b.fin || (!archives && estArchiveExcel(i)) || estConseil(i)) continue;
     const fermeId = fermeIdDe(i, i.equipementId ? parId.get(i.equipementId) : null);
     if (fermeId) resultat.push({ i, fermeId });
   }
@@ -138,7 +138,8 @@ export const LIBELLE_CATEGORIE: Record<CategorieBilan, string> = { depannage: "D
 export function categorieDe(i: Pick<Intervention, "astreinte" | "equipementId" | "type">): CategorieBilan {
   if (i.astreinte) return "astreinte";
   if (i.equipementId === null) return "autre";
-  return i.type;
+  // Les conseils sont écartés des statistiques en amont (`selectionner`).
+  return i.type === "preventif" ? "preventif" : "depannage";
 }
 
 // ---------------------------------------------------------------------------

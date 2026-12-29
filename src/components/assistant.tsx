@@ -4,10 +4,12 @@ import { useServerFn } from "@tanstack/react-start";
 import { Bot, History, Loader2, Plus, SendHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { AvisReponse } from "@/components/avis-reponse";
 import { useOuvertureDocument } from "@/components/ligne-document";
 import { ReponseIa } from "@/components/reponse-ia";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MODELES_IA, QUESTION_MAX, type MessageIa, type ModeleIa, type SourceDoc } from "@/lib/assistant-regles";
+import { lireMesAvisIa, type MonAvis } from "@/lib/avis-ia.functions";
 import { etatAssistant, lireConversationIa, poserQuestion, supprimerConversationIa, type EtatAssistant } from "@/lib/assistant.functions";
 import { useStore } from "@/lib/store";
 
@@ -23,6 +25,7 @@ export function Assistant({ conversationId, ouvrir }: { conversationId: string |
   const lire = useServerFn(lireConversationIa);
   const demander = useServerFn(poserQuestion);
   const supprimer = useServerFn(supprimerConversationIa);
+  const lireAvis = useServerFn(lireMesAvisIa);
   const cleEtat = ["assistant", profil.id, profil.concessionId] as const;
   const cleFil = (id: string) => ["assistant-conversation", profil.id, profil.concessionId, id] as const;
   const etat = useQuery({ queryKey: cleEtat, queryFn: () => charger() });
@@ -38,6 +41,9 @@ export function Assistant({ conversationId, ouvrir }: { conversationId: string |
   const documents = useOuvertureDocument();
 
   const messages = conversationId ? (fil.data?.ok ? fil.data.messages : []) : local;
+  const idsReponses = messages.filter((m) => m.role === "reponse" && /^[0-9a-f-]{36}$/i.test(m.id)).map((m) => m.id);
+  const cleAvis = ["assistant-avis", profil.id, profil.concessionId, ...idsReponses] as const;
+  const avis = useQuery({ queryKey: cleAvis, queryFn: () => lireAvis({ data: { messageIds: idsReponses } }), enabled: idsReponses.length > 0, staleTime: 5 * 60_000 });
   const derniereQuestion = useRef<HTMLLIElement>(null);
   const idDerniere = [...messages].reverse().find((m) => m.role === "question")?.id;
   // Pendant l'attente, l'indicateur est amené à l'écran ; ensuite la réponse se lit depuis son début.
@@ -168,6 +174,12 @@ export function Assistant({ conversationId, ouvrir }: { conversationId: string |
           ) : (
             <li key={m.id} className="panel rounded-bl-sm p-3.5">
               <ReponseIa contenu={m.contenu} sources={m.sources} ouvrirDoc={ouvrirDoc} />
+              <AvisReponse
+                messageId={m.id}
+                contenu={m.contenu}
+                avis={avis.data?.find((a) => a.messageId === m.id)}
+                onVote={(a) => qc.setQueryData<MonAvis[]>(cleAvis, (avant) => [...(avant ?? []).filter((x) => x.messageId !== a.messageId), a])}
+              />
             </li>
           ),
         )}

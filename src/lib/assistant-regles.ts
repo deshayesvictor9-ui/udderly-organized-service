@@ -201,3 +201,40 @@ export function sourcesCitees(reponse: string, contexte: string, passages: reado
     ...(suggestionsGoogle ? { suggestionsGoogle } : {}),
   };
 }
+
+// ---------------------------------------------------------------------------
+// De la réponse à un brouillon de rapport
+// ---------------------------------------------------------------------------
+
+export const RESUME_MAX = 1500;
+
+/** Résumé du diagnostic : la réponse sans titres, gras, repères de sources ni liste des sources. */
+export function resumeDiagnostic(reponse: string): string {
+  const texte = reponse
+    .split("\n")
+    .map((l) => l.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\s*\[(?:[DH]\d{1,2}|g[ée]n[ée]ral)(?:\s*[,;]\s*(?:[DH]\d{1,2}|g[ée]n[ée]ral))*\]/gi, "").trimEnd());
+  const fin = texte.findIndex((l) => /^\s*(?:#{1,4}\s*)?(?:3\.\s*)?sources\b/i.test(l));
+  const garde = (fin >= 0 ? texte.slice(0, fin) : texte)
+    .filter((l) => l.trim() && !/^\s*-{3,}\s*$/.test(l))
+    .map((l) => l.replace(/^#{1,4}\s+/, ""))
+    .join("\n")
+    .trim();
+  return couper(garde, RESUME_MAX);
+}
+
+/**
+ * Références de pièces écrites dans la réponse : numéros de 7 à 10 chiffres, et références du catalogue citées telles
+ * quelles. La désignation vient du catalogue quand la référence y figure.
+ */
+export function referencesMentionnees(reponse: string, catalogue: readonly { reference: string; designation: string }[] = []): { reference: string; designation: string }[] {
+  const cle = (r: string) => r.replace(/[\s.-]/g, "").toUpperCase();
+  const designations = new Map(catalogue.map((p) => [cle(p.reference), p.designation]));
+  const trouvees = new Map<string, string>();
+  for (const m of reponse.matchAll(/(?<![\p{L}\p{N}])\d{7,10}(?![\p{L}\p{N}])/gu)) trouvees.set(cle(m[0]), m[0]);
+  const mots = new Set((reponse.toUpperCase().match(/[\p{L}\p{N}]+(?:[.-][\p{L}\p{N}]+)*/gu) ?? []).map(cle));
+  for (const p of catalogue) {
+    const c = cle(p.reference);
+    if (c.length >= 5 && /\d/.test(c) && mots.has(c)) trouvees.set(c, p.reference);
+  }
+  return [...trouvees].map(([c, reference]) => ({ reference, designation: designations.get(c) ?? "" }));
+}

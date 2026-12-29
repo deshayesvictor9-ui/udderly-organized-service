@@ -34,6 +34,7 @@ export const ONGLETS_BARRE = [
   { id: "a-redonner", label: "Pièces à redonner", court: "À redonner" },
   { id: "stock-camion", label: "Stock camion", court: "Stock" },
   { id: "chronologie", label: "Chronologie", court: "Chrono." },
+  { id: "conseil-performance", label: "Conseil de performance", court: "Conseil" },
   { id: "messages", label: "Messages", court: "Messages" },
   { id: "agenda", label: "Agenda", court: "Agenda" },
   { id: "astreinte", label: "Astreinte", court: "Astreinte" },
@@ -52,11 +53,14 @@ export const BARRE_MIN = 3;
 
 export const BARRE_MAX = 6;
 
-type CompteBarre = Pick<Profil, "role" | "superAdmin"> & { nomComplet?: string | undefined; valeurPieces?: boolean | undefined };
+type CompteBarre = Pick<Profil, "role" | "superAdmin"> & { nomComplet?: string | undefined; valeurPieces?: boolean | undefined; /** Droits « Conseil de performance » ; absents : module pas activé. */ conseil?: { onglet: boolean } | undefined };
+
+/** Règles communes au menu et à la barre : Secrétariat, Stats et Conseil de performance selon les droits. */
+const ongletPermis = (id: string, p: CompteBarre): boolean => (id !== "secretariat" || voitSecretariat(p)) && (id !== "stats" || voitStats(p)) && (id !== "conseil-performance" || p.conseil?.onglet === true);
 
 /** Onglets que ce compte a le droit d'ouvrir : Secrétariat et Stats suivent les mêmes règles que le menu. */
 export function ongletsAutorises(p: CompteBarre, menu?: readonly string[]): OngletBarre[] {
-  const droits = ONGLETS_BARRE.map((o) => o.id).filter((id) => (id !== "secretariat" || voitSecretariat(p)) && (id !== "stats" || voitStats(p)));
+  const droits = ONGLETS_BARRE.map((o) => o.id).filter((id) => ongletPermis(id, p));
   // Sans réglage du menu connu : les onglets masqués d'origine (Stock camion) ne sont pas proposés.
   if (!menu) return droits.filter((id) => !MENU_MASQUES_DEFAUT.includes(id));
   // Avec « Mes onglets & menu » : seuls les onglets affichés, dans l'ordre choisi ; « Pièces » (catalogue des Paramètres) reste proposé.
@@ -67,7 +71,8 @@ export function ongletsAutorises(p: CompteBarre, menu?: readonly string[]): Ongl
 /** Disposition d'origine : Fermes, Préventifs, +, Chronologie, Messages (Secrétariat à la place des Préventifs pour la secrétaire). */
 export function barreParDefaut(p: CompteBarre): ReglageBarre {
   const secretaire = p.role === "secretaire" && !p.superAdmin;
-  return { onglets: ["fermes", secretaire ? "secretariat" : "preventifs", "chronologie", "messages"], plus: true };
+  const conseiller = p.role === "conseiller_performance" && p.conseil?.onglet === true;
+  return { onglets: ["fermes", secretaire ? "secretariat" : conseiller ? "conseil-performance" : "preventifs", "chronologie", "messages"], plus: true };
 }
 
 /**
@@ -124,6 +129,7 @@ export const ONGLETS_MENU = [
   { id: "compresseurs", label: "Compresseurs" },
   { id: "optitraite", label: "Optitraite" },
   { id: "chronologie", label: "Chronologie" },
+  { id: "conseil-performance", label: "Conseil de performance" },
   { id: "agenda", label: "Agenda" },
   { id: "astreinte", label: "Astreinte" },
   { id: "messages", label: "Messages" },
@@ -151,7 +157,7 @@ export type LigneMenu = { id: OngletMenu; label: string; visible: boolean; verro
 
 /** Onglets que ce compte a le droit d'ouvrir, dans l'ordre d'origine (son espace en tête pour la secrétaire). */
 export function menuAutorise(p: CompteBarre): OngletMenu[] {
-  const ids = ONGLETS_MENU.map((o) => o.id).filter((id) => (id !== "secretariat" || voitSecretariat(p)) && (id !== "stats" || voitStats(p)) && (id !== "super-admin" || p.superAdmin));
+  const ids = ONGLETS_MENU.map((o) => o.id).filter((id) => ongletPermis(id, p) && (id !== "super-admin" || p.superAdmin));
   const secretaire = p.role === "secretaire" && !p.superAdmin;
   return secretaire ? [...MENU_SECRETARIAT.filter((id) => ids.includes(id)), ...ids.filter((id) => !MENU_SECRETARIAT.includes(id))] : ids;
 }

@@ -9,11 +9,12 @@ import { useDeconnexion } from "@/hooks/use-deconnexion";
 import { chargerEquipe } from "@/lib/donnees";
 import { ajouterMembre, changerRoleMembre, chargerDroitsValeurEquipe, chargerTelephonesEquipe, definirTelephoneMembre, definirValeurPiecesMembre, retirerMembre, reactiverMembre, reinitialiserMotDePasseMembre } from "@/lib/equipe.functions";
 import { remplaçantValide, nettoyerTelephone, telephoneValide } from "@/lib/relais-regles";
+import { definirDroitConseil } from "@/lib/conseil.functions";
 import { useStore } from "@/lib/store";
-import { LIBELLE_ROLE, type Membre, type Role } from "@/lib/traite";
+import { droitsConseil, LIBELLE_ROLE, type DroitsConseil, type Membre, type Role } from "@/lib/traite";
 
-const ROLES: Role[] = ["tech", "secretaire", "admin"];
-const enRole = (v: string): Role => ROLES.find((r) => r === v) ?? "tech";
+const ROLES_DE_BASE: Role[] = ["tech", "secretaire", "admin"];
+const enRole = (v: string): Role => [...ROLES_DE_BASE, "conseiller_performance" as const].find((r) => r === v) ?? "tech";
 
 /** Le serveur n'a pas répondu normalement : on montre la raison reçue, jamais un texte vague. */
 function messageEchec(e: unknown): string {
@@ -54,11 +55,49 @@ function ChampTelephone({ membre, valeur, enregistrer }: { membre: Membre; valeu
   );
 }
 
+/** Super-Admin : qui voit l'onglet et la case « Conseil de performance ». */
+function CasesConseil({ membre, droits, enCours, basculer }: { membre: Membre; droits: DroitsConseil; enCours: boolean; basculer: (droit: "onglet" | "creer", actif: boolean) => void }) {
+  const cases = [
+    { droit: "onglet", titre: "Voit l'onglet « Conseil de performance »", coche: droits.onglet },
+    { droit: "creer", titre: "Peut saisir un « Conseil de performance »", coche: droits.creer },
+  ] as const;
+  return (
+    <fieldset className="flex flex-col gap-1 rounded-xl border-2 border-border bg-background px-3 py-2">
+      <legend className="px-1 text-sm font-semibold text-muted-foreground">Conseil de performance</legend>
+      {cases.map((c) => (
+        <label key={c.droit} className="flex min-h-12 cursor-pointer items-center gap-3">
+          <input type="checkbox" className="size-6 shrink-0 accent-primary" aria-label={`${c.titre} — ${membre.nomComplet || "membre"}`} checked={c.coche} disabled={enCours} onChange={(e) => basculer(c.droit, e.target.checked)} />
+          <span className="min-w-0 font-semibold">{c.titre}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 export function OngletEquipe({ email: emailCompte }: { email: string }) {
   const { profil } = useStore();
   const deconnexion = useDeconnexion();
   const qc = useQueryClient();
   const equipe = useQuery({ queryKey: ["equipe", profil.id], queryFn: () => chargerEquipe(profil.concessionId) });
+  // Le rôle et les cases « Conseil de performance » n'existent qu'une fois le script exécuté.
+  const moduleConseil = equipe.data?.some((m) => m.conseilCreer !== undefined) === true;
+  const ROLES = moduleConseil ? [...ROLES_DE_BASE, "conseiller_performance" as const] : ROLES_DE_BASE;
+  const reglerConseil = useServerFn(definirDroitConseil);
+  const [conseilEnCours, setConseilEnCours] = useState<string | null>(null);
+  async function basculerConseil(m: Membre, droit: "onglet" | "creer", actif: boolean) {
+    setConseilEnCours(m.id);
+    try {
+      const r = await reglerConseil({ data: { membreId: m.id, droit, actif } });
+      if (r.ok) toast.success(`Accès mis à jour pour ${m.nomComplet || "ce membre"}.`);
+      else toast.error(r.erreur);
+    } catch (e) {
+      toast.error(messageEchec(e));
+    } finally {
+      setConseilEnCours(null);
+      void qc.invalidateQueries({ queryKey: ["equipe", profil.id] });
+      if (m.id === profil.id) void qc.invalidateQueries({ queryKey: ["profil", profil.id] });
+    }
+  }
   const ajouter = useServerFn(ajouterMembre);
   const changerRole = useServerFn(changerRoleMembre);
   const retirer = useServerFn(retirerMembre);
@@ -256,7 +295,10 @@ export function OngletEquipe({ email: emailCompte }: { email: string }) {
               )}
               {admin && !moi && m.actif === false && <button type="button" className="tap tap-outline" disabled={reactivation.isPending} onClick={() => reactivation.mutate(m.id)}>Réactiver</button>}
               {gerable && <button type="button" className="tap tap-outline" disabled={reset.isPending} onClick={() => reset.mutate(m.id)}>Réinitialiser le mot de passe</button>}
-              {admin && m.actif !== false && m.role === "tech" && droitsValeur && (
+              {profil.superAdmin && moduleConseil && m.actif !== false && (
+                <CasesConseil membre={m} droits={droitsConseil({ role: m.role, superAdmin: moi && profil.superAdmin, onglet: m.conseilOnglet, creer: m.conseilCreer })} enCours={conseilEnCours === m.id} basculer={(droit, actif) => void basculerConseil(m, droit, actif)} />
+              )}
+              {admin && m.actif !== false && (m.role === "tech" || m.role === "conseiller_performance") && droitsValeur && (
                 <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 border-border bg-background px-3 py-2">
                   <input
                     type="checkbox"
