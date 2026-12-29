@@ -145,3 +145,8 @@
 - [x] Relais (journal, test, alerte Super-Admin), avis IA et rapport pré-rempli, restauration de robot, alerte pièce < 12 mois, concessions en attente, module « Conseil de performance » ; tests et script SQL essayé sur base jetable.
 - [ ] (attend l'exécution par le propriétaire dans Supabase) `.lovable/sql/six-ameliorations.sql`, puis publier.
 - [ ] (connexion de test indisponible pour Supabase externe) Vérification des nouveaux écrans en étant connecté, et d'un appel réel du téléphone MacroDroid.
+
+## Sécurité messagerie et clés (29/12/2026)
+- [x] Script `fix-rls-chat.sql` (règles par opération, droits navigateurs retirés), contrôle automatique de l'import du client d'administration, `.env.example` ; 668 tests réussis.
+- [ ] (attend l'exécution par le propriétaire dans Supabase) `.lovable/sql/fix-rls-chat.sql`.
+- [ ] (attend le choix du propriétaire) Retrait de `.env` du suivi Git : conservé, le serveur en a besoin à la construction (Netlify) et `.gitignore` est géré par Lovable.

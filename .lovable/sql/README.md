@@ -1,5 +1,9 @@
 # Scripts SQL Lait's Track
 
+## Messagerie : règles d'accès durcies (29 décembre 2026)
+
+Exécuter `fix-rls-chat.sql` en entier dans l'éditeur SQL Supabase, après `corrections-critiques-v3.sql`. Transactionnel et réexécutable ; aucune donnée n'est modifiée. Un message privé n'est lisible que par ses membres, le canal Techniciens que par les techniciens et le Super-Admin, et les navigateurs perdent tout droit sur les trois tables (la messagerie passe par le serveur).
+
 ## Rapport complété après une coupure (29 décembre 2026)
 
 Relancer `corrections-critiques-v3.sql` en entier. Il signale désormais à l'application quel rapport est déjà enregistré quand un renvoi contient un ajout. Il peut être relancé après `six-ameliorations.sql` : le blocage des concessions « en attente » est conservé.
