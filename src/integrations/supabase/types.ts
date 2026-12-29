@@ -2297,6 +2297,7 @@ export type Database = {
         Args: { p_id: string; p_lots: Json }
         Returns: undefined
       }
+      chat_acces_salon: { Args: { p_room_id: string }; Returns: boolean }
       chat_liste_conversations: {
         Args: {
           p_concession_id: string
@@ -2316,6 +2317,10 @@ export type Database = {
           salon_id: string
           type: string
         }[]
+      }
+      chat_peut_ajouter_membre: {
+        Args: { p_room_id: string; p_user_id: string }
+        Returns: boolean
       }
       cle_nom_astreinte: { Args: { nom: string }; Returns: string }
       compte_actif: { Args: Record<PropertyKey, never>; Returns: boolean }
