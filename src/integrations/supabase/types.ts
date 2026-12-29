@@ -233,6 +233,7 @@ export type Database = {
           phone: string | null
           r2_prefix: string | null
           secretary_email: string | null
+          statut: string
         }
         ComputedFields: never
         Insert: {
@@ -247,6 +248,7 @@ export type Database = {
           phone?: string | null
           r2_prefix?: string | null
           secretary_email?: string | null
+          statut?: string
         }
         Update: {
           address?: string | null
@@ -260,6 +262,7 @@ export type Database = {
           phone?: string | null
           r2_prefix?: string | null
           secretary_email?: string | null
+          statut?: string
         }
         Relationships: []
       }
@@ -864,6 +867,68 @@ export type Database = {
           },
         ]
       }
+      ia_votes: {
+        Row: {
+          commentaire: string | null
+          concession_id: string
+          created_at: string
+          id: string
+          message_id: string | null
+          question: string
+          reponse: string
+          updated_at: string
+          user_id: string
+          vote: number
+        }
+        ComputedFields: never
+        Insert: {
+          commentaire?: string | null
+          concession_id: string
+          created_at?: string
+          id?: string
+          message_id?: string | null
+          question?: string
+          reponse?: string
+          updated_at?: string
+          user_id: string
+          vote: number
+        }
+        Update: {
+          commentaire?: string | null
+          concession_id?: string
+          created_at?: string
+          id?: string
+          message_id?: string | null
+          question?: string
+          reponse?: string
+          updated_at?: string
+          user_id?: string
+          vote?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ia_votes_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ia_votes_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "ia_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ia_votes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       intervention_parts: {
         Row: {
           concession_id: string
@@ -1036,6 +1101,43 @@ export type Database = {
             columns: ["tech_id", "concession_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id", "concession_id"]
+          },
+        ]
+      }
+      interventions_mail: {
+        Row: {
+          concession_id: string
+          destinataire: string
+          envoye_le: string
+          intervention_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          destinataire: string
+          envoye_le?: string
+          intervention_id: string
+        }
+        Update: {
+          concession_id?: string
+          destinataire?: string
+          envoye_le?: string
+          intervention_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "interventions_mail_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "interventions_mail_intervention_id_concession_id_fkey"
+            columns: ["intervention_id", "concession_id"]
+            isOneToOne: false
+            referencedRelation: "interventions"
             referencedColumns: ["id", "concession_id"]
           },
         ]
@@ -1382,6 +1484,9 @@ export type Database = {
       }
       on_call_relay: {
         Row: {
+          alerte_cle: string | null
+          alerte_delai_min: number
+          alerte_envoyee_le: string | null
           concession_id: string
           macrodroid_webhook_url: string | null
           relais_dernier_nom: string | null
@@ -1397,6 +1502,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          alerte_cle?: string | null
+          alerte_delai_min?: number
+          alerte_envoyee_le?: string | null
           concession_id: string
           macrodroid_webhook_url?: string | null
           relais_dernier_nom?: string | null
@@ -1411,6 +1519,9 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          alerte_cle?: string | null
+          alerte_delai_min?: number
+          alerte_envoyee_le?: string | null
           concession_id?: string
           macrodroid_webhook_url?: string | null
           relais_dernier_nom?: string | null
@@ -1429,6 +1540,54 @@ export type Database = {
             foreignKeyName: "on_call_relay_concession_id_fkey"
             columns: ["concession_id"]
             isOneToOne: true
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      on_call_relay_journal: {
+        Row: {
+          attendu_nom: string | null
+          attendu_telephone: string | null
+          coherent: boolean | null
+          concession_id: string
+          id: number
+          nom: string | null
+          origine: string
+          recu_le: string
+          statut_http: number
+          telephone: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attendu_nom?: string | null
+          attendu_telephone?: string | null
+          coherent?: boolean | null
+          concession_id: string
+          id?: never
+          nom?: string | null
+          origine: string
+          recu_le?: string
+          statut_http: number
+          telephone?: string | null
+        }
+        Update: {
+          attendu_nom?: string | null
+          attendu_telephone?: string | null
+          coherent?: boolean | null
+          concession_id?: string
+          id?: never
+          nom?: string | null
+          origine?: string
+          recu_le?: string
+          statut_http?: number
+          telephone?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "on_call_relay_journal_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
             referencedRelation: "concessions"
             referencedColumns: ["id"]
           },
@@ -1715,6 +1874,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          acces_onglet_conseil: boolean | null
           actif: boolean
           concession_id: string
           created_at: string
@@ -1723,12 +1883,14 @@ export type Database = {
           list_color: string | null
           nav_preferences: NonNullable<Json>
           notification_prompt_shown: boolean
+          peut_creer_conseil: boolean | null
           role: string | null
           telephone: string | null
           voir_valeur_pieces: boolean
         }
         ComputedFields: never
         Insert: {
+          acces_onglet_conseil?: boolean | null
           actif?: boolean
           concession_id: string
           created_at?: string
@@ -1737,11 +1899,13 @@ export type Database = {
           list_color?: string | null
           nav_preferences?: NonNullable<Json>
           notification_prompt_shown?: boolean
+          peut_creer_conseil?: boolean | null
           role?: string | null
           telephone?: string | null
           voir_valeur_pieces?: boolean
         }
         Update: {
+          acces_onglet_conseil?: boolean | null
           actif?: boolean
           concession_id?: string
           created_at?: string
@@ -1750,6 +1914,7 @@ export type Database = {
           list_color?: string | null
           nav_preferences?: NonNullable<Json>
           notification_prompt_shown?: boolean
+          peut_creer_conseil?: boolean | null
           role?: string | null
           telephone?: string | null
           voir_valeur_pieces?: boolean
@@ -2230,6 +2395,7 @@ export type Database = {
         Args: { p_actor: string; p_id: string; p_remplacant?: string }
         Returns: undefined
       }
+      droit_creer_conseil: { Args: { _uid: string }; Returns: boolean }
       etat_acces: { Args: Record<PropertyKey, never>; Returns: Json }
       has_role: {
         Args: {
@@ -2334,7 +2500,7 @@ export type Database = {
       is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
     }
     Enums: {
-      app_role: "admin" | "tech" | "secretaire"
+      app_role: "admin" | "tech" | "secretaire" | "conseiller_performance"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -2462,7 +2628,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "tech", "secretaire"],
+      app_role: ["admin", "tech", "secretaire", "conseiller_performance"],
     },
   },
 } as const
