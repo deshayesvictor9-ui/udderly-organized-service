@@ -2132,6 +2132,26 @@ export type Database = {
         Args: { p_id: string; p_lots: Json }
         Returns: undefined
       }
+      chat_liste_conversations: {
+        Args: {
+          p_concession_id: string
+          p_lus: Json
+          p_techniciens: boolean
+          p_titre_general: string
+          p_user_id: string
+        }
+        Returns: {
+          autre_id: string
+          autre_nom: string
+          dernier_auteur_id: string
+          dernier_auteur_nom: string
+          dernier_corps: string
+          dernier_date: string
+          non_lus: number
+          salon_id: string
+          type: string
+        }[]
+      }
       cle_nom_astreinte: { Args: { nom: string }; Returns: string }
       compte_actif: { Args: Record<PropertyKey, never>; Returns: boolean }
       corriger_horaires_intervention: {
