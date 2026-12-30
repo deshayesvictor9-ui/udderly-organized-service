@@ -2,9 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
+import { BadgeGarantie } from "@/components/garantie";
 import { BadgeType, StatutMailConseil } from "@/components/badge-type";
 import { useHistoriqueDe } from "@/lib/store";
-import { compteRendu, estConseil, formatDate, formatTemps, nomEquipementDe, trierParDateDesc, type Equipement, type Intervention } from "@/lib/traite";
+import { aPieceMoinsUnAn, compteRendu, estConseil, formatDate, formatTemps, interventionSousGarantie, nomEquipementDe, trierParDateDesc, type Equipement, type Intervention } from "@/lib/traite";
 
 const PAS = 20;
 
@@ -48,6 +49,8 @@ export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: s
           {historique.slice(0, visibles).map((i) => {
             const depannage = i.type === "depannage";
             const cr = compteRendu(i);
+            const equipement = equipements.find((e) => e.id === i.equipementId);
+            const garantie = interventionSousGarantie(i, equipement) || aPieceMoinsUnAn(i);
             return (
               <li key={i.id}>
                 <button
@@ -60,6 +63,7 @@ export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: s
                     <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
                     <BadgeType intervention={i} />
                     <BadgeAstreinte intervention={i} />
+                    {garantie && <BadgeGarantie />}
                     {(depannage || (estConseil(i) && i.dureeMinutes)) && <span className="font-semibold">{formatTemps(i)}</span>}
                     <StatutMailConseil intervention={i} />
                   </span>

@@ -75,7 +75,7 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
                 {aResaisir(i) && <span className="inline-block whitespace-nowrap rounded-full bg-warning px-2 py-0.5 text-xs font-bold text-warning-foreground">{BADGE_MODIFIE_APRES_SAISIE}</span>}
                 <span className={"rounded-full px-3 py-0.5 text-sm font-bold " + (depannage ? "bg-action text-action-foreground" : "bg-primary text-primary-foreground")}>{libelleIntervention(i)}</span>
                 <BadgeAstreinte intervention={i} />
-                {l.garantie && <BadgeGarantie />}
+                {l.garantie && <BadgeGarantie>Passe en garantie</BadgeGarantie>}
                 {aPieceMoinsUnAn(i) && <BadgeGarantie>{BADGE_PIECE_MOINS_UN_AN}</BadgeGarantie>}
               </div>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3">

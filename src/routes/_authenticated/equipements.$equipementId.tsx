@@ -25,7 +25,7 @@ import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { listerDocuments } from "@/lib/documents.functions";
 import { documentsDuRobot } from "@/lib/documents-robots";
 import { useHistoriqueDe, useStore } from "@/lib/store";
-import { estSupprime, aujourdhui, interventionsDuRobot, nomEquipementDe, robotDePiece, robotsDe, compteRendu, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, estConseil, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
+import { estSupprime, aujourdhui, interventionsDuRobot, nomEquipementDe, robotDePiece, robotsDe, compteRendu, docsPourEquipement, echeanceEntretien, formatDate, formatDateCourte, formatTemps, estConseil, aPieceMoinsUnAn, interventionSousGarantie, pannesRecurrentes, sousGarantie, suiviPreventif, tableRemplacements, trierParDateDesc } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/equipements/$equipementId")({
   // `dupliquer` : intervention dont la copie vers un autre robot est proposée.
@@ -222,6 +222,7 @@ function FicheEquipement() {
                     <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
                     <BadgeType intervention={i} />
                     <BadgeAstreinte intervention={i} />
+                    {(interventionSousGarantie(i, eq) || aPieceMoinsUnAn(i)) && <BadgeGarantie />}
                     {(i.type === "depannage" || (estConseil(i) && i.dureeMinutes)) && <span className="font-semibold">{formatTemps(i)}</span>}
                     <StatutMailConseil intervention={i} />
                   </div>
@@ -256,7 +257,7 @@ function FicheEquipement() {
                               À recommander
                             </span>
                           )}
-                          <GarantiePiece piece={p} libelle="Garantie — à conserver" />
+                          <GarantiePiece piece={p} libelle="Passe en garantie — à conserver" />
                         </li>
                       ))}
                     </ul>

@@ -5,7 +5,7 @@ import { BadgeAstreinte } from "@/components/astreinte";
 import { BadgeType, StatutMailConseil } from "@/components/badge-type";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { DupliquerDialog } from "@/components/dupliquer-dialog";
-import { GarantiePiece } from "@/components/garantie";
+import { BadgeGarantie, GarantiePiece } from "@/components/garantie";
 import { HorairesIntervention } from "@/components/horaires-intervention";
 import { BoutonModifierIntervention } from "@/components/modifier-intervention";
 import { PhotosIntervention } from "@/components/photos";
@@ -13,7 +13,7 @@ import { BoutonRapportClient } from "@/components/rapport-mail";
 import { BoutonSupprimerIntervention } from "@/components/suppressions";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useStore } from "@/lib/store";
-import { aResaisir, AUTRE_EQUIPEMENT, BADGE_MODIFIE_APRES_SAISIE, compteRendu, mentionPresenceClient, fermeIdDe, nomEquipementDe, robotDePiece, robotsDe, formatDate, formatTemps, estConseil, type Intervention } from "@/lib/traite";
+import { aPieceMoinsUnAn, aResaisir, AUTRE_EQUIPEMENT, BADGE_MODIFIE_APRES_SAISIE, compteRendu, mentionPresenceClient, fermeIdDe, nomEquipementDe, robotDePiece, robotsDe, formatDate, formatTemps, interventionSousGarantie, estConseil, type Intervention } from "@/lib/traite";
 
 function Bloc({ titre, children }: { titre: string; children: React.ReactNode }) {
   return (
@@ -52,6 +52,7 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
   };
   const autresRobots = fermeId ? equipements.some((e) => e.fermeId === fermeId && e.id !== eq?.id) : false;
   const depannage = i?.type === "depannage";
+  const garantie = i ? interventionSousGarantie(i, eq) || aPieceMoinsUnAn(i) : false;
 
   return (
     <>
@@ -69,6 +70,7 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                 <div className="flex flex-wrap items-center gap-2">
                   <BadgeType intervention={i} />
                   <BadgeAstreinte intervention={i} />
+                  {garantie && <BadgeGarantie />}
                   {estConseil(i) ? (
                     <StatutMailConseil intervention={i} />
                   ) : (
@@ -119,7 +121,7 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                           <span className="text-muted-foreground">× {p.quantite}</span>
                           {robotPiece(p) && <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-bold">{robotPiece(p)}</span>}
                           {p.aRecommander && <span className="rounded-full bg-destructive px-2 py-0.5 text-xs font-bold text-destructive-foreground">À recommander</span>}
-                          <GarantiePiece piece={p} robot={robotPiece(p)} libelle="Garantie — à conserver" />
+                          <GarantiePiece piece={p} robot={robotPiece(p)} libelle="Passe en garantie — à conserver" />
                         </li>
                       ))}
                     </ul>

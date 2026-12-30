@@ -1,8 +1,8 @@
 import { ShieldCheck } from "lucide-react";
 import { BADGE_PIECE_MOINS_UN_AN, finGarantie, formatDateCourte, rappelPosePrecedente, sousGarantie, type Piece } from "@/lib/traite";
 
-/** Petit badge vert émeraude : "GARANTIE", "Sous garantie (< 1 an)"... */
-export function BadgeGarantie({ children = "GARANTIE" }: { children?: string }) {
+/** Badge vert émeraude bien visible : "Passe en garantie", "Sous garantie (< 1 an)"... */
+export function BadgeGarantie({ children = "Passe en garantie" }: { children?: string }) {
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-warranty px-2.5 py-0.5 text-sm font-bold text-warranty-foreground">
       <ShieldCheck className="size-4 shrink-0" aria-hidden />
@@ -15,7 +15,7 @@ export function BadgeGarantie({ children = "GARANTIE" }: { children?: string }) 
  * Mentions de garantie d'une pièce déjà enregistrée : « Pièce < 1 an — Garantie » avec la date de la pose précédente
  * (le secrétariat monte le dossier garantie avec), sinon la mention de garantie habituelle.
  */
-export function GarantiePiece({ piece, robot, libelle = "Garantie" }: { piece: Pick<Piece, "sousGarantie" | "garantieAuto" | "posePrecedente">; /** Robot de la pièce, rappelé après la date. */ robot?: string; libelle?: string }) {
+export function GarantiePiece({ piece, robot, libelle = "Passe en garantie" }: { piece: Pick<Piece, "sousGarantie" | "garantieAuto" | "posePrecedente">; /** Robot de la pièce, rappelé après la date. */ robot?: string; libelle?: string }) {
   if (piece.garantieAuto)
     return (
       <>

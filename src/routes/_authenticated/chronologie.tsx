@@ -3,13 +3,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ChevronRight, Search, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BadgeAstreinte } from "@/components/astreinte";
+import { BadgeGarantie } from "@/components/garantie";
 import { BadgeType, StatutMailConseil } from "@/components/badge-type";
 import { DetailIntervention } from "@/components/detail-intervention";
 import { HistoriqueComplet } from "@/components/historique-complet";
 import { Pastille } from "@/components/identite-technique";
 import { Page } from "@/components/page";
 import { useStore } from "@/lib/store";
-import { compteRendu, estConseil, filtrerChronologie, formatDate, formatTemps, situerIntervention, trierParDateDesc, type FiltresChronologie, type LigneSecretariat } from "@/lib/traite";
+import { aPieceMoinsUnAn, compteRendu, estConseil, filtrerChronologie, formatDate, formatTemps, interventionSousGarantie, situerIntervention, trierParDateDesc, type FiltresChronologie, type LigneSecretariat } from "@/lib/traite";
 
 const DESCRIPTION = "Toutes les interventions de la concession, de la plus récente à la plus ancienne, avec filtres.";
 const PAS = 30;
@@ -86,7 +87,7 @@ function Chronologie() {
   const toutes: LigneSecretariat[] = trierParDateDesc(interventions).map((i) => {
     // Hors robot : la ferme est portée par l'intervention elle-même.
     const lieu = situerIntervention(i, eqParId, fermeParId);
-    return { i, equipement: lieu.equipement, ferme: lieu.fermeNom, fermeId: lieu.fermeId };
+    return { i, equipement: lieu.equipement, ferme: lieu.fermeNom, fermeId: lieu.fermeId, garantie: interventionSousGarantie(i, lieu.eq) || aPieceMoinsUnAn(i) };
   });
   const lignes = filtrerChronologie(toutes, f);
   const techniciens = [...new Set(interventions.map((i) => i.technicien))].sort((a, b) => a.localeCompare(b));
@@ -169,7 +170,7 @@ function Chronologie() {
       )}
 
       <ol className="mt-3 flex flex-col gap-3">
-        {lignes.slice(0, visibles).map(({ i, equipement, ferme }) => {
+        {lignes.slice(0, visibles).map(({ i, equipement, ferme, garantie }) => {
           const depannage = i.type === "depannage";
           return (
             <li key={i.id} className="panel overflow-hidden">
@@ -184,6 +185,7 @@ function Chronologie() {
                     <span className="font-display text-2xl font-bold">{formatDate(i.date)}</span>
                     <BadgeType intervention={i} />
                     <BadgeAstreinte intervention={i} />
+                    {garantie && <BadgeGarantie />}
                     {(depannage || (estConseil(i) && i.dureeMinutes)) && <span className="font-semibold">{formatTemps(i)}</span>}
                     <StatutMailConseil intervention={i} />
                   </span>

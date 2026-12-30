@@ -258,7 +258,7 @@ function Secretariat() {
   const toutes: LigneSecretariat[] = trierParDateDesc(interventions).map((i) => {
     // Hors robot : la ferme est portée par l'intervention elle-même.
     const lieu = situerIntervention(i, eqParId, fermeParId);
-    return { i, equipement: lieu.equipement, ferme: lieu.fermeNom, fermeId: lieu.fermeId, garantie: interventionSousGarantie(i, lieu.eq) };
+    return { i, equipement: lieu.equipement, ferme: lieu.fermeNom, fermeId: lieu.fermeId, garantie: interventionSousGarantie(i, lieu.eq) || aPieceMoinsUnAn(i) };
   });
   // Les rapports encore à saisir restent toujours en haut, les saisis descendent tout en bas.
   // Les rapports déjà traités (dont l'historique importé) restent masqués tant que l'interrupteur n'est pas activé.

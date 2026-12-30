@@ -154,6 +154,27 @@ describe("rapport PDF", () => {
     const pdf = textePdf(octetsRapportPdf(donneesRapport("Concession Ouest", DEPANNAGE, equipement, ferme)));
     expect(pdf.match(/\/Type \/Page\b/g)).toHaveLength(1);
     expect(pdf).toContain("Page 1 / 1");
+    expect(pdf).toContain("ANNOTATIONS");
+  });
+
+  it("ajoute les colonnes Garantie et Annotation, avec une case vectorielle et un statut court", () => {
+    const i = {
+      ...DEPANNAGE,
+      pieces: [
+        { ...DEPANNAGE.pieces[0]!, sousGarantie: true, garantieAuto: true, posePrecedente: "2026-01-15" },
+        { ...DEPANNAGE.pieces[1]!, sousGarantie: true },
+      ],
+    };
+    const pdf = textePdf(octetsRapportPdf(donneesRapport("Concession Ouest", i, equipement, ferme)));
+    expect(pdf).toContain("Garantie");
+    expect(pdf).toContain("Annotation");
+    expect(pdf).toContain("ANNOTATIONS");
+    expect(pdf).toContain("< 1 an");
+    expect(pdf).toContain("Déjà posée le");
+    expect(pdf).toContain("15/01/2026");
+    expect(pdf).toContain("À conserver");
+    expect(pdf).not.toContain("☐");
+    expect(pdf).not.toContain("☑");
   });
 
   it("présence du client : bandeau présent ou absent, rien sur les anciens rapports", () => {

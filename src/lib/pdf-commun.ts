@@ -168,7 +168,7 @@ export function titreSection(doc: jsPDF, y: number, titre: string, reserve = 12)
   return depart + 8;
 }
 
-export type LigneInfo = { libelle: string; valeur: string; couleur?: RVB; gras?: boolean };
+export type LigneInfo = { libelle: string; valeur: string; couleur?: RVB; gras?: boolean; taille?: number };
 
 /** Deux encadrés côte à côte (libellé gris, valeur), de même hauteur. */
 export function grilleInfos(doc: jsPDF, y: number, colonnes: [{ titre: string; lignes: LigneInfo[] }, { titre: string; lignes: LigneInfo[] }]): number {
@@ -176,15 +176,15 @@ export function grilleInfos(doc: jsPDF, y: number, colonnes: [{ titre: string; l
   const largeur = (UTILE - ecart) / 2;
   const marge = 3.6;
   const libelle = 24;
-  const pas = interligne(9.5);
   const mesures = colonnes.map((c) =>
     c.lignes.map((l) => {
+      const taille = l.taille ?? 9.5;
       doc.setFont("helvetica", l.gras ? "bold" : "normal");
-      doc.setFontSize(9.5);
-      return { ...l, texte: lignesDe(doc, l.valeur || "-", largeur - 2 * marge - (l.libelle ? libelle : 0)) };
+      doc.setFontSize(taille);
+      return { ...l, taille, pas: interligne(taille), texte: lignesDe(doc, l.valeur || "-", largeur - 2 * marge - (l.libelle ? libelle : 0)) };
     }),
   );
-  const hauteurs = mesures.map((lignes) => 9.5 + lignes.reduce((s, l) => s + l.texte.length * pas + 1.4, 0) + 1.5);
+  const hauteurs = mesures.map((lignes) => 9.5 + lignes.reduce((s, l) => s + l.texte.length * l.pas + 1.4, 0) + 1.5);
   const hauteur = Math.max(...hauteurs);
   const depart = assurer(doc, y, hauteur);
   mesures.forEach((lignes, n) => {
@@ -203,13 +203,13 @@ export function grilleInfos(doc: jsPDF, y: number, colonnes: [{ titre: string; l
         doc.setFont("helvetica", "normal");
         doc.setFontSize(7.5);
         doc.setTextColor(...SECOND);
-        doc.text(net(l.libelle), x + marge, yLigne + pas * 0.72);
+        doc.text(net(l.libelle), x + marge, yLigne + l.pas * 0.72);
       }
       doc.setFont("helvetica", l.gras ? "bold" : "normal");
-      doc.setFontSize(9.5);
+      doc.setFontSize(l.taille);
       doc.setTextColor(...(l.couleur ?? TEXTE));
-      l.texte.forEach((t, k) => doc.text(t, x + marge + (l.libelle ? libelle : 0), yLigne + pas * (k + 0.72)));
-      yLigne += l.texte.length * pas + 1.4;
+      l.texte.forEach((t, k) => doc.text(t, x + marge + (l.libelle ? libelle : 0), yLigne + l.pas * (k + 0.72)));
+      yLigne += l.texte.length * l.pas + 1.4;
     }
   });
   doc.setTextColor(...TEXTE);
