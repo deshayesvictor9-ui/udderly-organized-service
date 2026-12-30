@@ -9,7 +9,7 @@ import { emailValide, PDF_JOINT_MAX, type ResultatEnvoiRapport } from "@/lib/rap
 import { envoyerRapportMail } from "@/lib/rapport-mail.functions";
 import { useOptionsConcession } from "@/lib/options-concession";
 import { photosDuRapport, useStore } from "@/lib/store";
-import { donneesRapport, estConseil, fermeIdDe, type Intervention } from "@/lib/traite";
+import { completerPiecesDuRapport, donneesRapport, estConseil, fermeIdDe, type Intervention } from "@/lib/traite";
 
 function enBase64(octets: ArrayBuffer): string {
   const o = new Uint8Array(octets);
@@ -37,7 +37,7 @@ function useFermeDe(intervention: Intervention | null) {
  * remis au serveur qui appelle Brevo. Le résultat est gardé sur l'appareil pour proposer « Renvoyer ».
  */
 function useEnvoiRapport() {
-  const { concession, tousEquipements, fermes, logoUrl } = useStore();
+  const { concession, tousEquipements, fermes, logoUrl, catalogue, chercherDoublonPiece } = useStore();
   const envoyerServeur = useServerFn(envoyerRapportMail);
   const qc = useQueryClient();
   return useCallback(
@@ -48,7 +48,8 @@ function useEnvoiRapport() {
         const eq = intervention.equipementId ? tousEquipements.find((e) => e.id === intervention.equipementId) : undefined;
         const fermeId = fermeIdDe(intervention, eq);
         const ferme = fermeId ? fermes.find((f) => f.id === fermeId) : undefined;
-        const rapport = donneesRapport(concession, intervention, eq, ferme, tousEquipements);
+        const pieces = await completerPiecesDuRapport(intervention.pieces, catalogue, chercherDoublonPiece);
+        const rapport = donneesRapport(concession, { ...intervention, pieces }, eq, ferme, tousEquipements);
         let pdf: string | null = null;
         let nomFichier = "rapport.pdf";
         try {
@@ -76,7 +77,7 @@ function useEnvoiRapport() {
       if (resultat.ok && estConseil(intervention)) void qc.invalidateQueries({ queryKey: ["interventions-mail"] });
       return resultat;
     },
-    [concession, tousEquipements, fermes, logoUrl, envoyerServeur, qc],
+    [concession, tousEquipements, fermes, logoUrl, catalogue, chercherDoublonPiece, envoyerServeur, qc],
   );
 }
 

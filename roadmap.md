@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] PDF du secrétariat : compléter les désignations absentes depuis le catalogue avant génération, sans changer les références enregistrées ; même correction pour les PDF joints aux mails.
+- [ ] (attend les vrais numéros du propriétaire) Références enregistrées comme noms : Peradis 20 l, Electrovanne eau v300, Electrovanne grise 24v, V300 débimetre, Modem 4g.
+
 - [x] Tables Supabase cloisonnées par concession (RLS)
 - [x] Connexion / inscription avec création automatique de la concession
 - [x] Tous les écrans branchés sur Supabase

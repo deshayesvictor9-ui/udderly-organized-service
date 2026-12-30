@@ -347,6 +347,29 @@ export function completerDesignations(pieces: Piece[], catalogue: LigneCatalogue
   return pieces.map((p) => (p.designation.trim() ? p : { ...p, designation: parRef.get(normaliserReference(p.reference)) ?? "" }));
 }
 
+/** Rapport : complète seulement les noms absents, sans changer la référence posée ni charger tout le catalogue. */
+export async function completerPiecesDuRapport(
+  pieces: Piece[],
+  catalogue: LigneCatalogue[],
+  chercher?: (reference: string, codeBarres: string) => Promise<LigneCatalogue | null>,
+): Promise<Piece[]> {
+  const completees = completerDesignations(pieces, catalogue);
+  const recherches = new Map<string, Promise<LigneCatalogue | null>>();
+  return Promise.all(completees.map(async (p) => {
+    if (p.designation.trim() || !p.reference.trim() || !chercher) return p;
+    const cle = normaliserReference(p.reference);
+    let recherche = recherches.get(cle);
+    if (!recherche) {
+      recherche = chercher(p.reference, "").catch(() => null);
+      recherches.set(cle, recherche);
+    }
+    const trouvee = await recherche;
+    return trouvee && normaliserReference(trouvee.reference) === cle && trouvee.designation.trim()
+      ? { ...p, designation: trouvee.designation.trim() }
+      : p;
+  }));
+}
+
 /** Lit un fichier CSV en UTF-8, ou en Windows-1252 (export Excel) si ce n'est pas de l'UTF-8 valide. */
 export function decoderCsv(octets: ArrayBuffer): string {
   try {

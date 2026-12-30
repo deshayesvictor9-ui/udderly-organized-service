@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { photosDuRapport, useStore } from "@/lib/store";
 import { remettreFichier } from "@/lib/telechargement";
-import { donneesRapport, fermeIdDe, lienMailSecretariat, type DonneesRapport, type Intervention } from "@/lib/traite";
+import { completerPiecesDuRapport, donneesRapport, fermeIdDe, lienMailSecretariat, type DonneesRapport, type Intervention } from "@/lib/traite";
 import { cn } from "@/lib/utils";
 
 const charger = () => import("@/lib/rapport-pdf");
@@ -24,7 +24,7 @@ function useDonneesRapport(intervention: Intervention): () => DonneesRapport {
 
 /** Rapport PDF d'une intervention, avec le logo et les coordonnées de la concession. */
 export function BoutonPdf({ intervention, compact, className, fiche }: Props) {
-  const { logoUrl } = useStore();
+  const { logoUrl, catalogue, chercherDoublonPiece } = useStore();
   const donnees = useDonneesRapport(intervention);
   const [enCours, setEnCours] = useState(false);
 
@@ -46,7 +46,9 @@ export function BoutonPdf({ intervention, compact, className, fiche }: Props) {
       // Photos : quelques secondes au plus, pour que le fichier parte toujours ; sinon le rapport sort sans elles.
       const photos = chemins.length > 0 ? await Promise.race([photosDuRapport(chemins).catch(() => [] as string[]), new Promise<string[]>((ok) => setTimeout(() => ok([]), 4000))]) : [];
       if (photos.length < chemins.length) toast.info("Réseau lent : certaines photos n'ont pas pu être ajoutées au PDF.");
-      const d = { ...donnees(), ...(logoUrl ? { logo: logoUrl } : {}), ...(photos.length > 0 ? { photos } : {}) };
+      const pieces = await completerPiecesDuRapport(intervention.pieces, catalogue, chercherDoublonPiece);
+      const rapport = donnees();
+      const d = { ...rapport, pieces: rapport.pieces.map((p, n) => ({ ...p, designation: pieces[n]?.designation ?? p.designation })), ...(logoUrl ? { logo: logoUrl } : {}), ...(photos.length > 0 ? { photos } : {}) };
       await remettreFichier(genererRapportPdf(d), nomFichierRapport(d));
     } catch {
       toast.error("Le PDF n'a pas pu être créé. Réessayez.");
