@@ -2,7 +2,8 @@
 
 - [x] PDF du secrétariat : compléter les désignations absentes depuis le catalogue avant génération, sans changer les références enregistrées ; même correction pour les PDF joints aux mails.
 - [x] Références des électrovannes corrigées dans les quatre lignes existantes : grise 24 V = 85277280 ; eau V300 = 96516208. Aucun numéro ajouté pour Peradis 20 l, sur instruction du propriétaire.
-- [ ] (attend confirmation auprès des auteurs des fiches) Références du débitmètre V300 et du Modem 4G.
+- [x] Référence des deux débitmètres corrigée : 2150049340, désignation V300 Débimètre G¾ DN15.
+- [ ] (attend confirmation auprès de l'auteur de la fiche) Référence du Modem 4G.
 
 - [x] Tables Supabase cloisonnées par concession (RLS)
 - [x] Connexion / inscription avec création automatique de la concession
