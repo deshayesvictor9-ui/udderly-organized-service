@@ -1,6 +1,6 @@
 // Saisie d'une intervention : contrôles, rapport, secrétariat, dictée, brouillons et messages d'erreur.
 
-import { dureeHoraire, lignesFeuilleAstreinte, minutesDeHeure, reconnaitreHeure } from "./astreinte";
+import { avecTrajet, motifAvecTrajet, separerTrajet, dureeHoraire, lignesFeuilleAstreinte, minutesDeHeure, reconnaitreHeure } from "./astreinte";
 import type { Concession, Equipement, Ferme, Intervention, Piece, TypeIntervention } from "./commun";
 import { AUTRE_EQUIPEMENT, LIBELLE_TYPE, estPanneReseau, formatDate, formatDateCourte, nomEquipementDe, normaliserReference, robotsDe, sansAccents } from "./commun";
 import type { Emprunt } from "./pieces";
@@ -515,7 +515,8 @@ export function brouillonEnAttente(equipementId: string, brut: unknown): Brouill
   const avecAudio = typeof b["nombreAudios"] === "number" && b["nombreAudios"] > 0;
   const facture = typeof b["facture"] === "object" && b["facture"] !== null ? (b["facture"] as Record<string, unknown>) : {};
   const avecFacture = facture["horsRobot"] === true && (rempli(facture["description"]) || rempli(facture["minutes"]));
-  if (!nonEnvoye && !avecPiece && !avecPhotos && !avecAudio && !avecFacture && !["probleme", "travaux", "remarques", "aPrevoir", "heures", "minutes", "heureDebut", "heureFin"].some((c) => rempli(b[c]))) return null;
+  const avecTempsTrajet = typeof b["trajetMinutes"] === "number" && b["trajetMinutes"] > 0;
+  if (!nonEnvoye && !avecPiece && !avecPhotos && !avecAudio && !avecFacture && !avecTempsTrajet && !["probleme", "travaux", "remarques", "aPrevoir", "heures", "minutes", "heureDebut", "heureFin"].some((c) => rempli(b[c]))) return null;
   return { equipementId, date: rempli(b["date"]) ? String(b["date"]) : "", type: b["type"] === "depannage" || b["type"] === "conseil_performance" ? b["type"] : "preventif", nonEnvoye };
 }
 
@@ -650,7 +651,7 @@ export function ficheIdentique(i: FichePourDoublon, s: SaisieDoublon): boolean {
   if (autre !== s.autre) return false;
   // Les anciennes fiches rattachées seulement à leur robot restent comparables ; une fiche hors robot doit porter sa ferme.
   if (i.fermeId ? i.fermeId !== s.fermeId : robots.length === 0) return false;
-  const texte = texteCompteRendu({ probleme: separerPresenceClient(i.probleme).texte, travaux: separerPresenceClient(i.travaux).texte });
+  const texte = texteCompteRendu({ probleme: separerTrajet(separerPresenceClient(i.probleme).texte).texte, travaux: separerTrajet(separerPresenceClient(i.travaux).texte).texte });
   return texte.trim() === s.compteRendu.trim();
 }
 
@@ -661,10 +662,10 @@ export function ficheIdentique(i: FichePourDoublon, s: SaisieDoublon): boolean {
 export function argumentsCreation(i: SaisieIntervention) {
   // Astreinte : seule la partie hors 8h–17h d'un jour de semaine est portée sur la feuille (une ligne par portion).
   const lignes = i.astreinte
-    ? lignesFeuilleAstreinte(i.date, i.heureDebut, i.heureFin, i.dureeMinutes)
+    ? lignesFeuilleAstreinte(i.date, i.heureDebut, i.heureFin, i.dureeMinutes, i.trajetMinutes)
     : [];
   // La réponse « client présent » voyage en dernière ligne du compte-rendu (aucun champ pour elle en base).
-  const compteRendu = avecPresenceClient(i.probleme, i.clientPresent);
+  const compteRendu = avecPresenceClient(avecTrajet(i.probleme, i.astreinte ? i.trajetMinutes ?? 0 : 0), i.clientPresent);
   return {
     p_request_id: i.demande,
     p_equipement_id: i.equipementId,
@@ -686,7 +687,7 @@ export function argumentsCreation(i: SaisieIntervention) {
     p_start_time: i.heureDebut ?? "",
     p_end_time: i.heureFin ?? "",
     p_on_call_entries: lignes,
-    p_on_call_reason: i.motifAstreinte.trim(),
+    p_on_call_reason: motifAvecTrajet(i.motifAstreinte.trim(), i.astreinte ? i.trajetMinutes ?? 0 : 0),
   };
 }
 

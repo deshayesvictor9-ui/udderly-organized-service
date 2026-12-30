@@ -29,7 +29,7 @@ export function HorairesIntervention({ intervention: i }: { intervention: Interv
         <div className="grid grid-cols-2 gap-3"><label>Heure début<ChampHeure className="field" value={debut} onChange={(h) => {setDebut(h);setManuel(null);}} invalide={signale && !heureDebut} /></label><label>Heure fin<ChampHeure className="field" value={fin} onChange={(h) => {setFin(h);setManuel(null);}} invalide={signale && !heureFin} /></label></div>
         {signale && incomplet && <p role="alert" className="text-sm font-semibold text-destructive-text">Renseignez l'heure de début et l'heure de fin de l'astreinte (ex. 1830), ou désactivez « Passer en astreinte ».</p>}
         <label className="flex min-h-14 items-center justify-between font-bold">Passer en astreinte<input className="bigcheck" type="checkbox" role="switch" checked={astreinte} onChange={e=>setManuel(e.target.checked)} /></label>
-        {astreinte && <><p role="status">{explicationAstreinte(segmentsAstreinte(i.date,heureDebut,heureFin,i.dureeMinutes),heureDebut,heureFin)}</p><label>Motif<input className="field" value={motif} maxLength={500} onChange={e=>setMotif(e.target.value)} /></label></>}
+        {astreinte && <><p role="status">{explicationAstreinte(segmentsAstreinte(i.date,heureDebut,heureFin,i.dureeMinutes),heureDebut,heureFin,i.trajetMinutes ?? 0)}</p><label>Motif<input className="field" value={motif} maxLength={500} onChange={e=>setMotif(e.target.value)} /></label></>}
         <button type="submit" className="tap tap-action" disabled={enCours}>{enCours ? "Enregistrement…" : "Enregistrer"}</button>
       </form>
     </DialogContent></Dialog>

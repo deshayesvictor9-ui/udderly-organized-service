@@ -1964,3 +1964,15 @@ describe("corrections de l'audit", () => {
     expect(noteDuControle(controles, null)).toBeNull();
   });
 });
+
+
+it("création avec trajet : garde le temps sur place et enregistre le trajet une fois avec la présence client", async () => {
+  const { argumentsCreation, separerPresenceClient, separerTrajet } = await import("@/lib/traite");
+  const creation = argumentsCreation({ ...DEPANNAGE, astreinte: true, heureDebut: "19:00", heureFin: "20:00", dureeMinutes: 60, trajetMinutes: 30, clientPresent: true, demande: "test", aPrevoir: "", motifAstreinte: "Réparation" });
+  expect(creation.p_duration_minutes).toBe(60);
+  expect(creation.p_on_call_entries.reduce((n, l) => n + l.duration_minutes, 0)).toBe(90);
+  const presence = separerPresenceClient(creation.p_problem_description);
+  expect(presence.clientPresent).toBe(true);
+  expect(separerTrajet(presence.texte)).toEqual({ texte: DEPANNAGE.probleme, trajetMinutes: 30 });
+  expect(creation.p_on_call_reason).toContain("Trajet : 30 min");
+});

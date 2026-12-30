@@ -36,6 +36,7 @@ const saisie = z.object({
   remarques: z.string().trim().max(5000),
   numeroVisite: z.number().int().min(1).max(12).nullable(),
   astreinte: z.boolean(),
+  trajetMinutes: z.number().int().min(0).max(2880).optional(),
   heureDebut: HEURE,
   heureFin: HEURE,
   motif: z.string().max(500),

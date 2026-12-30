@@ -37,6 +37,7 @@ export type SaisieEditable = {
   heureFin: string;
   /** null = suit la détection automatique d'après le jour et les heures. */
   astreinte: boolean | null;
+  trajetMinutes?: number;
   pieces: Piece[];
   /** Photos déjà enregistrées que l'auteur garde. */
   photosGardees: string[];
@@ -144,6 +145,7 @@ export function reporterAjout(enregistre: SaisieEditable, ajout: AjoutEnAttente)
     const heureFin = ajout.astreinte ? (reconnaitreHeure(ajout.heureFin) ?? "") : "";
     if ((heureDebut && heureDebut !== enregistre.heureDebut) || (heureFin && heureFin !== enregistre.heureFin))
       reprendre("horaires", { heureDebut: heureDebut || enregistre.heureDebut, heureFin: heureFin || enregistre.heureFin });
+    if ((ajout.trajetMinutes ?? 0) > 0 && ajout.trajetMinutes !== enregistre.trajetMinutes) reprendre("temps de trajet", { trajetMinutes: ajout.trajetMinutes ?? 0 });
     if (ajout.clientPresent !== null && ajout.clientPresent !== enregistre.clientPresent) reprendre("client présent", { clientPresent: ajout.clientPresent });
     if (ajout.visite !== null && ajout.visite !== enregistre.visite) reprendre("numéro de visite", { visite: ajout.visite });
   }

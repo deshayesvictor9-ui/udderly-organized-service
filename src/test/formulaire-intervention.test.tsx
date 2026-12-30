@@ -482,3 +482,23 @@ it("conserve seulement le complément à facturer en bas, même avec Autre seul"
   expect(screen.getByRole("radio", { name: "HN" })).toBeInTheDocument();
   expect(screen.getByRole("spinbutton", { name: "Temps passé hors robot (à facturer), en minutes" })).toBeInTheDocument();
 });
+
+
+it("ajoute le trajet facultatif à la saisie sans modifier le temps sur place et le garde en brouillon", async () => {
+  render(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" />);
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "Robot 1" })).toBeChecked());
+  fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "60" } });
+  fireEvent.click(screen.getByRole("switch", { name: "Intervention en astreinte" }));
+  fireEvent.change(screen.getByLabelText("Heure début"), { target: { value: "1900" } });
+  fireEvent.change(screen.getByLabelText("Heure fin"), { target: { value: "2000" } });
+  fireEvent.click(screen.getByRole("button", { name: "Ajouter un temps de trajet (facultatif)" }));
+  fireEvent.change(screen.getByLabelText("Temps de trajet aller / retour (minutes)"), { target: { value: "30" } });
+  expect(screen.getByLabelText("Minutes")).toHaveValue(60);
+  expect(screen.getByText(/Trajet ajouté : 0h30. Total astreinte : 1h30/)).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "Compte-rendu / Travaux effectués" }), { target: { value: "Pulsateur changé" } });
+  await waitFor(() => expect(JSON.parse(localStorage.getItem("traitetrack:brouillon:robot-1") ?? "null")).toMatchObject({ trajetMinutes: 30 }));
+  fireEvent.click(screen.getByRole("button", { name: "Valider l'intervention" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Oui/ }));
+  await waitFor(() => expect(etat.ajouter).toHaveBeenCalled());
+  expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ dureeMinutes: 60, trajetMinutes: 30, heureDebut: "19:00", heureFin: "20:00" });
+});

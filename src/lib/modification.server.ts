@@ -10,7 +10,7 @@ import type { ResultatModification, SaisieModificationValidee } from "./interven
 import { calculerSuiviPreventif, colonnesSuivi, recalculerPreventifFerme, type Recalcul } from "./preventifs.server";
 import { suivreIntervention } from "./stock-camion.server";
 import { retirerPhotos } from "./suppressions.server";
-import { AUTRE_EQUIPEMENT, avecPresenceClient, estConseil, identiteRapportChangee, lignesFeuilleAstreinte, lireEtatAcces, robotsDe, separerPresenceClient, texteCompteRendu } from "./traite";
+import { AUTRE_EQUIPEMENT, avecTrajet, separerTrajet, motifAvecTrajet, avecPresenceClient, estConseil, identiteRapportChangee, lignesFeuilleAstreinte, lireEtatAcces, robotsDe, separerPresenceClient, texteCompteRendu } from "./traite";
 
 type Client = SupabaseClient<Database>;
 
@@ -60,6 +60,9 @@ export async function modifierRapport(supabase: Client, userId: string, data: Sa
   const conseil = estConseil(data);
   if (estConseil(avant) !== conseil) return { ok: false, erreur: TYPE_CONSEIL };
 
+  const ancienTrajet = separerTrajet(separerPresenceClient(avant.problem_description).texte).trajetMinutes || separerTrajet(separerPresenceClient(avant.work_done).texte).trajetMinutes;
+  const trajet = data.astreinte ? data.trajetMinutes ?? ancienTrajet : 0;
+  const trajetChange = trajet !== ancienTrajet;
   const depannage = data.type === "depannage";
   // La durée est gardée telle qu'envoyée, préventif compris : une correction ne l'efface jamais.
   const duree = data.dureeMinutes;
@@ -76,7 +79,7 @@ export async function modifierRapport(supabase: Client, userId: string, data: Sa
     type: data.type,
     duration_minutes: duree,
     // Un seul compte-rendu : les anciens « travaux » y sont fondus par le formulaire.
-    problem_description: conseil ? data.compteRendu : avecPresenceClient(data.compteRendu, data.clientPresent),
+    problem_description: conseil ? data.compteRendu : avecPresenceClient(avecTrajet(data.compteRendu, trajet), data.clientPresent),
     work_done: "",
     maintenance_remarks: depannage ? "" : data.remarques,
     preventive_visit_number: numeroVisite,
@@ -98,13 +101,14 @@ export async function modifierRapport(supabase: Client, userId: string, data: Sa
   });
 
   // Ce qui, hors pièces (comparées par la base), renvoie au secrétariat un rapport déjà saisi dans Codial.
-  const texteAvant = texteCompteRendu({ probleme: separerPresenceClient(avant.problem_description).texte, travaux: separerPresenceClient(avant.work_done).texte });
+  const texteAvant = texteCompteRendu({ probleme: separerTrajet(separerPresenceClient(avant.problem_description).texte).texte, travaux: separerTrajet(separerPresenceClient(avant.work_done).texte).texte });
   const heure = (h: string | null) => (h ?? "").slice(0, 5);
   const contenuChange =
     identiteRapportChangee(
       { date: avant.date, type: avant.type, equipementIds: robotsAvant, autre: avant.other_equipment_label, astreinte: avant.is_on_call },
       { date: data.date, type: data.type, equipementIds: ids, autre: autreEnregistre, astreinte: data.astreinte },
     ) ||
+    trajetChange ||
     texteAvant.trim() !== data.compteRendu.trim() ||
     (depannage ? "" : data.remarques.trim()) !== avant.maintenance_remarks.trim() ||
     (avant.duration_minutes ?? null) !== (duree ?? null) ||
@@ -114,9 +118,9 @@ export async function modifierRapport(supabase: Client, userId: string, data: Sa
   // Astreinte et horaires : la feuille d'astreinte n'est recalculée que si quelque chose la touche.
   const horairesTouches =
     !conseil &&
-    (avant.is_on_call !== data.astreinte || (avant.start_time ?? "") !== data.heureDebut || (avant.end_time ?? "") !== data.heureFin || (data.astreinte && (avant.date !== data.date || avant.duration_minutes !== duree)));
+    (trajetChange || avant.is_on_call !== data.astreinte || (avant.start_time ?? "") !== data.heureDebut || (avant.end_time ?? "") !== data.heureFin || (data.astreinte && (avant.date !== data.date || avant.duration_minutes !== duree)));
   const horaires = horairesTouches
-    ? { astreinte: data.astreinte, debut: data.heureDebut, fin: data.heureFin, motif: data.motif, lignes: data.astreinte ? lignesFeuilleAstreinte(data.date, data.heureDebut, data.heureFin, duree) : [] }
+    ? { astreinte: data.astreinte, debut: data.heureDebut, fin: data.heureFin, motif: motifAvecTrajet(data.motif, trajet), lignes: data.astreinte ? lignesFeuilleAstreinte(data.date, data.heureDebut, data.heureFin, duree, trajet) : [] }
     : null;
   const recalcul: Recalcul = {
     fermeId,

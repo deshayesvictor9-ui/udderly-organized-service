@@ -229,6 +229,8 @@ export type Intervention = {
   /** Heures de début et de fin "HH:MM", null si elles ne sont pas renseignées. */
   heureDebut: string | null;
   heureFin: string | null;
+  /** Trajet aller/retour facultatif, ajouté uniquement à la feuille d’astreinte. */
+  trajetMinutes?: number;
 };
 
 // ---------------------------------------------------------------------------

@@ -1,7 +1,8 @@
 # Roadmap
 
 - [x] Retirer le premier interrupteur « 100 % à facturer » ; conserver l’ajout hors robot du bas et les anciens rapports.
-- [ ] Trajet facultatif en astreinte : attend le choix du propriétaire (ajout au temps sur place ou détail inclus dans le total).
+- [x] Trajet facultatif ajouté au temps sur place : saisie, sauvegarde, correction, reprise après coupure et feuille d’astreinte ; tests ciblés et contrôle du champ sur téléphone/ordinateur.
+- [ ] (accès connecté indisponible) Vérifier une sauvegarde avec trajet sur un vrai compte de la concession.
 
 - [x] Facturation « Garantie / À facturer » (seuil 50 € HT), main-d'œuvre et hors robot : formulaire, fiche, Secrétariat, PDF ; préventifs compris ; prix des pièces à facturer visibles du secrétariat.
 - [ ] (à lancer par le propriétaire) Script `facturation.sql` : sans lui la facturation reste masquée.

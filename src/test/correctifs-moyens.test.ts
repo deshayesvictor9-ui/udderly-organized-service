@@ -91,6 +91,13 @@ describe('envois protégés', () => {
     await call(corrigerHoraires,{id,astreinte:false,debut:'',fin:'',motif:'a'.repeat(1200)});
     expect((db.calls.find(c => c.name === 'corriger_horaires_intervention')?.args as {p_reason:string}).p_reason).toHaveLength(500);
   });
+  it('corriger uniquement les horaires conserve le trajet enregistré et ne le compte qu’une fois', async () => {
+    db.tables['interventions']=[{id,tech_id:'tech',concession_id:'c',date:'2026-12-29',duration_minutes:60,equipement_id:'e',processed_erp:false,revision_brouillon:0,problem_description:"Réparation\n\nTemps de trajet astreinte : 30 min\n\nClient présent durant l'intervention : Oui",work_done:''}];
+    await call(corrigerHoraires,{id,astreinte:true,debut:'19:00',fin:'20:00',motif:'Réparation'});
+    const args = db.calls.find(c => c.name === 'corriger_horaires_intervention')?.args as { p_entries: { duration_minutes: number; start_time: string }[]; p_reason: string };
+    expect(args.p_entries.map(l => [l.start_time,l.duration_minutes])).toEqual([['19:00',60],['',30]]);
+    expect(args.p_reason).toContain('Trajet : 30 min');
+  });
   it('validation groupée efface la marque et refuse une version modifiée', async () => {
     db.tables['interventions']=[{id:'a',revision_brouillon:1,processed_erp:false,modified_after_erp:true},{id:'b',revision_brouillon:2,processed_erp:false,modified_after_erp:true}];
     await marquerCodialGroupe(['a','b'],{a:1,b:2});

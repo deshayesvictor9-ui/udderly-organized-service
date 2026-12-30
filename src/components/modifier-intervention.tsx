@@ -1,3 +1,4 @@
+import { TempsTrajetAstreinte } from "@/components/astreinte";
 import { messageErreurModification } from "@/lib/traite";
 import { ChampHeure } from "@/components/champ-heure";
 import { Loader2, Pencil, ShieldCheck, X } from "lucide-react";
@@ -86,6 +87,7 @@ function depuis(i: Intervention): Saisie {
     heureDebut: (i.heureDebut ?? "").slice(0, 5),
     heureFin: (i.heureFin ?? "").slice(0, 5),
     astreinte: i.astreinte,
+    trajetMinutes: i.trajetMinutes ?? 0,
     pieces: i.pieces.map((p) => ({ ...p })),
     photosGardees: [...i.photos],
     clientPresent: i.clientPresent ?? null,
@@ -250,6 +252,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
         remarques: depannage || conseil ? "" : s.remarques.trim(),
         numeroVisite: depannage || conseil || !premier ? null : s.visite,
         astreinte,
+        trajetMinutes: astreinte ? s.trajetMinutes ?? 0 : 0,
         heureDebut: conseil ? "" : heureDebut,
         heureFin: conseil ? "" : heureFin,
         motif: s.compteRendu.trim().slice(0, 200),
@@ -439,9 +442,10 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
                     Renseignez l'heure de début et l'heure de fin de l'astreinte (ex. 1830), ou décochez « Intervention en astreinte ».
                   </p>
                 )}
+                {astreinte && <TempsTrajetAstreinte minutes={s.trajetMinutes ?? 0} onChange={(m) => maj("trajetMinutes", m)} />}
                 {astreinte && (
                   <p className="text-sm font-semibold leading-snug" role="status">
-                    {explicationAstreinte(segmentsAstreinte(s.date, heureDebut || null, heureFin || null, duree), heureDebut || null, heureFin || null)}
+                    {explicationAstreinte(segmentsAstreinte(s.date, heureDebut || null, heureFin || null, duree), heureDebut || null, heureFin || null, s.trajetMinutes ?? 0)}
                   </p>
                 )}
                 <p className="text-xs text-muted-foreground">Si vous changez l'astreinte, les horaires ou la date, les lignes de la feuille d'astreinte liées sont recalculées.</p>

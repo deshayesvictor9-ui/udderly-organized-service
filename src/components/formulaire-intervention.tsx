@@ -1,3 +1,4 @@
+import { TempsTrajetAstreinte } from "@/components/astreinte";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { Check, CloudOff, Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -90,6 +91,7 @@ type Brouillon = {
   heureFin: string;
   /** Interrupteur "Passer en astreinte" réglé à la main ; null = suit la détection automatique. */
   astreinte: boolean | null;
+  trajetMinutes?: number;
   /** Précision facultative d'une intervention « Autre (hors robot) ». */
   autreLibelle: string;
   /** Robots cochés : une seule fiche les porte tous. */
@@ -499,6 +501,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         photos: chemins,
         aPrevoir: premier && !conseil ? b.aPrevoir.trim() : "",
         astreinte,
+        trajetMinutes: astreinte ? b.trajetMinutes ?? 0 : 0,
         heureDebut,
         heureFin,
         // Le motif de la feuille d'astreinte est le compte-rendu : rien à ressaisir.
@@ -574,6 +577,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     heureDebut: heureDebut ?? "",
     heureFin: heureFin ?? "",
     astreinte: conseil ? null : astreinte,
+    trajetMinutes: astreinte ? b.trajetMinutes ?? 0 : 0,
     pieces: conseil ? [] : b.pieces,
     clientPresent: conseil ? null : b.clientPresent,
     ...(facturer ? { facture } : {}),
@@ -794,9 +798,10 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
                   Renseignez l'heure de début et l'heure de fin de l'astreinte (ex. 1830), ou décochez « Intervention en astreinte ».
                 </p>
               )}
+              <TempsTrajetAstreinte minutes={b.trajetMinutes ?? 0} onChange={(m) => maj("trajetMinutes", m)} />
               <p className="text-xs leading-snug text-muted-foreground" role="status">
                 {b.astreintePrecochee || (b.astreinte === null && astreinteAuto) ? "Coché automatiquement (week-end ou hors 8h–17h). " : ""}
-                {explicationAstreinte(portions, heureDebut, heureFin)}
+                {explicationAstreinte(portions, heureDebut, heureFin, b.trajetMinutes ?? 0)}
               </p>
             </>
           )}

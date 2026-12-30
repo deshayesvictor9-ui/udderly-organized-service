@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { astreinteAOuverture, champsManquants, heureComplete, menuAutorise, momentParis, ongletsQuiTiennent, reconnaitreHeure, reglageMenu } from "@/lib/traite";
+import { brouillonEnAttente, avecTrajet, separerTrajet, avecPresenceClient, separerPresenceClient, lignesFeuilleAstreinte, explicationAstreinte, segmentsAstreinte, minutesTrajet, astreinteAOuverture, champsManquants, heureComplete, menuAutorise, momentParis, ongletsQuiTiennent, reconnaitreHeure, reglageMenu } from "@/lib/traite";
 
 describe("heure tapée au clavier", () => {
   it("reconnaît les chiffres seuls", () => {
@@ -107,4 +107,64 @@ describe("menu du secrétariat et barre du PC", () => {
     expect(ongletsQuiTiennent([100, 100, 100], 80, 90, 4)).toBe(0);
     expect(ongletsQuiTiennent([], 80, 0, 4)).toBe(0);
   });
+});
+
+
+describe("trajet facultatif en astreinte", () => {
+  it("ajoute 30 minutes de trajet à 60 minutes sur place, sans modifier les horaires", () => {
+    const lignes = lignesFeuilleAstreinte("2026-12-30", "19:00", "20:00", 60, 30);
+    expect(lignes).toEqual([
+      { entry_date: "2026-12-30", start_time: "19:00", end_time: "20:00", duration_minutes: 60, period_type: "semaine_hors_horaires" },
+      { entry_date: "2026-12-30", start_time: "", end_time: "", duration_minutes: 30, period_type: "semaine_hors_horaires" },
+    ]);
+    expect(lignes.reduce((n, l) => n + l.duration_minutes, 0)).toBe(90);
+  });
+
+  it("sans trajet, garde exactement le calcul habituel", () => {
+    expect(lignesFeuilleAstreinte("2026-12-30", "19:00", "20:00", 60, 0)).toEqual(lignesFeuilleAstreinte("2026-12-30", "19:00", "20:00", 60));
+    expect(avecTrajet("Réparation", 0)).toBe("Réparation");
+  });
+
+  it("garde le découpage semaine/week-end et ajoute le trajet une seule fois au jour de départ", () => {
+    const lignes = lignesFeuilleAstreinte("2026-12-18", "22:00", "02:00", 240, 30);
+    expect(lignes.map((l) => [l.entry_date, l.duration_minutes, l.period_type])).toEqual([
+      ["2026-12-18", 120, "semaine_hors_horaires"], ["2026-12-19", 120, "weekend"], ["2026-12-18", 30, "semaine_hors_horaires"],
+    ]);
+  });
+
+  it("les horaires mixtes ne comptent que leur partie astreinte, plus le trajet", () => {
+    const lignes = lignesFeuilleAstreinte("2026-12-22", "16:00", "18:30", 150, 30);
+    expect(lignes.reduce((n, l) => n + l.duration_minutes, 0)).toBe(120);
+    expect(explicationAstreinte(segmentsAstreinte("2026-12-22", "16:00", "18:30", 150), "16:00", "18:30", 30)).toContain("Total astreinte : 2h00");
+  });
+
+  it("sans horaires connus, conserve la durée saisie et ajoute le trajet", () => {
+    expect(lignesFeuilleAstreinte("2026-12-26", null, null, 60, 30).map((l) => l.duration_minutes)).toEqual([60, 30]);
+  });
+
+  it("borne les minutes de trajet, sans valeur négative ni infinie", () => {
+    expect([-10, 30.6, 9999, NaN, Infinity].map(minutesTrajet)).toEqual([0, 31, 2880, 0, 0]);
+  });
+
+  for (const present of [true, false, null]) {
+    it(`relit le trajet sans l’exposer dans le texte, présence client ${present}`, () => {
+      const stocke = avecPresenceClient(avecTrajet("Réparation\nEssai OK", 30), present);
+      const presence = separerPresenceClient(stocke);
+      expect(presence.clientPresent).toBe(present);
+      expect(separerTrajet(presence.texte)).toEqual({ texte: "Réparation\nEssai OK", trajetMinutes: 30 });
+      expect(avecPresenceClient(avecTrajet(separerTrajet(presence.texte).texte, 45), present).match(/Temps de trajet astreinte/g)).toHaveLength(1);
+    });
+  }
+
+  it("relit aussi un préventif encore dans work_done et les anciens textes sans trajet", () => {
+    const workDone = avecPresenceClient(avecTrajet("Préventif fait", 15), false);
+    expect(separerTrajet(separerPresenceClient(workDone).texte)).toEqual({ texte: "Préventif fait", trajetMinutes: 15 });
+    expect(separerTrajet("Ancien rapport\nTest OK")).toEqual({ texte: "Ancien rapport\nTest OK", trajetMinutes: 0 });
+  });
+});
+
+
+it("un trajet seul est une vraie saisie de brouillon, zéro ne crée pas un faux brouillon", () => {
+  expect(brouillonEnAttente("r1", { type: "depannage", trajetMinutes: 30 })).not.toBeNull();
+  expect(brouillonEnAttente("r1", { type: "depannage", trajetMinutes: 0 })).toBeNull();
 });

@@ -239,6 +239,21 @@ describe("modification en une seule transaction", () => {
     expect(lire("SELECT ferme_name, duration_minutes FROM on_call_entries")).toEqual([{ ferme_name: "GAEC des Prés", duration_minutes: 60 }]);
   });
 
+  it("trajet corrigé seul : le rapport et la feuille changent ensemble, sans doubler le trajet", async () => {
+    const base = { astreinte: true, heureDebut: "19:00", heureFin: "20:00", dureeMinutes: 60, trajetMinutes: 15 };
+    expect((await modifier(base)).ok).toBe(true);
+    expect(ligne()["problem_description"]).toContain("Temps de trajet astreinte : 15 min");
+    expect(lire("SELECT sum(duration_minutes)::integer AS total FROM on_call_entries")).toEqual([{ total: 75 }]);
+    expect((await modifier({ ...base, trajetMinutes: 30 })).ok).toBe(true);
+    expect(ligne()["duration_minutes"]).toBe(60);
+    expect(ligne()["problem_description"]).toContain("Temps de trajet astreinte : 30 min");
+    expect(lire("SELECT sum(duration_minutes)::integer AS total FROM on_call_entries")).toEqual([{ total: 90 }]);
+    expect(lire("SELECT count(*)::integer AS n FROM on_call_entries")).toEqual([{ n: 2 }]);
+    expect((await modifier({ ...base, trajetMinutes: 0 })).ok).toBe(true);
+    expect(ligne()["problem_description"]).not.toContain("Temps de trajet astreinte");
+    expect(lire("SELECT sum(duration_minutes)::integer AS total FROM on_call_entries")).toEqual([{ total: 60 }]);
+  });
+
   it("modification concurrente : un second appareil parti de l'ancienne version n'écrase rien", async () => {
     expect((await modifier({ compteRendu: "Premier appareil" })).ok).toBe(true);
     expect(await modifier({ compteRendu: "Second appareil", envoiId: id(91) })).toEqual({ ok: false, erreur: CONCURRENT });

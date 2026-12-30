@@ -132,7 +132,12 @@ export function segmentsAstreinte(date: string, debut: string | null | undefined
 }
 
 /** Petit texte du formulaire : ce qui sera porté sur la feuille d'astreinte. */
-export function explicationAstreinte(segments: SegmentAstreinte[], debut: string | null | undefined, fin: string | null | undefined): string {
+export function explicationAstreinte(segments: SegmentAstreinte[], debut: string | null | undefined, fin: string | null | undefined, trajetMinutes = 0): string {
+  if (trajetMinutes > 0) {
+    const surPlace = explicationAstreinte(segments, debut, fin);
+    const total = segments.reduce((n, s) => n + s.minutes, 0) + minutesTrajet(trajetMinutes);
+    return `${surPlace} Trajet ajouté : ${formatDuree(minutesTrajet(trajetMinutes))}. Total astreinte : ${formatDuree(total)}.`;
+  }
   const total = segments.reduce((n, s) => n + s.minutes, 0);
   if (segments.every((s) => !s.debut)) return total > 0 ? `Sans horaires : la durée saisie (${formatDuree(total)}) sera portée sur la feuille d'astreinte.` : "Sans horaires ni durée : la ligne d'astreinte sera à compléter sur la feuille.";
   const detail = segments.map((s) => `${s.debut} → ${s.fin}`).join(" et ");
@@ -211,8 +216,11 @@ export function lienMailAstreinte(email: string, d: Pick<DonneesAstreinte, "tech
  * Lignes de la feuille d'astreinte telles que la base les attend, une par portion (voir `segmentsAstreinte`).
  * Seule conversion pour la création, la modification complète et la correction des horaires.
  */
-export function lignesFeuilleAstreinte(date: string, debut: string | null | undefined, fin: string | null | undefined, dureeMinutes: number | null) {
-  return segmentsAstreinte(date, debut, fin, dureeMinutes).map((s) => ({ entry_date: s.date, start_time: s.debut, end_time: s.fin, duration_minutes: s.minutes, period_type: s.periode }));
+export function lignesFeuilleAstreinte(date: string, debut: string | null | undefined, fin: string | null | undefined, dureeMinutes: number | null, trajetMinutes = 0) {
+  const segments = segmentsAstreinte(date, debut, fin, dureeMinutes);
+  const trajet = minutesTrajet(trajetMinutes);
+  if (trajet > 0) segments.push({ date, debut: "", fin: "", minutes: trajet, periode: periodeDuJour(date) });
+  return segments.map((s) => ({ entry_date: s.date, start_time: s.debut, end_time: s.fin, duration_minutes: s.minutes, period_type: s.periode }));
 }
 
 // ---------------------------------------------------------------------------
@@ -223,4 +231,34 @@ export function lignesFeuilleAstreinte(date: string, debut: string | null | unde
 export function lignesSaisieAstreinte<T extends { date: string; debut: string; fin: string; minutes: number; periode: PeriodeAstreinte }>(saisie: T): T[] {
   if (!saisie.debut || !saisie.fin) return [saisie];
   return segmentsAstreinte(saisie.date, saisie.debut, saisie.fin, saisie.minutes).map((portion) => ({ ...saisie, ...portion }));
+}
+
+
+/** Le trajet facultatif est un total aller/retour, sans inventer d'horaires. */
+export function minutesTrajet(valeur: unknown): number {
+  const n = Number(valeur);
+  return Number.isFinite(n) ? Math.min(2880, Math.max(0, Math.round(n))) : 0;
+}
+
+const TRAJET_RAPPORT = /(?:^|\n)Temps de trajet astreinte : (\d{1,4}) min(?=\n|$)/g;
+
+/** Métadonnée rangée avant la présence client ; aucune nouvelle colonne ni prix sur les rapports. */
+export function separerTrajet(texte: string): { texte: string; trajetMinutes: number } {
+  let trajetMinutes = 0;
+  const propre = texte.replace(TRAJET_RAPPORT, (_ligne, valeur: string) => {
+    trajetMinutes = minutesTrajet(valeur);
+    return "";
+  });
+  return { texte: propre === texte ? texte : propre.trimEnd(), trajetMinutes };
+}
+
+export function avecTrajet(texte: string, trajetMinutes: number): string {
+  const propre = separerTrajet(texte).texte;
+  const minutes = minutesTrajet(trajetMinutes);
+  return minutes > 0 ? `${propre}${propre ? "\n\n" : ""}Temps de trajet astreinte : ${minutes} min` : propre;
+}
+
+/** Le motif partagé par les lignes indique qu'une ligne sans horaires représente le trajet. */
+export function motifAvecTrajet(motif: string, trajetMinutes: number): string {
+  return trajetMinutes > 0 ? `${motif.slice(0, 400)} — Trajet : ${minutesTrajet(trajetMinutes)} min (ligne sans horaires)` : motif;
 }

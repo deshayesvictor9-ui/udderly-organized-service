@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
-import { lignesFeuilleAstreinte, lireEtatAcces } from "./traite";
+import { lignesFeuilleAstreinte, lireEtatAcces, separerTrajet, separerPresenceClient, motifAvecTrajet } from "./traite";
 
 /** Comme les autres écritures : jamais depuis une concession suspendue, ni par le Super-Admin qui consulte une concession cliente. */
 async function exigerEcriture(supabase: SupabaseClient<Database>): Promise<void> {
@@ -40,15 +40,16 @@ export const corrigerHoraires = createServerFn({ method: "POST" })
   }).parse(d))
   .handler(async ({ data, context }) => {
     await exigerEcriture(context.supabase);
-    const intervention = await context.supabase.from("interventions").select("id,tech_id,concession_id,equipement_id,ferme_id,date,duration_minutes,processed_erp,is_on_call,start_time,end_time").eq("id",data.id).single();
+    const intervention = await context.supabase.from("interventions").select("id,tech_id,concession_id,equipement_id,ferme_id,date,duration_minutes,processed_erp,is_on_call,start_time,end_time,problem_description,work_done").eq("id",data.id).single();
     if (intervention.error) throw new Error("Intervention introuvable.");
     const admin = await context.supabase.rpc("has_role",{ _user_id:context.userId, _role:"admin" });
     if (intervention.data.tech_id !== context.userId && (admin.error || admin.data !== true)) throw new Error("Modification non autorisée.");
     const { invaliderBrouillon } = await import("./interventions.server");
     await invaliderBrouillon(context.supabase, data.id);
-    const entries = data.astreinte ? lignesFeuilleAstreinte(intervention.data.date, data.debut, data.fin, intervention.data.duration_minutes) : [];
+    const trajet = data.astreinte ? separerTrajet(separerPresenceClient(intervention.data.problem_description).texte).trajetMinutes || separerTrajet(separerPresenceClient(intervention.data.work_done).texte).trajetMinutes : 0;
+    const entries = data.astreinte ? lignesFeuilleAstreinte(intervention.data.date, data.debut, data.fin, intervention.data.duration_minutes, trajet) : [];
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const resultat = await supabaseAdmin.rpc("corriger_horaires_intervention", {p_actor:context.userId,p_id:data.id,p_is_on_call:data.astreinte,p_start_time:data.debut,p_end_time:data.fin,p_reason:data.motif,p_entries:entries});
+    const resultat = await supabaseAdmin.rpc("corriger_horaires_intervention", {p_actor:context.userId,p_id:data.id,p_is_on_call:data.astreinte,p_start_time:data.debut,p_end_time:data.fin,p_reason:motifAvecTrajet(data.motif, trajet),p_entries:entries});
     if (resultat.error) throw new Error("Correction des horaires impossible.");
     // Hors robot : la base ne retrouve pas la ferme par l'équipement, les nouvelles lignes reçoivent son nom ici aussi.
     const { equipement_id, ferme_id, concession_id } = intervention.data;

@@ -123,3 +123,11 @@ describe("Délai réseau compté sur le silence", () => {
     expect(await lancer(serveur(8_000, 100), 90_000)).toBe("TimeoutError");
   });
 });
+
+
+it("reprend le trajet ajouté après une coupure, sans toucher au temps sur place", () => {
+  const { saisie } = reporterAjout(enregistree, ajout({ astreinte: true, trajetMinutes: 30 }));
+  expect(saisie.trajetMinutes).toBe(30);
+  expect(saisie.heures).toBe("1");
+  expect(saisie.minutes).toBe("0");
+});

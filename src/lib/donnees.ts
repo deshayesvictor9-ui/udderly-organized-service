@@ -1,3 +1,4 @@
+import { separerTrajet } from "./traite";
 // Accès aux données Supabase depuis le navigateur. Le cloisonnement par concession est
 // imposé par la base (RLS) : aucun filtre de concession n'est nécessaire ici.
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -207,6 +208,8 @@ async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteIn
       // La réponse « client présent » est rangée en dernière ligne du compte-rendu : elle en est retirée ici.
       const probleme = separerPresenceClient(i.problem_description);
       const travaux = separerPresenceClient(i.work_done);
+      const trajetProbleme = separerTrajet(probleme.texte);
+      const trajetTravaux = separerTrajet(travaux.texte);
       resultat.push({
         id: i.id,
         revision: i.revision_brouillon,
@@ -220,8 +223,9 @@ async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteIn
         type: typeDepuisBase(i.type),
         technicien: i.tech_name,
         dureeMinutes: i.duration_minutes,
-        probleme: probleme.texte,
-        travaux: travaux.texte,
+        probleme: trajetProbleme.texte,
+        travaux: trajetTravaux.texte,
+        trajetMinutes: trajetProbleme.trajetMinutes || trajetTravaux.trajetMinutes,
         clientPresent: probleme.clientPresent ?? travaux.clientPresent,
         remarques: i.maintenance_remarks,
         pieces: i.intervention_parts.map((p) => ({
@@ -694,7 +698,7 @@ const versAstreinte = (l: LigneAstreinteBase): LigneAstreinte => ({
   fin: l.end_time,
   minutes: l.duration_minutes,
   periode: periodeDepuisBase(l.period_type),
-  motif: l.reason,
+  motif: l.intervention_id && !l.start_time && !l.end_time && /— Trajet : \d+ min \(ligne sans horaires\)$/.test(l.reason) ? "Temps de trajet (aller / retour)" : l.reason,
   envoyee: l.sent_to_secretary,
 });
 
