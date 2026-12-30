@@ -14,6 +14,7 @@ vi.mock("@/lib/store", () => ({
     catalogue: [],
     rappels: [],
     ajouterIntervention: etat.ajouter,
+    verifierDoublonIntervention: vi.fn().mockResolvedValue(null),
     modifierIntervention: etat.modifier,
     suitesReprise: etat.suites,
     envoyerPhoto: vi.fn(),

@@ -151,7 +151,7 @@ const memesElements = (gardes: readonly { id: string }[], attendus: readonly str
  * Le brouillon reste rattaché à la cible d'ouverture (robot ou ferme) et conserve toute la sélection sur l'appareil.
  */
 export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: string; equipementId: string | null }) {
-  const { equipements, tousEquipements, fermes, ajouterIntervention, envoyerPhoto, profil, catalogue, rappels, rappelsNonCharges, marquerRappelFait, suitesReprise } = useStore({ catalogue: true });
+  const { equipements, tousEquipements, fermes, ajouterIntervention, verifierDoublonIntervention, envoyerPhoto, profil, catalogue, rappels, rappelsNonCharges, marquerRappelFait, suitesReprise } = useStore({ catalogue: true });
   /** Cible du brouillon : l'équipement d'ouverture, ou la ferme pour « Autre (hors robot) ». */
   const cible = equipementId ?? cibleFerme(fermeId);
   // Champs obligatoires signalés en rouge après une tentative de validation.
@@ -167,6 +167,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const [repris, setRepris] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [question, setQuestion] = useState(false);
+  const [doublon, setDoublon] = useState<{ clientPresent: boolean | null; technicien: string } | null>(null);
   // Les photos du brouillon sont gardées à part sur l'appareil et partent à l'enregistrement.
   const [photos, setPhotos] = useState<PhotoChoisie[]>([]);
   const [photosChargees, setPhotosChargees] = useState(false);
@@ -424,7 +425,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   }
 
   /** Dernière étape : la réponse « Client présent » vient d'être donnée, une seule fiche part pour tous les robots cochés. */
-  async function envoyer(clientPresent: boolean | null) {
+  async function envoyer(clientPresent: boolean | null, confirmerDoublon = false) {
     if (envoi || !cochee) return;
     setQuestion(false);
     setEnvoi(true);
@@ -433,6 +434,22 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     setB(brouillonEnvoi);
     let id = "";
     try {
+      if (!confirmerDoublon) {
+        const existant = await verifierDoublonIntervention({
+          demande: b.demande,
+          fermeId,
+          equipementIds: robotsSelectionnes.map((e) => e.id),
+          autre: b.autre,
+          date: jour,
+          type: b.type,
+          compteRendu: b.probleme.trim(),
+        });
+        if (existant) {
+          setDoublon({ clientPresent, technicien: existant.technicien });
+          setEnvoi(false);
+          return;
+        }
+      }
       const chemins: string[] = [];
       let envoyees = photos;
       for (const p of photos) {
@@ -820,6 +837,22 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         <BoutonModifierIntervention intervention={rapport.data} reprise={{ ajout: ajoutEnAttente, photos, onEnregistre: (m) => void repriseEnregistree(m), onFermer: () => setOuvrirRapport(false) }} />
       )}
       <QuestionClientPresent open={question} onOpenChange={setQuestion} onReponse={(present) => void envoyer(present)} />
+      <Dialog open={doublon !== null} onOpenChange={(ouvert) => { if (!ouvert) setDoublon(null); }}>
+        <DialogContent className="max-w-md border-2 border-warning">
+          <DialogHeader>
+            <DialogTitle>Une fiche identique existe déjà</DialogTitle>
+            <DialogDescription className="text-base text-foreground">
+              Une fiche avec la même ferme, les mêmes robots et le même compte-rendu a été enregistrée dans la dernière heure{doublon?.technicien ? ` par ${doublon.technicien}` : ""}. Êtes-vous sûr de vouloir enregistrer celle-ci aussi ?
+            </DialogDescription>
+          </DialogHeader>
+          <button type="button" className="tap tap-primary" onClick={() => { const enCours = doublon; setDoublon(null); if (enCours) void envoyer(enCours.clientPresent, true); }}>
+            Oui, enregistrer quand même
+          </button>
+          <button type="button" className="tap tap-outline" onClick={() => setDoublon(null)}>
+            Non, revenir à la fiche
+          </button>
+        </DialogContent>
+      </Dialog>
       <Dialog open={blocage.status === "blocked"} onOpenChange={(ouverte) => { if (!ouverte && !sortieEnCours) blocage.reset?.(); }}>
         <DialogContent className="max-w-md" onEscapeKeyDown={(e) => { if (sortieEnCours) e.preventDefault(); }} onPointerDownOutside={(e) => e.preventDefault()}>
           <DialogHeader>

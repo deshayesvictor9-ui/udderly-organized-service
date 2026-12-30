@@ -10,7 +10,7 @@ import { epinglerRappelSecondaire } from "./rappels-source.functions";
 import { corrigerHoraires, marquerFeuilleEnvoyee } from "./astreinte.functions";
 import { supprimerEquipement as supprimerEquipementServeur, restaurerEquipement as restaurerEquipementServeur } from "./equipements.functions";
 import { supprimerFerme as supprimerFermeServeur, supprimerIntervention as supprimerInterventionServeur } from "./suppressions.functions";
-import { modifierIntervention as modifierInterventionServeur, enregistrerIntervention, type SaisieModification } from "./interventions.functions";
+import { modifierIntervention as modifierInterventionServeur, enregistrerIntervention, verifierDoublonIntervention as verifierDoublonServeur, type DoublonIntervention, type SaisieModification } from "./interventions.functions";
 import { listerOptitraite, supprimerControleOptitraite as supprimerControleServeur, validerOptitraite as validerOptitraiteServeur } from "./optitraite.functions";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -21,7 +21,7 @@ import type { SaisieAstreinte, SaisieConcession, SaisieDoc, SaisieEquipement, Sa
 import { bornerAttente } from "./reseau-borne";
 import { useSocleHorsLigne } from "./socle-hors-ligne";
 import { cleEnvoiPreventif, demandeEnvoiPreventif, visiteEnvoiPreventif, oublierEnvoisPreventif } from "./envois-preventif";
-import { AUTRE_EQUIPEMENT, argumentsCreation, NoteModifiee, fusionnerRecherche, classerPieces, motsRecherche, RECHERCHE_PIECES_MIN, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, estSupprime, pieceEnDoublon, SUFFIXE_SUPPRIME, suiviNouveauPreventif, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, RapportDejaEnregistre, type DetailsRapportPreventif, type SaisieSuivi } from "./traite";
+import { AUTRE_EQUIPEMENT, argumentsCreation, NoteModifiee, fusionnerRecherche, classerPieces, motsRecherche, RECHERCHE_PIECES_MIN, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, estSupprime, pieceEnDoublon, SUFFIXE_SUPPRIME, suiviNouveauPreventif, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, RapportDejaEnregistre, type DetailsRapportPreventif, type SaisieSuivi, type SaisieDoublon } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
 const ECHEANCE_NON_RECALCULEE = "Enregistré, mais l'échéance préventive de la ferme n'a pas pu être recalculée. Vérifiez-la dans « Préventifs ».";
@@ -61,6 +61,8 @@ type Store = {
   modifierIntervention: (m: SaisieModification) => Promise<void>;
   /** Renvoie l'identifiant de l'intervention enregistrée. */
   ajouterIntervention: (i: SaisieIntervention) => Promise<string>;
+  /** Signale une fiche identique créée dans les 60 dernières minutes, sans la bloquer. */
+  verifierDoublonIntervention: (s: SaisieDoublon) => Promise<DoublonIntervention | null>;
   /** Suites d'un rapport retrouvé après une coupure, une fois l'ajout enregistré. */
   suitesReprise: (m: SaisieModification, aPrevoir: string) => Promise<void>;
   /** `base` : la version lue avant la saisie ; lève `NoteModifiee` si un collègue l'a changée entre-temps. */
@@ -175,7 +177,9 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const supprimerFe = useServerFn(supprimerFermeServeur);
   const modifierInter = useServerFn(modifierInterventionServeur);
   const enregistrerServeur = useServerFn(enregistrerIntervention);
+  const verifierDoublon = useServerFn(verifierDoublonServeur);
   const enregistrerConseilServeur = useServerFn(enregistrerConseil);
+  const verifierDoublonIntervention = useCallback((s: SaisieDoublon) => verifierDoublon({ data: s }), [verifierDoublon]);
   /**
    * Création d'une intervention et sa suite (ferme, robots, compte-rendu rangé, détail des pièces) en UN SEUL envoi :
    * une coupure réseau ne peut plus tomber entre les deux. Partagé par le formulaire et « Marquer fait ».
@@ -819,6 +823,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             supprimerIntervention,
             supprimerFerme,
             ajouterIntervention,
+            verifierDoublonIntervention,
             suitesReprise,
             enregistrerNote,
             basculerCodial,
@@ -868,7 +873,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             validerPreventifFerme,
           }
         : null,
-    [userId, enService, chercherDoublonPiece, demanderCatalogue, demanderOptitraite, chercherPieceScannee, interventions.isError, reessayerInterventions, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, importerFermes, enregistrerEquipement, supprimerEquipement, restaurerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, suitesReprise, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerArticles, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, rappels.isError, nonAJour, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
+    [userId, enService, chercherDoublonPiece, demanderCatalogue, demanderOptitraite, chercherPieceScannee, interventions.isError, reessayerInterventions, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, importerFermes, enregistrerEquipement, supprimerEquipement, restaurerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, verifierDoublonIntervention, suitesReprise, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerArticles, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, rappels.isError, nonAJour, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
   );
 
   // Écran bloquant seulement au tout premier chargement, quand il n'y a rien à montrer. Une relecture qui échoue

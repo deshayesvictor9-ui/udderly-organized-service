@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const etat = vi.hoisted(() => ({ ajouter: vi.fn(), naviguer: vi.fn(), historique: vi.fn(), clore: vi.fn(), blocage: vi.fn(), continuer: vi.fn(), rester: vi.fn(), bloque: false, routeurReel: false, rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[] }));
+const etat = vi.hoisted(() => ({ ajouter: vi.fn(), doublon: vi.fn(), naviguer: vi.fn(), historique: vi.fn(), clore: vi.fn(), blocage: vi.fn(), continuer: vi.fn(), rester: vi.fn(), bloque: false, routeurReel: false, rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[] }));
 
 vi.mock("@tanstack/react-router", async () => {
   const reel = await vi.importActual<typeof import("@tanstack/react-router")>("@tanstack/react-router");
@@ -24,6 +24,7 @@ vi.mock("@/lib/store", () => ({
     get tousEquipements() { return this.equipements; },
     catalogue: [],
     ajouterIntervention: etat.ajouter,
+    verifierDoublonIntervention: etat.doublon,
     envoyerPhoto: vi.fn(),
     rappels: etat.rappels,
     marquerRappelFait: etat.clore,
@@ -52,6 +53,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T12:00:00+01:00") });
   window.localStorage.clear();
   etat.ajouter.mockReset().mockResolvedValue("intervention-1");
+  etat.doublon.mockReset().mockResolvedValue(null);
   etat.naviguer.mockReset();
   etat.historique.mockReset();
   etat.clore.mockReset().mockResolvedValue(undefined);
@@ -290,6 +292,28 @@ describe("Nouvelle intervention sur plusieurs robots", () => {
     const [premier, second] = etat.ajouter.mock.calls.map((appel) => appel[0] as { demande: string; equipementIds: string[] });
     expect(second?.demande).toBe(premier?.demande);
     expect(second?.equipementIds).toEqual(["robot-1", "robot-2"]);
+  });
+});
+
+describe("Fiche identique dans la dernière heure", () => {
+  it("demande confirmation, permet de revenir puis d'enregistrer quand même", async () => {
+    etat.doublon.mockResolvedValue({ id: "fiche-1", technicien: "Andy Viot" });
+    const { valider } = await formulairePret();
+    completer(valider);
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Client présent durant l'intervention ?" })).getByRole("button", { name: "Oui" }));
+
+    const alerte = await screen.findByRole("dialog", { name: "Une fiche identique existe déjà" });
+    expect(etat.ajouter).not.toHaveBeenCalled();
+    expect(etat.doublon).toHaveBeenCalledWith(expect.objectContaining({ fermeId: "ferme-1", equipementIds: ["robot-1"], compteRendu: "Contrôle commun des robots" }));
+    fireEvent.click(within(alerte).getByRole("button", { name: "Non, revenir à la fiche" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Une fiche identique existe déjà" })).not.toBeInTheDocument());
+
+    fireEvent.click(valider);
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Client présent durant l'intervention ?" })).getByRole("button", { name: "Oui" }));
+    const confirmation = await screen.findByRole("dialog", { name: "Une fiche identique existe déjà" });
+    fireEvent.click(within(confirmation).getByRole("button", { name: "Oui, enregistrer quand même" }));
+    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledTimes(1));
+    expect(etat.doublon).toHaveBeenCalledTimes(2);
   });
 });
 

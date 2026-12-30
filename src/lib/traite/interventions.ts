@@ -595,6 +595,48 @@ export type SaisieIntervention = Omit<Intervention, "id" | "saisiCodial"> & {
   emprunts?: Emprunt[];
 };
 
+/** Champs suffisants pour repérer une seconde saisie de la même fiche dans l'heure. */
+export type SaisieDoublon = {
+  demande: string;
+  fermeId: string;
+  equipementIds: string[];
+  autre: boolean;
+  date: string;
+  type: TypeIntervention;
+  compteRendu: string;
+};
+
+/** Intervention relue côté serveur pour la comparaison ; les anciennes lignes peuvent n'avoir ni ferme ni liste de robots. */
+export type FichePourDoublon = {
+  id: string;
+  requestId?: string | null;
+  fermeId?: string | null;
+  equipementId?: string | null;
+  equipementIds?: string[] | null;
+  autreLibelle?: string | null;
+  date: string;
+  type: string;
+  probleme: string;
+  travaux: string;
+};
+
+/**
+ * Même ferme, mêmes robots, même type et même compte-rendu : une fiche déjà enregistrée dans l'heure est signalée,
+ * sans bloquer sa confirmation. Le même identifiant d'envoi est exclu : une reprise après coupure n'est pas un doublon.
+ */
+export function ficheIdentique(i: FichePourDoublon, s: SaisieDoublon): boolean {
+  if (i.requestId === s.demande || i.date !== s.date || i.type !== s.type) return false;
+  const robots = [...new Set([...(i.equipementId ? [i.equipementId] : []), ...(i.equipementIds ?? [])])].sort();
+  const attendus = [...new Set(s.equipementIds)].sort();
+  if (robots.join("|") !== attendus.join("|")) return false;
+  const autre = robots.length === 0 || Boolean(i.autreLibelle?.trim());
+  if (autre !== s.autre) return false;
+  // Les anciennes fiches rattachées seulement à leur robot restent comparables ; une fiche hors robot doit porter sa ferme.
+  if (i.fermeId ? i.fermeId !== s.fermeId : robots.length === 0) return false;
+  const texte = texteCompteRendu({ probleme: separerPresenceClient(i.probleme).texte, travaux: separerPresenceClient(i.travaux).texte });
+  return texte.trim() === s.compteRendu.trim();
+}
+
 /**
  * Arguments de la création en base (`creer_intervention_astreinte`) : l'intervention, ses pièces, ses photos, son
  * éventuel rappel et ses lignes d'astreinte y sont enregistrés ensemble, tout ou rien.

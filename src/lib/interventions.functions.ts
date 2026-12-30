@@ -5,7 +5,7 @@ import { synchroniserEmprunts } from "./a-redonner.server";
 import { completerIntervention, poserDetailsPieces, type ResultatGarantie, rapportDejaEnregistre } from "./interventions.server";
 import { modifierRapport } from "./modification.server";
 import { envoiDejaTraite, suivreIntervention } from "./stock-camion.server";
-import { AUTRE_LIBELLE_MAX, PHOTOS_MAX } from "./traite";
+import { AUTRE_LIBELLE_MAX, PHOTOS_MAX, ficheIdentique } from "./traite";
 
 export type ResultatModification = { ok: true; /** Faux : les pièces empruntées n'ont pas pu être notées dans « Pièces à redonner ». */ emprunts: boolean; /** Le rapport était saisi dans Codial : il est repassé « À saisir ». */ aResaisir?: boolean; /** L'échéance préventive de la ferme n'a pas pu être recalculée. */ echeanceNonRecalculee?: boolean } | { ok: false; erreur: string };
 const HEURE = z.string().regex(/^$|^([01][0-9]|2[0-3]):[0-5][0-9]$/);
@@ -97,6 +97,55 @@ export const finaliserIntervention = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<{ ok: boolean }> => completerIntervention(context.supabase, context.userId, data));
 
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+const doublon = z.object({
+  demande: z.string().uuid(),
+  fermeId: z.string().uuid(),
+  equipementIds: z.array(z.string().uuid()).max(50),
+  autre: z.boolean(),
+  date: DATE,
+  type: z.enum(["depannage", "preventif", "conseil_performance"]),
+  compteRendu: z.string().trim().min(1).max(10000),
+});
+
+export type DoublonIntervention = { id: string; technicien: string };
+
+/**
+ * Recherche une fiche identique créée dans les 60 dernières minutes. Lecture seule, avec les droits de l'appelant :
+ * la concession est donc toujours celle que la base lui autorise à voir. Une erreur de cette vérification ne bloque pas
+ * l'enregistrement ; la création garde ses propres contrôles et son identifiant de renvoi.
+ */
+export const verifierDoublonIntervention = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => doublon.parse(d))
+  .handler(async ({ data, context }): Promise<DoublonIntervention | null> => {
+    const depuis = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const r = await context.supabase
+      .from("interventions")
+      .select("id, request_id, tech_name, created_at, ferme_id, equipement_id, equipement_ids, other_equipment_label, date, type, problem_description, work_done")
+      .eq("date", data.date)
+      .eq("type", data.type)
+      .gte("created_at", depuis)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (r.error) {
+      console.error("verifierDoublonIntervention:", r.error.message);
+      return null;
+    }
+    const trouve = (r.data ?? []).find((i) => ficheIdentique({
+      id: i.id,
+      requestId: i.request_id,
+      fermeId: i.ferme_id,
+      equipementId: i.equipement_id,
+      equipementIds: i.equipement_ids,
+      autreLibelle: i.other_equipment_label,
+      date: i.date,
+      type: i.type,
+      probleme: i.problem_description,
+      travaux: i.work_done,
+    }, data));
+    return trouve ? { id: trouve.id, technicien: trouve.tech_name } : null;
+  });
 /** Ce que la création en base reçoit, tel que le prépare `argumentsCreation()` (bornes larges : rien de ce qui passait avant n'est refusé). */
 const creation = z.object({
   p_request_id: z.string().uuid(),
