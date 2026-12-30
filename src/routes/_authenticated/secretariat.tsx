@@ -418,6 +418,9 @@ function Secretariat() {
                 <th scope="col" className="whitespace-nowrap px-3 py-3 font-display text-lg font-bold">
                   Codial
                 </th>
+                {["PDF", "Copier les pièces", "Résumé"].map((t) => (
+                  <th key={t} scope="col" className="whitespace-nowrap px-3 py-3 font-display text-lg font-bold">{t}</th>
+                ))}
                 {groupe && (
                   <th scope="col" className="px-3 py-3">
                     <span className="sr-only">Sélection</span>
@@ -435,6 +438,14 @@ function Secretariat() {
                 <tr key={i.id} className={"border-t border-border " + (i.saisiCodial ? "bg-muted text-muted-foreground [&>td:not(:first-child)]:opacity-40 focus-within:[&>td]:opacity-100" : coches.includes(i.id) && groupe ? "bg-secondary" : "hover:bg-secondary/60")}>
                   <td className="px-3 py-3">
                     <ActionCodial saisi={i.saisiCodial} onDemander={() => setDemande({ i, equipement, ferme, fermeId: "" })} compact lectureSeule={Boolean(profil.inspection)} />
+                  </td>
+                  <td className="px-3 py-3"><BoutonPdf intervention={i} compact /></td>
+                  <td className="px-3 py-3"><BoutonCopier intervention={i} compact /></td>
+                  <td className="px-3 py-3">
+                    <button type="button" className="tap tap-primary min-h-11 whitespace-nowrap px-3 text-base" onClick={() => ouvrirResume(i.id)} aria-label={`Voir le résumé du rapport du ${formatDate(i.date)}, ${ferme}, ${equipement}`}>
+                      <Eye className="size-5" aria-hidden />
+                      Voir le résumé
+                    </button>
                   </td>
                   {groupe && <td className="px-3 py-3">{!i.saisiCodial && caseGroupe({ i, equipement, ferme, fermeId: "" })}</td>}
                   <td className="whitespace-nowrap px-3 py-3 font-semibold">
@@ -473,13 +484,7 @@ function Secretariat() {
                   <td className="px-3 py-3">{aRecommander(i) && (i.saisiCodial ? <span className="text-sm">À recommander</span> : <BadgeRecommander />)}</td>
                   <td className="px-3 py-3">
                     <div className="flex gap-2">
-                      <button type="button" className="tap tap-primary min-h-11 whitespace-nowrap px-3 text-base" onClick={() => ouvrirResume(i.id)} aria-label={`Voir le résumé du rapport du ${formatDate(i.date)}, ${ferme}, ${equipement}`}>
-                        <Eye className="size-5" aria-hidden />
-                        Voir le résumé
-                      </button>
-                      <BoutonPdf intervention={i} compact />
                       <BoutonMail intervention={i} compact />
-                      <BoutonCopier intervention={i} compact />
                       <BoutonPhotos chemins={i.photos} compact />
                     </div>
                   </td>

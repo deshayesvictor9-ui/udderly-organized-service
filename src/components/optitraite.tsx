@@ -26,6 +26,12 @@ export function useEcritureOptitraite(): boolean {
   return profil.role !== "secretaire" && !profil.inspection;
 }
 
+/** Tous les membres peuvent valider ; les corrections gardent leurs droits propres. */
+export function useValidationOptitraite(): boolean {
+  const { profil } = useStore();
+  return !profil.inspection && !profil.suspendue && !profil.enAttente;
+}
+
 const messageEchec = (e: unknown) => (e instanceof Error && e.message ? e.message : "Enregistrement impossible. Vérifiez le réseau et réessayez.");
 
 export type CibleValidation = { ferme: Ferme | undefined; robots: Equipement[]; coches: string[] };

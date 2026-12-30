@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { CheckCheck, ChevronRight, CircleCheck, History, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Pastille } from "@/components/identite-technique";
-import { BadgeOptitraite, HistoriqueOptitraiteDialog, useEcritureOptitraite, ValiderOptitraiteDialog, type CibleValidation } from "@/components/optitraite";
+import { BadgeOptitraite, HistoriqueOptitraiteDialog, useValidationOptitraite, ValiderOptitraiteDialog, type CibleValidation } from "@/components/optitraite";
 import { BoutonSecteur } from "@/components/compresseurs";
 import { Page } from "@/components/page";
 import { useStore } from "@/lib/store";
@@ -52,7 +52,7 @@ function Optitraite() {
   const { equipements, fermes, optitraite, optitraiteCharge, profil } = useStore({ optitraite: true });
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const ecriture = useEcritureOptitraite();
+  const ecriture = useValidationOptitraite();
   const [recherche, setRecherche] = useState(search.q ?? "");
   const [aValider, setAValider] = useState<CibleValidation | null>(null);
   const [historique, setHistorique] = useState<string | null>(null);

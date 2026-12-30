@@ -12,18 +12,18 @@ type Client = SupabaseClient<Database>;
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(d)), "Date invalide");
 
 /**
- * Qui peut écrire : un technicien ou un admin de la concession, jamais le secrétariat ni le Super-Admin
- * qui consulte une concession cliente. Vérifié avec les droits de l'appelant.
+ * Validation : tous les membres actifs. Suppression : technicien ou admin seulement.
+ * La visite Super-Admin reste en lecture seule. Vérifié avec les droits de l'appelant.
  */
-async function refusEcriture(supabase: Client, userId: string): Promise<string | null> {
+async function refusEcriture(supabase: Client, userId: string, validation = false): Promise<string | null> {
   const [tech, admin, acces] = await Promise.all([
     supabase.rpc("has_role", { _user_id: userId, _role: "tech" }),
     supabase.rpc("has_role", { _user_id: userId, _role: "admin" }),
     supabase.rpc("etat_acces"),
   ]);
-  if (tech.data !== true && admin.data !== true) return "Seuls les techniciens et les admins peuvent modifier les contrôles Optitraite.";
+  if (!validation && tech.data !== true && admin.data !== true) return "Seuls les techniciens et les admins peuvent modifier les contrôles Optitraite.";
   const etat = acces.error ? null : lireEtatAcces(acces.data);
-  if (!etat || etat.suspendue) return "Accès impossible pour ce compte.";
+  if (!etat || etat.suspendue || etat.enAttente) return "Accès impossible pour ce compte.";
   if (etat.inspection) return "Mode Super-Admin : les contrôles Optitraite se modifient depuis un compte de la concession.";
   return null;
 }
@@ -74,7 +74,7 @@ export const validerOptitraite = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }): Promise<ResultatOptitraite> => {
-    const refus = await refusEcriture(context.supabase, context.userId);
+    const refus = await refusEcriture(context.supabase, context.userId, true);
     if (refus) return { ok: false, erreur: refus };
     const ids = [...new Set(data.equipementIds)];
     // Lecture avec les droits de l'appelant : un robot d'une autre concession est invisible.
