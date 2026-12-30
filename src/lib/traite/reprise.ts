@@ -80,13 +80,29 @@ function reporterPieces(enregistrees: readonly Piece[], saisies: readonly Piece[
     prises.add(rang);
     const quantite = Math.max(p.quantite, s.quantite);
     const aRecommander = p.aRecommander || s.aRecommander;
-    if (quantite !== p.quantite || aRecommander !== p.aRecommander) change = true;
-    pieces[rang] = { ...p, quantite, aRecommander, ...(s.empruntA ? { empruntA: s.empruntA } : {}) };
+    // Choix de facturation fait à la main dans le brouillon : la coupure a pu empêcher de l'enregistrer.
+    const facture = s.aFacturer === undefined ? null : { aFacturer: s.aFacturer, tempsFacturableMinutes: s.aFacturer ? (s.tempsFacturableMinutes ?? 0) : 0 };
+    if (quantite !== p.quantite || aRecommander !== p.aRecommander || (facture && (facture.aFacturer !== p.aFacturer || facture.tempsFacturableMinutes !== (p.tempsFacturableMinutes ?? 0)))) change = true;
+    pieces[rang] = { ...p, quantite, aRecommander, ...facture, ...(s.empruntA ? { empruntA: s.empruntA } : {}) };
   }
   return { pieces, change };
 }
 
 const minutesSaisies = (s: { heures: string; minutes: string }) => (Number(s.heures) || 0) * 60 + (Number(s.minutes) || 0);
+
+/**
+ * Facturation du brouillon reportée sur le rapport retrouvé ; null : rien à changer. Un rapport encore sans facturation
+ * vient d'un envoi interrompu avant la fin : il reprend celle du brouillon. Sinon rien d'enregistré n'est retiré.
+ */
+function reporterFacture(enregistre: SaisieFacture | undefined, saisie: SaisieFacture): SaisieFacture | null {
+  if (!enregistre) return saisie;
+  const voulu = { ...enregistre };
+  if (saisie.tout !== null) voulu.tout = saisie.tout;
+  const horsRobot = saisie.horsRobot && Boolean(saisie.type || saisie.description.trim() || saisie.minutes);
+  if (horsRobot) Object.assign(voulu, { horsRobot: true, type: saisie.type || "Autre", precision: saisie.precision, description: saisie.description, minutes: saisie.minutes });
+  else if (saisie.tout && saisie.type) Object.assign(voulu, { type: saisie.type, precision: saisie.precision });
+  return JSON.stringify(voulu) === JSON.stringify(enregistre) ? null : voulu;
+}
 
 /**
  * Saisie proposée à la modification : le rapport enregistré, plus ce que le brouillon apporte.
@@ -117,10 +133,8 @@ export function reporterAjout(enregistre: SaisieEditable, ajout: AjoutEnAttente)
     saisie.pieces = pieces;
     if (change) reportes.push("pièces");
   }
-  // Le dépannage hors robot du brouillon n'est repris que si le rapport n'en porte pas.
-  const facture = ajout.facture;
-  if (!conseil && facture?.horsRobot && enregistre.facture && !enregistre.facture.horsRobot && (facture.type || facture.description.trim() || facture.minutes))
-    reprendre("dépannage hors robot", { facture: { ...facture, tout: enregistre.facture.tout } });
+  const facture = !conseil && ajout.facture ? reporterFacture(enregistre.facture, ajout.facture) : null;
+  if (facture) reprendre("facturation", { facture });
   if (ajout.date && ajout.date !== enregistre.date) reprendre("date", { date: ajout.date });
   const duree = minutesSaisies(ajout);
   if (duree > 0 && duree !== minutesSaisies(enregistre)) reprendre("temps passé", { heures: String(Math.floor(duree / 60)), minutes: String(duree % 60) });

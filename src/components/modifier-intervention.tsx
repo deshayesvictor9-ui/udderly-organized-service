@@ -122,7 +122,8 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
   // Historique complet des robots cochés : il sert à repérer une pièce déjà posée il y a moins d'un an.
   const { interventions: historique } = useHistoriqueDe(s.equipementIds, ouvert);
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
-  const avecFacturation = typeof i.toutFacturer === "boolean";
+  // Rapport enregistré avec facturation, ou reprise d'un envoi interrompu qui en portait une.
+  const avecFacturation = s.facture !== undefined;
   const facturer = avecFacturation && s.type !== "conseil_performance";
   const { sousSeuil, verifier: verifierSousSeuil } = useSousSeuil(s.pieces, ouvert && facturer);
   // Reprise : la modification s'ouvre d'elle-même, une seule fois.

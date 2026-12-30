@@ -9,7 +9,7 @@ vi.mock("@/components/scan-piece-dialog", () => ({ ScanPieceDialog: () => null }
 vi.mock("@/components/piece-catalogue-dialog", () => ({ PieceCatalogueDialog: () => null }));
 
 import { SelecteurPieces } from "@/components/pieces-intervention";
-import { bilanFacturation, factureAEnregistrer, FACTURE_VIDE, normaliserReference, piecesAEnregistrer, piecesDecidees, prixSousSeuil, textePieces, voitPrixAFacturer, type ContextePieces, type Piece, type RegleFacturation } from "@/lib/traite";
+import { bilanFacturation, factureAEnregistrer, FACTURE_VIDE, normaliserReference, piecesAEnregistrer, piecesDecidees, prixSousSeuil, reporterAjout, textePieces, voitPrixAFacturer, type ContextePieces, type Piece, type RegleFacturation, type SaisieEditable } from "@/lib/traite";
 
 afterEach(cleanup);
 
@@ -103,4 +103,14 @@ describe("bouton sur la pièce", () => {
     expect(screen.queryByRole("button", { name: "20 min" })).not.toBeInTheDocument();
     expect(screen.getByRole("status", { hidden: false, name: "" }).textContent).toContain('"tempsFacturableMinutes":0');
   });
+});
+
+it("reprise après coupure avec un ajout : le temps, le choix et le hors robot du brouillon ne sont pas perdus", () => {
+  // Envoi interrompu : le rapport est créé, ni les détails de facturation ni ceux de l'intervention ne le sont.
+  const enregistre: SaisieEditable = { equipementIds: ["vms1"], autre: false, autreLibelle: "", type: "depannage", date: "2026-12-30", heures: "3", minutes: "0", compteRendu: "Joint changé", remarques: "", visite: null, heureDebut: "", heureFin: "", astreinte: false, pieces: [piece("Joint")], photosGardees: [], clientPresent: true };
+  const facture = { ...FACTURE_VIDE, horsRobot: true, type: "HN" as const, minutes: "45" };
+  const { saisie } = reporterAjout(enregistre, { ...enregistre, compteRendu: "Joint changé\nEssai fait", pieces: [piece("Joint", { aFacturer: true, tempsFacturableMinutes: 20 })], facture });
+  expect(saisie.pieces).toHaveLength(1);
+  expect(saisie.pieces[0]).toMatchObject({ aFacturer: true, tempsFacturableMinutes: 20 });
+  expect(saisie.facture).toMatchObject({ horsRobot: true, type: "HN", minutes: "45" });
 });
