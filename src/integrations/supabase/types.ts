@@ -958,10 +958,12 @@ export type Database = {
       }
       intervention_parts: {
         Row: {
+          billable_labor_minutes: number
           concession_id: string
           equipement_id: string | null
           id: string
           intervention_id: string
+          is_billable: boolean | null
           is_warranty_auto: boolean
           part_name: string
           part_ref: string
@@ -972,10 +974,12 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          billable_labor_minutes?: number
           concession_id?: string
           equipement_id?: string | null
           id?: string
           intervention_id: string
+          is_billable?: boolean | null
           is_warranty_auto?: boolean
           part_name?: string
           part_ref: string
@@ -985,10 +989,12 @@ export type Database = {
           warranty_previous_date?: string | null
         }
         Update: {
+          billable_labor_minutes?: number
           concession_id?: string
           equipement_id?: string | null
           id?: string
           intervention_id?: string
+          is_billable?: boolean | null
           is_warranty_auto?: boolean
           part_name?: string
           part_ref?: string
@@ -1032,11 +1038,15 @@ export type Database = {
           equipement_ids: string[]
           ferme_id: string | null
           id: string
+          is_full_billable: boolean | null
           is_on_call: boolean
           maintenance_remarks: string
           modification_envoi: string | null
           modification_revision: number | null
           modified_after_erp: boolean
+          non_robot_description: string | null
+          non_robot_labor_minutes: number
+          non_robot_type: string | null
           other_equipment_label: string | null
           photo_urls: string[]
           preventive_visit_number: number | null
@@ -1061,11 +1071,15 @@ export type Database = {
           equipement_ids?: string[]
           ferme_id?: string | null
           id?: string
+          is_full_billable?: boolean | null
           is_on_call?: boolean
           maintenance_remarks?: string
           modification_envoi?: string | null
           modification_revision?: number | null
           modified_after_erp?: boolean
+          non_robot_description?: string | null
+          non_robot_labor_minutes?: number
+          non_robot_type?: string | null
           other_equipment_label?: string | null
           photo_urls?: string[]
           preventive_visit_number?: number | null
@@ -1089,11 +1103,15 @@ export type Database = {
           equipement_ids?: string[]
           ferme_id?: string | null
           id?: string
+          is_full_billable?: boolean | null
           is_on_call?: boolean
           maintenance_remarks?: string
           modification_envoi?: string | null
           modification_revision?: number | null
           modified_after_erp?: boolean
+          non_robot_description?: string | null
+          non_robot_labor_minutes?: number
+          non_robot_type?: string | null
           other_equipment_label?: string | null
           photo_urls?: string[]
           preventive_visit_number?: number | null
