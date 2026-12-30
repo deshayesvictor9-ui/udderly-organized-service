@@ -3,7 +3,7 @@ import { barreParDefaut, basculerOngletBarre, deplacerOngletBarre, ongletsAutori
 import { ciblePiece, concerneRobot, etatPiece, interventionsDuRobot, nomEquipementDe, piecesAEnregistrer, posePrecedente, robotsDe, type Piece, ARRETS_MAX_TOURNEE, clesFermes, detecterFermes, fermeReconnue, lienTournee, ordonnerTournee, tourneeDe } from "@/lib/traite";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
 import { classerPieces, devinerColonnesCodial, motifRecherche, motsRecherche, preRemplissagePiece, surlignerRecherche, tableauCsv } from "@/lib/traite";
-import { compteRendu, libellePeriodicite, MENTION_ARCHIVE_EXCEL, peutModifierIntervention, texteCompteRendu, textePiecesACommander, confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, libelleNonLus, lireLusChat, ajouterPieceScannee, grouperPieces, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, pannesRecurrentes } from "@/lib/traite";
+import { compteRendu, libellePeriodicite, MENTION_ARCHIVE_EXCEL, peutModifierIntervention, texteCompteRendu, textePiecesACommander, confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, relanceTechnicien, libelleNonLus, lireLusChat, ajouterPieceScannee, grouperPieces, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, pannesRecurrentes } from "@/lib/traite";
 
 describe("affichage secrétariat", () => {
   it("affiche la durée pour un dépannage", () => {
@@ -1143,6 +1143,17 @@ describe("messagerie", () => {
     expect(doitProposerNotifications("granted", false, false)).toBe(false);
     expect(doitProposerNotifications("denied", false, false)).toBe(false);
     expect(doitProposerNotifications(null, false, false)).toBe(false);
+  });
+  it("redemande les notifications aux techniciens non activés, et à eux seuls", () => {
+    const base = { role: "tech" as const, permission: "default", coupe: false, iphoneHorsEcran: false, faite: false };
+    expect(relanceTechnicien(base)).toBe("activer");
+    expect(relanceTechnicien({ ...base, permission: "granted", coupe: true })).toBe("activer");
+    expect(relanceTechnicien({ ...base, permission: "denied" })).toBe("bloquees");
+    expect(relanceTechnicien({ ...base, permission: null, iphoneHorsEcran: true })).toBe("iphone");
+    expect(relanceTechnicien({ ...base, permission: "granted" })).toBeNull();
+    expect(relanceTechnicien({ ...base, faite: true })).toBeNull();
+    expect(relanceTechnicien({ ...base, role: "admin" })).toBeNull();
+    expect(relanceTechnicien({ ...base, role: "secretaire" })).toBeNull();
   });
   it("compte les messages reçus après la dernière lecture, jamais les siens", () => {
     const messages = [

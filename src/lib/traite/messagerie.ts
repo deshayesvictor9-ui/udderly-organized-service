@@ -38,6 +38,22 @@ export function doitProposerNotifications(permission: string | null, faitSurAppa
   return permission === "default" && !faitSurAppareil && !faitSurCompte;
 }
 
+/** Ce que la relance propose : activer, débloquer dans les réglages, ou d'abord installer l'application (iPhone). */
+export type RelanceNotifications = "activer" | "bloquees" | "iphone";
+
+/**
+ * Relance des techniciens (30/12/2026) : à la prochaine ouverture, ceux dont l'appareil n'a pas les notifications sont
+ * redemandés, même s'ils avaient déjà répondu à la première invitation. `permission` vaut null quand le navigateur ne
+ * propose pas les notifications. null : rien à demander.
+ */
+export function relanceTechnicien(c: { role: Role; permission: string | null; coupe: boolean; iphoneHorsEcran: boolean; faite: boolean }): RelanceNotifications | null {
+  if (c.role !== "tech" || c.faite) return null;
+  if (c.permission === null) return c.iphoneHorsEcran ? "iphone" : null;
+  if (c.permission === "denied") return "bloquees";
+  // Autorisées et non coupées dans Paramètres : l'appareil s'inscrit tout seul.
+  return c.permission === "granted" && !c.coupe ? null : "activer";
+}
+
 /** Dates de dernière lecture par fil, relues depuis l'appareil (tout ce qui n'est pas un texte est écarté). */
 export function lireLusChat(brut: string | null): Record<string, string> {
   try {

@@ -9,14 +9,16 @@ import { chargerChat, envoyerMessage, listerMessages, marquerInviteNotifications
 import { BUCKET_CHAT_PHOTOS, erreurPhotoChat, MAX_PHOTOS_CHAT, TYPES_PHOTOS_CHAT } from "./chat-photos";
 import { useStore } from "./store";
 import { usePreferences } from "./preferences";
-import { useAppareilPush } from "./push";
+import { iphoneHorsEcranAccueil, useAppareilPush } from "./push";
 import { preparerSon, sonnerMessage } from "./son";
 import type { ResultatPush } from "./push.functions";
 import { AIDE_IPHONE, alerteDansAppli, etatPush, filDuLien, type EtatPush } from "./push-regles";
-import { doitProposerNotifications, lireLusChat, type MessageChat, type SalonChat } from "./traite";
+import { doitProposerNotifications, lireLusChat, relanceTechnicien, type MessageChat, type RelanceNotifications, type SalonChat } from "./traite";
 
 /** Nom imposé de la marque « invitation déjà vue » sur l'appareil. */
 const CLE_INVITE = "lf_notif_prompt_done";
+/** Relance des techniciens déjà répondue sur cet appareil ; changer la date en relance une nouvelle. */
+const cleRelance = (userId: string) => `lf_notif_relance_tech_2026-12-30:${userId}`;
 const cleLus = (userId: string) => `laitsfix:chat-lus:${userId}`;
 
 export type EtatNotifications = "indisponible" | "default" | "granted" | "denied";
@@ -37,6 +39,10 @@ type Valeur = {
   ouvrirSupport: () => Promise<string>;
   notifications: EtatNotifications;
   inviteVisible: boolean;
+  /** Relance d'un technicien non activé, sinon null. */
+  relance: RelanceNotifications | null;
+  /** Ferme la relance ; `repondue` : ne plus la proposer sur cet appareil. */
+  clorreRelance: (repondue: boolean) => void;
   /** Demande l'autorisation au navigateur ; l'invitation est close quelle que soit la réponse. */
   activerNotifications: () => Promise<EtatNotifications>;
   refuserNotifications: () => void;
@@ -102,6 +108,33 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
     }
     setInviteVisible(doitProposerNotifications(Notification.permission, fait, profil.inviteNotificationsVue));
   }, [profil.inviteNotificationsVue]);
+
+  // Décidée à l'ouverture de l'application : couper les notifications ensuite dans Paramètres ne fait rien surgir.
+  const [relance, setRelance] = useState<RelanceNotifications | null>(null);
+  const coupeesALOuverture = useRef(!preferences.notifications);
+  useEffect(() => {
+    let faite = false;
+    try {
+      faite = window.localStorage.getItem(cleRelance(userId)) === "true";
+    } catch {
+      // Sans stockage, la relance revient à la prochaine ouverture.
+    }
+    const permission = typeof Notification === "undefined" ? null : Notification.permission;
+    setRelance(relanceTechnicien({ role: profil.role, permission, coupe: coupeesALOuverture.current, iphoneHorsEcran: iphoneHorsEcranAccueil(), faite }));
+  }, [userId, profil.role]);
+
+  const clorreRelance = useCallback(
+    (repondue: boolean) => {
+      setRelance(null);
+      if (!repondue) return;
+      try {
+        window.localStorage.setItem(cleRelance(userId), "true");
+      } catch {
+        // Sans stockage, la relance reviendra.
+      }
+    },
+    [userId],
+  );
 
   const cloreInvite = useCallback(() => {
     try {
@@ -277,13 +310,15 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
       ouvrirSupport,
       notifications,
       inviteVisible,
+      relance: push === "actives" ? null : relance,
+      clorreRelance,
       activerNotifications,
       refuserNotifications: cloreInvite,
       push,
       activerAppareil,
       testerPush: appareil.tester,
     }),
-    [userId, chat.data?.disponible, chat.isSuccess, chat.isError, salons, definirFilActif, marquerLu, envoyer, ouvrirDirect, ouvrirSupport, notifications, inviteVisible, activerNotifications, cloreInvite, push, activerAppareil, appareil.tester],
+    [userId, chat.data?.disponible, chat.isSuccess, chat.isError, salons, definirFilActif, marquerLu, envoyer, ouvrirDirect, ouvrirSupport, notifications, inviteVisible, relance, clorreRelance, activerNotifications, cloreInvite, push, activerAppareil, appareil.tester],
   );
   return <Contexte.Provider value={valeur}>{children}</Contexte.Provider>;
 }

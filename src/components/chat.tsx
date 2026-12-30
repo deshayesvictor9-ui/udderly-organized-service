@@ -15,11 +15,41 @@ import { PastilleNonLus } from "@/components/pastille-non-lus";
 
 export { PastilleNonLus };
 
-/** Proposée une seule fois à l'ouverture de l'application, tant qu'aucune réponse n'a été donnée. */
+const AIDE_BLOQUEES = "Les notifications sont bloquées sur cet appareil. Autorisez-les pour Lait's Track dans les réglages du téléphone ou du navigateur, puis rouvrez l'application.";
+
+/**
+ * Proposée à l'ouverture de l'application : une seule fois à tout le monde tant qu'aucune réponse n'a été donnée, et de
+ * nouveau aux techniciens dont l'appareil n'est pas activé (relance).
+ */
 export function InviteNotifications() {
-  const { inviteVisible, activerNotifications, refuserNotifications } = useChat();
+  const { inviteVisible, activerNotifications, refuserNotifications, relance, clorreRelance, activerAppareil } = useChat();
+  const { regler } = usePreferences();
   const [enCours, setEnCours] = useState(false);
-  if (!inviteVisible) return null;
+  if (!inviteVisible && !relance) return null;
+  const aide = relance === "bloquees" ? AIDE_BLOQUEES : relance === "iphone" ? AIDE_IPHONE : null;
+
+  const fermer = () => {
+    if (relance) clorreRelance(true);
+    if (inviteVisible) refuserNotifications();
+  };
+  const activer = () => {
+    setEnCours(true);
+    if (!relance) {
+      void activerNotifications().finally(() => setEnCours(false));
+      return;
+    }
+    regler({ notifications: true });
+    // Appelé dans le geste d'appui : le navigateur refuse une demande d'autorisation différée.
+    void activerAppareil()
+      .then((r) => {
+        // En cas d'échec, la relance reviendra à la prochaine ouverture.
+        clorreRelance(r.ok);
+        if (r.ok) toast.success("Cet appareil est inscrit aux notifications.");
+        else toast.error(r.erreur);
+      })
+      .finally(() => setEnCours(false));
+  };
+
   return (
     <div role="dialog" aria-label="Activer les notifications" className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 mx-auto max-w-md lg:bottom-3">
       <div className="panel flex flex-col gap-3 border-2 border-primary p-4 shadow-xl">
@@ -29,25 +59,23 @@ export function InviteNotifications() {
           </span>
           <div className="min-w-0">
             <h2 className="text-xl font-bold">Activer les notifications ?</h2>
-            <p className="text-muted-foreground">Soyez prévenu quand un collègue vous écrit, même application fermée ou écran verrouillé.</p>
+            <p className="text-muted-foreground">{aide ?? "Soyez prévenu quand un collègue vous écrit, même application fermée ou écran verrouillé."}</p>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <button type="button" className="tap tap-outline" onClick={refuserNotifications} disabled={enCours}>
-            Non merci
+        {aide ? (
+          <button type="button" className="tap tap-action" onClick={fermer}>
+            J'ai compris
           </button>
-          <button
-            type="button"
-            className="tap tap-action"
-            disabled={enCours}
-            onClick={() => {
-              setEnCours(true);
-              void activerNotifications().finally(() => setEnCours(false));
-            }}
-          >
-            Activer
-          </button>
-        </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <button type="button" className="tap tap-outline" onClick={fermer} disabled={enCours}>
+              {relance ? "Plus tard" : "Non merci"}
+            </button>
+            <button type="button" className="tap tap-action" disabled={enCours} onClick={activer}>
+              Activer
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
