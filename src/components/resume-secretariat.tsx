@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ActionCodial } from "@/components/action-codial";
 import { BadgeAstreinte } from "@/components/astreinte";
 import { BoutonPdf } from "@/components/bouton-pdf";
+import { EncadreAFacturer } from "@/components/facturation";
 import { BadgeGarantie, GarantiePiece } from "@/components/garantie";
 import { PhotosIntervention } from "@/components/photos";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -122,10 +123,11 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
                               <span className="font-mono">{p.reference}</span>
                               {p.designation && <span className="font-normal"> · {p.designation}</span>}
                             </p>
-                            {(robotPiece(p) || p.aRecommander || p.sousGarantie || p.garantieAuto) && (
+                            {(robotPiece(p) || p.aRecommander || p.sousGarantie || p.garantieAuto || p.aFacturer) && (
                               <p className="mt-1 flex flex-wrap items-center gap-2">
                                 {robotPiece(p) && <span className="rounded-full border-2 border-primary px-2.5 py-0.5 text-sm font-bold">{robotPiece(p)}</span>}
                                 {p.aRecommander && <span className="rounded-full bg-destructive px-2.5 py-0.5 text-sm font-bold text-destructive-foreground">À commander</span>}
+                                {p.aFacturer && <span className="rounded-full bg-warning px-2.5 py-0.5 text-sm font-bold text-warning-foreground">À facturer</span>}
                                 <GarantiePiece piece={p} robot={robotPiece(p)} />
                               </p>
                             )}
@@ -148,6 +150,8 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
                   </>
                 )}
               </section>
+
+              <EncadreAFacturer intervention={i} robot={robotPiece} />
 
               <div>
                 <h3 className={TITRE}>Compte-rendu</h3>

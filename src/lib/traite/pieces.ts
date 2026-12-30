@@ -2,6 +2,7 @@
 
 import type { Equipement, Intervention, Piece, PieceCatalogue, PreteurPiece, Role } from "./commun";
 import { ALERTE_DEFAUT, AUTRE_EQUIPEMENT, ajouterMois, concerneRobot, formatDateCourte, normaliserReference, prenomDe, robotsDe, sansAccents, trierParDateDesc } from "./commun";
+import { minutesPropres, pieceAFacturer, type RegleFacturation } from "./facturation";
 import type { Precision, Robots } from "./interne";
 import { joursEntre } from "./interne";
 
@@ -34,8 +35,8 @@ export function sousGarantie(miseEnRoute: string | null | undefined, jour: strin
 }
 
 /** Intervention "GARANTIE" : robot sous garantie à la date de l'intervention, ou au moins une pièce marquée sous garantie. */
-export function interventionSousGarantie(i: Pick<Intervention, "date" | "pieces">, equipement: Partial<Pick<Equipement, "miseEnRoute">> | undefined): boolean {
-  return sousGarantie(equipement?.miseEnRoute, i.date) || i.pieces.some((p) => p.sousGarantie === true);
+export function interventionSousGarantie(i: Pick<Intervention, "date" | "pieces" | "toutFacturer">, equipement: Partial<Pick<Equipement, "miseEnRoute">> | undefined): boolean {
+  return (i.toutFacturer !== true && sousGarantie(equipement?.miseEnRoute, i.date)) || i.pieces.some((p) => p.sousGarantie === true);
 }
 
 // ---------------------------------------------------------------------------
@@ -97,6 +98,8 @@ export type ContextePieces = {
   historique: readonly Pose[];
   exclureId?: string | null;
   remplacements?: ReadonlyMap<string, string>;
+  /** Facturation active : la case « Garantie » laisse la place au choix « Garantie / À facturer ». */
+  facturation?: RegleFacturation;
 };
 
 export type EtatPiece = {
@@ -107,6 +110,8 @@ export type EtatPiece = {
   posePrecedente: string | null;
   /** Case « Garantie » : le choix fait à la main, sinon pose de moins d'un an ou robot sous garantie constructeur. */
   sousGarantie: boolean;
+  /** Statut de facturation ; null quand la facturation n'est pas active. */
+  aFacturer: boolean | null;
 };
 
 /** Cible d'une pièce parmi celles cochées : son robot s'il l'est encore, sinon « Autre » s'il a été choisi, sinon le premier robot coché. */
@@ -125,11 +130,14 @@ export function etatPiece(p: Piece, c: ContextePieces): EtatPiece {
   const equipementId = ciblePiece(p, c);
   const robot = equipementId ? c.robots.find((r) => r.id === equipementId) : undefined;
   const precedente = equipementId && p.reference.trim() ? posePrecedente(c.historique, p.reference, equipementId, c.date, c.exclureId, c.remplacements) : null;
+  // Facturation active : un seul choix décide des deux, une pièce à facturer n'est jamais « sous garantie ».
+  const aFacturer = c.facturation ? pieceAFacturer(p, equipementId, c.facturation) : null;
   return {
     equipementId,
     robot: robot?.nom ?? AUTRE_EQUIPEMENT,
     posePrecedente: precedente,
-    sousGarantie: p.sousGarantie ?? (precedente !== null || sousGarantie(robot?.miseEnRoute, c.date)),
+    sousGarantie: aFacturer === null ? (p.sousGarantie ?? (precedente !== null || sousGarantie(robot?.miseEnRoute, c.date))) : !aFacturer,
+    aFacturer,
   };
 }
 
@@ -175,6 +183,8 @@ export function piecesAEnregistrer(pieces: readonly Piece[], c: ContextePieces):
         sousGarantie: e.sousGarantie,
         garantieAuto: auto,
         posePrecedente: auto ? e.posePrecedente : null,
+        // Quand la durée totale est facturée, aucun temps par pièce.
+        ...(e.aFacturer === null ? {} : { aFacturer: e.aFacturer, tempsFacturableMinutes: e.aFacturer && !c.facturation?.dureeComptee ? minutesPropres(p.tempsFacturableMinutes) : 0 }),
       };
     });
 }

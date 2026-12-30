@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { BandeauGarantie } from "@/components/garantie";
+import { useSousSeuil } from "@/components/facturation";
 import { SelecteurPieces } from "@/components/pieces-intervention";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStore } from "@/lib/store";
-import { kitDeCampagne, ajouterMois, aujourdhui, formatDateCourte, INTERVALLE_PREVENTIF_MOIS, kitPrecedent, kitSuivant, libelleMois, robotsDuRapportPreventif, sousGarantie, VISITES_CYCLE, type Ferme, type Piece } from "@/lib/traite";
+import { kitDeCampagne, ajouterMois, aujourdhui, formatDateCourte, INTERVALLE_PREVENTIF_MOIS, kitPrecedent, kitSuivant, libelleMois, robotsDuRapportPreventif, sousGarantie, VISITES_CYCLE, type Ferme, type Piece, piecesDecidees } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 const KITS = Array.from({ length: VISITES_CYCLE }, (_, n) => n + 1);
@@ -29,7 +30,7 @@ function ChoixKit({ label, valeur, onChange, vide }: { label: string; valeur: nu
 
 /** "Marquer fait" : date de l'entretien réalisé, kit effectué, aperçu du prochain, rapport d'intervention en option. */
 export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null; onOpenChange: (o: boolean) => void }) {
-  const { validerPreventifFerme, equipements } = useStore();
+  const { validerPreventifFerme, facturationDisponible, equipements } = useStore();
   const [date, setDate] = useState("");
   // Tant que rien n'est choisi, le kit suit la date : même campagne = même kit, sinon le prochain de la ferme.
   const [kitChoisi, setKit] = useState<number | null | undefined>(undefined);
@@ -45,6 +46,8 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
   const [echecEnvoi, setEchecEnvoi] = useState("");
   const tentative = useRef<Parameters<typeof validerPreventifFerme>[0] | null>(null);
   const id = ferme?.id;
+  const facturer = facturationDisponible === true && rapport;
+  const { sousSeuil, verifier } = useSousSeuil(pieces, facturer);
 
   useEffect(() => {
     if (!ferme) return;
@@ -70,13 +73,16 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
     setEnCours(true);
     try {
       const minutes = Math.round(Number(duree));
+      // La règle des 50 € est vérifiée juste avant le premier envoi ; un nouvel essai rejoue la même demande.
+      const posees = facturer && !tentative.current ? piecesDecidees(pieces, { toutFacturer: false, dureeComptee: false, sousSeuil: await verifier() }) : pieces;
       const saisie = tentative.current ?? {
         fermeId: ferme.id,
         date,
         kit,
         creerRapport: rapport,
         ...(rapport ? { equipementIds: selection.map((e) => e.id) } : {}),
-        ...(rapport && robot ? { details: { equipementId: robot.id, travaux, pieces, dureeMinutes: minutes > 0 ? minutes : null } } : {}),
+        ...(rapport && robot ? { details: { equipementId: robot.id, travaux, pieces: posees, dureeMinutes: minutes > 0 ? minutes : null } } : {}),
+        ...(facturer ? { facturation: true } : {}),
       };
       tentative.current = saisie;
       await validerPreventifFerme(saisie);
@@ -163,7 +169,7 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
               <div>
                 <h3 className="font-display text-xl font-bold">Pièces posées en plus (hors kit)</h3>
                 {garantie && <BandeauGarantie className="mt-2">{"Équipement sous garantie (< 1 an) — garder les pièces démontées pour retour constructeur éventuel."}</BandeauGarantie>}
-                <SelecteurPieces pieces={pieces} onChange={setPieces} garantie={garantie} prefixe="preventif-piece" />
+                <SelecteurPieces pieces={pieces} onChange={setPieces} garantie={garantie} prefixe="preventif-piece" regle={facturer ? { toutFacturer: false, dureeComptee: false, sousSeuil } : undefined} />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="flex flex-col gap-1 text-sm font-semibold text-muted-foreground">

@@ -177,7 +177,16 @@ export type Piece = {
   posePrecedente?: string | null;
   /** Pièce empruntée à ce collègue (info interne à l'équipe, jamais sur le PDF ni le mail) ; null ou absent : ma propre pièce. */
   empruntA?: PreteurPiece | null;
+  /** true : à facturer ; false : garantie ; absent : choix automatique (saisie) ou jamais décidé (anciens rapports). */
+  aFacturer?: boolean;
+  /** Main-d'œuvre facturée pour cette pièce, en minutes. */
+  tempsFacturableMinutes?: number;
 };
+
+export type TypeHorsRobot = "HN" | "OCC" | "Autre";
+
+/** Dépannage hors robot facturé en plus d'une intervention. */
+export type HorsRobotFacture = { type: TypeHorsRobot; precision: string; description: string; minutes: number };
 
 /** Collègue qui a prêté une pièce. */
 export type PreteurPiece = { id: string; nom: string };
@@ -205,6 +214,9 @@ export type Intervention = {
   travaux: string;
   remarques: string;
   pieces: Piece[];
+  /** « 100 % à facturer » ; null ou absent : rapport sans décision de facturation. */
+  toutFacturer?: boolean | null;
+  horsRobotFacture?: HorsRobotFacture | null;
   saisiCodial: boolean;
   /** Modifiée par son auteur après la saisie Codial : repassée « À saisir », avec un badge pour le secrétariat. */
   modifieApresSaisie?: boolean;

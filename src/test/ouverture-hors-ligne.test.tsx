@@ -11,7 +11,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { auth: { getSessio
 const jeton = (dansSecondes: number) => ({ data: { session: { expires_at: Math.floor(Date.now() / 1000) + dansSecondes } } });
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/lib/donnees", () => ({ chargerProfil: etat.profil, chargerFermes: etat.fermes, chargerEquipements: etat.equipements, chargerInterventions: etat.interventions, chargerCatalogue: async () => [], chargerInterventionsAnciennes: async () => [], chargerDocs: async () => [], chargerRappels: async () => [], chargerAstreintes: async () => [], chargerEquipe: async () => [] }));
-for (const module of ["catalogue", "fermes-import", "rappels-source", "astreinte", "equipements", "conseil", "suppressions", "interventions", "optitraite", "preventifs", "agenda-tant-quon-y-est"]) {
+for (const module of ["catalogue", "fermes-import", "rappels-source", "astreinte", "equipements", "conseil", "suppressions", "interventions", "optitraite", "preventifs", "agenda-tant-quon-y-est", "facturation"]) {
   vi.doMock(`@/lib/${module}.functions`, () => new Proxy({}, { get: (_c, nom) => (nom === "then" ? undefined : vi.fn()), has: () => true }));
 }
 

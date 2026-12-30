@@ -15,6 +15,7 @@ vi.mock("@/lib/suppressions.functions", () => ({ supprimerFerme: vi.fn().mockRes
 vi.mock("@/lib/interventions.functions", () => ({ modifierIntervention: vi.fn().mockResolvedValue([]), enregistrerIntervention: etat.enregistrer, verifierDoublonIntervention: vi.fn() }));
 vi.mock("@/lib/optitraite.functions", () => ({ listerOptitraite: etat.optitraite, supprimerControleOptitraite: vi.fn().mockResolvedValue([]), validerOptitraite: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/lib/preventifs.functions", () => ({ enregistrerSuiviFerme: etat.suivi }));
+vi.mock("@/lib/facturation.functions", () => ({ chargerPiecesSousSeuil: vi.fn().mockResolvedValue([]), chargerPrixAFacturer: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/lib/agenda-tant-quon-y-est.functions", () => ({ synchroniserAgendaTantQuOnYEst: vi.fn() }));
 import { StoreProvider, useStore, useRecherchePieces } from "@/lib/store";
 import { ChargementInterventions } from "@/components/chargement-interventions";

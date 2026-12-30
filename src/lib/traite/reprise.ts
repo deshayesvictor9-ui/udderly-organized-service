@@ -3,6 +3,7 @@
 
 import { reconnaitreHeure } from "./astreinte";
 import type { Piece, TypeIntervention } from "./commun";
+import type { SaisieFacture } from "./facturation";
 import { AUTRE_LIBELLE_MAX, normaliserReference } from "./commun";
 
 export const DEJA_ENREGISTRE = "Ce rapport a déjà été enregistré avant la coupure";
@@ -40,6 +41,8 @@ export type SaisieEditable = {
   /** Photos déjà enregistrées que l'auteur garde. */
   photosGardees: string[];
   clientPresent: boolean | null;
+  /** Facturation du rapport ; absent : sans facturation. */
+  facture?: SaisieFacture;
 };
 
 /** Ce que porte le brouillon au moment de la reprise (le type et les photos enregistrées restent ceux du rapport). */
@@ -114,6 +117,10 @@ export function reporterAjout(enregistre: SaisieEditable, ajout: AjoutEnAttente)
     saisie.pieces = pieces;
     if (change) reportes.push("pièces");
   }
+  // Le dépannage hors robot du brouillon n'est repris que si le rapport n'en porte pas.
+  const facture = ajout.facture;
+  if (!conseil && facture?.horsRobot && enregistre.facture && !enregistre.facture.horsRobot && (facture.type || facture.description.trim() || facture.minutes))
+    reprendre("dépannage hors robot", { facture: { ...facture, tout: enregistre.facture.tout } });
   if (ajout.date && ajout.date !== enregistre.date) reprendre("date", { date: ajout.date });
   const duree = minutesSaisies(ajout);
   if (duree > 0 && duree !== minutesSaisies(enregistre)) reprendre("temps passé", { heures: String(Math.floor(duree / 60)), minutes: String(duree % 60) });

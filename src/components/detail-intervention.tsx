@@ -5,6 +5,7 @@ import { BadgeAstreinte } from "@/components/astreinte";
 import { BadgeType, StatutMailConseil } from "@/components/badge-type";
 import { BoutonMail, BoutonPdf } from "@/components/bouton-pdf";
 import { DupliquerDialog } from "@/components/dupliquer-dialog";
+import { EncadreAFacturer } from "@/components/facturation";
 import { BadgeGarantie, GarantiePiece } from "@/components/garantie";
 import { HorairesIntervention } from "@/components/horaires-intervention";
 import { BoutonModifierIntervention } from "@/components/modifier-intervention";
@@ -121,12 +122,14 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                           <span className="text-muted-foreground">× {p.quantite}</span>
                           {robotPiece(p) && <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-bold">{robotPiece(p)}</span>}
                           {p.aRecommander && <span className="rounded-full bg-destructive px-2 py-0.5 text-xs font-bold text-destructive-foreground">À recommander</span>}
+                          {p.aFacturer && <span className="rounded-full bg-warning px-2 py-0.5 text-xs font-bold text-warning-foreground">À facturer</span>}
                           <GarantiePiece piece={p} robot={robotPiece(p)} libelle="Passe en garantie — à conserver" />
                         </li>
                       ))}
                     </ul>
                   )}
                 </div>}
+                {!estConseil(i) && <EncadreAFacturer intervention={i} robot={robotPiece} />}
                 <div>
                   <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Photos ({i.photos.length})</h3>
                   {i.photos.length === 0 ? <p className="mt-0.5 text-lg">Aucune photo.</p> : <div className="mt-1"><PhotosIntervention chemins={i.photos} /></div>}

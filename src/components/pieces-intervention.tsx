@@ -3,6 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ChampSuggere } from "@/components/champ-suggere";
 import { EmpruntPiece } from "@/components/emprunt-piece";
+import { BasculeFacturation, TempsAFacturer } from "@/components/facturation";
 import { PieceCatalogueDialog } from "@/components/piece-catalogue-dialog";
 import { RecherchePieces } from "@/components/recherche-pieces";
 import { ScanPieceDialog } from "@/components/scan-piece-dialog";
@@ -12,6 +13,12 @@ import {
   ajouterPieceScannee,
   AUTRE_EQUIPEMENT,
   BADGE_PIECE_MOINS_UN_AN,
+  BADGE_SOUS_SEUIL,
+  formatMinutes,
+  normaliserReference,
+  pieceAFacturer,
+  TEMPS_PIECE,
+  type RegleFacturation,
   ciblePiece,
   etatPiece,
   grouperPieces,
@@ -55,7 +62,7 @@ function AncienneReference({ reference, onAppliquer }: { reference: string; onAp
  * `contexte` (intervention) : robots cochés, date et historique ; la garantie « pièce de moins d'un an » est jugée robot par robot.
  * `garantie` (sans contexte) : le robot est sous garantie constructeur ; chaque pièce la suit tant que sa case n'a pas été touchée.
  */
-export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece", contexte }: { pieces: Piece[]; onChange: (pieces: Piece[]) => void; garantie: boolean; prefixe?: string; contexte?: ContextePieces }) {
+export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece", contexte, regle }: { pieces: Piece[]; onChange: (pieces: Piece[]) => void; garantie: boolean; prefixe?: string; contexte?: ContextePieces; /** Facturation sans contexte (« Marquer fait ») ; avec contexte, elle est dans `contexte.facturation`. */ regle?: RegleFacturation | undefined }) {
   const { catalogue, catalogueCharge, chercherPieceScannee } = useStore({ catalogue: true });
   const { preferences } = usePreferences();
   // Scan d'un sachet : `ligne` vaut le numéro de la ligne à remplir, ou null pour une nouvelle pièce.
@@ -95,7 +102,8 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
     const modele = pieces[g[0] ?? 0];
     if (!modele) return;
     if (saisieRef?.includes(g[0] ?? -1)) setSaisieRef([...saisieRef, pieces.length]);
-    onChange([...pieces, { reference: modele.reference, designation: modele.designation, quantite: modele.quantite, aRecommander: modele.aRecommander, equipementId: cible, ...(modele.empruntA ? { empruntA: modele.empruntA } : {}) }]);
+    // Le choix de facturation suit la pièce ; le temps, lui, n'est jamais recopié (il serait compté deux fois).
+    onChange([...pieces, { reference: modele.reference, designation: modele.designation, quantite: modele.quantite, aRecommander: modele.aRecommander, equipementId: cible, ...(modele.empruntA ? { empruntA: modele.empruntA } : {}), ...(modele.aFacturer === undefined ? {} : { aFacturer: modele.aFacturer }) }]);
   }
 
   /** Rouvre une pièce validée (appui sur sa ligne ou sur le crayon) ; les autres se replient. */
@@ -174,8 +182,12 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
           const lignes = g.map((n) => {
             const x = pieces[n] ?? p;
             const etat = contexte ? etatPiece(x, contexte) : null;
-            return { n, etat, sousGarantie: etat ? etat.sousGarantie : (x.sousGarantie ?? garantie) };
+            const aFacturer = etat ? etat.aFacturer : regle ? pieceAFacturer(x, "robot", regle) : null;
+            return { n, etat, aFacturer, sousGarantie: aFacturer !== null ? !aFacturer : etat ? etat.sousGarantie : (x.sousGarantie ?? garantie) };
           });
+          const facturation = contexte ? contexte.facturation : regle;
+          const factureQuelquePart = lignes.some((l) => l.aFacturer === true);
+          const minutesFacturees = facturation?.dureeComptee ? 0 : lignes.reduce((total, l) => total + (l.aFacturer ? (pieces[l.n]?.tempsFacturableMinutes ?? 0) : 0), 0);
           const enSaisie = saisieRef?.includes(premiere) ?? false;
           const ouverte = ouverts.includes(premiere) || enSaisie || !p.reference.trim();
           const robots = [...new Set(lignes.flatMap((l) => (l.etat ? [l.etat.equipementId ? l.etat.robot : AUTRE_EQUIPEMENT] : [])))];
@@ -207,6 +219,7 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
                   {lignes.length > 1 && <span className="ml-1.5 font-semibold">{lignes.map(l => `${l.etat?.robot || AUTRE_EQUIPEMENT} : ${pieces[l.n]?.quantite ?? 0}`).join(" · ")}</span>}
                   {p.aRecommander && <span className="ml-1.5 inline-block rounded-full border border-destructive px-1.5 font-semibold text-destructive">À commander</span>}
                   {garantieQuelquePart && <span className="ml-1.5 inline-block rounded-full bg-warranty px-1.5 font-semibold text-warranty-foreground">Garantie</span>}
+                  {factureQuelquePart && <span className="ml-1.5 inline-block rounded-full bg-warning px-1.5 font-semibold text-warning-foreground">À facturer{minutesFacturees > 0 ? ` · ${formatMinutes(minutesFacturees)}` : ""}</span>}
                 </button>
                 <div className="flex items-center">
                   {emprunt}
@@ -315,7 +328,7 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
                     <p key={l.n} role="status" className="mb-1 text-xs">
                       <span className={"inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-bold " + (l.sousGarantie ? "bg-warranty text-warranty-foreground" : "border border-warranty text-foreground")}>
                         <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
-                        {l.sousGarantie ? `${BADGE_PIECE_MOINS_UN_AN} • Garantie` : `${BADGE_PIECE_MOINS_UN_AN} (garantie décochée)`}
+                        {l.sousGarantie ? `${BADGE_PIECE_MOINS_UN_AN} • Garantie` : `${BADGE_PIECE_MOINS_UN_AN} (${facturation ? "à facturer" : "garantie décochée"})`}
                       </span>
                     </p>
                   ),
@@ -354,13 +367,36 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
                   <input type="checkbox" className="size-5 shrink-0 cursor-pointer accent-primary" checked={p.aRecommander} onChange={(e) => majGroupe(g, { aRecommander: e.target.checked })} />
                   À commander
                 </label>
-                {lignes.map((l) => (
+                {!facturation && lignes.map((l) => (
                   <label key={l.n} className={CASE}>
                     <input type="checkbox" className="size-5 shrink-0 cursor-pointer accent-primary" checked={l.sousGarantie} onChange={(e) => majPiece(l.n, { sousGarantie: e.target.checked })} />
                     {lignes.length > 1 && l.etat ? `Garantie ${l.etat.robot}` : "Garantie"}
                   </label>
                 ))}
               </div>
+              {facturation && lignes.map((l) => {
+                const aFacturer = l.aFacturer === true;
+                const nom = lignes.length > 1 ? ` ${l.etat?.robot || AUTRE_EQUIPEMENT}` : "";
+                return (
+                  <div key={l.n} className="mt-1.5 flex flex-col gap-1.5">
+                    {nom && <span className="text-xs font-bold">{nom.trim()}</span>}
+                    <BasculeFacturation
+                      label={`Facturation de la pièce ${no}${nom}`}
+                      aFacturer={aFacturer}
+                      // Repassée en garantie : son temps facturable repart de zéro.
+                      onChange={(choix) => majPiece(l.n, choix ? { aFacturer: true } : { aFacturer: false, tempsFacturableMinutes: 0 })}
+                    />
+                    {aFacturer && facturation.sousSeuil.has(normaliserReference(pieces[l.n]?.reference ?? "")) && (
+                      <p className="self-start rounded-full border border-warning bg-warning-soft px-2 py-0.5 text-xs font-semibold text-warning-soft-foreground">{BADGE_SOUS_SEUIL}</p>
+                    )}
+                    {aFacturer && !facturation.dureeComptee && (
+                      <div className="rounded-lg border-2 border-warning p-2">
+                        <TempsAFacturer titre={`Temps passé sur cette pièce (à facturer)${nom}`} minutes={pieces[l.n]?.tempsFacturableMinutes ?? 0} raccourcis={TEMPS_PIECE} onChange={(m) => majPiece(l.n, { aFacturer: true, tempsFacturableMinutes: m })} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
               <button type="button" className="tap-sm tap-primary mt-1.5 w-full" onClick={() => valider(g)}>
                 <Check className="size-5 shrink-0" aria-hidden />
                 Valider la pièce

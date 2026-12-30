@@ -274,3 +274,35 @@ describe("modification en une seule transaction", () => {
     expect(pieces().map((p) => p["part_ref"])).toEqual(["REF-2"]);
   });
 });
+
+describe("facturation (script facturation.sql)", () => {
+  beforeAll(() => {
+    const script = readFileSync(".lovable/sql/facturation.sql", "utf8");
+    sql(script);
+    sql(script); // réexécutable
+  });
+  const facture = () => ({ rapport: ligne(), pieces: lire(`SELECT part_ref, is_billable, billable_labor_minutes FROM intervention_parts WHERE intervention_id = '${rapport}'`) });
+
+  it("un rapport sans facturation corrigé sans rien changer reste vide et « Saisi »", async () => {
+    expect(await modifier()).toEqual({ ok: true, emprunts: true });
+    expect(facture().rapport).toMatchObject({ is_full_billable: null, processed_erp: true });
+    expect(facture().pieces).toEqual([{ part_ref: "REF-1", is_billable: null, billable_labor_minutes: 0 }]);
+  });
+
+  it("enregistre pièces et hors robot en une fois, renvoie « À saisir », puis garde le tout à la correction suivante", async () => {
+    const saisi = {
+      facturation: { toutFacturer: false, horsRobot: { type: "Autre" as const, precision: "tank", description: "Vidange", minutes: 45 } },
+      pieces: [{ ...piece("REF-1"), aFacturer: true, tempsFacturableMinutes: 20 }],
+    };
+    expect(await modifier(saisi)).toEqual({ ok: true, emprunts: true, aResaisir: true });
+    expect(facture().rapport).toMatchObject({ is_full_billable: false, non_robot_type: "Autre — tank", non_robot_description: "Vidange", non_robot_labor_minutes: 45, processed_erp: false });
+    expect(facture().pieces).toEqual([{ part_ref: "REF-1", is_billable: true, billable_labor_minutes: 20 }]);
+    // Seul le temps hors robot change : le rapport redevient « À saisir ».
+    sql(`UPDATE interventions SET processed_erp = true WHERE id = '${rapport}'`);
+    const revision = Number(ligne()["revision_brouillon"]);
+    const corrige = { ...saisi, facturation: { ...saisi.facturation, horsRobot: { ...saisi.facturation.horsRobot, minutes: 60 } }, revision, envoiId: id(91) };
+    expect(await modifier(corrige)).toEqual({ ok: true, emprunts: true, aResaisir: true });
+    expect(facture().rapport).toMatchObject({ non_robot_labor_minutes: 60 });
+    expect(facture().pieces).toEqual([{ part_ref: "REF-1", is_billable: true, billable_labor_minutes: 20 }]);
+  });
+});

@@ -1,5 +1,9 @@
 # Scripts SQL Lait's Track
 
+## Facturation des pièces et de la main-d'œuvre (30 décembre 2026)
+
+Exécuter `facturation.sql` en entier dans l'éditeur SQL Supabase, après `rpc-modifier-intervention.sql`. Transactionnel et réexécutable ; aucune donnée n'est modifiée. Il ajoute deux colonnes à `intervention_parts`, quatre à `interventions`, et met à jour `modifier_intervention`. Tant qu'il n'est pas lancé, les écrans restent comme avant. Si `rpc-modifier-intervention.sql` est relancé un jour, relancer ensuite ce fichier.
+
 ## Plafonds journaliers dictée et mails (29 décembre 2026)
 
 Exécuter `quotas-dictee-mail.sql` en entier dans l'éditeur SQL Supabase, après `durcissement-final.sql`. Transactionnel et réexécutable ; aucune donnée n'est modifiée. Il crée deux compteurs réservés au serveur (40 dictées par jour et par utilisateur, 50 mails de rapport par jour et par concession, jour à l'heure de Paris) et ferme `push_subscriptions` aux navigateurs. Tant qu'il n'est pas lancé, aucun plafond ne s'applique. Si `durcissement-final.sql` est relancé un jour, relancer ensuite ce fichier.

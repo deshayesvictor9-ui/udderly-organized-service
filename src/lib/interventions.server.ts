@@ -1,7 +1,7 @@
 // Aides serveur des interventions (jamais importées par un composant).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import { AUTRE_EQUIPEMENT } from "./traite";
+import { AUTRE_EQUIPEMENT, libelleHorsRobot, type TypeHorsRobot } from "./traite";
 
 type Client = SupabaseClient<Database>;
 
@@ -31,7 +31,21 @@ export async function rapportDejaEnregistre(supabase: Client, userId: string, de
   return r.error ? null : (r.data?.id ?? null);
 }
 
-export type SaisieFinalisation = { id: string; fermeId: string | null; autreLibelle: string; dureeMinutes: number | null; equipementIds: string[]; autre: boolean };
+/** Facturation au niveau de l'intervention ; absente : colonnes pas encore créées, ou rapport sans facturation. */
+export type FacturationServeur = { toutFacturer: boolean; horsRobot: { type: string; precision: string; description: string; minutes: number } | null };
+
+export type SaisieFinalisation = { id: string; fermeId: string | null; autreLibelle: string; dureeMinutes: number | null; equipementIds: string[]; autre: boolean; facturation?: FacturationServeur | undefined };
+
+/** Colonnes de facturation de `interventions` (voir `.lovable/sql/facturation.sql`). */
+export function colonnesFacturation(f: FacturationServeur) {
+  const h = f.horsRobot;
+  return {
+    is_full_billable: f.toutFacturer,
+    non_robot_type: h ? libelleHorsRobot({ type: h.type as TypeHorsRobot, precision: h.precision }) : null,
+    non_robot_description: h?.description || null,
+    non_robot_labor_minutes: h?.minutes ?? 0,
+  };
+}
 
 /**
  * Complète une intervention qui vient d'être créée (voir `finaliserIntervention`) : compte-rendu d'un préventif rangé,
@@ -81,6 +95,7 @@ export async function completerIntervention(supabase: Client, userId: string, da
     if (data.autre && !i.other_equipment_label) maj.other_equipment_label = data.autreLibelle || AUTRE_EQUIPEMENT;
   }
   if (i.type === "preventif" && i.duration_minutes === null && data.dureeMinutes) maj.duration_minutes = data.dureeMinutes;
+  if (data.facturation) Object.assign(maj, colonnesFacturation(data.facturation));
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   if (Object.keys(maj).length > 0) {
@@ -98,7 +113,7 @@ export async function completerIntervention(supabase: Client, userId: string, da
 }
 
 export type ResultatGarantie = { ok: true } | { ok: false; erreur: string };
-export type DetailPiece = { reference: string; quantite: number; sousGarantie: boolean; equipementId: string | null; garantieAuto: boolean; posePrecedente: string | null };
+export type DetailPiece = { reference: string; quantite: number; sousGarantie: boolean; equipementId: string | null; garantieAuto: boolean; posePrecedente: string | null; aFacturer?: boolean | undefined; tempsFacturableMinutes?: number | undefined };
 
 /**
  * Pose sur les pièces d'une intervention le robot, « Garantie (à conserver) » et la garantie « pièce de moins d'un an »
@@ -120,7 +135,8 @@ export async function poserDetailsPieces(supabase: Client, userId: string, data:
   // Chaque pièce est rapprochée d'une ligne enregistrée (même référence, même quantité), une seule fois ;
   // les lignes qui reçoivent les mêmes valeurs sont écrites ensemble.
   const libres = [...lignes.data];
-  const lots = new Map<string, { valeurs: { under_warranty: boolean; equipement_id: string | null; is_warranty_auto: boolean; warranty_previous_date: string | null }; ids: string[] }>();
+  type Facture = { is_billable: boolean; billable_labor_minutes: number } | null;
+  const lots = new Map<string, { valeurs: { under_warranty: boolean; equipement_id: string | null; is_warranty_auto: boolean; warranty_previous_date: string | null }; facture: Facture; ids: string[] }>();
   for (const p of data.pieces) {
     const rang = libres.findIndex((l) => l.part_ref === p.reference && l.quantity === p.quantite);
     const trouvee = rang >= 0 ? libres.splice(rang, 1)[0] : undefined;
@@ -132,14 +148,15 @@ export async function poserDetailsPieces(supabase: Client, userId: string, data:
       is_warranty_auto: auto,
       warranty_previous_date: auto ? p.posePrecedente : null,
     };
-    const cle = JSON.stringify(valeurs);
-    const lot = lots.get(cle) ?? { valeurs, ids: [] };
+    const facture: Facture = p.aFacturer === undefined ? null : { is_billable: p.aFacturer, billable_labor_minutes: p.aFacturer ? (p.tempsFacturableMinutes ?? 0) : 0 };
+    const cle = JSON.stringify([valeurs, facture]);
+    const lot = lots.get(cle) ?? { valeurs, facture, ids: [] };
     lot.ids.push(trouvee.id);
     lots.set(cle, lot);
   }
   if (lots.size === 0) return { ok: true };
-  const atomique = await (supabase as unknown as SupabaseClient).rpc("appliquer_details_pieces_creation", { p_id: data.interventionId, p_lots: [...lots.values()] });
-  if (!atomique.error) return { ok: true };
+  const atomique = await (supabase as unknown as SupabaseClient).rpc("appliquer_details_pieces_creation", { p_id: data.interventionId, p_lots: [...lots.values()].map(({ valeurs, ids }) => ({ valeurs, ids })) });
+  if (!atomique.error) return poserFacturationPieces(data.interventionId, [...lots.values()]);
   if (atomique.error.code !== "PGRST202") return { ok: false, erreur: atomique.error.message.includes("RAPPORT_MODIFIE") ? "RAPPORT_MODIFIE : rechargez le rapport ; votre brouillon est conservé." : "Les détails des pièces n'ont pas pu être enregistrés." };
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   for (const lot of lots.values()) {
@@ -147,6 +164,21 @@ export async function poserDetailsPieces(supabase: Client, userId: string, data:
     if (maj.error) {
       console.error("marquerPiecesGarantie:", maj.error.message);
       return { ok: false, erreur: "Le robot et la mention « Garantie » n'ont pas pu être enregistrés sur les pièces." };
+    }
+  }
+  return poserFacturationPieces(data.interventionId, [...lots.values()]);
+}
+
+/** « À facturer » et main-d'œuvre de chaque pièce, après les autres détails (l'appelant a déjà été vérifié). Rejouable. */
+async function poserFacturationPieces(interventionId: string, lots: { facture: { is_billable: boolean; billable_labor_minutes: number } | null; ids: string[] }[]): Promise<ResultatGarantie> {
+  const avec = lots.filter((l) => l.facture);
+  if (avec.length === 0) return { ok: true };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  for (const lot of avec) {
+    const maj = await (supabaseAdmin as unknown as SupabaseClient).from("intervention_parts").update(lot.facture!).in("id", lot.ids).eq("intervention_id", interventionId);
+    if (maj.error) {
+      console.error("poserFacturationPieces:", maj.error.message);
+      return { ok: false, erreur: "La facturation des pièces n'a pas pu être enregistrée." };
     }
   }
   return { ok: true };

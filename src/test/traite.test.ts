@@ -177,6 +177,25 @@ describe("rapport PDF", () => {
     expect(pdf).not.toContain("☑");
   });
 
+  it("facturation : encadré et total seulement s'il y a quelque chose à facturer, jamais de montant", () => {
+    const sans = textePdf(octetsRapportPdf(donneesRapport("Concession Ouest", { ...DEPANNAGE, toutFacturer: false, pieces: DEPANNAGE.pieces.map((p) => ({ ...p, aFacturer: false })) }, equipement, ferme)));
+    expect(sans).not.toContain("FACTURER");
+    const i = {
+      ...DEPANNAGE,
+      toutFacturer: false,
+      horsRobotFacture: { type: "HN" as const, precision: "", description: "Vanne de lavage", minutes: 30 },
+      pieces: [
+        { ...DEPANNAGE.pieces[0]!, aFacturer: true, tempsFacturableMinutes: 20 },
+        { ...DEPANNAGE.pieces[1]!, aFacturer: false, sousGarantie: true, aRecommander: true },
+      ],
+    };
+    const pdf = textePdf(octetsRapportPdf(donneesRapport("Concession Ouest", i, equipement, ferme)));
+    for (const texte of ["MO 20 min", "Vanne de lavage", "Total main-d'", "50 min", "Garantie"]) expect(pdf).toContain(texte);
+    expect(pdf).toMatch(/FACTURER/);
+    expect(pdf).toMatch(/RECOMMANDER/);
+    expect(pdf).not.toMatch(/€| EUR| HT\b/);
+  });
+
   it("présence du client : bandeau présent ou absent, rien sur les anciens rapports", () => {
     const rapport = (clientPresent: boolean | null) => textePdf(octetsRapportPdf(donneesRapport("Concession Ouest", { ...DEPANNAGE, clientPresent }, equipement, ferme)));
     expect(rapport(true)).toContain("Client présent lors de l'intervention");

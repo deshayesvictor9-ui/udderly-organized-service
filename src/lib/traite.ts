@@ -14,3 +14,4 @@ export * from "./traite/liste-depannage";
 export * from "./traite/messagerie";
 export * from "./traite/conseil";
 export * from "./traite/reprise";
+export * from "./traite/facturation";

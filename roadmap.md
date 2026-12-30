@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Facturation « Garantie / À facturer » (seuil 50 € HT), main-d'œuvre et hors robot : formulaire, fiche, Secrétariat, PDF ; préventifs compris ; prix des pièces à facturer visibles du secrétariat.
+- [ ] (à lancer par le propriétaire) Script `facturation.sql` : sans lui la facturation reste masquée.
+
 - [x] Validation Optitraite ouverte à tous les membres, sans changer les droits de correction/suppression ni le mode inspection.
 - [x] Secrétariat sur ordinateur : Codial, PDF, Copier les pièces, Résumé à gauche ; actions secondaires à droite.
 

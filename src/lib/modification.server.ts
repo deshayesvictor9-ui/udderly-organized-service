@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
 import { synchroniserEmprunts } from "./a-redonner.server";
-import { invaliderBrouillon, nommerFermeAstreinte, remettreASaisir } from "./interventions.server";
+import { colonnesFacturation, invaliderBrouillon, nommerFermeAstreinte, remettreASaisir } from "./interventions.server";
 import type { ResultatModification, SaisieModificationValidee } from "./interventions.functions";
 import { calculerSuiviPreventif, colonnesSuivi, recalculerPreventifFerme, type Recalcul } from "./preventifs.server";
 import { suivreIntervention } from "./stock-camion.server";
@@ -81,11 +81,20 @@ export async function modifierRapport(supabase: Client, userId: string, data: Sa
     maintenance_remarks: depannage ? "" : data.remarques,
     preventive_visit_number: numeroVisite,
     photo_urls: data.photos,
+    // Clés présentes seulement pour un rapport avec facturation : sinon la base garde ce qu'elle a.
+    ...(data.facturation === undefined
+      ? {}
+      : data.facturation === null
+        ? { is_full_billable: null, non_robot_type: null, non_robot_description: null, non_robot_labor_minutes: 0 }
+        : colonnesFacturation(data.facturation)),
   };
   // Une pièce ne peut être rattachée qu'à un robot coché sur cette intervention.
   const pieces = data.pieces.filter((p) => (p.equipementId === null ? data.autre : ids.includes(p.equipementId))).map((p) => {
     const auto = p.garantieAuto && p.sousGarantie;
-    return { part_ref: p.reference, part_name: p.designation, quantity: p.quantite, to_reorder: p.aRecommander, under_warranty: p.sousGarantie, equipement_id: p.equipementId, is_warranty_auto: auto, warranty_previous_date: auto ? p.posePrecedente : null };
+    return {
+      part_ref: p.reference, part_name: p.designation, quantity: p.quantite, to_reorder: p.aRecommander, under_warranty: p.sousGarantie, equipement_id: p.equipementId, is_warranty_auto: auto, warranty_previous_date: auto ? p.posePrecedente : null,
+      ...(data.facturation && p.aFacturer !== undefined ? { is_billable: p.aFacturer, billable_labor_minutes: p.aFacturer ? (p.tempsFacturableMinutes ?? 0) : 0 } : {}),
+    };
   });
 
   // Ce qui, hors pièces (comparées par la base), renvoie au secrétariat un rapport déjà saisi dans Codial.

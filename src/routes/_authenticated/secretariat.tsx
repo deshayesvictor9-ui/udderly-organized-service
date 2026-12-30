@@ -29,6 +29,7 @@ import {
   nombrePieces,
   recapCommandes,
   textePieces,
+  bilanFacturation,
   texteRecapCommandes,
   trierSaisisEnBas,
   trierParDateDesc,
@@ -83,7 +84,7 @@ function BadgeRecommander() {
 }
 
 function BoutonCopier({ intervention, compact }: { intervention: Intervention; compact?: boolean }) {
-  const vide = intervention.pieces.length === 0;
+  const vide = intervention.pieces.length === 0 && !bilanFacturation(intervention).aFacturer;
   async function copier() {
     try {
       await navigator.clipboard.writeText(textePieces(intervention));

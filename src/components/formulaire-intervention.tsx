@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { audiosGardes, DicteeVocale, oublierDictee, type EtatDictee } from "@/components/dictee-vocale";
 import { QuestionClientPresent } from "@/components/client-present";
+import { DepannageHorsRobot, ModeToutFacturer, useSousSeuil } from "@/components/facturation";
 import { demanderEnvoiRapport } from "@/lib/envoi-rapport";
 import { ChoixRobots } from "@/components/choix-robots";
 import { Introuvable, Page, Retour } from "@/components/page";
@@ -56,6 +57,10 @@ import {
   prochaineVisite,
   VISITES_CYCLE,
   DEJA_ENREGISTRE,
+  FACTURE_VIDE,
+  factureAEnregistrer,
+  toutEffectif,
+  type SaisieFacture,
   RapportDejaEnregistre,
   type AjoutEnAttente,
   type ChampObligatoire,
@@ -107,6 +112,8 @@ type Brouillon = {
   depuisIa?: boolean;
   /** Rapport retrouvé déjà enregistré avant une coupure : l'ajout s'y reporte, le brouillon n'est plus renvoyé. */
   dejaEnregistre?: string | undefined;
+  /** Facturation d'un dépannage : mode 100 % et dépannage hors robot. */
+  facture?: SaisieFacture;
 };
 
 /** Nouvelle intervention : la case « Astreinte » suit le jour et l'heure d'ouverture, et reste modifiable à la main. */
@@ -151,7 +158,7 @@ const memesElements = (gardes: readonly { id: string }[], attendus: readonly str
  * Le brouillon reste rattaché à la cible d'ouverture (robot ou ferme) et conserve toute la sélection sur l'appareil.
  */
 export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: string; equipementId: string | null }) {
-  const { equipements, tousEquipements, fermes, ajouterIntervention, verifierDoublonIntervention, envoyerPhoto, profil, catalogue, rappels, rappelsNonCharges, marquerRappelFait, suitesReprise } = useStore({ catalogue: true });
+  const { equipements, tousEquipements, fermes, ajouterIntervention, verifierDoublonIntervention, envoyerPhoto, profil, catalogue, rappels, rappelsNonCharges, marquerRappelFait, suitesReprise, facturationDisponible } = useStore({ catalogue: true });
   /** Cible du brouillon : l'équipement d'ouverture, ou la ferme pour « Autre (hors robot) ». */
   const cible = equipementId ?? cibleFerme(fermeId);
   // Champs obligatoires signalés en rouge après une tentative de validation.
@@ -191,6 +198,9 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     withResolver: true,
   });
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
+  // Facturation : dépannages et préventifs, une fois la base prête.
+  const facturer = facturationDisponible === true && b.type !== "conseil_performance";
+  const { sousSeuil, verifier: verifierSousSeuil } = useSousSeuil(b.pieces, facturer);
 
   useEffect(() => {
     if (!ouvrirRapport) return;
@@ -359,7 +369,9 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   const portions = astreinte ? segmentsAstreinte(jour, heureDebut, heureFin, dureeRetenue) : [];
 
   // Pièces : rattachées à un robot coché ; la garantie (constructeur, ou pièce de moins d'un an sur ce robot) suit le robot et la date.
-  const contexte: ContextePieces = { robots: robotsSelectionnes, autre: b.autre, date: jour, historique: interventions, remplacements };
+  const facture = b.facture ?? FACTURE_VIDE;
+  const toutFacturer = toutEffectif(facture, robotsSelectionnes.length === 0 && b.autre);
+  const contexte: ContextePieces = { robots: robotsSelectionnes, autre: b.autre, date: jour, historique: interventions, remplacements, ...(facturer ? { facturation: { toutFacturer, dureeComptee: toutFacturer && b.type === "depannage", sousSeuil } } : {}) };
   const sousGarantieConstructeur = robotsSelectionnes.filter((e) => sousGarantie(e.miseEnRoute, jour));
 
   // « Tant que tu y es » : rappels ouverts sur les robots de la ferme, lus en direct.
@@ -459,6 +471,9 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         setPhotos(envoyees);
       }
       const precision = b.autreLibelle.trim().slice(0, AUTRE_LIBELLE_MAX);
+      // La règle des 50 € est vérifiée juste avant l'envoi, même pour une pièce ajoutée sans réseau.
+      const contexteEnvoi: ContextePieces = facturer ? { ...contexte, facturation: { toutFacturer, dureeComptee: toutFacturer && b.type === "depannage", sousSeuil: await verifierSousSeuil() } } : contexte;
+      const bloc = facturer ? factureAEnregistrer(facture, toutFacturer) : null;
       id = await ajouterIntervention({
         equipementId: premier?.id ?? null,
         equipementIds: robotsSelectionnes.map((e) => e.id),
@@ -476,7 +491,8 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         travaux: "",
         remarques: depannage || conseil ? "" : b.remarques.trim(),
         // Un conseil ne porte ni pièces, ni emprunts, ni visite préventive, ni rappel.
-        pieces: conseil ? [] : piecesAEnregistrer(b.pieces, contexte),
+        pieces: conseil ? [] : piecesAEnregistrer(b.pieces, contexteEnvoi),
+        ...(bloc ? { toutFacturer: bloc.toutFacturer, horsRobotFacture: bloc.horsRobot } : {}),
         emprunts: conseil ? [] : empruntsDe(b.pieces),
         // Hors robot seul, un préventif n'entre dans aucun cycle de visites.
         numeroVisite: depannage || conseil || !premier ? null : visite,
@@ -560,6 +576,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
     astreinte: conseil ? null : astreinte,
     pieces: conseil ? [] : b.pieces,
     clientPresent: conseil ? null : b.clientPresent,
+    ...(facturer ? { facture } : {}),
   };
 
   /** L'ajout est enregistré sur le rapport retrouvé : le brouillon est nettoyé, comme après un envoi. */
@@ -641,6 +658,8 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
               </button>
             ))}
           </div>
+
+          {facturer && <ModeToutFacturer saisie={facture} tout={toutFacturer} onChange={(f) => maj("facture", f)} />}
 
           <div className="grid grid-cols-2 gap-2">
             <label className={LIBELLE}>
@@ -730,6 +749,8 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
           )}
           <SelecteurPieces pieces={b.pieces} onChange={(pieces) => setB((p) => ({ ...p, pieces }))} garantie={false} contexte={contexte} />
         </section>}
+
+        {facturer && !toutFacturer && <DepannageHorsRobot saisie={facture} onChange={(f) => maj("facture", f)} />}
 
         {/* 5. Les photos. */}
         <SelecteurPhotos photos={photos} onChange={setPhotos} onPreparation={setPreparation} disabled={envoi || !photosChargees} />

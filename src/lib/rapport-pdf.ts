@@ -3,7 +3,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { AMBRE, assurer, bandeau, blocTexte, BLANC, BLEU, BORD, CYAN, enTete, finTable, FOND, grilleInfos, MARGE, mention, net, nomPropre, optionsTable, piedDePage, ROUGE, SECOND, titreSection, UTILE, VERT, type Badge, type LigneInfo } from "./pdf-commun";
-import { formatDate, formatDateCourte, formatTemps, VISITES_CYCLE, type DonneesRapport } from "./traite";
+import { formatDate, formatDateCourte, formatMinutes, formatTemps, VISITES_CYCLE, type DonneesRapport } from "./traite";
 
 /** Galerie sur deux colonnes : proportions respectées, jamais de photo coupée par un saut de page. */
 function galerie(doc: jsPDF, y: number, photos: readonly string[]): number {
@@ -107,8 +107,19 @@ function dessiner(d: DonneesRapport, quand?: Date): jsPDF {
   } else {
     // Intervention sur plusieurs robots : une colonne dit sur lequel chaque pièce a été posée.
     const parRobot = d.pieces.some((p) => p.robot);
+    // Rapport avec facturation : chaque pièce dit si elle est prise en garantie ou à facturer.
+    const statutFacture = (p: (typeof d.pieces)[number]) => [
+      ...(p.aFacturer
+        ? ["À facturer", ...((p.tempsFacturableMinutes ?? 0) > 0 ? [`MO ${formatMinutes(p.tempsFacturableMinutes ?? 0)}`] : [])]
+        : p.garantieAuto
+          ? [`Garantie (< 1 an)${p.posePrecedente ? `\nDéjà posée le ${formatDateCourte(p.posePrecedente)}` : ""}`]
+          : ["Garantie", "à conserver"]),
+      ...(p.aRecommander ? ["À RECOMMANDER"] : []),
+    ].join("\n");
     const statut = (p: (typeof d.pieces)[number]) =>
-      p.garantieAuto
+      typeof p.aFacturer === "boolean"
+        ? statutFacture(p)
+        : p.garantieAuto
         ? `< 1 an${p.posePrecedente ? `\nDéjà posée le ${formatDateCourte(p.posePrecedente)}` : ""}`
         : p.sousGarantie
           ? "À conserver"
@@ -148,7 +159,15 @@ function dessiner(d: DonneesRapport, quand?: Date): jsPDF {
           cellule.cell.styles.cellPadding = { top: 1.9, bottom: 1.9, left: 0.5, right: 0.5 };
         }
         if (cellule.section !== "body" || cellule.column.index !== iStatut || typeof cellule.cell.raw !== "string") return;
-        if (cellule.cell.raw.includes("À RECOMMANDER")) {
+        // Statuts sur plusieurs lignes : marges réduites pour que « À RECOMMANDER » tienne sur une seule.
+        if (typeof d.pieces[cellule.row.index]?.aFacturer === "boolean") cellule.cell.styles.cellPadding = { top: 1.9, bottom: 1.9, left: 1, right: 0.5 };
+        if (cellule.cell.raw.startsWith("À facturer")) {
+          cellule.cell.styles.textColor = AMBRE;
+          cellule.cell.styles.fontStyle = "bold";
+        } else if (cellule.cell.raw.startsWith("Garantie")) {
+          cellule.cell.styles.textColor = VERT;
+          cellule.cell.styles.fontStyle = "bold";
+        } else if (cellule.cell.raw.includes("À RECOMMANDER")) {
           cellule.cell.styles.textColor = ROUGE;
           cellule.cell.styles.fontStyle = "bold";
         } else if (cellule.cell.raw.includes("< 1 an") || cellule.cell.raw === "À conserver") {
@@ -178,6 +197,19 @@ function dessiner(d: DonneesRapport, quand?: Date): jsPDF {
       },
     });
     y = finTable(doc) + 4;
+  }
+
+  // Rien à facturer : le rapport n'est pas alourdi. Jamais de prix ni de montant sur le document du client.
+  if (d.facturation) {
+    const f = d.facturation;
+    const lignes = [
+      ...(f.toutFacturer ? [`Intervention 100 % à facturer${f.horsRobot ? ` (${f.horsRobot.libelle})` : ""}`] : []),
+      ...(!f.toutFacturer && f.horsRobot ? [`Dépannage hors robot ${f.horsRobot.libelle}${f.horsRobot.description ? ` : ${f.horsRobot.description}` : ""}${f.horsRobot.minutes ? ` (${f.horsRobot.minutes})` : ""}`] : []),
+      ...(!f.toutFacturer && d.pieces.some((p) => p.aFacturer) ? ["Pièces à facturer : voir le statut « À facturer » ci-dessus."] : []),
+    ];
+    y = titreSection(doc, y, "ÉLÉMENTS HORS GARANTIE / À FACTURER", 22);
+    if (lignes.length > 0) y = blocTexte(doc, y, lignes.join("\n"), { barre: AMBRE });
+    y = bandeau(doc, y, `Total main-d'œuvre à facturer : ${f.total}`, AMBRE, [255, 251, 235]);
   }
 
   y = titreSection(doc, y, "ANNOTATIONS", 26);

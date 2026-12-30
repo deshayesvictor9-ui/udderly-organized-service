@@ -71,6 +71,11 @@ export function voitValeurPieces(p: CompteValeur): boolean {
   return p.valeurPieces ?? (p.role === "tech" && estAurelienLeroy(p.nomComplet));
 }
 
+/** Encadré « Éléments à facturer » : prix des seules pièces à facturer, aussi pour le secrétariat qui les saisit dans Codial. */
+export function voitPrixAFacturer(p: CompteValeur): boolean {
+  return p.role === "secretaire" || voitValeurPieces(p);
+}
+
 /** Onglet Stats : l'administration, et le technicien autorisé à voir la valeur des pièces (il n'y voit que cela). */
 export function voitStats(p: CompteValeur): boolean {
   return estAdminConcession(p) || voitValeurPieces(p);

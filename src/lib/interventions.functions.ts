@@ -13,6 +13,13 @@ const HEURE = z.string().regex(/^$|^([01][0-9]|2[0-3]):[0-5][0-9]$/);
 /** Pièces empruntées à un collègue (une ligne par référence et par prêteur), notées dans « Pièces à redonner ». */
 const emprunts = z.array(z.object({ reference: z.string().trim().min(1).max(200), designation: z.string().trim().max(300), quantite: z.number().int().min(1).max(1000000), preteurId: z.string().uuid() })).max(200);
 
+/** « 100 % à facturer » et dépannage hors robot. */
+const facturation = z.object({
+  toutFacturer: z.boolean(),
+  horsRobot: z.object({ type: z.enum(["HN", "OCC", "Autre"]), precision: z.string().trim().max(100), description: z.string().trim().max(1000), minutes: z.number().int().min(0).max(2880) }).nullable(),
+});
+const MINUTES_PIECE = z.number().int().min(0).max(2880);
+
 const saisie = z.object({
   id: z.string().uuid(),
   /** Robots de la ferme de l'intervention, le premier en tête ; vide pour « Autre (hors robot) » seul. */
@@ -45,9 +52,13 @@ const saisie = z.object({
         equipementId: z.string().uuid().nullable(),
         garantieAuto: z.boolean(),
         posePrecedente: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+        aFacturer: z.boolean().optional(),
+        tempsFacturableMinutes: MINUTES_PIECE.optional(),
       }),
     )
     .max(200),
+  /** Absent : facturation inchangée (rapport sans facturation) ; null : retirée. */
+  facturation: facturation.nullable().optional(),
   /** Emprunts voulus après modification ; null : ne rien toucher (la liste n'avait pas pu être chargée sur l'appareil). */
   emprunts: emprunts.nullable().default(null),
   /** Version du rapport à l'ouverture de l'écran ; null : appareil pas encore mis à jour. */
@@ -190,6 +201,7 @@ export const enregistrerIntervention = createServerFn({ method: "POST" })
           dureeMinutes: z.number().int().min(0).max(100000).nullable(),
           equipementIds: z.array(z.string().uuid()).max(50),
           autre: z.boolean(),
+          facturation: facturation.optional(),
         }),
         pieces: z
           .array(
@@ -200,6 +212,8 @@ export const enregistrerIntervention = createServerFn({ method: "POST" })
               equipementId: z.string().uuid().nullable(),
               garantieAuto: z.boolean(),
               posePrecedente: DATE.nullable(),
+              aFacturer: z.boolean().optional(),
+              tempsFacturableMinutes: MINUTES_PIECE.optional(),
             }),
           )
           .max(500),
@@ -224,6 +238,8 @@ export const enregistrerIntervention = createServerFn({ method: "POST" })
       try { complete = (await completerIntervention(context.supabase, context.userId, { id, ...data.suite })).ok; }
       catch (e) { if (e instanceof Error && /RAPPORT_MODIFIE/.test(e.message)) return { ok: false, erreur: e.message, dejaEnregistre: id }; }
     }
+    // La facturation ne doit jamais se perdre en silence : l'envoi est signalé en échec, le rejouer la repose.
+    if (data.suite.facturation && !complete) return { ok: false, erreur: "La facturation n'a pas pu être enregistrée" };
     let pieces: ResultatGarantie = { ok: true };
     if (data.pieces.length > 0) {
       const echec: ResultatGarantie = { ok: false, erreur: "Le robot et la mention « Garantie » n'ont pas pu être enregistrés sur les pièces." };

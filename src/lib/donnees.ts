@@ -5,8 +5,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { docTechniqueObsolete } from "./documents-regles";
 import type { InfosArticle } from "./catalogue-regles";
 import { enDataUrl } from "./images";
-import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
-import { droitsConseil, classerPieces, NoteModifiee, NoteTropLongue, motifRecherche, motsRecherche, ALERTE_DEFAUT, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, motifReferenceExacte, pieceEnDoublon, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase } from "./traite";
+import type { Categorie, Concession, DocTechnique, Equipement, Ferme, IdentiteTechnique, Intervention, LigneAstreinte, LigneCatalogue, Membre, Piece, PieceCatalogue, Profil, Rappel, RobotSaisi, TypeIntervention } from "./traite";
+import { lireTypeHorsRobot, droitsConseil, classerPieces, NoteModifiee, NoteTropLongue, motifRecherche, motsRecherche, ALERTE_DEFAUT, separerPresenceClient, kitValide, lireEtatAcces, categorieDepuisBase, cibleDepuisBase, formaterAnciennesRefs, motifReferenceExacte, pieceEnDoublon, GENERATIONS, generationDepuisBase, generationPourModele, identiteAEnregistrer, modeleDepuisBase, modeleDocDepuisBase, optionDocDepuisBase, optionsDepuisBase, orientationDepuisBase, periodeDepuisBase } from "./traite";
 
 function verifier<T>(res: { data: T; error: { message: string } | null }): NonNullable<T> {
   if (res.error) throw new Error(res.error.message);
@@ -113,7 +113,7 @@ export async function chargerEquipements(): Promise<Equipement[]> {
   }));
 }
 
-const requeteInterventions = () => supabase.from("interventions").select("*, intervention_parts(part_ref, part_name, quantity, to_reorder, under_warranty, equipement_id, is_warranty_auto, warranty_previous_date)");
+const requeteInterventions = () => supabase.from("interventions").select("*, intervention_parts(*)");
 type RequeteInterventions = ReturnType<typeof requeteInterventions>;
 
 /**
@@ -163,6 +163,35 @@ export async function chargerEnvoisMail(): Promise<Map<string, { destinataire: s
   }
 }
 
+// Colonnes de facturation : ajoutées par `.lovable/sql/facturation.sql`, absentes tant qu'il n'est pas lancé.
+function facturationPiece(ligne: unknown): Pick<Piece, "aFacturer" | "tempsFacturableMinutes"> {
+  const l = ligne as { is_billable?: boolean | null; billable_labor_minutes?: number | null };
+  return typeof l.is_billable === "boolean" ? { aFacturer: l.is_billable, tempsFacturableMinutes: l.billable_labor_minutes ?? 0 } : {};
+}
+
+function facturationIntervention(ligne: unknown): Pick<Intervention, "toutFacturer" | "horsRobotFacture"> {
+  const l = ligne as { is_full_billable?: boolean | null; non_robot_type?: string | null; non_robot_description?: string | null; non_robot_labor_minutes?: number | null };
+  if (typeof l.is_full_billable !== "boolean") return {};
+  const type = lireTypeHorsRobot(l.non_robot_type);
+  return {
+    toutFacturer: l.is_full_billable,
+    horsRobotFacture: type ? { ...type, description: l.non_robot_description ?? "", minutes: l.non_robot_labor_minutes ?? 0 } : null,
+  };
+}
+
+/** La base a-t-elle les colonnes de facturation ? Faux tant que le script n'est pas lancé : les écrans restent comme avant. */
+export async function chargerFacturationDisponible(): Promise<boolean> {
+  const base = supabase as unknown as SupabaseClient;
+  const [pieces, rapports] = await Promise.all([
+    base.from("intervention_parts").select("is_billable, billable_labor_minutes").limit(1),
+    base.from("interventions").select("is_full_billable, non_robot_type, non_robot_description, non_robot_labor_minutes").limit(1),
+  ]);
+  const erreur = pieces.error ?? rapports.error;
+  if (!erreur) return true;
+  if (erreur.code === "42703" || erreur.code === "PGRST204") return false;
+  throw new Error(erreur.message);
+}
+
 /** Lecture par pages (Supabase renvoie 1000 lignes au plus par requête). */
 async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteInterventions): Promise<Intervention[]> {
   const resultat: Intervention[] = [];
@@ -196,6 +225,7 @@ async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteIn
         clientPresent: probleme.clientPresent ?? travaux.clientPresent,
         remarques: i.maintenance_remarks,
         pieces: i.intervention_parts.map((p) => ({
+          ...facturationPiece(p),
           reference: p.part_ref,
           designation: p.part_name,
           quantite: p.quantity,
@@ -206,6 +236,7 @@ async function lireInterventions(filtrer: (r: RequeteInterventions) => RequeteIn
           ...(p.equipement_id ? { equipementId: p.equipement_id } : i.equipement_id && i.other_equipment_label?.trim() ? { equipementId: null } : {}),
           ...(p.is_warranty_auto ? { garantieAuto: true, posePrecedente: p.warranty_previous_date } : {}),
         })),
+        ...facturationIntervention(i),
         saisiCodial: i.processed_erp,
         // Colonne facultative : absente de la base, le badge « Modifié après saisie » ne s'affiche simplement pas.
         ...((i as { modified_after_erp?: boolean | null }).modified_after_erp === true ? { modifieApresSaisie: true } : {}),

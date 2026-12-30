@@ -4,6 +4,7 @@ import { dureeHoraire, lignesFeuilleAstreinte, minutesDeHeure, reconnaitreHeure 
 import type { Concession, Equipement, Ferme, Intervention, Piece, TypeIntervention } from "./commun";
 import { AUTRE_EQUIPEMENT, LIBELLE_TYPE, estPanneReseau, formatDate, formatDateCourte, nomEquipementDe, normaliserReference, robotsDe, sansAccents } from "./commun";
 import type { Emprunt } from "./pieces";
+import { bilanFacturation, formatMinutes, libelleHorsRobot, texteFacturation } from "./facturation";
 import { aRecommander, robotDePiece, sousGarantie } from "./pieces";
 
 // ---------------------------------------------------------------------------
@@ -153,6 +154,8 @@ export type DonneesRapport = {
   horsRobot?: boolean;
   /** Photos de l'intervention (images en data URL), ajoutées au moment de créer le PDF. */
   photos?: string[];
+  /** Présent seulement s'il y a quelque chose à facturer ; jamais de prix sur le rapport du client. */
+  facturation?: { toutFacturer: boolean; horsRobot: { libelle: string; description: string; minutes: string } | null; total: string };
 };
 
 export function donneesRapport(
@@ -204,10 +207,12 @@ export function donneesRapport(
         aRecommander: p.aRecommander,
         ...(p.sousGarantie ? { sousGarantie: true } : {}),
         ...(p.garantieAuto ? { garantieAuto: true, posePrecedente: p.posePrecedente ?? null } : {}),
+        ...(typeof p.aFacturer === "boolean" ? { aFacturer: p.aFacturer, tempsFacturableMinutes: p.aFacturer && !(i.toutFacturer === true && (i.dureeMinutes ?? 0) > 0) ? (p.tempsFacturableMinutes ?? 0) : 0 } : {}),
         ...(robot ? { robot } : {}),
       };
     }),
-    ...(miseEnRoute && sousGarantie(miseEnRoute, i.date) ? { garantieMiseEnRoute: miseEnRoute } : {}),
+    ...(miseEnRoute && i.toutFacturer !== true && sousGarantie(miseEnRoute, i.date) ? { garantieMiseEnRoute: miseEnRoute } : {}),
+    ...facturationDuRapport(i),
     ...(typeof i.clientPresent === "boolean" ? { clientPresent: i.clientPresent } : {}),
     ...(i.id ? { reference: i.id.replace(/-/g, "").slice(0, 8).toUpperCase() } : {}),
     ...(ferme?.adresse?.trim() ? { fermeAdresse: ferme.adresse.trim() } : {}),
@@ -219,6 +224,13 @@ export function donneesRapport(
   };
 }
 
+function facturationDuRapport(i: Intervention): Pick<DonneesRapport, "facturation"> {
+  const b = bilanFacturation(i);
+  if (!b.aFacturer) return {};
+  const h = b.horsRobot;
+  return { facturation: { toutFacturer: b.toutFacturer, horsRobot: h ? { libelle: libelleHorsRobot(h), description: h.description, minutes: h.minutes > 0 ? formatMinutes(h.minutes) : "" } : null, total: formatMinutes(b.minutes) } };
+}
+
 /** Mention de garantie d'une pièce, en clair : « PIÈCE < 1 AN - GARANTIE (déjà posée le …) », sinon « GARANTIE - À CONSERVER ». */
 function mentionGarantiePiece(p: Pick<Piece, "sousGarantie" | "garantieAuto" | "posePrecedente">): string {
   if (p.garantieAuto) return ` [PIÈCE < 1 AN - GARANTIE${p.posePrecedente ? ` - déjà posée le ${formatDateCourte(p.posePrecedente)}` : ""}]`;
@@ -226,10 +238,12 @@ function mentionGarantiePiece(p: Pick<Piece, "sousGarantie" | "garantieAuto" | "
 }
 
 /** Liste des pièces à coller dans un mail ou un bon de commande : une pièce par ligne. */
-export function textePieces(i: Pick<Intervention, "pieces">): string {
-  return i.pieces
-    .map((p) => `${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}${p.aRecommander ? " [À RECOMMANDER]" : ""}${mentionGarantiePiece(p)}`)
+export function textePieces(i: Pick<Intervention, "pieces"> & Partial<Pick<Intervention, "dureeMinutes" | "toutFacturer" | "horsRobotFacture">>): string {
+  const liste = i.pieces
+    .map((p) => `${p.reference} x ${p.quantite}${p.designation ? ` - ${p.designation}` : ""}${p.aRecommander ? " [À RECOMMANDER]" : ""}${mentionGarantiePiece(p)}${p.aFacturer ? " [À FACTURER]" : ""}`)
     .join("\n");
+  const facturation = texteFacturation({ ...i, dureeMinutes: i.dureeMinutes ?? null });
+  return [liste, facturation].filter(Boolean).join("\n\n");
 }
 
 export type FiltresSecretariat = {
@@ -499,7 +513,9 @@ export function brouillonEnAttente(equipementId: string, brut: unknown): Brouill
   const avecPhotos = typeof b["nombrePhotos"] === "number" && b["nombrePhotos"] > 0;
   // Une dictée pas encore transcrite est une vraie saisie, même si le formulaire est vide.
   const avecAudio = typeof b["nombreAudios"] === "number" && b["nombreAudios"] > 0;
-  if (!nonEnvoye && !avecPiece && !avecPhotos && !avecAudio && !["probleme", "travaux", "remarques", "aPrevoir", "heures", "minutes", "heureDebut", "heureFin"].some((c) => rempli(b[c]))) return null;
+  const facture = typeof b["facture"] === "object" && b["facture"] !== null ? (b["facture"] as Record<string, unknown>) : {};
+  const avecFacture = facture["horsRobot"] === true && (rempli(facture["description"]) || rempli(facture["minutes"]));
+  if (!nonEnvoye && !avecPiece && !avecPhotos && !avecAudio && !avecFacture && !["probleme", "travaux", "remarques", "aPrevoir", "heures", "minutes", "heureDebut", "heureFin"].some((c) => rempli(b[c]))) return null;
   return { equipementId, date: rempli(b["date"]) ? String(b["date"]) : "", type: b["type"] === "depannage" || b["type"] === "conseil_performance" ? b["type"] : "preventif", nonEnvoye };
 }
 
@@ -594,6 +610,7 @@ export type SaisieIntervention = Omit<Intervention, "id" | "saisiCodial"> & {
   /** Pièces empruntées à un collègue (voir `empruntsDe`) : notées dans « Pièces à redonner » après l'enregistrement. */
   emprunts?: Emprunt[];
 };
+
 
 /** Champs suffisants pour repérer une seconde saisie de la même fiche dans l'heure. */
 export type SaisieDoublon = {

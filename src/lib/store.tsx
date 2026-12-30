@@ -6,6 +6,7 @@ import { appliquerFermes } from "./fermes-import.functions";
 import { ImportFermesInterrompu, LOT_FERMES, type BilanFermes, type OperationFerme } from "./fermes-import-regles";
 import { ImportInterrompu, LOT_IMPORT, preparerArticles, type BilanArticles, type ChampFacultatif, type ColonnesArticles } from "./catalogue-regles";
 import { enregistrerConseil } from "./conseil.functions";
+import { chargerPiecesSousSeuil, chargerPrixAFacturer } from "./facturation.functions";
 import { epinglerRappelSecondaire } from "./rappels-source.functions";
 import { corrigerHoraires, marquerFeuilleEnvoyee } from "./astreinte.functions";
 import { supprimerEquipement as supprimerEquipementServeur, restaurerEquipement as restaurerEquipementServeur } from "./equipements.functions";
@@ -24,10 +25,26 @@ import { cleEnvoiPreventif, demandeEnvoiPreventif, visiteEnvoiPreventif, oublier
 import { AUTRE_EQUIPEMENT, argumentsCreation, NoteModifiee, fusionnerRecherche, classerPieces, motsRecherche, RECHERCHE_PIECES_MIN, aujourdhui, debutHistoriqueRecent, concerneRobot, estDeLaFerme, fusionnerInterventions, robotsDe, estSupprime, pieceEnDoublon, SUFFIXE_SUPPRIME, suiviNouveauPreventif, prochaineVisite, robotsDuRapportPreventif, sousGarantie, suiviApresEntretien, travauxPreventif, RapportDejaEnregistre, type DetailsRapportPreventif, type SaisieSuivi, type SaisieDoublon } from "./traite";
 import type { Concession, ControleOptitraite, DocTechnique, Equipement, Ferme, Intervention, LigneAstreinte, LigneCatalogue, Membre, PieceCatalogue, Profil, Rappel } from "./traite";
 
+/** Une fois les colonnes de facturation vues sur cet appareil, elles restent connues hors réseau (elles ne disparaissent pas). */
+const CLE_FACTURATION = "laits-track:facturation";
+const facturationConnue = () => {
+  try {
+    return window.localStorage.getItem(CLE_FACTURATION) === "1";
+  } catch {
+    return false;
+  }
+};
+
 const ECHEANCE_NON_RECALCULEE = "Enregistré, mais l'échéance préventive de la ferme n'a pas pu être recalculée. Vérifiez-la dans « Préventifs ».";
 
 type Store = {
   profil: Profil;
+  /** La base porte la facturation (script `facturation.sql` lancé) : « Garantie / À facturer » est proposé. */
+  facturationDisponible: boolean;
+  /** Références dont le prix du catalogue est sous le seuil de franchise ; aucun prix n'arrive sur l'appareil. */
+  piecesSousSeuil: (references: string[]) => Promise<string[]>;
+  /** Prix HT des pièces « À facturer » d'un rapport ; vide pour un compte sans le droit. */
+  prixAFacturer: (interventionId: string) => Promise<[string, number][]>;
   /** Une relecture a échoué : l'écran garde les dernières données connues (bandeau « Données non à jour »). */
   nonAJour: boolean;
   /** Les rappels n'ont pas pu être chargés : afficher « Non chargé », jamais « aucun rappel ». */
@@ -127,7 +144,7 @@ type Store = {
   /** Enregistre le suivi préventif d'une ferme (dates, kits, notes) sur la ferme et ses stations ; l'erreur porte le motif du refus. */
   enregistrerSuiviFerme: (fermeId: string, suivi: SaisieSuivi) => Promise<void>;
   /** "Marquer fait" : entretien réalisé à `date` avec le kit `kit` (null : non précisé), avec ou sans rapport d'intervention par robot. */
-  validerPreventifFerme: (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean; equipementIds?: string[]; details?: DetailsRapportPreventif }) => Promise<void>;
+  validerPreventifFerme: (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean; equipementIds?: string[]; details?: DetailsRapportPreventif; /** Les rapports créés portent la facturation. */ facturation?: boolean }) => Promise<void>;
 };
 
 const StoreContext = createContext<Store | null>(null);
@@ -187,10 +204,11 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const creerEtCompleter = useCallback(
     async (i: SaisieIntervention, suite: { fermeId: string | null; autreLibelle: string; dureeMinutes: number | null; equipementIds: string[]; autre: boolean }) => {
       const pieces = i.pieces
-        .filter((p) => p.reference.trim() && (p.sousGarantie || p.equipementId))
-        .map((p) => ({ reference: p.reference, quantite: p.quantite, sousGarantie: p.sousGarantie === true, equipementId: p.equipementId ?? null, garantieAuto: p.garantieAuto === true, posePrecedente: p.posePrecedente ?? null }));
+        .filter((p) => p.reference.trim() && (p.sousGarantie || p.equipementId || p.aFacturer !== undefined))
+        .map((p) => ({ reference: p.reference, quantite: p.quantite, sousGarantie: p.sousGarantie === true, equipementId: p.equipementId ?? null, garantieAuto: p.garantieAuto === true, posePrecedente: p.posePrecedente ?? null, ...(p.aFacturer === undefined ? {} : { aFacturer: p.aFacturer, tempsFacturableMinutes: p.tempsFacturableMinutes ?? 0 }) }));
+      const facture = i.type !== "conseil_performance" && typeof i.toutFacturer === "boolean" ? { facturation: { toutFacturer: i.toutFacturer, horsRobot: i.horsRobotFacture ?? null } } : {};
       // Pas de durée totale imposée ici : l'envoi n'est coupé que par le silence du réseau (en-tête « x-laits-rapport »).
-      const resultat = await enregistrerServeur({ headers: { "x-laits-rapport": "1" }, data: { creation: argumentsCreation(i), suite, pieces, emprunts: i.emprunts ?? [] } });
+      const resultat = await enregistrerServeur({ headers: { "x-laits-rapport": "1" }, data: { creation: argumentsCreation(i), suite: { ...suite, ...facture }, pieces, emprunts: i.emprunts ?? [] } });
       if (!resultat.ok) {
         if (!resultat.dejaEnregistre) throw new Error(resultat.erreur);
         void qc.invalidateQueries({ queryKey: ["interventions"] });
@@ -210,6 +228,10 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
   const suiviServeur = useServerFn(enregistrerSuiviServeur);
   const CLES = useMemo(() => cles(userId), [userId]);
   const profil = useQuery({ queryKey: CLES.profil, queryFn: () => donnees.chargerProfil(userId) });
+  const lireSousSeuil = useServerFn(chargerPiecesSousSeuil);
+  const piecesSousSeuil = useCallback((references: string[]) => lireSousSeuil({ data: { references } }), [lireSousSeuil]);
+  const lirePrix = useServerFn(chargerPrixAFacturer);
+  const prixAFacturer = useCallback((interventionId: string) => lirePrix({ data: { interventionId } }), [lirePrix]);
   const [catalogueDemande, setCatalogueDemande] = useState(false);
   const [optitraiteDemande, setOptitraiteDemande] = useState(false);
   const demanderCatalogue = useCallback(() => setCatalogueDemande(true), []);
@@ -589,7 +611,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     [enInspection, ecrireSuivi],
   );
   const validerPreventifFerme = useCallback(
-    async (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean; equipementIds?: string[]; details?: DetailsRapportPreventif }) => {
+    async (v: { fermeId: string; date: string; kit: number | null; creerRapport: boolean; equipementIds?: string[]; details?: DetailsRapportPreventif; facturation?: boolean }) => {
       if (enInspection) {
         toast.error(PREVENTIF_EN_VISITE);
         throw new Error(PREVENTIF_EN_VISITE);
@@ -630,6 +652,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
               travaux: "",
               remarques: "",
               pieces: pieces.map((p) => ({ ...p, equipementId: e.id })),
+              ...(v.facturation ? { toutFacturer: false, horsRobotFacture: null } : {}),
               numeroVisite: v.kit ?? visiteEnvoiPreventif(cleEnvoiPreventif(userId, v.fermeId, v.date, v.kit, e.id), () => prochaineVisite(toutes.filter((i) => concerneRobot(i, e.id)))),
               photos: [],
               aPrevoir: "",
@@ -797,6 +820,17 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
     }, [qc, CLES],
   );
 
+  const facturation = useQuery({ queryKey: ["facturation", userId], queryFn: () => donnees.chargerFacturationDisponible(), enabled: pret && !facturationConnue(), staleTime: CACHE_LENT, retry: 1 });
+  const facturationDisponible = facturation.data === true || facturationConnue();
+  useEffect(() => {
+    if (facturation.data !== true) return;
+    try {
+      window.localStorage.setItem(CLE_FACTURATION, "1");
+    } catch {
+      // Stockage indisponible : relu à la prochaine ouverture.
+    }
+  }, [facturation.data]);
+
   const enService = useMemo(() => (equipements.data ?? []).filter((e) => !estSupprime(e)), [equipements.data]);
   // Ouverture sans réseau : le socle terrain est repris sur l'appareil, et gardé après chaque lecture réussie.
   const depuisCache = useSocleHorsLigne(userId, CLES, { profil, fermes, equipements, interventions, rappels, equipe }, debutRecent);
@@ -806,6 +840,9 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
       profil.data?.id === userId && fermes.data && equipements.data
         ? {
             profil: profil.data,
+            facturationDisponible,
+            piecesSousSeuil,
+            prixAFacturer,
             fermes: fermes.data,
             equipements: enService,
             tousEquipements: equipements.data,
@@ -873,7 +910,7 @@ export function StoreProvider({ children, userId, onDeconnexion }: { children: R
             validerPreventifFerme,
           }
         : null,
-    [userId, enService, chercherDoublonPiece, demanderCatalogue, demanderOptitraite, chercherPieceScannee, interventions.isError, reessayerInterventions, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, importerFermes, enregistrerEquipement, supprimerEquipement, restaurerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, verifierDoublonIntervention, suitesReprise, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerArticles, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, rappels.isError, nonAJour, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
+    [facturationDisponible, piecesSousSeuil, prixAFacturer, userId, enService, chercherDoublonPiece, demanderCatalogue, demanderOptitraite, chercherPieceScannee, interventions.isError, reessayerInterventions, profil.data, fermes.data, equipements.data, interventions.data, historiqueComplet, debutRecent, chargementHistorique, chargerHistoriqueComplet, enregistrerFerme, importerFermes, enregistrerEquipement, supprimerEquipement, restaurerEquipement, supprimerIntervention, supprimerFerme, ajouterIntervention, verifierDoublonIntervention, suitesReprise, enregistrerNote, basculerCodial, validerCodialGroupe, logoChemin, logo.data, catalogue.data, catalogue.isSuccess, enregistrerPieceCatalogue, supprimerPieceCatalogue, importerCatalogue, importerArticles, enregistrerConcession, envoyerLogo, supprimerLogo, rappels.data, rappels.isError, nonAJour, ajouterRappel, marquerRappelFait, envoyerPhoto, docs.data, docs.isSuccess, liens.data, ajouterDoc, modifierDoc, supprimerDoc, astreintes.data, astreintes.isSuccess, enregistrerAstreinte, supprimerAstreinte, marquerAstreintesEnvoyees, equipe.data, modifierHorairesIntervention, modifierIntervention, optitraite.data, optitraite.isSuccess, validerOptitraite, corrigerOptitraite, supprimerControleOptitraite, enregistrerSuiviFerme, validerPreventifFerme],
   );
 
   // Écran bloquant seulement au tout premier chargement, quand il n'y a rien à montrer. Une relecture qui échoue

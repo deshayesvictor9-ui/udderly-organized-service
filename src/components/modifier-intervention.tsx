@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ChoixRobots } from "@/components/choix-robots";
 import { ChoixClientPresent } from "@/components/client-present";
+import { DepannageHorsRobot, ModeToutFacturer, useSousSeuil } from "@/components/facturation";
 import { PhotosIntervention, SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { SelecteurPieces } from "@/components/pieces-intervention";
 import { useARedonner } from "@/lib/a-redonner";
@@ -40,6 +41,10 @@ import {
   VISITES_CYCLE,
   PHOTOS_MAX,
   DEJA_ENREGISTRE,
+  FACTURE_VIDE,
+  factureAEnregistrer,
+  saisieFacture,
+  toutEffectif,
   reporterAjout,
   type AjoutEnAttente,
   type SaisieEditable,
@@ -84,6 +89,8 @@ function depuis(i: Intervention): Saisie {
     pieces: i.pieces.map((p) => ({ ...p })),
     photosGardees: [...i.photos],
     clientPresent: i.clientPresent ?? null,
+    // Un rapport enregistré sans facturation (ancien, préventif) n'en reçoit pas à la correction.
+    ...(typeof i.toutFacturer === "boolean" ? { facture: saisieFacture(i) } : {}),
   };
 }
 
@@ -115,6 +122,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
   // Historique complet des robots cochés : il sert à repérer une pièce déjà posée il y a moins d'un an.
   const { interventions: historique } = useHistoriqueDe(s.equipementIds, ouvert);
   const remplacements = useMemo(() => tableRemplacements(catalogue), [catalogue]);
+  const avecFacturation = typeof i.toutFacturer === "boolean";
+  const facturer = avecFacturation && s.type !== "conseil_performance";
+  const { sousSeuil, verifier: verifierSousSeuil } = useSousSeuil(s.pieces, ouvert && facturer);
   // Reprise : la modification s'ouvre d'elle-même, une seule fois.
   useEffect(() => {
     if (reprise && peutModifierIntervention(profil, i)) ouvrir();
@@ -140,7 +150,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
   const duree = dureeSaisie || (dureeHoraire(heureDebut || null, heureFin || null) ?? 0) || (depannage ? 0 : null);
   const astreinte = !conseil && (s.astreinte ?? astreinteDetectee(s.date, heureDebut || null, heureFin || null));
   // L'intervention modifiée est exclue de la recherche d'une pose de moins d'un an.
-  const contexte: ContextePieces = { robots, autre: s.autre, date: s.date, historique, exclureId: i.id, remplacements };
+  const facture = s.facture ?? FACTURE_VIDE;
+  const toutFacturer = toutEffectif(facture, robots.length === 0 && s.autre);
+  const contexte: ContextePieces = { robots, autre: s.autre, date: s.date, historique, exclureId: i.id, remplacements, ...(facturer ? { facturation: { toutFacturer, dureeComptee: toutFacturer && (depannage || (duree ?? 0) > 0), sousSeuil } } : {}) };
   const sousGarantieConstructeur = robots.filter((e) => sousGarantie(e.miseEnRoute, s.date));
 
   function ouvrir() {
@@ -241,7 +253,9 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
         heureFin: conseil ? "" : heureFin,
         motif: s.compteRendu.trim().slice(0, 200),
         photos: [...s.photosGardees, ...chemins],
-        pieces: conseil ? [] : piecesAEnregistrer(s.pieces, contexte),
+        pieces: conseil ? [] : piecesAEnregistrer(s.pieces, facturer ? { ...contexte, facturation: { toutFacturer, dureeComptee: toutFacturer && (depannage || (duree ?? 0) > 0), sousSeuil: await verifierSousSeuil() } } : contexte),
+        // Rapport sans facturation : rien n'est envoyé, il reste comme il est.
+        ...(avecFacturation ? { facturation: facturer ? factureAEnregistrer(facture, toutFacturer) : null } : {}),
         emprunts: !conseil && pretsLus ? empruntsDe(s.pieces) : null,
         ...version,
       };
@@ -304,6 +318,8 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
                   </button>
                 ))}
               </div>}
+
+              {facturer && <ModeToutFacturer saisie={facture} tout={toutFacturer} onChange={(f) => maj("facture", f)} />}
 
               <div className="grid grid-cols-2 gap-2">
                 <label className={LIBELLE}>
@@ -370,6 +386,8 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
                 )}
                 <SelecteurPieces pieces={s.pieces} onChange={(pieces) => maj("pieces", pieces)} garantie={false} prefixe="modif-piece" contexte={contexte} />
               </section>}
+
+              {facturer && !toutFacturer && <DepannageHorsRobot saisie={facture} onChange={(f) => maj("facture", f)} />}
 
               {s.photosGardees.length > 0 && (
                 <section className="panel p-3">
