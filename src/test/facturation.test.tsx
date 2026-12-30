@@ -9,7 +9,7 @@ vi.mock("@/components/scan-piece-dialog", () => ({ ScanPieceDialog: () => null }
 vi.mock("@/components/piece-catalogue-dialog", () => ({ PieceCatalogueDialog: () => null }));
 
 import { SelecteurPieces } from "@/components/pieces-intervention";
-import { bilanFacturation, factureAEnregistrer, FACTURE_VIDE, normaliserReference, piecesAEnregistrer, piecesDecidees, prixSousSeuil, reporterAjout, textePieces, voitPrixAFacturer, type ContextePieces, type Piece, type RegleFacturation, type SaisieEditable } from "@/lib/traite";
+import { bilanFacturation, factureAEnregistrer, FACTURE_VIDE, toutEffectif, normaliserReference, piecesAEnregistrer, piecesDecidees, prixSousSeuil, reporterAjout, textePieces, voitPrixAFacturer, type ContextePieces, type Piece, type RegleFacturation, type SaisieEditable } from "@/lib/traite";
 
 afterEach(cleanup);
 
@@ -113,4 +113,17 @@ it("reprise après coupure avec un ajout : le temps, le choix et le hors robot d
   expect(saisie.pieces).toHaveLength(1);
   expect(saisie.pieces[0]).toMatchObject({ aFacturer: true, tempsFacturableMinutes: 20 });
   expect(saisie.facture).toMatchObject({ horsRobot: true, type: "HN", minutes: "45" });
+});
+
+
+describe("retrait du mode 100 % des nouvelles saisies", () => {
+  it("ne facture pas automatiquement toute la durée, même hors robot", () => {
+    expect(toutEffectif(FACTURE_VIDE)).toBe(false);
+    expect(bilanFacturation({ pieces: [], dureeMinutes: 120, toutFacturer: toutEffectif(FACTURE_VIDE), horsRobotFacture: { type: "HN", precision: "", description: "Lavage", minutes: 15 } }).minutes).toBe(15);
+  });
+
+  it("préserve le calcul d'un ancien rapport en mode 100 %", () => {
+    expect(toutEffectif({ tout: true })).toBe(true);
+    expect(toutEffectif({ tout: false })).toBe(false);
+  });
 });

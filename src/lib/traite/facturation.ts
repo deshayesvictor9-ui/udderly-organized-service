@@ -98,7 +98,7 @@ export function bilanFacturation(i: Pick<Intervention, "pieces" | "dureeMinutes"
 
 /** Saisie du formulaire (gardée dans le brouillon). */
 export type SaisieFacture = {
-  /** « Intervention 100 % à facturer » ; null : suit la cible (vrai quand seul « Autre (hors robot) » est coché). */
+  /** Ancien mode 100 % : conservé seulement sur les rapports et brouillons qui le portaient déjà. */
   tout: boolean | null;
   /** Interrupteur « Ajouter un dépannage hors robot à facturer ». */
   horsRobot: boolean;
@@ -110,7 +110,7 @@ export type SaisieFacture = {
 
 export const FACTURE_VIDE: SaisieFacture = { tout: null, horsRobot: false, type: "", precision: "", description: "", minutes: "" };
 
-export const toutEffectif = (saisie: Pick<SaisieFacture, "tout">, horsRobotSeul: boolean): boolean => saisie.tout ?? horsRobotSeul;
+export const toutEffectif = (saisie: Pick<SaisieFacture, "tout">): boolean => saisie.tout === true;
 
 /** Saisie reprise d'un rapport enregistré (modification). */
 export function saisieFacture(i: Pick<Intervention, "toutFacturer" | "horsRobotFacture">): SaisieFacture {

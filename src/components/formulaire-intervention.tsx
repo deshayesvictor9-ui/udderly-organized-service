@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { audiosGardes, DicteeVocale, oublierDictee, type EtatDictee } from "@/components/dictee-vocale";
 import { QuestionClientPresent } from "@/components/client-present";
-import { DepannageHorsRobot, ModeToutFacturer, useSousSeuil } from "@/components/facturation";
+import { DepannageHorsRobot, useSousSeuil } from "@/components/facturation";
 import { demanderEnvoiRapport } from "@/lib/envoi-rapport";
 import { ChoixRobots } from "@/components/choix-robots";
 import { Introuvable, Page, Retour } from "@/components/page";
@@ -370,7 +370,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
 
   // Pièces : rattachées à un robot coché ; la garantie (constructeur, ou pièce de moins d'un an sur ce robot) suit le robot et la date.
   const facture = b.facture ?? FACTURE_VIDE;
-  const toutFacturer = toutEffectif(facture, robotsSelectionnes.length === 0 && b.autre);
+  const toutFacturer = toutEffectif(facture);
   const contexte: ContextePieces = { robots: robotsSelectionnes, autre: b.autre, date: jour, historique: interventions, remplacements, ...(facturer ? { facturation: { toutFacturer, dureeComptee: toutFacturer && b.type === "depannage", sousSeuil } } : {}) };
   const sousGarantieConstructeur = robotsSelectionnes.filter((e) => sousGarantie(e.miseEnRoute, jour));
 
@@ -659,7 +659,6 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
             ))}
           </div>
 
-          {facturer && <ModeToutFacturer saisie={facture} tout={toutFacturer} onChange={(f) => maj("facture", f)} />}
 
           <div className="grid grid-cols-2 gap-2">
             <label className={LIBELLE}>

@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const etat = vi.hoisted(() => ({ ajouter: vi.fn(), doublon: vi.fn(), naviguer: vi.fn(), historique: vi.fn(), clore: vi.fn(), blocage: vi.fn(), continuer: vi.fn(), rester: vi.fn(), bloque: false, routeurReel: false, rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[] }));
+const etat = vi.hoisted(() => ({ ajouter: vi.fn(), doublon: vi.fn(), naviguer: vi.fn(), historique: vi.fn(), clore: vi.fn(), blocage: vi.fn(), continuer: vi.fn(), rester: vi.fn(), bloque: false, routeurReel: false, facturation: false, rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[] }));
 
 vi.mock("@tanstack/react-router", async () => {
   const reel = await vi.importActual<typeof import("@tanstack/react-router")>("@tanstack/react-router");
@@ -23,6 +23,8 @@ vi.mock("@/lib/store", () => ({
     ],
     get tousEquipements() { return this.equipements; },
     catalogue: [],
+    get facturationDisponible() { return etat.facturation; },
+    piecesSousSeuil: vi.fn().mockResolvedValue([]),
     ajouterIntervention: etat.ajouter,
     verifierDoublonIntervention: etat.doublon,
     envoyerPhoto: vi.fn(),
@@ -60,6 +62,7 @@ beforeEach(() => {
   etat.rappels = [];
   etat.bloque = false;
   etat.routeurReel = false;
+  etat.facturation = false;
   etat.blocage.mockClear();
   etat.continuer.mockReset();
   etat.rester.mockReset();
@@ -463,4 +466,19 @@ describe("durée et date inhabituelles", () => {
     expect(await screen.findByRole('button',{name:/^Oui/})).toBeVisible();
     confirmer.mockRestore();
   });
+});
+
+
+it("conserve seulement le complément à facturer en bas, même avec Autre seul", async () => {
+  etat.facturation = true;
+  render(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" />);
+  await waitFor(() => expect(screen.getByRole("checkbox", { name: "Robot 1" })).toBeChecked());
+  expect(screen.queryByRole("switch", { name: /100 %/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Autre (hors robot)" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Robot 1" }));
+  const ajout = screen.getByRole("switch", { name: "Ajouter un dépannage hors robot à facturer (HN / OCC / Autre)" });
+  expect(ajout).not.toBeChecked();
+  fireEvent.click(ajout);
+  expect(screen.getByRole("radio", { name: "HN" })).toBeInTheDocument();
+  expect(screen.getByRole("spinbutton", { name: "Temps passé hors robot (à facturer), en minutes" })).toBeInTheDocument();
 });

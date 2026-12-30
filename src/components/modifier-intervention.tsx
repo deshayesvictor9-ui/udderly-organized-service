@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ChoixRobots } from "@/components/choix-robots";
 import { ChoixClientPresent } from "@/components/client-present";
-import { DepannageHorsRobot, ModeToutFacturer, useSousSeuil } from "@/components/facturation";
+import { DepannageHorsRobot, useSousSeuil } from "@/components/facturation";
 import { PhotosIntervention, SelecteurPhotos, type PhotoChoisie } from "@/components/photos";
 import { SelecteurPieces } from "@/components/pieces-intervention";
 import { useARedonner } from "@/lib/a-redonner";
@@ -152,7 +152,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
   const astreinte = !conseil && (s.astreinte ?? astreinteDetectee(s.date, heureDebut || null, heureFin || null));
   // L'intervention modifiée est exclue de la recherche d'une pose de moins d'un an.
   const facture = s.facture ?? FACTURE_VIDE;
-  const toutFacturer = toutEffectif(facture, robots.length === 0 && s.autre);
+  const toutFacturer = toutEffectif(facture);
   const contexte: ContextePieces = { robots, autre: s.autre, date: s.date, historique, exclureId: i.id, remplacements, ...(facturer ? { facturation: { toutFacturer, dureeComptee: toutFacturer && (depannage || (duree ?? 0) > 0), sousSeuil } } : {}) };
   const sousGarantieConstructeur = robots.filter((e) => sousGarantie(e.miseEnRoute, s.date));
 
@@ -320,7 +320,6 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
                 ))}
               </div>}
 
-              {facturer && <ModeToutFacturer saisie={facture} tout={toutFacturer} onChange={(f) => maj("facture", f)} />}
 
               <div className="grid grid-cols-2 gap-2">
                 <label className={LIBELLE}>
