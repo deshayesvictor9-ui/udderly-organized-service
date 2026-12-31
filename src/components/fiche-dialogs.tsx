@@ -5,7 +5,7 @@ import { useEcritureOptitraite } from "@/components/optitraite";
 import { useStore } from "@/lib/store";
 import { Minus, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { ChampsIdentite, ChoixGeneration, ChoixModele, ChoixOptions, ChoixOrientation, Pastille } from "@/components/identite-technique";
-import { ajouterMois, doublonsEquipement, nomRobotLibre, CATEGORIES, INTERVALLE_PREVENTIF_MOIS, NOMS_RAPIDES, generationPourModele, robotSuivant, type Categorie, type Equipement, type Ferme, type IdentiteTechnique, type OptionEquipement, type RobotSaisi } from "@/lib/traite";
+import { ajouterMois, doublonsEquipement, nomRobotLibre, CATEGORIES, INTERVALLE_PREVENTIF_MOIS, NOMS_RAPIDES, generationDepuisDate, generationPourModele, modeleSelonDate, robotSuivant, type Categorie, type Equipement, type Ferme, type IdentiteTechnique, type OptionEquipement, type RobotSaisi } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 const ECHEC = "Enregistrement impossible. Vérifiez le réseau et réessayez.";
@@ -154,10 +154,20 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
                 </label>
               )}
             </div>
-            <div className="flex flex-col gap-1.5">
-              <span className="font-semibold">Options présentes sur la ferme</span>
-              <ChoixOptions valeur={options} onChange={setOptions} label="Options présentes sur la ferme" />
-            </div>
+            <p className="text-muted-foreground">Les autres options (HN, OCC…) se cochent sur la fiche de chaque robot : la ferme les reprend automatiquement.</p>
+            {ferme && ferme.options.length > 0 && (
+              <div role="group" aria-label="Anciennes options de la ferme" className="flex flex-col gap-1.5">
+                <span className="font-semibold">Anciennes options saisies sur la ferme</span>
+                <span className="text-sm text-muted-foreground">Touchez une option pour la retirer de la ferme, par exemple une fois reportée sur un robot.</span>
+                <div className="flex flex-wrap gap-2">
+                  {ferme.options.map((o) => (
+                    <Pastille key={o} actif={options.includes(o)} onClick={() => setOptions(options.includes(o) ? options.filter((x) => x !== o) : [...options, o])}>
+                      {o}
+                    </Pastille>
+                  ))}
+                </div>
+              </div>
+            )}
           </fieldset>
 
           {!ferme && (
@@ -178,14 +188,22 @@ export function FermeDialog({ open, onOpenChange, ferme, onCreee }: Ouverture & 
                         <Trash2 className="size-6" aria-hidden />
                       </button>
                     </div>
-                    <ChoixModele valeur={r.modele} onChange={(modele) => majRobot(n, { modele, generation: generationPourModele(modele, r.generation) })} />
-                    <ChoixGeneration modele={r.modele} valeur={r.generation} onChange={(generation) => majRobot(n, { generation })} label={`Année du robot ${n + 1}`} />
+                    <ChoixModele valeur={r.modele} onChange={(modele) => majRobot(n, { modele, generation: generationPourModele(modele, r.generation), modeleChoisi: true })} />
+                    <ChoixGeneration modele={r.modele} valeur={r.generation} onChange={(generation) => majRobot(n, { generation })} label={`Année du robot ${n + 1}`} miseEnRoute={r.miseEnRoute} />
                     <ChoixOrientation valeur={r.orientation} onChange={(orientation) => majRobot(n, { orientation })} />
                     <label className={ETIQUETTE}>
                       <span>
                         Date de mise en route <span className="font-normal text-muted-foreground">(facultatif)</span>
                       </span>
-                      <input type="date" className="field font-normal" value={r.miseEnRoute ?? ""} onChange={(e) => majRobot(n, { miseEnRoute: e.target.value })} />
+                      <input
+                        type="date"
+                        className="field font-normal"
+                        value={r.miseEnRoute ?? ""}
+                        onChange={(e) => {
+                          const modele = r.modeleChoisi ? r.modele : (modeleSelonDate(e.target.value) ?? "VMS V300");
+                          majRobot(n, { miseEnRoute: e.target.value, modele, generation: generationPourModele(modele, r.generation) });
+                        }}
+                      />
                     </label>
                   </li>
                 ))}
@@ -225,6 +243,11 @@ export function EquipementDialog({
   const [prochainEntretien, setProchainEntretien] = useState("");
   const [notesEntretien, setNotesEntretien] = useState("");
   const [miseEnRoute, setMiseEnRoute] = useState("");
+  // Tant que personne n'a choisi le modèle, la date de mise en route le propose.
+  const [modeleChoisi, setModeleChoisi] = useState(false);
+  // Ancienne tranche qui ne colle pas au modèle de la fiche : gardée en base tant qu'une autre n'est pas choisie.
+  const ancienneGeneration = equipement?.generation && !generationPourModele(equipement.modele, equipement.generation) ? equipement.generation : null;
+  const detectee = station ? generationDepuisDate(identite.modele, miseEnRoute) : null;
   const [dernierOptitraite, setDernierOptitraite] = useState("");
   // Ni le secrétariat ni le Super-Admin qui consulte une concession cliente ne touchent aux contrôles Optitraite.
   const optitraiteModifiable = useEcritureOptitraite();
@@ -241,6 +264,7 @@ export function EquipementDialog({
     setProchainEntretien(equipement?.prochainEntretien ?? "");
     setNotesEntretien(equipement?.notesEntretien ?? "");
     setMiseEnRoute(equipement?.miseEnRoute ?? "");
+    setModeleChoisi(Boolean(equipement?.modele));
     setIdentite({ modele: equipement?.modele ?? "VMS V300", generation: equipement?.generation ?? null, orientation: equipement?.orientation ?? null, options: equipement?.options ?? [] });
   }, [open, equipement]);
 
@@ -261,6 +285,7 @@ export function EquipementDialog({
         numeroSerie: serie.trim(),
         miseEnRoute,
         ...identite,
+        ...(station && ancienneGeneration && (!equipement?.modele || identite.modele === equipement.modele) && !generationPourModele(identite.modele, identite.generation) ? { garderGeneration: true } : {}),
         ...(station && optitraiteModifiable ? { dernierOptitraite } : {}),
         ...(station ? { entretien: { dernier: dernierEntretien, prochain: prochainEntretien, notes: notesEntretien } } : {}),
       });
@@ -319,7 +344,7 @@ export function EquipementDialog({
               required
             />
           </label>
-          {station && <ChampsIdentite valeur={identite} onChange={setIdentite} />}
+          {station && <ChampsIdentite valeur={identite} onChange={setIdentite} miseEnRoute={miseEnRoute} onModele={() => setModeleChoisi(true)} ancienneGeneration={ancienneGeneration} />}
           <label className={ETIQUETTE}>
             Numéro de série
             <input className="field font-normal" value={serie} onChange={(e) => setSerie(e.target.value)} placeholder="Facultatif" maxLength={200} />
@@ -328,8 +353,25 @@ export function EquipementDialog({
             <span>
               Date de mise en route <span className="font-normal text-muted-foreground">(facultatif)</span>
             </span>
-            <input type="date" className="field font-normal" value={miseEnRoute} onChange={(e) => setMiseEnRoute(e.target.value)} />
+            <input
+              type="date"
+              className="field font-normal"
+              value={miseEnRoute}
+              onChange={(e) => {
+                const date = e.target.value;
+                setMiseEnRoute(date);
+                if (modeleChoisi) return;
+                const modele = modeleSelonDate(date) ?? "VMS V300";
+                setIdentite((i) => ({ ...i, modele, generation: generationPourModele(modele, i.generation) }));
+              }}
+            />
             <span className="text-sm font-normal text-muted-foreground">Garantie constructeur : 1 an à partir de cette date.</span>
+            {detectee && !generationPourModele(identite.modele, identite.generation) && (
+              <span role="status" className="text-sm font-semibold">
+                Génération calculée : {detectee.libelle}
+                {detectee.aConfirmer ? ` · ${detectee.aConfirmer}` : ""}
+              </span>
+            )}
           </label>
           {station && (
             <fieldset className="flex flex-col gap-4 rounded-xl border-2 border-border p-3">

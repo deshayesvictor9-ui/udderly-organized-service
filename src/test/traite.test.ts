@@ -1993,3 +1993,75 @@ it("création avec trajet : garde le temps sur place et enregistre le trajet une
   expect(separerTrajet(presence.texte)).toEqual({ texte: DEPANNAGE.probleme, trajetMinutes: 30 });
   expect(creation.p_on_call_reason).toContain("Trajet : 30 min");
 });
+
+describe("génération du robot d'après la mise en route", () => {
+  const de = async () => (await import("@/lib/traite")).generationDepuisDate;
+
+  it("chaque tranche et ses bornes exactes", async () => {
+    const generationDepuisDate = await de();
+    const lire = (date: string) => generationDepuisDate(null, date)?.libelle;
+    expect(lire("2016-05-10")).toBe("Classic · 2016");
+    expect(lire("2017-12-31")).toBe("Classic · 2017");
+    expect(lire("2018-01-01")).toBe("V300 · avant 2021");
+    expect(lire("2020-12-31")).toBe("V300 · avant 2021");
+    expect(lire("2021-01-01")).toBe("V300 · 2021–2022");
+    expect(lire("2022-12-31")).toBe("V300 · 2021–2022");
+    expect(lire("2023-01-01")).toBe("V300 · 2023–juin 2025");
+    expect(lire("2025-06-30")).toBe("V300 · 2023–juin 2025");
+    expect(lire("2025-07-01")).toBe("V300 · après juin 2025");
+  });
+
+  it("date absente ou illisible : rien n'est inventé", async () => {
+    const generationDepuisDate = await de();
+    for (const date of ["", null, undefined, "pas une date", "2021-02-30", "0002-01-01"]) expect(generationDepuisDate("VMS V300", date)).toBeNull();
+  });
+
+  it("2018 : un Classic reste Classic, sinon V300 à confirmer", async () => {
+    const generationDepuisDate = await de();
+    expect(generationDepuisDate("VMS Classic", "2018-06-01")).toMatchObject({ libelle: "Classic · 2018", aConfirmer: null });
+    expect(generationDepuisDate(null, "2018-06-01")).toMatchObject({ libelle: "V300 · avant 2021", aConfirmer: "À confirmer (transition 2018)" });
+  });
+
+  it("le modèle renseigné l'emporte sur la date, sans année inventée", async () => {
+    const generationDepuisDate = await de();
+    expect(generationDepuisDate("VMS Classic", "2026-01-20")).toMatchObject({ libelle: "Classic", generation: null, aConfirmer: "À vérifier (mise en route en 2026)" });
+    expect(generationDepuisDate("VMS V300", "2016-01-01")).toMatchObject({ libelle: "V300", generation: null, aConfirmer: "À vérifier (mise en route en 2016)" });
+  });
+
+  it("la valeur choisie à la main l'emporte ; une ancienne valeur incompatible reste visible", async () => {
+    const { generationDuRobot } = await import("@/lib/traite");
+    expect(generationDuRobot({ modele: "VMS V300", generation: "2018-2020 (Avant 2021)", miseEnRoute: "2024-12-11" })).toMatchObject({ libelle: "V300 · avant 2021", origine: "manuelle" });
+    expect(generationDuRobot({ modele: "VMS V300", generation: "2014-2015", miseEnRoute: "2026-07-08" })).toMatchObject({ libelle: "V300 · après juin 2025", autreValeurFiche: "2014-2015" });
+    expect(generationDuRobot({ modele: "VMS V300", generation: null, miseEnRoute: null })).toBeNull();
+  });
+});
+
+describe("options de l'exploitation d'après les robots", () => {
+  const robot = (nom: string, options: ("HN" | "OCC" | "MCA" | "FRM")[]) => ({ nom, categorie: "Station de traite" as const, options });
+  const calculer = async (ferme: ("HN" | "OCC" | "MCA" | "FRM")[], robots: ReturnType<typeof robot>[]) => (await import("@/lib/traite")).optionsExploitation({ options: ferme }, robots);
+
+  it("sans robot ni ancienne option : liste vide", async () => {
+    expect(await calculer([], [])).toEqual([]);
+  });
+
+  it("un robot : ses options, dans l'ordre habituel", async () => {
+    expect((await calculer([], [robot("Robot 1", ["MCA", "HN"])])).map((o) => [o.option, o.partielle])).toEqual([["HN", false], ["MCA", false]]);
+  });
+
+  it("plusieurs robots : options communes, spécifiques, sans doublon ; robot supprimé et « Autre » ignorés", async () => {
+    const options = await calculer(["OCC"], [
+      robot("Robot 2", ["OCC", "HN"]),
+      robot("Robot 1", ["OCC"]),
+      robot("Robot 3 (supprimé)", ["FRM"]),
+      { nom: "Tank", categorie: "Autre" as never, options: ["MCA"] },
+    ]);
+    expect(options).toEqual([
+      { option: "HN", robots: ["Robot 2"], total: 2, partielle: true },
+      { option: "OCC", robots: ["Robot 1", "Robot 2"], total: 2, partielle: false },
+    ]);
+  });
+
+  it("garde les anciennes options de la ferme qu'aucun robot ne porte", async () => {
+    expect(await calculer(["FRM"], [robot("Robot 1", ["HN"])])).toContainEqual({ option: "FRM", robots: [], total: 1, partielle: false });
+  });
+});

@@ -1,3 +1,4 @@
+import { BadgeGeneration } from "@/components/identite-technique";
 import { ContenuKitV300 } from "@/components/contenu-kit";
 import { ChoixTechnicien } from "@/components/choix-technicien";
 import { kitPourEquipement } from "@/lib/kits-v300";
@@ -663,6 +664,15 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
             invalide={invalide("equipement")}
             disabled={envoi}
           />
+
+          {/* Génération des robots cochés : la tranche de schémas à ouvrir. */}
+          {robotsSelectionnes.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {robotsSelectionnes.filter((e) => e.categorie === "Station de traite").map((e) => (
+                <BadgeGeneration key={e.id} equipement={e} nom={robotsSelectionnes.length > 1 ? e.nom : undefined} />
+              ))}
+            </div>
+          )}
 
           <div role="radiogroup" aria-label="Type d'intervention" className={"grid gap-1 rounded-lg border-2 border-primary bg-card p-1 " + (peutConseiller ? "grid-cols-3" : "grid-cols-2")}>
             {(peutConseiller ? (["depannage", "preventif", "conseil_performance"] as const) : (["depannage", "preventif"] as const)).map((t) => (

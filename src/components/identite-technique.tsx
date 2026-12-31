@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import {
+  generationDepuisDate,
+  generationDuRobot,
   generationPourModele,
   generationsDuModele,
-  libelleModele,
   MODELES,
   OPTIONS_EQUIPEMENT,
   ORIENTATIONS,
@@ -51,16 +52,34 @@ export function ChoixModele({ valeur, onChange }: { valeur: Modele; onChange: (m
   );
 }
 
-/** Menu des tranches d'années, adapté au modèle choisi. */
-export function ChoixGeneration({ modele, valeur, onChange, label }: { modele: Modele; valeur: Generation | null; onChange: (g: Generation | null) => void; label: string }) {
+/**
+ * Menu des tranches d'années, adapté au modèle choisi. Sans choix à la main, il montre la tranche calculée d'après la
+ * mise en route (rien n'est enregistré : elle suit la date).
+ */
+export function ChoixGeneration({ modele, valeur, onChange, label, miseEnRoute }: { modele: Modele; valeur: Generation | null; onChange: (g: Generation | null) => void; label: string; miseEnRoute?: string | undefined }) {
   const tranches = generationsDuModele(modele);
+  const choisie = generationPourModele(modele, valeur);
+  const calculee = generationDepuisDate(modele, miseEnRoute);
+  const auto = calculee?.generation ?? null;
   return (
-    <select className="field font-normal" aria-label={label} value={generationPourModele(modele, valeur) ?? ""} onChange={(e) => onChange(tranches.find((g) => g === e.target.value) ?? null)}>
-      <option value="">Année non renseignée</option>
-      {tranches.map((g) => (
-        <option key={g}>{g}</option>
-      ))}
-    </select>
+    <div className="flex flex-col gap-1">
+      <select className="field font-normal" aria-label={label} value={choisie ?? auto ?? ""} onChange={(e) => onChange(tranches.find((g) => g === e.target.value) ?? null)}>
+        {!auto && <option value="">Année non renseignée</option>}
+        {tranches.map((g) => (
+          <option key={g}>{g}</option>
+        ))}
+      </select>
+      {!choisie && auto && <p className="text-sm text-muted-foreground">Calculée d'après mise en route</p>}
+      {!choisie && calculee?.aConfirmer && <p className="text-sm font-semibold">{calculee.aConfirmer}</p>}
+      {choisie && auto && (
+        <p className="text-sm text-muted-foreground">
+          Choisie à la main.{" "}
+          <button type="button" className="min-h-11 font-semibold text-primary-text underline underline-offset-4" onClick={() => onChange(null)}>
+            Revenir au calcul d'après mise en route
+          </button>
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -93,18 +112,21 @@ export function ChoixOptions({ valeur, onChange, label }: { valeur: OptionEquipe
 }
 
 /** Saisie de la carte d'identité technique d'une station de traite : modèle, année, orientation, options. */
-export function ChampsIdentite({ valeur, onChange }: { valeur: IdentiteTechnique; onChange: (v: IdentiteTechnique) => void }) {
+export function ChampsIdentite({ valeur, onChange, miseEnRoute, onModele, ancienneGeneration }: { valeur: IdentiteTechnique; onChange: (v: IdentiteTechnique) => void; miseEnRoute?: string; /** Le modèle a été touché : la date ne le propose plus. */ onModele?: () => void; /** Valeur de la fiche incompatible avec son modèle, conservée. */ ancienneGeneration?: Generation | null }) {
   const modele = valeur.modele ?? "VMS V300";
   return (
     <fieldset className="flex flex-col gap-4 rounded-xl border-2 border-border p-3">
       <legend className="px-1 font-display text-xl font-bold">Carte d'identité technique</legend>
       <div className="flex flex-col gap-1.5">
         <span className="font-semibold">Modèle</span>
-        <ChoixModele valeur={modele} onChange={(m) => onChange({ ...valeur, modele: m, generation: generationPourModele(m, valeur.generation) })} />
+        <ChoixModele valeur={modele} onChange={(m) => { onModele?.(); onChange({ ...valeur, modele: m, generation: generationPourModele(m, valeur.generation) }); }} />
       </div>
       <div className="flex flex-col gap-1.5">
         <span className="font-semibold">Année / Génération</span>
-        <ChoixGeneration modele={modele} valeur={valeur.generation} onChange={(generation) => onChange({ ...valeur, modele, generation })} label="Année / Génération" />
+        <ChoixGeneration modele={modele} valeur={valeur.generation} onChange={(generation) => onChange({ ...valeur, modele, generation })} label="Année / Génération" miseEnRoute={miseEnRoute} />
+        {ancienneGeneration && !generationPourModele(modele, valeur.generation) && (
+          <p className="text-sm text-muted-foreground">Ancienne valeur sur la fiche : « {ancienneGeneration} » (ne correspond pas au modèle). Elle reste enregistrée tant que vous ne choisissez pas une autre tranche.</p>
+        )}
       </div>
       <div className="flex flex-col gap-1.5">
         <span className="font-semibold">Orientation</span>
@@ -118,14 +140,36 @@ export function ChampsIdentite({ valeur, onChange }: { valeur: IdentiteTechnique
   );
 }
 
-/** Badges de la carte d'identité technique : modèle et année en bleu foncé, orientation, puis chaque option. */
-export function BadgesIdentite({ equipement }: { equipement: Pick<Equipement, "modele" | "generation" | "orientation" | "options"> }) {
-  const { orientation, options } = equipement;
-  const modele = libelleModele(equipement);
-  if (!modele && !orientation && options.length === 0) return <p className="text-muted-foreground">Carte d'identité technique non renseignée.</p>;
+type RobotBadge = Pick<Equipement, "modele" | "generation"> & { miseEnRoute?: string | null };
+
+/** Badge de génération d'un robot (tranche de schémas), pour les cartes et les en-têtes d'intervention. */
+export function BadgeGeneration({ equipement, nom }: { equipement: RobotBadge; nom?: string | undefined }) {
+  const g = generationDuRobot(equipement);
+  if (!g) return null;
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className={FONCE}>
+        {nom ? `${nom} : ` : ""}
+        {g.libelle}
+      </span>
+      {g.aConfirmer && <span className="text-sm font-semibold text-foreground">{g.aConfirmer}</span>}
+      {g.autreValeurFiche && <span className="text-sm text-muted-foreground">Fiche : {g.autreValeurFiche}</span>}
+    </span>
+  );
+}
+
+/** Badges de la carte d'identité technique : modèle et génération en bleu foncé, orientation, puis chaque option. */
+export function BadgesIdentite({ equipement }: { equipement: RobotBadge & Pick<Equipement, "orientation" | "options"> }) {
+  const { orientation, options, modele } = equipement;
+  const g = generationDuRobot(equipement);
+  const principal = g?.libelle ?? modele;
+  if (!principal && !orientation && options.length === 0) return <p className="text-muted-foreground">Carte d'identité technique non renseignée.</p>;
   return (
     <ul aria-label="Carte d'identité technique" className="flex flex-wrap gap-1.5">
-      {modele && <li className={FONCE}>{modele}</li>}
+      {principal && <li className={FONCE}>{principal}</li>}
+      {g?.aConfirmer && <li className={NEUTRE}>{g.aConfirmer}</li>}
+      {g?.autreValeurFiche && <li className={NEUTRE}>Fiche : {g.autreValeurFiche}</li>}
+      {!g && modele && <li className={NEUTRE}>Génération non renseignée</li>}
       {orientation && <li className={CLAIR}>{orientation}</li>}
       {options.map((o) => (
         <li key={o} className={NEUTRE}>

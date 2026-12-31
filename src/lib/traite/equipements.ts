@@ -2,6 +2,7 @@
 
 import type { Equipement, Ferme } from "./commun";
 import { SANS_SECTEUR, sansAccents } from "./commun";
+import { generationDepuisDate } from "./generation";
 
 /** Deux catégories seulement : la station de traite porte une carte d'identité technique. */
 export const CATEGORIES = ["Station de traite", "Autre"] as const;
@@ -133,13 +134,7 @@ function optionPresente(option: OptionDoc | null, optionsRobot: readonly OptionE
 
 /** Tranche d'années d'une date de mise en route (« 2021-05-10 ») ; null hors des années du modèle. */
 export function generationDepuisMiseEnRoute(modele: Modele | null, date: string | null | undefined): Generation | null {
-  const mois = /^\d{4}-\d{2}/.exec(date ?? "")?.[0];
-  if (!modele || !mois) return null;
-  const tranches: [string, string, Generation][] =
-    modele === "VMS Classic"
-      ? [["2006-01", "2011-12", "2006-2011"], ["2012-01", "2013-12", "2012-2013"], ["2014-01", "2015-12", "2014-2015"], ["2016-01", "2017-12", "2016-2017"]]
-      : [["2018-01", "2020-12", "2018-2020 (Avant 2021)"], ["2021-01", "2022-12", "2021-2022"], ["2023-01", "2025-06", "2023-juin 2025"], ["2025-07", "9999-12", "Après juin 2025"]];
-  return tranches.find(([debut, fin]) => mois >= debut && mois <= fin)?.[2] ?? null;
+  return modele ? (generationDepuisDate(modele, date)?.generation ?? null) : null;
 }
 
 /** Documents qui concernent cet équipement : catégorie, modèle, années, puis option requise (robot ou ferme). */
@@ -167,7 +162,7 @@ export function docsPourFerme<T extends CibleDeDoc>(docs: T[], ferme: OptionsFer
 }
 
 /** Résumé en badges de la fiche ferme : "1x VMS Classic", "1x VMS V300", "2 Portes intelligentes", "HN"... */
-export function resumeFerme(ferme: OptionsFerme, equipements: Pick<Equipement, "categorie" | "modele">[]): string[] {
+export function resumeFerme(ferme: OptionsFerme, equipements: (Pick<Equipement, "categorie" | "modele"> & Partial<Pick<Equipement, "nom" | "options">>)[]): string[] {
   const stations = equipements.filter((e) => e.categorie === "Station de traite");
   const badges: string[] = [];
   for (const m of [...MODELES].reverse()) {
@@ -177,7 +172,35 @@ export function resumeFerme(ferme: OptionsFerme, equipements: Pick<Equipement, "
   const sansModele = stations.filter((e) => e.modele === null).length;
   if (sansModele > 0) badges.push(`${sansModele}x Station de traite`);
   if (ferme.portesIntelligentes > 0) badges.push(`${ferme.portesIntelligentes} Porte${ferme.portesIntelligentes > 1 ? "s" : ""} intelligente${ferme.portesIntelligentes > 1 ? "s" : ""}`);
-  return [...badges, ...OPTIONS_EQUIPEMENT.filter((o) => ferme.options.includes(o))];
+  return [...badges, ...optionsExploitation(ferme, equipements).map((o) => (o.partielle ? `${o.option} (${o.robots.length}/${o.total})` : o.option))];
+}
+
+/** Une option présente sur l'exploitation : sur quels robots, ou seulement dans l'ancienne saisie de la ferme. */
+export type OptionExploitation = {
+  option: OptionEquipement;
+  /** Noms des robots qui l'ont ; vide : « hors robot », saisie sur la ferme et à reporter. */
+  robots: string[];
+  total: number;
+  /** Une partie seulement des robots l'a. */
+  partielle: boolean;
+};
+
+/**
+ * Options d'une exploitation, dans l'ordre habituel et sans doublon : l'union des options de ses robots en service,
+ * plus les anciennes options saisies sur la ferme qu'aucun robot ne porte. `equipements` : ceux de cette ferme.
+ */
+export function optionsExploitation(
+  ferme: Pick<Ferme, "options">,
+  equipements: readonly (Pick<Equipement, "categorie"> & Partial<Pick<Equipement, "nom" | "options">>)[],
+): OptionExploitation[] {
+  const robots = equipements
+    .filter((e) => e.categorie === "Station de traite" && !estSupprime({ nom: e.nom ?? "" }))
+    .sort((a, b) => (a.nom ?? "").localeCompare(b.nom ?? "", "fr", { numeric: true }));
+  return OPTIONS_EQUIPEMENT.flatMap((option) => {
+    const porteurs = robots.filter((r) => r.options?.includes(option)).map((r) => r.nom ?? "");
+    if (porteurs.length === 0 && !ferme.options.includes(option)) return [];
+    return [{ option, robots: porteurs, total: robots.length, partielle: porteurs.length > 0 && porteurs.length < robots.length }];
+  });
 }
 
 /** Parc de robots d'une ferme, compté en direct sur ses stations de traite. */
@@ -228,7 +251,7 @@ export function nomRobotLibre(noms: readonly string[]): string {
 }
 
 /** Un robot du parc saisi à la création d'une ferme. */
-export type RobotSaisi = { nom: string; modele: Modele; generation: Generation | null; orientation: Orientation | null; /** Date de mise en route "AAAA-MM-JJ", facultative. */ miseEnRoute?: string };
+export type RobotSaisi = { nom: string; modele: Modele; generation: Generation | null; orientation: Orientation | null; /** Date de mise en route "AAAA-MM-JJ", facultative. */ miseEnRoute?: string; /** Écran seulement : le modèle a été choisi à la main, la date ne le change plus. */ modeleChoisi?: boolean };
 
 /** Nouvelle ligne du parc : "Robot 1", "Robot 2"... en VMS V300 par défaut. */
 export function robotSuivant(robots: readonly RobotSaisi[]): RobotSaisi {

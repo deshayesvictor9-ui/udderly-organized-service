@@ -1,3 +1,4 @@
+import { BadgeGeneration } from "@/components/identite-technique";
 import { KitIntervention } from "@/components/contenu-kit";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Copy, Wrench } from "lucide-react";
@@ -90,7 +91,12 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                   </div>
                   <div>
                     <dt className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Robot / équipement</dt>
-                    <dd className="text-lg font-semibold leading-snug">{nomEq}</dd>
+                    <dd className="text-lg font-semibold leading-snug">
+                      {nomEq}
+                      {robots.filter((r) => r.categorie === "Station de traite").map((r) => (
+                        <BadgeGeneration key={r.id} equipement={r} nom={robots.length > 1 ? r.nom : undefined} />
+                      ))}
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Technicien</dt>

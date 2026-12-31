@@ -8,7 +8,8 @@ import { BadgeCompresseur, BoutonSecteur } from "@/components/compresseurs";
 import { BilanAnnuel } from "@/components/bilan-annuel";
 import { HistoriqueFerme } from "@/components/historique-ferme";
 import { BoutonYAller } from "@/components/y-aller";
-import { BadgesFerme } from "@/components/identite-technique";
+import { BadgeGeneration, BadgesFerme } from "@/components/identite-technique";
+import { OptionsExploitation } from "@/components/options-exploitation";
 import { MenuEquipement, ResumeRobots } from "@/components/parc-robots";
 import { DetailIntervention } from "@/components/detail-intervention";
 import { SupprimerFermeDialog, useDroitsSuppression } from "@/components/suppressions";
@@ -19,7 +20,7 @@ import { ListeDocs } from "@/components/lien-doc";
 import { Introuvable, Page, Retour } from "@/components/page";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useHistoriqueDe, useStore } from "@/lib/store";
-import { interventionsDuRobot, aujourdhui, echeanceCompresseur, libellePeriodicite, formatDateCourte, docsPourFerme, libelleModele, pannesRecurrentes, lienTelephone, parcRobots, resumeFerme, tableRemplacements } from "@/lib/traite";
+import { interventionsDuRobot, aujourdhui, echeanceCompresseur, libellePeriodicite, formatDateCourte, docsPourFerme, libelleModele, optionsExploitation, pannesRecurrentes, lienTelephone, parcRobots, resumeFerme, tableRemplacements } from "@/lib/traite";
 
 export const Route = createFileRoute("/_authenticated/fermes/$fermeId")({
   head: () => ({
@@ -64,7 +65,8 @@ function FicheFerme() {
   // Compté en direct sur les robots enregistrés : suit chaque ajout, changement de modèle ou suppression.
   const parc = parcRobots(eqs);
   const gereRobots = profil.role !== "secretaire";
-  const docsFerme = docsPourFerme(docs, ferme);
+  // Les options des robots comptent aussi pour les documents de la ferme.
+  const docsFerme = docsPourFerme(docs, { ...ferme, options: optionsExploitation(ferme, eqs).map((o) => o.option) });
   const compresseur = echeanceCompresseur(ferme.dernierCompresseur, ferme.intervalleCompresseur, jour);
 
   return (
@@ -179,6 +181,7 @@ function FicheFerme() {
               <ChevronRight className="size-5 shrink-0" aria-hidden />
             </Link>
           </div>
+          <OptionsExploitation ferme={ferme} equipements={eqs} modifiable={gereRobots} />
           <button type="button" className="tap tap-outline w-full" onClick={() => setDocsOuverts(true)}>
             <FileText className="size-7 shrink-0" aria-hidden />
             Docs ferme ({docsFerme.length})
@@ -209,9 +212,10 @@ function FicheFerme() {
                   )}
                 </p>
                 <p className="truncate text-muted-foreground">
-                  {libelleModele(e) || e.categorie}
+                  {(e.categorie === "Station de traite" ? e.modele : libelleModele(e)) || e.categorie}
                   {e.numeroSerie && ` · N° ${e.numeroSerie}`}
                 </p>
+                {e.categorie === "Station de traite" && <BadgeGeneration equipement={e} />}
                 <MiseEnRoute date={e.miseEnRoute} jour={jour} />
               </div>
               <ChevronRight className="size-8 shrink-0 text-primary" aria-hidden />

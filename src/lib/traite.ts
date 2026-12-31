@@ -7,6 +7,7 @@ export * from "./traite/pieces";
 export * from "./traite/preventif";
 export * from "./traite/statistiques";
 export * from "./traite/equipements";
+export * from "./traite/generation";
 export * from "./traite/interventions";
 export * from "./traite/droits";
 export * from "./traite/navigation";

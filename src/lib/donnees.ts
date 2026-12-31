@@ -312,7 +312,7 @@ export async function enregistrerMisesEnRoute(fermeId: string, robots: readonly 
   }
 }
 
-export type SaisieEquipement = { id?: string; fermeId: string; nom: string; categorie: Categorie; numeroSerie: string; /** Absente : la date de mise en route n'est pas touchée ; "" : effacée. */ miseEnRoute?: string; /** Absent : le dernier Optitraite n'est pas touché ; "" : effacé. */ dernierOptitraite?: string; entretien?: { dernier: string; prochain: string; notes: string } } & IdentiteTechnique;
+export type SaisieEquipement = { id?: string; fermeId: string; nom: string; categorie: Categorie; numeroSerie: string; /** Absente : la date de mise en route n'est pas touchée ; "" : effacée. */ miseEnRoute?: string; /** Absent : le dernier Optitraite n'est pas touché ; "" : effacé. */ dernierOptitraite?: string; entretien?: { dernier: string; prochain: string; notes: string }; /** Modification : laisser la colonne « génération » telle qu'elle est en base. */ garderGeneration?: boolean } & IdentiteTechnique;
 
 export async function enregistrerEquipement(e: SaisieEquipement): Promise<string> {
   const { modele, ...identite } = identiteAEnregistrer(e.categorie, e);
@@ -321,7 +321,8 @@ export async function enregistrerEquipement(e: SaisieEquipement): Promise<string
     : {};
   const valeurs = { name: e.nom, category: e.categorie, serial_number: e.numeroSerie, robot_model: modele, ...identite, ...entretien, ...(e.miseEnRoute === undefined ? {} : { commissioning_date: e.miseEnRoute || null }), ...(e.dernierOptitraite === undefined ? {} : { last_optitraite_date: e.dernierOptitraite || null }) };
   if (e.id) {
-    verifier(await supabase.from("equipements").update(valeurs).eq("id", e.id).select("id").single());
+    const { generation, ...sansGeneration } = valeurs;
+    verifier(await supabase.from("equipements").update(e.garderGeneration ? sansGeneration : { ...sansGeneration, generation }).eq("id", e.id).select("id").single());
     return e.id;
   }
   return verifier(await supabase.from("equipements").insert({ ...valeurs, ferme_id: e.fermeId }).select("id").single()).id;

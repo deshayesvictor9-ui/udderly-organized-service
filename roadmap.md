@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Génération du robot déduite de la mise en route, et options de ferme agrégées depuis les robots ; 834 tests, compilation, essai téléphone avec données fictives.
+- [ ] (à vérifier par le propriétaire) Fiches FOSSEY, MARTI, AMAND SYLVAIN et Classic mis en route après 2018 ; options hors robot de FOSSEY à reporter.
 - [x] Liste des techniciens, dictée non destructive, textes plus longs, nom d'Élodie Malherbe dans les tests.
 - [ ] (à lancer par le propriétaire) `renommer-elodie-malherbe.sql` dans Supabase.
 - [ ] (accès connecté indisponible) Vérifier liste des techniciens et dictée réelle sur un compte de la concession.
