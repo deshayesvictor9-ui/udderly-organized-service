@@ -113,7 +113,9 @@ function dessiner(d: DonneesRapport, quand?: Date): jsPDF {
         ? ["À facturer", ...((p.tempsFacturableMinutes ?? 0) > 0 ? [`MO ${formatMinutes(p.tempsFacturableMinutes ?? 0)}`] : [])]
         : p.garantieAuto
           ? [`Garantie (< 1 an)${p.posePrecedente ? `\nDéjà posée le ${formatDateCourte(p.posePrecedente)}` : ""}`]
-          : ["Garantie", "à conserver"]),
+          : p.sousGarantie
+            ? ["Garantie", "à conserver"]
+            : ["Non facturée"]),
       ...(p.aRecommander ? ["À RECOMMANDER"] : []),
     ].join("\n");
     const statut = (p: (typeof d.pieces)[number]) =>

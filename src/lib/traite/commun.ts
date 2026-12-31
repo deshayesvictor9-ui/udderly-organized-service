@@ -177,7 +177,7 @@ export type Piece = {
   posePrecedente?: string | null;
   /** Pièce empruntée à ce collègue (info interne à l'équipe, jamais sur le PDF ni le mail) ; null ou absent : ma propre pièce. */
   empruntA?: PreteurPiece | null;
-  /** true : à facturer ; false : garantie ; absent : choix automatique (saisie) ou jamais décidé (anciens rapports). */
+  /** true : à facturer ; false : pas à facturer (sans présumer d'une garantie) ; absent : choix automatique ou ancien rapport. */
   aFacturer?: boolean;
   /** Main-d'œuvre facturée pour cette pièce, en minutes. */
   tempsFacturableMinutes?: number;

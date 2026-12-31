@@ -76,7 +76,7 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
     try {
       const minutes = Math.round(Number(duree));
       // La règle des 50 € est vérifiée juste avant le premier envoi ; un nouvel essai rejoue la même demande.
-      const posees = facturer && !tentative.current ? piecesDecidees(pieces, { toutFacturer: false, dureeComptee: false, sousSeuil: await verifier() }) : pieces;
+      const posees = facturer && !tentative.current ? piecesDecidees(pieces, { toutFacturer: false, dureeComptee: false, sousSeuil: await verifier() }, garantie) : pieces;
       const saisie = tentative.current ?? {
         fermeId: ferme.id,
         date,

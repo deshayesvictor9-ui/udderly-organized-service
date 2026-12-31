@@ -183,7 +183,7 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
             const x = pieces[n] ?? p;
             const etat = contexte ? etatPiece(x, contexte) : null;
             const aFacturer = etat ? etat.aFacturer : regle ? pieceAFacturer(x, "robot", regle) : null;
-            return { n, etat, aFacturer, sousGarantie: aFacturer !== null ? !aFacturer : etat ? etat.sousGarantie : (x.sousGarantie ?? garantie) };
+            return { n, etat, aFacturer, sousGarantie: etat ? etat.sousGarantie : (x.sousGarantie ?? garantie) };
           });
           const facturation = contexte ? contexte.facturation : regle;
           const factureQuelquePart = lignes.some((l) => l.aFacturer === true);
@@ -328,7 +328,7 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
                     <p key={l.n} role="status" className="mb-1 text-xs">
                       <span className={"inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-bold " + (l.sousGarantie ? "bg-warranty text-warranty-foreground" : "border border-warranty text-foreground")}>
                         <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
-                        {l.sousGarantie ? `${BADGE_PIECE_MOINS_UN_AN} • Garantie` : `${BADGE_PIECE_MOINS_UN_AN} (${facturation ? "à facturer" : "garantie décochée"})`}
+                        {l.sousGarantie ? `${BADGE_PIECE_MOINS_UN_AN} • Garantie` : `${BADGE_PIECE_MOINS_UN_AN} (${facturation ? (l.aFacturer ? "à facturer" : "non facturée") : "garantie décochée"})`}
                       </span>
                     </p>
                   ),
@@ -383,7 +383,8 @@ export function SelecteurPieces({ pieces, onChange, garantie, prefixe = "piece",
                     <BasculeFacturation
                       label={`Facturation de la pièce ${no}${nom}`}
                       aFacturer={aFacturer}
-                      // Repassée en garantie : son temps facturable repart de zéro.
+                      garantie={l.sousGarantie}
+                      // Repassée à « non facturée » : son temps facturable repart de zéro.
                       onChange={(choix) => majPiece(l.n, choix ? { aFacturer: true } : { aFacturer: false, tempsFacturableMinutes: 0 })}
                     />
                     {aFacturer && facturation.sousSeuil.has(normaliserReference(pieces[l.n]?.reference ?? "")) && (

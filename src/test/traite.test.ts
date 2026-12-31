@@ -194,6 +194,8 @@ describe("rapport PDF", () => {
   it("facturation : encadré et total seulement s'il y a quelque chose à facturer, jamais de montant", () => {
     const sans = textePdf(octetsRapportPdf(donneesRapport("Concession Ouest", { ...DEPANNAGE, toutFacturer: false, pieces: DEPANNAGE.pieces.map((p) => ({ ...p, aFacturer: false })) }, equipement, ferme)));
     expect(sans).not.toContain("FACTURER");
+    expect(sans).toContain("Non facturée");
+    expect(sans).not.toContain("à conserver");
     const i = {
       ...DEPANNAGE,
       toutFacturer: false,

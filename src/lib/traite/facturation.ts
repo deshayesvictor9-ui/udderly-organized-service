@@ -1,5 +1,5 @@
-// Facturation d'un dépannage : chaque pièce est « Garantie » ou « À facturer » (seuil de franchise de 50 € HT),
-// avec sa main-d'œuvre, et le dépannage hors robot (HN / OCC / Autre) compté à part.
+// Facturation d'un dépannage : chaque pièce est « À facturer » ou non ; la garantie est une information séparée
+// (robot ou pièce réellement sous garantie). Seuil de franchise de 50 € HT, main-d'œuvre et hors robot comptés à part.
 
 import type { HorsRobotFacture, Intervention, Piece, TypeHorsRobot } from "./commun";
 import { normaliserReference } from "./commun";
@@ -34,11 +34,13 @@ export function pieceAFacturer(p: Pick<Piece, "reference" | "aFacturer">, cible:
   return p.aFacturer ?? (regle.toutFacturer || cible === null || regle.sousSeuil.has(normaliserReference(p.reference)));
 }
 
-/** Pièces d'une saisie sans robot à choisir (« Marquer fait ») : statut fixé avant l'envoi. */
-export function piecesDecidees(pieces: readonly Piece[], regle: RegleFacturation): Piece[] {
+/** Pièces d'une saisie sans robot à choisir (« Marquer fait ») : statut fixé avant l'envoi.
+ * `garantie` est la garantie constructeur réelle du robot ; « pas à facturer » ne la déclenche jamais.
+ */
+export function piecesDecidees(pieces: readonly Piece[], regle: RegleFacturation, garantie = false): Piece[] {
   return pieces.map((p) => {
     const aFacturer = pieceAFacturer(p, "robot", regle);
-    return { ...p, aFacturer, sousGarantie: !aFacturer, tempsFacturableMinutes: aFacturer && !regle.dureeComptee ? minutesPropres(p.tempsFacturableMinutes) : 0 };
+    return { ...p, aFacturer, sousGarantie: p.sousGarantie ?? garantie, tempsFacturableMinutes: aFacturer && !regle.dureeComptee ? minutesPropres(p.tempsFacturableMinutes) : 0 };
   });
 }
 

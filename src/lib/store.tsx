@@ -39,7 +39,7 @@ const ECHEANCE_NON_RECALCULEE = "Enregistré, mais l'échéance préventive de l
 
 type Store = {
   profil: Profil;
-  /** La base porte la facturation (script `facturation.sql` lancé) : « Garantie / À facturer » est proposé. */
+  /** La base porte la facturation (script `facturation.sql` lancé) : « À facturer / Pas à facturer » est proposé, avec garantie réelle séparée. */
   facturationDisponible: boolean;
   /** Références dont le prix du catalogue est sous le seuil de franchise ; aucun prix n'arrive sur l'appareil. */
   piecesSousSeuil: (references: string[]) => Promise<string[]>;

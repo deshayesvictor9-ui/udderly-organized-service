@@ -1,7 +1,7 @@
-// Facturation d'un dépannage : choix « Garantie / À facturer », temps à facturer, dépannage hors robot et encadré
+// Facturation d'un dépannage : choix « À facturer / Pas à facturer », garantie réelle, temps à facturer, dépannage hors robot et encadré
 // « Éléments à facturer au client ». Les règles (seuil, total) sont dans src/lib/traite/facturation.ts.
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardCopy, Euro, ShieldCheck } from "lucide-react";
+import { Circle, ClipboardCopy, Euro, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { tarifsParReference } from "@/lib/stats";
@@ -61,13 +61,14 @@ export function useSousSeuil(pieces: readonly Piece[], actif: boolean): { sousSe
 
 const CHOIX = "flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-md px-2 text-sm font-bold focus-visible:outline-3 focus-visible:outline-ring";
 
-/** Bouton à deux états d'une pièce. */
-export function BasculeFacturation({ aFacturer, onChange, label }: { aFacturer: boolean; onChange: (aFacturer: boolean) => void; label: string }) {
+/** Bouton à deux états d'une pièce. « Garantie » n'apparaît que si elle est réelle ; sinon « Pas à facturer ». */
+export function BasculeFacturation({ aFacturer, garantie, onChange, label }: { aFacturer: boolean; garantie: boolean; onChange: (aFacturer: boolean) => void; label: string }) {
+  const nonFacture = !aFacturer;
   return (
     <div role="radiogroup" aria-label={label} className="grid grid-cols-2 gap-1 rounded-lg border-2 border-input bg-card p-1">
-      <button type="button" role="radio" aria-checked={!aFacturer} className={CHOIX + (aFacturer ? " text-muted-foreground hover:bg-secondary" : " border-2 border-warranty bg-warranty-soft text-warranty-soft-foreground")} onClick={() => onChange(false)}>
-        <ShieldCheck className="size-4 shrink-0" aria-hidden />
-        Garantie
+      <button type="button" role="radio" aria-checked={nonFacture} className={CHOIX + (nonFacture ? (garantie ? " border-2 border-warranty bg-warranty-soft text-warranty-soft-foreground" : " border-2 border-primary bg-secondary text-foreground") : " text-muted-foreground hover:bg-secondary")} onClick={() => onChange(false)}>
+        {garantie ? <ShieldCheck className="size-4 shrink-0" aria-hidden /> : <Circle className="size-4 shrink-0" aria-hidden />}
+        {garantie ? "Garantie" : "Pas à facturer"}
       </button>
       <button type="button" role="radio" aria-checked={aFacturer} className={CHOIX + (aFacturer ? " bg-warning text-warning-foreground" : " text-muted-foreground hover:bg-secondary")} onClick={() => onChange(true)}>
         <Euro className="size-4 shrink-0" aria-hidden />

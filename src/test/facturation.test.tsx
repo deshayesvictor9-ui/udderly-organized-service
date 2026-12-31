@@ -24,20 +24,21 @@ describe("règle « Garantie » ou « À facturer »", () => {
     expect([49.99, 50, 0, null, undefined].map(prixSousSeuil)).toEqual([true, false, false, false, false]);
   });
 
-  it("garantie par défaut ; à facturer sous le seuil, hors robot ou en mode 100 %", () => {
-    expect(statut(piece("Pompe", { equipementId: "vms1" }))).toMatchObject({ aFacturer: false, sousGarantie: true });
+  it("pas de garantie sans robot ou pièce sous garantie ; à facturer sous le seuil, hors robot ou en mode 100 %", () => {
+    expect(statut(piece("Pompe", { equipementId: "vms1" }))).toMatchObject({ aFacturer: false, sousGarantie: false });
     expect(statut(piece("Joint", { equipementId: "vms1" }))).toMatchObject({ aFacturer: true, sousGarantie: false, garantieAuto: false });
     expect(statut(piece("Pompe", { equipementId: null })).aFacturer).toBe(true);
     expect(statut(piece("Pompe", { equipementId: "vms1" }), { ...regle, toutFacturer: true }).aFacturer).toBe(true);
   });
 
-  it("le choix du technicien l'emporte, dans les deux sens, et la garantie remet le temps à zéro", () => {
-    expect(statut(piece("Joint", { equipementId: "vms1", aFacturer: false, tempsFacturableMinutes: 20 }))).toMatchObject({ aFacturer: false, tempsFacturableMinutes: 0 });
+  it("le choix du technicien l'emporte, dans les deux sens, et le non-facturé remet le temps à zéro", () => {
+    expect(statut(piece("Joint", { equipementId: "vms1", aFacturer: false, tempsFacturableMinutes: 20 }))).toMatchObject({ aFacturer: false, sousGarantie: false, tempsFacturableMinutes: 0 });
     expect(statut(piece("Pompe", { equipementId: "vms1", aFacturer: true, tempsFacturableMinutes: 20 }))).toMatchObject({ aFacturer: true, tempsFacturableMinutes: 20 });
   });
 
   it("« Marquer fait » applique la même règle", () => {
-    expect(piecesDecidees([piece("Joint"), piece("Pompe")], regle).map((p) => [p.aFacturer, p.sousGarantie])).toEqual([[true, false], [false, true]]);
+    expect(piecesDecidees([piece("Joint"), piece("Pompe")], regle).map((p) => [p.aFacturer, p.sousGarantie])).toEqual([[true, false], [false, false]]);
+    expect(piecesDecidees([piece("Pompe")], regle, true)[0]!).toMatchObject({ aFacturer: false, sousGarantie: true });
   });
 });
 
@@ -80,28 +81,46 @@ it("prix des pièces à facturer : secrétariat et comptes autorisés, pas les a
 });
 
 describe("bouton sur la pièce", () => {
-  function Saisie() {
+  function Saisie({ garantie = false }: { garantie?: boolean }) {
     const [pieces, setPieces] = useState<Piece[]>([]);
+    const c = contexte(regle);
     return (
       <>
-        <SelecteurPieces pieces={pieces} onChange={setPieces} garantie={false} contexte={{ ...contexte(regle), autre: false }} />
+        <SelecteurPieces pieces={pieces} onChange={setPieces} garantie={false} contexte={{ ...c, autre: false, robots: c.robots.map((r) => ({ ...r, miseEnRoute: garantie ? "2026-01-01" : null })) }} />
         <output>{JSON.stringify(pieces)}</output>
       </>
     );
   }
 
-  it("pièce sous le seuil : « À facturer », badge et temps ; repassée en garantie, le tiroir disparaît", () => {
+  it("pièce sous le seuil : « À facturer », badge et temps ; repassée à « Pas à facturer », le tiroir disparaît", () => {
     render(<Saisie />);
     fireEvent.click(screen.getByRole("button", { name: "Saisir à la main" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Référence de la pièce 1" }), { target: { value: "Joint" } });
     expect(screen.getByRole("radio", { name: "À facturer" })).toBeChecked();
     expect(screen.getByText("Prix < 50 € (hors garantie)")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: "Garantie" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Garantie" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "20 min" }));
     expect(screen.getByRole("status", { hidden: false, name: "" }).textContent).toContain('"tempsFacturableMinutes":20');
-    fireEvent.click(screen.getByRole("radio", { name: "Garantie" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Pas à facturer" }));
     expect(screen.queryByRole("button", { name: "20 min" })).not.toBeInTheDocument();
     expect(screen.getByRole("status", { hidden: false, name: "" }).textContent).toContain('"tempsFacturableMinutes":0');
+  });
+
+  it("une pièce ordinaire propose « Pas à facturer » sans afficher « Garantie »", () => {
+    render(<Saisie />);
+    fireEvent.click(screen.getByRole("button", { name: "Saisir à la main" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Référence de la pièce 1" }), { target: { value: "Pompe" } });
+    expect(screen.getByRole("radio", { name: "Pas à facturer" })).toBeChecked();
+    expect(screen.queryByRole("radio", { name: "Garantie" })).not.toBeInTheDocument();
+  });
+
+  it("un robot réellement sous garantie propose « Garantie »", () => {
+    render(<Saisie garantie />);
+    fireEvent.click(screen.getByRole("button", { name: "Saisir à la main" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Référence de la pièce 1" }), { target: { value: "Pompe" } });
+    expect(screen.getByRole("radio", { name: "Garantie" })).toBeChecked();
+    expect(screen.queryByRole("radio", { name: "Pas à facturer" })).not.toBeInTheDocument();
   });
 });
 

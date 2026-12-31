@@ -98,7 +98,7 @@ export type ContextePieces = {
   historique: readonly Pose[];
   exclureId?: string | null;
   remplacements?: ReadonlyMap<string, string>;
-  /** Facturation active : la case « Garantie » laisse la place au choix « Garantie / À facturer ». */
+  /** Facturation active : le choix « À facturer / Pas à facturer » est indépendant de la garantie réelle. */
   facturation?: RegleFacturation;
 };
 
@@ -108,7 +108,7 @@ export type EtatPiece = {
   robot: string;
   /** Pose de moins d'un an sur ce robot, null sinon. */
   posePrecedente: string | null;
-  /** Case « Garantie » : le choix fait à la main, sinon pose de moins d'un an ou robot sous garantie constructeur. */
+  /** Garantie réelle : choix enregistré, sinon pose de moins d'un an ou robot sous garantie constructeur. */
   sousGarantie: boolean;
   /** Statut de facturation ; null quand la facturation n'est pas active. */
   aFacturer: boolean | null;
@@ -130,13 +130,14 @@ export function etatPiece(p: Piece, c: ContextePieces): EtatPiece {
   const equipementId = ciblePiece(p, c);
   const robot = equipementId ? c.robots.find((r) => r.id === equipementId) : undefined;
   const precedente = equipementId && p.reference.trim() ? posePrecedente(c.historique, p.reference, equipementId, c.date, c.exclureId, c.remplacements) : null;
-  // Facturation active : un seul choix décide des deux, une pièce à facturer n'est jamais « sous garantie ».
+  // La facturation et la garantie sont indépendantes : « pas à facturer » ne signifie pas « sous garantie ».
   const aFacturer = c.facturation ? pieceAFacturer(p, equipementId, c.facturation) : null;
+  const garantie = p.sousGarantie ?? (precedente !== null || sousGarantie(robot?.miseEnRoute, c.date));
   return {
     equipementId,
     robot: robot?.nom ?? AUTRE_EQUIPEMENT,
     posePrecedente: precedente,
-    sousGarantie: aFacturer === null ? (p.sousGarantie ?? (precedente !== null || sousGarantie(robot?.miseEnRoute, c.date))) : !aFacturer,
+    sousGarantie: garantie,
     aFacturer,
   };
 }
