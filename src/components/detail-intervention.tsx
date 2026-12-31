@@ -1,3 +1,4 @@
+import { KitIntervention } from "@/components/contenu-kit";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Copy, Wrench } from "lucide-react";
 import { useRef, useState } from "react";
@@ -81,6 +82,7 @@ export function DetailIntervention({ interventionId, onFermer, parmi }: { interv
                   )}
                   {aResaisir(i) && <span className="rounded-full bg-warning px-3 py-0.5 text-sm font-bold text-warning-foreground">{BADGE_MODIFIE_APRES_SAISIE}</span>}
                 </div>
+                <KitIntervention intervention={i} detail />
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
                   <div>
                     <dt className="text-sm font-bold uppercase tracking-wide text-muted-foreground">Ferme</dt>

@@ -1,3 +1,4 @@
+import { KitIntervention } from "@/components/contenu-kit";
 import { ChargementInterventions } from "@/components/chargement-interventions";
 import { createFileRoute } from "@tanstack/react-router";
 import { ChevronRight, Search, Wrench, X } from "lucide-react";
@@ -189,6 +190,7 @@ function Chronologie() {
                     {(depannage || (estConseil(i) && i.dureeMinutes)) && <span className="font-semibold">{formatTemps(i)}</span>}
                     <StatutMailConseil intervention={i} />
                   </span>
+                  <KitIntervention intervention={i} />
                   <span className="mt-1 block truncate text-lg font-semibold">
                     {ferme} · {equipement}
                   </span>

@@ -1,3 +1,5 @@
+import { ContenuKitV300 } from "@/components/contenu-kit";
+import { kitPourEquipement } from "@/lib/kits-v300";
 import { ClipboardCheck, PackageOpen, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -71,16 +73,10 @@ export function BoutonKit({ visite: visiteConnue, equipement, ferme, prefixe = "
               <p className="rounded-lg bg-primary px-3 py-2.5 font-semibold text-primary-foreground">
                 Kit {visite} — réf. <span className="font-mono">{kit.reference}</span>
               </p>
-              <div>
-                <h3 className="font-display text-xl font-bold">L'essentiel à changer</h3>
-                <ul className="mt-2 flex flex-col gap-2">
-                  {kit.elements.map((e) => (
-                    <li key={e} className="rounded-lg border border-border bg-background px-3 py-2 leading-snug">
-                      {e}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              {(() => {
+                const contenu = kitPourEquipement(equipement.modele, visite);
+                return contenu ? <ContenuKitV300 kit={contenu} options={[...equipement.options, ...(ferme?.options ?? [])]} /> : null;
+              })()}
               {kit.horsKit && (
                 <p className="rounded-lg border-2 border-dashed border-primary px-3 py-2.5 leading-snug">
                   <span className="font-bold">Hors kit : </span>

@@ -1,3 +1,4 @@
+import { ResumeKitV300 } from "@/components/contenu-kit";
 import { BoutonYAller } from "@/components/y-aller";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight, CircleCheck, Pencil, Search } from "lucide-react";
@@ -99,7 +100,8 @@ function Preventifs() {
   const aPenser = (f: Ferme) => <AlertePreventif ferme={f.nom} rappels={tantQueTuYEs(f, equipements, rappels, jour).rappels} onCloturer={ecriture ? marquerRappelFait : undefined} />;
   const kit = (f: Ferme) => {
     const stations = stationsDe.get(f.id) ?? [];
-    return <BoutonKit visite={f.prochainKit} prefixe="Prochain : " equipement={robotTypeDeFerme(f.nom, stations)} ferme={f} />;
+    const robot = robotTypeDeFerme(f.nom, stations);
+    return <div><BoutonKit visite={f.prochainKit} prefixe="Prochain : " equipement={robot} ferme={f} /><ResumeKitV300 modele={robot.modele} numero={f.prochainKit} /></div>;
   };
 
   return (

@@ -1,3 +1,5 @@
+import { ContenuKitV300 } from "@/components/contenu-kit";
+import { kitPourEquipement } from "@/lib/kits-v300";
 import { TempsTrajetAstreinte } from "@/components/astreinte";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { Check, CloudOff, Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
@@ -704,6 +706,11 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
             )}
           </div>
         </section>
+
+        {!depannage && !conseil && premier && (() => {
+          const kit = kitPourEquipement(premier.modele, visite);
+          return kit ? <ContenuKitV300 kit={kit} options={[...(premier.options ?? []), ...(ferme.options ?? [])]} apercu /> : null;
+        })()}
 
         {/* 2. Ce qui était déjà à prévoir sur les robots de cette ferme. */}
         {!conseil && rappelsNonCharges && (

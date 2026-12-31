@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Référentiel officiel des 12 kits V300/V310, résumés historique/préventifs et contenus détaillés avec options ; 818 tests et compilation réussis, aperçu vérifié sur téléphone/ordinateur avec données de test.
+- [ ] (accès connecté indisponible pour Supabase externe) Vérifier les kits sur les historiques et résumés réels de la concession.
+
 - [x] Retirer le premier interrupteur « 100 % à facturer » ; conserver l’ajout hors robot du bas et les anciens rapports.
 - [x] Trajet facultatif ajouté au temps sur place : saisie, sauvegarde, correction, reprise après coupure et feuille d’astreinte ; tests ciblés et contrôle du champ sur téléphone/ordinateur.
 - [ ] (accès connecté indisponible) Vérifier une sauvegarde avec trajet sur un vrai compte de la concession.

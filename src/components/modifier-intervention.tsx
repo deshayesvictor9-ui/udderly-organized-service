@@ -1,3 +1,5 @@
+import { ContenuKitV300 } from "@/components/contenu-kit";
+import { kitPourEquipement } from "@/lib/kits-v300";
 import { TempsTrajetAstreinte } from "@/components/astreinte";
 import { messageErreurModification } from "@/lib/traite";
 import { ChampHeure } from "@/components/champ-heure";
@@ -360,6 +362,11 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
                   </select>
                 </label>
               )}
+
+              {!depannage && !conseil && premier && (() => {
+                const kit = kitPourEquipement(premier.modele, s.visite);
+                return kit ? <ContenuKitV300 kit={kit} options={premier.options ?? []} apercu /> : null;
+              })()}
 
               <label className={LIBELLE}>
                 {conseil ? "Conseils effectués" : "Compte-rendu / Travaux effectués"}

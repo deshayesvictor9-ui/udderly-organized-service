@@ -1,3 +1,5 @@
+import { ContenuKitV300 } from "@/components/contenu-kit";
+import { kitPourEquipement } from "@/lib/kits-v300";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { BandeauGarantie } from "@/components/garantie";
@@ -5,7 +7,7 @@ import { useSousSeuil } from "@/components/facturation";
 import { SelecteurPieces } from "@/components/pieces-intervention";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStore } from "@/lib/store";
-import { kitDeCampagne, ajouterMois, aujourdhui, formatDateCourte, INTERVALLE_PREVENTIF_MOIS, kitPrecedent, kitSuivant, libelleMois, robotsDuRapportPreventif, sousGarantie, VISITES_CYCLE, type Ferme, type Piece, piecesDecidees } from "@/lib/traite";
+import { robotTypeDeFerme, kitDeCampagne, ajouterMois, aujourdhui, formatDateCourte, INTERVALLE_PREVENTIF_MOIS, kitPrecedent, kitSuivant, libelleMois, robotsDuRapportPreventif, sousGarantie, VISITES_CYCLE, type Ferme, type Piece, piecesDecidees } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 const KITS = Array.from({ length: VISITES_CYCLE }, (_, n) => n + 1);
@@ -120,6 +122,11 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
             <input type="date" className="field font-normal" value={date} max={aujourdhui()} onChange={(e) => setDate(e.target.value)} required />
           </label>
           <ChoixKit label="Kit effectué" valeur={kit} onChange={setKit} vide="Non précisé" />
+          {ferme && (() => {
+            const robot = robotTypeDeFerme(ferme.nom, stations);
+            const contenu = kitPourEquipement(robot.modele, kit);
+            return contenu ? <ContenuKitV300 kit={contenu} options={[...robot.options, ...ferme.options]} apercu /> : null;
+          })()}
           <p role="status" className="rounded-xl border-2 border-accent bg-accent/15 px-4 py-3 font-semibold leading-snug">
             Prochain entretien : {prochain ? `${formatDateCourte(prochain)} (${libelleMois(prochain)})` : "—"} — Prochain kit : {kitAVenir ? `Kit ${kitAVenir}` : "à définir"}
           </p>

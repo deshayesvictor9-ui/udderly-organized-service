@@ -1,3 +1,4 @@
+import { KitIntervention } from "@/components/contenu-kit";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -67,6 +68,7 @@ export function HistoriqueFerme({ fermeId, equipements, onOuvrir }: { fermeId: s
                     {(depannage || (estConseil(i) && i.dureeMinutes)) && <span className="font-semibold">{formatTemps(i)}</span>}
                     <StatutMailConseil intervention={i} />
                   </span>
+                  <KitIntervention intervention={i} />
                   <span className="mt-1 flex flex-wrap items-center gap-x-3 text-muted-foreground">
                     <span className="font-semibold text-foreground">{nomDe(i)}</span>
                     <span className="flex items-center gap-1.5">

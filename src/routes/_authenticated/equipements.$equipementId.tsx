@@ -1,3 +1,4 @@
+import { KitIntervention } from "@/components/contenu-kit";
 import { HorairesIntervention } from "@/components/horaires-intervention";
 import { BoutonModifierIntervention } from "@/components/modifier-intervention";
 import { useQuery } from "@tanstack/react-query";
@@ -226,6 +227,7 @@ function FicheEquipement() {
                     {(i.type === "depannage" || (estConseil(i) && i.dureeMinutes)) && <span className="font-semibold">{formatTemps(i)}</span>}
                     <StatutMailConseil intervention={i} />
                   </div>
+                  <KitIntervention intervention={i} />
                   <p className="mt-1 flex items-center gap-1.5 text-muted-foreground">
                     <Wrench className="size-4" aria-hidden />
                     {i.technicien}

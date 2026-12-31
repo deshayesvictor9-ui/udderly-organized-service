@@ -1,3 +1,4 @@
+import { KitIntervention } from "@/components/contenu-kit";
 import { ClipboardCopy, ShoppingCart, Wrench } from "lucide-react";
 import { useRef } from "react";
 import { useStore } from "@/lib/store";
@@ -79,6 +80,7 @@ export function ResumeSecretariat({ ligne, onFermer, onDemanderCodial, lectureSe
                 {l.garantie && <BadgeGarantie>Passe en garantie</BadgeGarantie>}
                 {aPieceMoinsUnAn(i) && <BadgeGarantie>{BADGE_PIECE_MOINS_UN_AN}</BadgeGarantie>}
               </div>
+              <KitIntervention intervention={i} detail />
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
                 <div>
                   <dt className={TITRE}>Technicien</dt>

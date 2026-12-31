@@ -1,3 +1,4 @@
+import { KitIntervention } from "@/components/contenu-kit";
 import { ChargementInterventions } from "@/components/chargement-interventions";
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { CheckCheck, ClipboardCopy, Eye, Search, ShoppingCart, X } from "lucide-react";
@@ -473,6 +474,7 @@ function Secretariat() {
                   </td>
                   <td className="px-3 py-3">
                     {libelleIntervention(i)}
+                    <KitIntervention intervention={i} />
                     {!i.saisiCodial && (
                       <span className="mt-1 block empty:hidden">
                         <BadgeAstreinte intervention={i} />
@@ -524,6 +526,7 @@ function Secretariat() {
             <p className="text-muted-foreground">
               {i.type === "preventif" ? libelleIntervention(i) : `${libelleIntervention(i)} · ${formatTemps(i)}`} · {i.technicien} · {nombrePieces(i)} pièce{nombrePieces(i) > 1 ? "s" : ""}
             </p>
+            <KitIntervention intervention={i} />
             <button type="button" className="tap tap-primary mt-3 w-full" onClick={() => ouvrirResume(i.id)}>
               <Eye className="size-6 shrink-0" aria-hidden />
               Voir le résumé

@@ -1,8 +1,9 @@
 // Préventifs, kits de visite, Optitraite, compresseurs et rappels « Tant que tu y es ».
 
+import { KITS_V300 as REFERENTIEL_KITS_V300, estGammeV300 } from "../kits-v300";
 import type { Equipement, Ferme, Intervention, Piece, SuiviPreventif, TypeIntervention } from "./commun";
 import { LIBELLE_TYPE, ajouterAnnees, ajouterMois, formatDateCourte, robotsDe, sansAccents } from "./commun";
-import type { Modele, OptionEquipement, Orientation } from "./equipements";
+import type { OptionEquipement, Orientation } from "./equipements";
 import { joursEntre } from "./interne";
 
 // ---------------------------------------------------------------------------
@@ -168,7 +169,7 @@ const TEST_COMPLET = "TEST MACHINE COMPLET";
 
 const CONTROLE_MM27 = "Contrôle annuel compteurs MM27 (sondes 94452701) + Test VMS court";
 
-export const KITS_V300: Readonly<Record<number, KitVisite>> = {
+const KITS_COMPLEMENTS: Readonly<Record<number, KitVisite>> = {
   1: {
     reference: "2150025306",
     elements: [
@@ -327,13 +328,22 @@ export const KITS_V300: Readonly<Record<number, KitVisite>> = {
   },
 };
 
+/** Adaptateur conservant les anciennes API et les compléments hors-kit existants. */
+export const KITS_V300: Readonly<Record<number, KitVisite>> = Object.fromEntries(REFERENTIEL_KITS_V300.map((kit) => [kit.numero, {
+  reference: kit.refKit,
+  elements: kit.pointsCles,
+  horsKit: KITS_COMPLEMENTS[kit.numero]?.horsKit ?? null,
+  controle: kit.testVms.type === "complet" ? "Test VMS complet + calibration compteurs à lait" : "Test VMS court",
+  controleImportant: kit.testVms.type === "complet",
+}]));
+
 /** Kit de la visite pour ce modèle : seuls les VMS V300 ont un kit détaillé. */
-export function kitDeVisite(modele: Modele | null, visite: number): KitVisite | null {
-  return modele === "VMS V300" ? (KITS_V300[visite] ?? null) : null;
+export function kitDeVisite(modele: string | null, visite: number): KitVisite | null {
+  return estGammeV300(modele) ? (KITS_V300[visite] ?? null) : null;
 }
 
 /** Texte du badge : "Kit 4 — 2150025309" pour un V300, "Visite 4" sinon. */
-export function libelleKit(modele: Modele | null, visite: number): string {
+export function libelleKit(modele: string | null, visite: number): string {
   const kit = kitDeVisite(modele, visite);
   return kit ? `Kit ${visite} — ${kit.reference}` : `Visite ${visite}`;
 }
@@ -553,7 +563,7 @@ export function vuePreventifsDepuisUrl(valeur: string | undefined, fermes: Ferme
 
 /** Robot représentatif de la ferme pour l'aperçu du kit : V300 s'il y en a un, orientation commune, options de tous les robots. */
 export function robotTypeDeFerme(nom: string, stations: readonly Pick<Equipement, "modele" | "generation" | "orientation" | "options">[]): Pick<Equipement, "nom" | "modele" | "generation" | "orientation" | "options"> {
-  const v300 = stations.filter((s) => s.modele === "VMS V300");
+  const v300 = stations.filter((s) => estGammeV300(s.modele));
   const retenus = v300.length > 0 ? v300 : stations;
   const premier = retenus[0];
   const commun = <T,>(valeurs: T[]): T | null => (valeurs.length > 0 && valeurs.every((v) => v === valeurs[0]) ? (valeurs[0] ?? null) : null);
