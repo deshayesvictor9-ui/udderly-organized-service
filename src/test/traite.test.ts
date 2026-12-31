@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { barreParDefaut, basculerOngletBarre, deplacerOngletBarre, ongletsAutorises, partagerAFaire, positionPlus, reglageBarre } from "@/lib/traite";
 import { ciblePiece, concerneRobot, etatPiece, interventionsDuRobot, nomEquipementDe, piecesAEnregistrer, posePrecedente, robotsDe, type Piece, ARRETS_MAX_TOURNEE, clesFermes, detecterFermes, fermeReconnue, lienTournee, ordonnerTournee, tourneeDe } from "@/lib/traite";
 import { octetsRapportPdf } from "@/lib/rapport-pdf";
+import { rapportMail } from "@/lib/rapport-mail";
 import { classerPieces, devinerColonnesCodial, motifRecherche, motsRecherche, preRemplissagePiece, surlignerRecherche, tableauCsv } from "@/lib/traite";
 import { compteRendu, libellePeriodicite, MENTION_ARCHIVE_EXCEL, peutModifierIntervention, texteCompteRendu, textePiecesACommander, confirmationSuppression, doublonsEquipement, droitsSuppression, ajouterAnnees, compteursCompresseurs, compteursPeriode, echeanceCompresseur, etatReseau, grouperParSecteur, interventionsPeriode, lireFileAttente, listeCompresseurs, normaliserPanne, remplaceDernierCompresseur, topPannes, travauxPreventif, robotsDuRapportPreventif, accesCanalTechniciens, compterNonLus, doitNotifier, doitProposerNotifications, relanceTechnicien, libelleNonLus, lireLusChat, ajouterPieceScannee, grouperPieces, analyserCsvCatalogue, completerDesignations, decoderCsv, erreurTailleDoc, LIMITE_DOC_MO, TAILLE_MAX_DOC, exporterCsvCatalogue, filtrerCatalogue, lienMailSecretariat, suggererPieces, trouverParCodeBarres, aRecommander, champsDepuisDictee, donneesRapport, filtrerLignes, textePieces, type Intervention, type LigneSecretariat, formatDate, formatTemps, pannesRecurrentes } from "@/lib/traite";
 
@@ -112,6 +113,19 @@ function textePdf(octets: ArrayBuffer): string {
 describe("rapport PDF", () => {
   const equipement = { nom: "Robot 1", numeroSerie: "RT-2021-004587", notes: "NOTEPRIVEEEQUIPE a ne jamais imprimer" };
   const ferme = { nom: "GAEC des Trois Chenes", commune: "Plouigneau" };
+
+  it("accepte un compte-rendu de 6 000 caractères et le répartit sur plusieurs pages sans rien couper", () => {
+    const lignes = Array.from({ length: 180 }, (_, n) => `Ligne ${String(n + 1).padStart(3, "0")} controle du robot termine`);
+    const compteRendu = lignes.join("\n");
+    expect(compteRendu.length).toBeGreaterThan(6000);
+    const d = donneesRapport("Concession Ouest", { ...DEPANNAGE, probleme: compteRendu, travaux: "" }, equipement, ferme);
+    const pdf = textePdf(octetsRapportPdf(d));
+    for (const l of lignes) expect(pdf).toContain(l);
+    expect(pdf.match(/\/Type \/Page\b/g)?.length).toBeGreaterThan(1);
+    // Le même texte passe aussi le contrôle de l'e-mail au client, comme des remarques de 8 000 caractères.
+    expect(rapportMail.shape.probleme.safeParse(compteRendu).success).toBe(true);
+    expect(rapportMail.shape.remarques.safeParse("a".repeat(8000)).success).toBe(true);
+  });
 
   it("ne contient jamais les notes entre techs", () => {
     const d = donneesRapport("Concession Ouest", DEPANNAGE, equipement, ferme);
@@ -266,7 +280,8 @@ describe("dictée vocale", () => {
       minutes: "35",
       probleme: "Fuite sur le bras.\nRemplacement du flexible.",
       travaux: "",
-      remarques: "",
+      // Rendues telles quelles : sur une fiche de dépannage, elles rejoignent le compte-rendu.
+      remarques: "à ignorer",
       pieces: [
         { reference: "98765432", designation: "Flexible", quantite: 2, aRecommander: true },
         { reference: "A1", designation: "", quantite: 1, aRecommander: false },
@@ -274,7 +289,7 @@ describe("dictée vocale", () => {
     });
   });
 
-  it("ne garde jamais de temps passé pour une maintenance préventive", () => {
+  it("rend tout ce qui est dicté, quel que soit le type supposé par l'IA", () => {
     const c = champsDepuisDictee({
       type: "preventif",
       duration_minutes: 60,
@@ -283,7 +298,7 @@ describe("dictée vocale", () => {
       maintenance_remarks: "Manchons à prévoir.",
       parts: [],
     });
-    expect(c).toMatchObject({ type: "preventif", heures: "", minutes: "", probleme: "Entretien annuel.", travaux: "", remarques: "Manchons à prévoir.", pieces: [] });
+    expect(c).toMatchObject({ type: "preventif", heures: "1", minutes: "0", probleme: "x\nEntretien annuel.", travaux: "", remarques: "Manchons à prévoir.", pieces: [] });
   });
 
   it("refuse une réponse inexploitable", () => {

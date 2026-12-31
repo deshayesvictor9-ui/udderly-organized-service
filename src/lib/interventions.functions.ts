@@ -5,7 +5,7 @@ import { synchroniserEmprunts } from "./a-redonner.server";
 import { completerIntervention, poserDetailsPieces, type ResultatGarantie, rapportDejaEnregistre } from "./interventions.server";
 import { modifierRapport } from "./modification.server";
 import { envoiDejaTraite, suivreIntervention } from "./stock-camion.server";
-import { AUTRE_LIBELLE_MAX, PHOTOS_MAX, ficheIdentique } from "./traite";
+import { AUTRE_LIBELLE_MAX, LONGUEUR_MAX_COMPTE_RENDU, LONGUEUR_MAX_REMARQUES, PHOTOS_MAX, ficheIdentique } from "./traite";
 
 export type ResultatModification = { ok: true; /** Faux : les pièces empruntées n'ont pas pu être notées dans « Pièces à redonner ». */ emprunts: boolean; /** Le rapport était saisi dans Codial : il est repassé « À saisir ». */ aResaisir?: boolean; /** L'échéance préventive de la ferme n'a pas pu être recalculée. */ echeanceNonRecalculee?: boolean } | { ok: false; erreur: string };
 const HEURE = z.string().regex(/^$|^([01][0-9]|2[0-3]):[0-5][0-9]$/);
@@ -22,6 +22,8 @@ const MINUTES_PIECE = z.number().int().min(0).max(2880);
 
 const saisie = z.object({
   id: z.string().uuid(),
+  /** Nouveau nom du technicien ; absent : inchangé. */
+  technicien: z.string().trim().min(1).max(500).optional(),
   /** Robots de la ferme de l'intervention, le premier en tête ; vide pour « Autre (hors robot) » seul. */
   equipementIds: z.array(z.string().uuid()).max(50),
   /** « Autre (hors robot) » coché (seul, ou en plus des robots). */
@@ -30,10 +32,10 @@ const saisie = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   type: z.enum(["depannage", "preventif", "conseil_performance"]),
   dureeMinutes: z.number().int().min(0).max(2880).nullable(),
-  compteRendu: z.string().trim().min(1).max(10000),
+  compteRendu: z.string().trim().min(1).max(LONGUEUR_MAX_COMPTE_RENDU),
   /** Réponse « Client présent ? » ; null : question jamais posée sur ce rapport. */
   clientPresent: z.boolean().nullable(),
-  remarques: z.string().trim().max(5000),
+  remarques: z.string().trim().max(LONGUEUR_MAX_REMARQUES),
   numeroVisite: z.number().int().min(1).max(12).nullable(),
   astreinte: z.boolean(),
   trajetMinutes: z.number().int().min(0).max(2880).optional(),
@@ -117,7 +119,7 @@ const doublon = z.object({
   autre: z.boolean(),
   date: DATE,
   type: z.enum(["depannage", "preventif", "conseil_performance"]),
-  compteRendu: z.string().trim().min(1).max(10000),
+  compteRendu: z.string().trim().min(1).max(LONGUEUR_MAX_COMPTE_RENDU),
 });
 
 export type DoublonIntervention = { id: string; technicien: string };

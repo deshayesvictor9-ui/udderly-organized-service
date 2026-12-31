@@ -149,7 +149,7 @@ export function DicteeVocale({ onChamps, cleAudio, onEtat }: { onChamps: (champs
         <button
           type="button"
           className="tap-sm w-full border-2 border-primary bg-card text-primary hover:bg-secondary"
-          title="Dites le type d'intervention, le temps passé, le problème, les travaux et les pièces changées. Vous relisez avant d'enregistrer."
+          title="Dites le temps passé, le problème, les travaux et les pièces changées. Vous relisez avant d'enregistrer."
           onClick={() => void demarrer()}
           disabled={etat !== "repos"}
         >

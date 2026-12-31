@@ -78,14 +78,15 @@ describe("Dictée : temps passé et travail effectué séparés", () => {
     expect(champs).not.toHaveProperty("minutes");
     expect(champs.probleme).toBe("Fuite déjà notée.\nRemplacement du pulsateur du robot 2.");
     expect(remplis).toEqual(["compteRendu"]);
-    expect(messageDictee(remplis)).toMatch(/temps passé n'a pas été dicté/);
+    expect(messageDictee(remplis)).toMatch(/temps passé n'a pas été modifié/);
   });
 
-  it("une durée dictée seule remplit le temps sans effacer le compte-rendu ni changer le type", () => {
+  it("une durée dictée seule remplit un temps vide, sans effacer le compte-rendu ni changer le type, et jamais un temps déjà saisi", () => {
     const c = champsDepuisDictee(brut({ type: "inconnu", duration_minutes: 90 }));
     expect(c).toMatchObject({ heures: "1", minutes: "30", probleme: "", sansType: true });
     expect(dicteeExploitable(c!)).toBe(true);
-    const { champs, remplis } = fusionDictee(avant, c!);
+    expect(fusionDictee(avant, c!)).toEqual({ champs: {}, remplis: [] });
+    const { champs, remplis } = fusionDictee({ ...avant, heures: "", minutes: "" }, c!);
     expect(champs).toEqual({ heures: "1", minutes: "30" });
     expect(remplis).toEqual(["temps"]);
     expect(messageDictee(remplis)).toMatch(/compte-rendu n'a pas été modifié/);
@@ -98,10 +99,13 @@ describe("Dictée : temps passé et travail effectué séparés", () => {
     expect(fusionDictee({ ...avant, heureDebut: "08:00", heureFin: "10:00" }, c!).champs).not.toHaveProperty("heureDebut");
   });
 
-  it("jamais de temps sur un préventif, même quand le type vient du formulaire, et rien d'exploitable sur un enregistrement vide", () => {
+  it("jamais de temps sur un préventif, et rien d'exploitable sur un enregistrement vide", () => {
     const duree = champsDepuisDictee(brut({ type: "inconnu", duration_minutes: 45 }));
     expect(fusionDictee({ ...avant, type: "preventif", heures: "", minutes: "" }, duree!)).toEqual({ champs: {}, remplis: [] });
-    expect(champsDepuisDictee(brut({ type: "preventif", duration_minutes: 60, work_done: "Kit 3." }))).toMatchObject({ heures: "", minutes: "" });
+    const juge = champsDepuisDictee(brut({ type: "preventif", duration_minutes: 60, work_done: "Kit 3." }));
+    expect(fusionDictee({ ...avant, type: "preventif", heures: "", minutes: "" }, juge!).champs).toEqual({ probleme: "Fuite déjà notée.\nKit 3." });
+    // L'IA croit à un préventif mais la fiche est un dépannage : le temps dicté n'est pas perdu.
+    expect(fusionDictee({ ...avant, heures: "", minutes: "" }, juge!).champs).toMatchObject({ heures: "1", minutes: "0" });
     const vide = champsDepuisDictee(brut({ type: "inconnu" }));
     expect(dicteeExploitable(vide!)).toBe(false);
     expect(champsDepuisDictee(brut({ duration_minutes: 5000 }))).toMatchObject({ heures: "", minutes: "" });

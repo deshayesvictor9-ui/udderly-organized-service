@@ -7,7 +7,7 @@ import { useSousSeuil } from "@/components/facturation";
 import { SelecteurPieces } from "@/components/pieces-intervention";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStore } from "@/lib/store";
-import { robotTypeDeFerme, kitDeCampagne, ajouterMois, aujourdhui, formatDateCourte, INTERVALLE_PREVENTIF_MOIS, kitPrecedent, kitSuivant, libelleMois, robotsDuRapportPreventif, sousGarantie, VISITES_CYCLE, type Ferme, type Piece, piecesDecidees } from "@/lib/traite";
+import { robotTypeDeFerme, kitDeCampagne, ajouterMois, aujourdhui, formatDateCourte, INTERVALLE_PREVENTIF_MOIS, kitPrecedent, kitSuivant, libelleMois, robotsDuRapportPreventif, sousGarantie, VISITES_CYCLE, LONGUEUR_MAX_TRAVAUX, type Ferme, type Piece, piecesDecidees } from "@/lib/traite";
 
 const ETIQUETTE = "flex flex-col gap-1.5 font-semibold";
 const KITS = Array.from({ length: VISITES_CYCLE }, (_, n) => n + 1);
@@ -170,7 +170,7 @@ export function MarquerFaitDialog({ ferme, onOpenChange }: { ferme: Ferme | null
                 <span>
                   Travaux effectués (en plus du kit) <span className="font-normal text-muted-foreground">(optionnel)</span>
                 </span>
-                <textarea className="field min-h-24 py-3 font-normal" value={travaux} onChange={(e) => setTravaux(e.target.value)} maxLength={2000} placeholder="Travaux supplémentaires effectués en plus du kit..." />
+                <textarea className="field min-h-24 py-3 font-normal" value={travaux} onChange={(e) => setTravaux(e.target.value)} maxLength={LONGUEUR_MAX_TRAVAUX} placeholder="Travaux supplémentaires effectués en plus du kit..." />
                 <span className="text-sm font-normal text-muted-foreground">Le rapport indiquera « {kit ? `Entretien préventif Kit ${kit}` : "Entretien préventif"} », suivi de ce texte.</span>
               </label>
               <div>

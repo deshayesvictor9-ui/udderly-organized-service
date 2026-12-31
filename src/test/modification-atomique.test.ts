@@ -239,6 +239,13 @@ describe("modification en une seule transaction", () => {
     expect(lire("SELECT ferme_name, duration_minutes FROM on_call_entries")).toEqual([{ ferme_name: "GAEC des Prés", duration_minutes: 60 }]);
   });
 
+  it("technicien changé : nom posé sur le rapport et sa feuille d'astreinte, et le rapport repasse « À saisir »", async () => {
+    const astreinte = { astreinte: true, heureDebut: "19:00", heureFin: "20:00", motif: "Panne" };
+    expect(await modifier({ ...astreinte, technicien: "Andy Viot" })).toMatchObject({ ok: true });
+    expect(ligne()).toMatchObject({ tech_name: "Andy Viot", tech_id: moi, processed_erp: false });
+    expect(lire("SELECT tech_name, tech_id FROM on_call_entries")).toEqual([{ tech_name: "Andy Viot", tech_id: moi }]);
+  });
+
   it("trajet corrigé seul : le rapport et la feuille changent ensemble, sans doubler le trajet", async () => {
     const base = { astreinte: true, heureDebut: "19:00", heureFin: "20:00", dureeMinutes: 60, trajetMinutes: 15 };
     expect((await modifier(base)).ok).toBe(true);

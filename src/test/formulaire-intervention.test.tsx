@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const etat = vi.hoisted(() => ({ ajouter: vi.fn(), doublon: vi.fn(), naviguer: vi.fn(), historique: vi.fn(), clore: vi.fn(), blocage: vi.fn(), continuer: vi.fn(), rester: vi.fn(), bloque: false, routeurReel: false, facturation: false, rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[] }));
+const etat = vi.hoisted(() => ({ ajouter: vi.fn(), doublon: vi.fn(), naviguer: vi.fn(), historique: vi.fn(), clore: vi.fn(), blocage: vi.fn(), continuer: vi.fn(), rester: vi.fn(), bloque: false, routeurReel: false, facturation: false, role: "tech" as "tech" | "secretaire", dicte: null as unknown, rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[] }));
 
 vi.mock("@tanstack/react-router", async () => {
   const reel = await vi.importActual<typeof import("@tanstack/react-router")>("@tanstack/react-router");
@@ -14,7 +14,13 @@ vi.mock("@tanstack/react-router", async () => {
 });
 vi.mock("@/lib/store", () => ({
   useStore: () => ({
-    profil: { id: "victor", nomComplet: "Victor Deshayes", inspection: null },
+    profil: { id: "victor", nomComplet: "Victor Deshayes", role: etat.role, inspection: null },
+    equipe: [
+      { id: "victor", nomComplet: "Victor Deshayes", role: etat.role, actif: true },
+      { id: "andy", nomComplet: "Andy Viot", role: "tech", actif: true },
+      { id: "parti", nomComplet: "Ancien Parti", role: "tech", actif: false },
+      { id: "elodie", nomComplet: "Élodie Malherbe", role: "secretaire", actif: true },
+    ],
     fermes: [{ id: "ferme-1", nom: "Ferme des Trois Robots", commune: "Vire", dernierKit: null, dernierEntretien: null, prochainKit: null }],
     equipements: [
       { id: "robot-1", fermeId: "ferme-1", nom: "Robot 1", modele: null, miseEnRoute: null },
@@ -38,7 +44,7 @@ vi.mock("@/lib/store", () => ({
   },
 }));
 vi.mock("@/lib/photos-brouillon", () => ({ lirePhotosBrouillon: vi.fn().mockResolvedValue([]), garderPhotosBrouillon: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("@/components/dictee-vocale", () => ({ DicteeVocale: () => null, oublierDictee: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/components/dictee-vocale", () => ({ DicteeVocale: ({ onChamps }: { onChamps: (c: unknown) => void }) => etat.dicte ? <button type="button" onClick={() => onChamps(etat.dicte)}>Simuler une dictée</button> : null, oublierDictee: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/components/pieces-intervention", () => ({ SelecteurPieces: () => null }));
 vi.mock("@/components/photos", () => ({ SelecteurPhotos: () => null }));
 vi.mock("@/components/page", () => ({
@@ -48,6 +54,8 @@ vi.mock("@/components/page", () => ({
 }));
 
 import { FormulaireIntervention } from "@/components/formulaire-intervention";
+import { champsDepuisDictee } from "@/lib/traite";
+import { cleBrouillon as cle } from "@/lib/brouillon";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 
 beforeEach(() => {
@@ -63,6 +71,8 @@ beforeEach(() => {
   etat.bloque = false;
   etat.routeurReel = false;
   etat.facturation = false;
+  etat.role = "tech";
+  etat.dicte = null;
   etat.blocage.mockClear();
   etat.continuer.mockReset();
   etat.rester.mockReset();
@@ -501,4 +511,59 @@ it("ajoute le trajet facultatif à la saisie sans modifier le temps sur place et
   fireEvent.click(await screen.findByRole("button", { name: /^Oui/ }));
   await waitFor(() => expect(etat.ajouter).toHaveBeenCalled());
   expect(etat.ajouter.mock.calls[0]?.[0]).toMatchObject({ dureeMinutes: 60, trajetMinutes: 30, heureDebut: "19:00", heureFin: "20:00" });
+});
+
+describe("Technicien", () => {
+  const liste = () => screen.getByRole("combobox", { name: "Technicien" }) as HTMLSelectElement;
+  const noms = () => [...liste().options].map((o) => o.textContent);
+
+  it("pré-sélectionne le technicien connecté et ne propose que les comptes actifs de terrain, de A à Z", async () => {
+    render(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" />);
+    await waitFor(() => expect(liste().value).toBe("Victor Deshayes"));
+    expect(noms()).toEqual(["Choisir un technicien…", "Andy Viot", "Victor Deshayes"]);
+  });
+
+  it("laisse le secrétariat choisir : rien n'est pré-sélectionné, même sur un brouillon à son nom", async () => {
+    etat.role = "secretaire";
+    window.localStorage.setItem(cle("robot-1"), JSON.stringify({ technicien: "Victor Deshayes", probleme: "Fiche papier" }));
+    render(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" />);
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Compte-rendu / Travaux effectués" })).toHaveValue("Fiche papier"));
+    expect(liste().value).toBe("");
+    expect(noms()).toEqual(["Choisir un technicien…", "Andy Viot"]);
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Valider l'intervention" }));
+    expect(liste()).toHaveAttribute("aria-invalid", "true");
+    expect(etat.ajouter).not.toHaveBeenCalled();
+    fireEvent.change(liste(), { target: { value: "Andy Viot" } });
+    fireEvent.click(screen.getByRole("button", { name: "Valider l'intervention" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Oui/ }));
+    await waitFor(() => expect(etat.ajouter).toHaveBeenCalledWith(expect.objectContaining({ technicien: "Andy Viot" })));
+  });
+});
+
+describe("Dictée sur un préventif déjà commencé", () => {
+  it("n'efface rien, garde le type préventif et ajoute le texte dicté à la suite", async () => {
+    // L'IA classe à tort la dictée en dépannage et propose d'autres horaires.
+    etat.dicte = champsDepuisDictee({
+      type: "depannage", duration_minutes: 45, start_time: "14:00", end_time: "14:45",
+      problem_description: "Fuite au bras.", work_done: "Flexible remplacé.", maintenance_remarks: "Prévoir des manchons.",
+      parts: [{ part_ref: "B2", part_name: "Flexible", quantity: 1, to_reorder: false }],
+    });
+    const piece = { reference: "A1", designation: "Filtre", quantite: 2, aRecommander: false, equipementId: "robot-1" };
+    window.localStorage.setItem(cle("robot-1"), JSON.stringify({
+      type: "preventif", date: "2026-12-21", visite: 7, probleme: "Kit commencé.", remarques: "Déjà noté.", pieces: [piece],
+      astreinte: true, heureDebut: "18:00", heureFin: "19:30", clientPresent: true,
+    }));
+    render(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Simuler une dictée" }));
+
+    expect(screen.getByRole("radio", { name: "Maintenance préventive" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("textbox", { name: "Compte-rendu / Travaux effectués" })).toHaveValue("Kit commencé.\nFuite au bras.\nFlexible remplacé.");
+    expect(screen.getByRole("textbox", { name: /Remarques complémentaires/ })).toHaveValue("Déjà noté.\nPrévoir des manchons.");
+    await waitFor(() => {
+      const garde = JSON.parse(window.localStorage.getItem(cle("robot-1")) ?? "{}");
+      expect(garde).toMatchObject({ type: "preventif", date: "2026-12-21", visite: 7, astreinte: true, heureDebut: "18:00", heureFin: "19:30", clientPresent: true, heures: "", minutes: "" });
+      expect(garde.pieces).toEqual([piece, expect.objectContaining({ reference: "B2" })]);
+    });
+  });
 });

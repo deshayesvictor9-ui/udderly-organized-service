@@ -44,6 +44,8 @@ export type SaisieEditable = {
   clientPresent: boolean | null;
   /** Facturation du rapport ; absent : sans facturation. */
   facture?: SaisieFacture;
+  /** Nom du technicien porté par le rapport. */
+  technicien?: string;
 };
 
 /** Ce que porte le brouillon au moment de la reprise (le type et les photos enregistrées restent ceux du rapport). */
@@ -136,6 +138,7 @@ export function reporterAjout(enregistre: SaisieEditable, ajout: AjoutEnAttente)
   }
   const facture = !conseil && ajout.facture ? reporterFacture(enregistre.facture, ajout.facture) : null;
   if (facture) reprendre("facturation", { facture });
+  if (ajout.technicien?.trim() && ajout.technicien !== enregistre.technicien) reprendre("technicien", { technicien: ajout.technicien });
   if (ajout.date && ajout.date !== enregistre.date) reprendre("date", { date: ajout.date });
   const duree = minutesSaisies(ajout);
   if (duree > 0 && duree !== minutesSaisies(enregistre)) reprendre("temps passé", { heures: String(Math.floor(duree / 60)), minutes: String(duree % 60) });

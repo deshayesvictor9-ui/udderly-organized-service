@@ -2,7 +2,7 @@
 // Le mail ne contient que ce qui figure déjà sur le PDF : jamais les notes entre techs, les prêts entre collègues,
 // les prix ni le stock.
 import { z } from "zod";
-import { formatDate, formatTemps, mentionPresenceClient } from "./traite";
+import { formatDate, formatTemps, mentionPresenceClient, LONGUEUR_MAX_COMPTE_RENDU, LONGUEUR_MAX_REMARQUES } from "./traite";
 
 export const EXPEDITEUR_SECOURS = { email: "rapports@sav.duvalservices.fr", nom: "Duval Services SAV" } as const;
 /** Taille maximale du PDF joint (octets) ; au-delà, le rapport repart sans ses photos. */
@@ -26,9 +26,9 @@ export const rapportMail = z.object({
   ville: z.string().max(200),
   equipement: z.string().max(1000),
   dureeMinutes: z.number().int().min(0).max(2880).nullable(),
-  probleme: z.string().max(10000),
-  travaux: z.string().max(10000),
-  remarques: z.string().max(5000),
+  probleme: z.string().max(LONGUEUR_MAX_COMPTE_RENDU),
+  travaux: z.string().max(LONGUEUR_MAX_COMPTE_RENDU),
+  remarques: z.string().max(LONGUEUR_MAX_REMARQUES),
   pieces: z.array(z.object({ reference: z.string().max(200), designation: z.string().max(300), quantite: z.number().min(0).max(1000000), robot: z.string().max(300).optional() })).max(200),
   clientPresent: z.boolean().optional(),
   reference: z.string().max(20).optional(),

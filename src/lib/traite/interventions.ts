@@ -1,7 +1,7 @@
 // Saisie d'une intervention : contrôles, rapport, secrétariat, dictée, brouillons et messages d'erreur.
 
 import { avecTrajet, motifAvecTrajet, separerTrajet, dureeHoraire, lignesFeuilleAstreinte, minutesDeHeure, reconnaitreHeure } from "./astreinte";
-import type { Concession, Equipement, Ferme, Intervention, Piece, TypeIntervention } from "./commun";
+import type { Concession, Equipement, Ferme, Intervention, Membre, Piece, Role, TypeIntervention } from "./commun";
 import { AUTRE_EQUIPEMENT, LIBELLE_TYPE, estPanneReseau, formatDate, formatDateCourte, nomEquipementDe, normaliserReference, robotsDe, sansAccents } from "./commun";
 import type { Emprunt } from "./pieces";
 import { bilanFacturation, formatMinutes, libelleHorsRobot, texteFacturation } from "./facturation";
@@ -278,6 +278,31 @@ export function filtrerLignes(lignes: LigneSecretariat[], f: FiltresSecretariat)
   });
 }
 
+/** Longueurs maximales des textes d'une intervention : saisie, contrôles serveur et e-mail au client. */
+export const LONGUEUR_MAX_COMPTE_RENDU = 20_000;
+export const LONGUEUR_MAX_REMARQUES = 10_000;
+/** « Travaux effectués » saisis dans « Marquer fait ». */
+export const LONGUEUR_MAX_TRAVAUX = 10_000;
+
+/**
+ * Noms proposés dans « Technicien » : les comptes actifs qui vont sur le terrain (techniciens et admins, plus un
+ * conseiller pour sa propre fiche), de A à Z. La valeur déjà portée par la fiche (ancien employé, ancienne
+ * graphie) reste proposée : elle n'est jamais effacée sans le dire.
+ */
+export function techniciensProposes(equipe: readonly Pick<Membre, "id" | "nomComplet" | "role" | "actif">[], moiId: string, valeur: string): string[] {
+  const noms = new Set(
+    equipe
+      .filter((m) => m.actif !== false && (m.role === "tech" || m.role === "admin" || (m.id === moiId && m.role === "conseiller_performance")))
+      .map((m) => m.nomComplet)
+      .filter((n) => n.trim()),
+  );
+  if (valeur.trim()) noms.add(valeur);
+  return [...noms].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
+}
+
+/** Nom pré-sélectionné sur une nouvelle fiche : aucun pour le secrétariat, qui saisit pour un collègue. */
+export const technicienParDefaut = (p: { role: Role; nomComplet: string }): string => (p.role === "secretaire" ? "" : p.nomComplet);
+
 /** Champs du formulaire d'intervention remplis par la dictée vocale. */
 export type ChampsDictes = {
   type: TypeIntervention;
@@ -307,16 +332,16 @@ export function champsDepuisDictee(brut: unknown): ChampsDictes | null {
   if (r["type"] !== "depannage" && r["type"] !== "preventif" && r["type"] !== "inconnu") return null;
   const sansType = r["type"] === "inconnu";
   const type: TypeIntervention = r["type"] === "preventif" ? "preventif" : "depannage";
-  const depannage = type === "depannage";
 
   // Créneau dit à l'oral : gardé seulement s'il est complet et possible.
   const debut = reconnaitreHeure(texteDicte(r["start_time"]));
   const fin = reconnaitreHeure(texteDicte(r["end_time"]));
   const creneau = debut && fin && debut !== fin ? { heureDebut: debut, heureFin: fin } : null;
 
-  // Jamais de temps passé sur une maintenance préventive. Sans durée dite, celle du créneau ; sinon rien (jamais devinée).
-  const dite = depannage && r["duration_minutes"] !== null && r["duration_minutes"] !== undefined ? Number(r["duration_minutes"]) : NaN;
-  const duree = Number.isFinite(dite) && dite > 0 ? dite : depannage && creneau ? (dureeHoraire(creneau.heureDebut, creneau.heureFin) ?? NaN) : NaN;
+  // Sans durée dite, celle du créneau ; sinon rien (jamais devinée). Tout ce qui est dit est rendu : c'est le type
+  // choisi dans le formulaire, et non celui supposé par l'IA, qui décide ensuite de ce qui s'y place.
+  const dite = r["duration_minutes"] !== null && r["duration_minutes"] !== undefined ? Number(r["duration_minutes"]) : NaN;
+  const duree = Number.isFinite(dite) && dite > 0 ? dite : creneau ? (dureeHoraire(creneau.heureDebut, creneau.heureFin) ?? NaN) : NaN;
   const dureeValide = Number.isFinite(duree) && duree > 0 && duree <= 24 * 60;
   const total = dureeValide ? Math.round(duree) : 0;
 
@@ -341,9 +366,9 @@ export function champsDepuisDictee(brut: unknown): ChampsDictes | null {
     heures: dureeValide ? String(Math.floor(total / 60)) : "",
     minutes: dureeValide ? String(total % 60) : "",
     // Un seul compte-rendu : le problème dicté puis les travaux, dans le même champ.
-    probleme: [depannage ? texteDicte(r["problem_description"]) : "", texteDicte(r["work_done"])].filter(Boolean).join("\n"),
+    probleme: [texteDicte(r["problem_description"]), texteDicte(r["work_done"])].filter(Boolean).join("\n"),
     travaux: "",
-    remarques: depannage ? "" : texteDicte(r["maintenance_remarks"]),
+    remarques: texteDicte(r["maintenance_remarks"]),
     pieces,
     ...(sansType ? { sansType: true as const } : {}),
     ...(creneau ?? {}),
@@ -353,7 +378,7 @@ export function champsDepuisDictee(brut: unknown): ChampsDictes | null {
 /** Ce que le formulaire a déjà, et que la dictée ne doit jamais effacer. */
 export type AvantDictee = Pick<ChampsDictes, "type" | "heures" | "minutes" | "probleme" | "remarques" | "pieces"> & { heureDebut: string; heureFin: string };
 
-export type RempliParDictee = "type" | "temps" | "horaires" | "compteRendu" | "remarques" | "pieces";
+export type RempliParDictee = "temps" | "horaires" | "compteRendu" | "remarques" | "pieces";
 
 /** La dictée contient-elle au moins une information exploitable (un temps seul suffit) ? */
 export function dicteeExploitable(c: ChampsDictes): boolean {
@@ -372,34 +397,32 @@ function dejaSaisie(presentes: readonly Piece[], p: Piece): boolean {
 }
 
 /**
- * Report de la dictée dans le formulaire : seuls les champs réellement dictés changent. Sans durée dite, le temps
- * déjà saisi reste ; un temps seul ne touche pas au compte-rendu, et un travail seul ne touche pas au temps.
- * Le texte dicté s'ajoute à la suite du texte saisi et les nouvelles pièces s'ajoutent à la liste : rien n'est écrasé.
+ * Report de la dictée dans le formulaire, champ par champ et sans rien détruire. Le type reste TOUJOURS celui du
+ * formulaire. Le temps et les horaires ne remplissent que des champs vides ; le texte dicté s'ajoute à la suite du
+ * texte saisi et les nouvelles pièces à la liste. Hors préventif, qui seul a des « Remarques », les remarques dictées
+ * rejoignent le compte-rendu.
  * `pieces` : pièces dictées, déjà complétées d'après le catalogue.
  */
 export function fusionDictee(avant: AvantDictee, c: ChampsDictes, pieces: Piece[] = c.pieces): { champs: Partial<AvantDictee>; remplis: RempliParDictee[] } {
   const champs: Partial<AvantDictee> = {};
   const remplis: RempliParDictee[] = [];
-  if (!c.sansType) {
-    champs.type = c.type;
-    if (c.type !== avant.type) remplis.push("type");
-  }
-  // Jamais de temps passé sur un préventif, même quand le type vient du formulaire.
-  if ((champs.type ?? avant.type) === "depannage" && (c.heures || c.minutes)) {
+  const preventif = avant.type === "preventif";
+  // Jamais de temps passé sur un préventif.
+  const tempsSaisi = (Number(avant.heures) || 0) * 60 + (Number(avant.minutes) || 0) > 0;
+  if (!preventif && !tempsSaisi && (c.heures || c.minutes)) {
     champs.heures = c.heures;
     champs.minutes = c.minutes;
     remplis.push("temps");
   }
-  if (c.heureDebut && c.heureFin && !avant.heureDebut.trim() && !avant.heureFin.trim()) {
-    champs.heureDebut = c.heureDebut;
-    champs.heureFin = c.heureFin;
-    remplis.push("horaires");
-  }
-  if (c.probleme) {
-    champs.probleme = aLaSuite(avant.probleme, c.probleme);
+  if (c.heureDebut && !avant.heureDebut.trim()) champs.heureDebut = c.heureDebut;
+  if (c.heureFin && !avant.heureFin.trim()) champs.heureFin = c.heureFin;
+  if (champs.heureDebut || champs.heureFin) remplis.push("horaires");
+  const texte = preventif ? c.probleme : [c.probleme, c.remarques].filter(Boolean).join("\n");
+  if (texte) {
+    champs.probleme = aLaSuite(avant.probleme, texte);
     remplis.push("compteRendu");
   }
-  if (c.remarques) {
+  if (preventif && c.remarques) {
     champs.remarques = aLaSuite(avant.remarques, c.remarques);
     remplis.push("remarques");
   }
@@ -413,10 +436,11 @@ export function fusionDictee(avant: AvantDictee, c: ChampsDictes, pieces: Piece[
 
 /** Message affiché après la dictée : dit ce qui a été rempli, et rien d'autre. */
 export function messageDictee(remplis: readonly RempliParDictee[]): string {
+  if (remplis.length === 0) return "Rien à ajouter : votre saisie est conservée telle quelle.";
   const temps = remplis.includes("temps") || remplis.includes("horaires");
   const texte = remplis.includes("compteRendu") || remplis.includes("remarques") || remplis.includes("pieces");
   if (temps && !texte) return "Temps passé pré-rempli. Le compte-rendu n'a pas été modifié.";
-  if (texte && !temps) return "Rapport pré-rempli (le temps passé n'a pas été dicté : il n'a pas été modifié). Relisez puis enregistrez.";
+  if (texte && !temps) return "Rapport pré-rempli (le temps passé n'a pas été modifié). Relisez puis enregistrez.";
   return "Rapport pré-rempli. Relisez, corrigez si besoin, puis enregistrez.";
 }
 

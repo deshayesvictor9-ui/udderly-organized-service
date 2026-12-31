@@ -1,4 +1,5 @@
 import { ContenuKitV300 } from "@/components/contenu-kit";
+import { ChoixTechnicien } from "@/components/choix-technicien";
 import { kitPourEquipement } from "@/lib/kits-v300";
 import { TempsTrajetAstreinte } from "@/components/astreinte";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
@@ -55,6 +56,9 @@ import {
   fusionDictee,
   messageDictee,
   dicteePourConseil,
+  technicienParDefaut,
+  LONGUEUR_MAX_COMPTE_RENDU,
+  LONGUEUR_MAX_REMARQUES,
   texteCompteRendu,
   LIBELLE_TYPE,
   prochaineVisite,
@@ -237,7 +241,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   }, [photos, photosChargees, charge, cible]);
   // Reprise du brouillon enregistré sur l'appareil.
   useEffect(() => {
-    let depart: Brouillon = { ...VIDE, ...precochage(), type: typeParDefaut, date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId };
+    let depart: Brouillon = { ...VIDE, ...precochage(), type: typeParDefaut, date: aujourdhui(), technicien: technicienParDefaut(profil), equipementIds: equipementId ? [equipementId] : [], autre: !equipementId };
     try {
       const brut = window.localStorage.getItem(cle(cible));
       if (brut && brouillonEnAttente(cible, JSON.parse(brut)) !== null) {
@@ -249,7 +253,9 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         // Les brouillons d'avant la base utilisaient un autre libellé interne.
         if (depart.type === "conseil_performance") depart.type = peutConseiller ? "conseil_performance" : "depannage";
         else if (depart.type !== "depannage") depart.type = "preventif";
-        if (!depart.technicien) depart.technicien = profil.nomComplet;
+        // Secrétariat : son propre nom n'a pu être posé qu'automatiquement (Liste dépannage, assistant) ; il faut choisir.
+        if (profil.role === "secretaire" && depart.technicien === profil.nomComplet) depart.technicien = "";
+        if (!depart.technicien) depart.technicien = technicienParDefaut(profil);
         if (typeof depart.demande !== "string") depart.demande = "";
         if (typeof depart.autreLibelle !== "string") depart.autreLibelle = "";
         const ids = Array.isArray(depart.equipementIds) ? depart.equipementIds.filter((id): id is string => typeof id === "string") : equipementId ? [equipementId] : [];
@@ -567,6 +573,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
 
   /** Ce que le brouillon apporte au rapport déjà enregistré. */
   const ajoutEnAttente: AjoutEnAttente = {
+    technicien: b.technicien,
     equipementIds: robotsSelectionnes.map((e) => e.id),
     autre: b.autre,
     autreLibelle: b.autre ? b.autreLibelle.trim() : "",
@@ -632,7 +639,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
               return;
             }
             const dicte = fusionDictee(b, champs, completerDesignations(champs.pieces, catalogue));
-            setB((p) => ({ ...p, ...fusionDictee(p, champs, completerDesignations(champs.pieces, catalogue)).champs, travaux: "" }));
+            setB((p) => ({ ...p, ...fusionDictee(p, champs, completerDesignations(champs.pieces, catalogue)).champs }));
             toast.success(messageDictee(dicte.remplis));
           }}
         />
@@ -729,7 +736,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
               value={b.probleme}
               onChange={(e) => maj("probleme", e.target.value)}
               placeholder={conseil ? "Réglages vérifiés, conseils donnés à l'éleveur…" : "Problème constaté et travaux effectués…"}
-              maxLength={10000}
+              maxLength={LONGUEUR_MAX_COMPTE_RENDU}
               id="champ-compte-rendu"
               aria-invalid={invalide("compteRendu")}
               aria-required
@@ -738,7 +745,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
           {!depannage && !conseil && (
             <label className={LIBELLE}>
               Remarques complémentaires (optionnel)
-              <textarea className="field-sm min-h-16 text-foreground" value={b.remarques} onChange={(e) => maj("remarques", e.target.value)} />
+              <textarea className="field-sm min-h-16 text-foreground" value={b.remarques} onChange={(e) => maj("remarques", e.target.value)} maxLength={LONGUEUR_MAX_REMARQUES} />
             </label>
           )}
         </section>
@@ -817,7 +824,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         <section className="panel p-3" aria-label="Technicien">
           <label className={LIBELLE}>
             Technicien
-            <input className="field-sm text-foreground" value={b.technicien} onChange={(e) => maj("technicien", e.target.value)} autoComplete="name" id="champ-technicien" aria-invalid={invalide("technicien")} aria-required />
+            <ChoixTechnicien id="champ-technicien" valeur={b.technicien} onChange={(nom) => maj("technicien", nom)} invalide={invalide("technicien")} />
           </label>
         </section>
 
@@ -852,7 +859,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
           type="button"
           className={(b.dejaEnregistre ? "mb-48" : "mb-16") + " min-h-10 w-full text-sm text-muted-foreground underline underline-offset-4"}
           onClick={() => {
-            const vide = { ...VIDE, ...precochage(), type: typeParDefaut, date: aujourdhui(), technicien: profil.nomComplet, equipementIds: equipementId ? [equipementId] : [], autre: !equipementId, demande: crypto.randomUUID() };
+            const vide = { ...VIDE, ...precochage(), type: typeParDefaut, date: aujourdhui(), technicien: technicienParDefaut(profil), equipementIds: equipementId ? [equipementId] : [], autre: !equipementId, demande: crypto.randomUUID() };
             departInitial.current = JSON.stringify(vide);
             setB(vide);
             for (const p of photos) URL.revokeObjectURL(p.apercu);

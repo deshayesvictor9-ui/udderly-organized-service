@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { creerConseil, reglerDroitConseil, type ResultatConseil } from "./conseil.server";
-import { AUTRE_LIBELLE_MAX, PHOTOS_MAX } from "./traite";
+import { AUTRE_LIBELLE_MAX, LONGUEUR_MAX_COMPTE_RENDU, PHOTOS_MAX } from "./traite";
 
 const saisie = z.object({
   demande: z.string().uuid(),
@@ -12,7 +12,7 @@ const saisie = z.object({
   autreLibelle: z.string().trim().max(AUTRE_LIBELLE_MAX),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   dureeMinutes: z.number().int().min(0).max(2880).nullable(),
-  conseils: z.string().trim().min(1).max(10000),
+  conseils: z.string().trim().min(1).max(LONGUEUR_MAX_COMPTE_RENDU),
   technicien: z.string().trim().min(1).max(200),
   photos: z.array(z.string().min(1).max(500)).max(PHOTOS_MAX),
 });

@@ -197,7 +197,7 @@ describe("statistiques : qui voit la valeur des pièces", () => {
   });
   it("reste masquée pour le secrétariat, même case cochée ou nom identique", () => {
     expect(voitValeurPieces({ role: "secretaire", superAdmin: false, nomComplet: "Aurélien Leroy", valeurPieces: true })).toBe(false);
-    expect(voitStats({ role: "secretaire", superAdmin: false, nomComplet: "Elodie Renouf" })).toBe(false);
+    expect(voitStats({ role: "secretaire", superAdmin: false, nomComplet: "Élodie Malherbe" })).toBe(false);
   });
   it("n'ouvre l'onglet Stats qu'aux comptes autorisés", () => {
     expect(menuAutorise(tech("Aurelien Leroy"))).toContain("stats");

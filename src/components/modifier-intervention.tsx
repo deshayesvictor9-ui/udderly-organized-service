@@ -1,4 +1,5 @@
 import { ContenuKitV300 } from "@/components/contenu-kit";
+import { ChoixTechnicien } from "@/components/choix-technicien";
 import { kitPourEquipement } from "@/lib/kits-v300";
 import { TempsTrajetAstreinte } from "@/components/astreinte";
 import { messageErreurModification } from "@/lib/traite";
@@ -49,6 +50,8 @@ import {
   saisieFacture,
   toutEffectif,
   reporterAjout,
+  LONGUEUR_MAX_COMPTE_RENDU,
+  LONGUEUR_MAX_REMARQUES,
   type AjoutEnAttente,
   type SaisieEditable,
   type ChampObligatoire,
@@ -74,6 +77,7 @@ function depuis(i: Intervention): Saisie {
   const robots = robotsDe(i);
   const precision = i.autreLibelle?.trim() ?? "";
   return {
+    technicien: i.technicien,
     equipementIds: robots,
     autre: avecAutre(i),
     // Le libellé par défaut enregistré quand « Autre » accompagne des robots n'est pas une précision saisie.
@@ -203,7 +207,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
   const sansReponse = typeof i.clientPresent !== "boolean";
   const absents = champsManquants({
     type: s.type,
-    technicien: i.technicien || "-",
+    technicien: s.technicien || i.technicien || "-",
     date: s.date,
     ferme: true,
     equipement: robots.length > 0 || s.autre,
@@ -243,6 +247,8 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
       }
       const saisie: SaisieModification = {
         id: i.id,
+        // Envoyé seulement s'il a été changé : sinon le nom enregistré ne bouge pas.
+        ...(s.technicien && s.technicien !== i.technicien ? { technicien: s.technicien } : {}),
         equipementIds: robots.map((r) => r.id),
         autre: s.autre,
         autreLibelle: s.autre ? s.autreLibelle.trim() : "",
@@ -375,7 +381,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
                   value={s.compteRendu}
                   onChange={(e) => maj("compteRendu", e.target.value)}
                   placeholder="Problème constaté et travaux effectués…"
-                  maxLength={10000}
+                  maxLength={LONGUEUR_MAX_COMPTE_RENDU}
                   id="modif-compteRendu"
                   aria-invalid={invalide("compteRendu")}
                   aria-required
@@ -422,7 +428,7 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
               {!depannage && !conseil && (
                 <label className={LIBELLE}>
                   Remarques complémentaires (maintenance)
-                  <textarea className="field-sm min-h-16 text-foreground" value={s.remarques} onChange={(e) => maj("remarques", e.target.value)} maxLength={5000} />
+                  <textarea className="field-sm min-h-16 text-foreground" value={s.remarques} onChange={(e) => maj("remarques", e.target.value)} maxLength={LONGUEUR_MAX_REMARQUES} />
                 </label>
               )}
 
@@ -457,6 +463,11 @@ export function BoutonModifierIntervention({ intervention: i, className = "", re
                 )}
                 <p className="text-xs text-muted-foreground">Si vous changez l'astreinte, les horaires ou la date, les lignes de la feuille d'astreinte liées sont recalculées.</p>
               </div>}
+
+              <label className={LIBELLE}>
+                Technicien
+                <ChoixTechnicien id="modif-technicien" valeur={s.technicien ?? ""} onChange={(nom) => maj("technicien", nom)} />
+              </label>
             </div>
             <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-border bg-card p-3">
               <button type="button" className="tap tap-outline w-full" onClick={fermer} disabled={envoi}>

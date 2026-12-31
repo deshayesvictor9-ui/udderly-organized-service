@@ -25,12 +25,25 @@ export const CONCURRENT = "Ce rapport a été modifié entre-temps. Fermez puis 
 /** Refus renvoyés par la fonction SQL, traduits avec les messages de toujours. */
 const REFUS: Record<string, string> = { RAPPORT_CONCURRENT: CONCURRENT, AUTEUR, INTROUVABLE, CONSULTATION, ROBOT, PHOTO: "Photo refusée.", CONSEIL_TYPE: TYPE_CONSEIL };
 
+const ECHEC_TECHNICIEN = "Le rapport est modifié, mais le nom du technicien n'a pas pu l'être. Réessayez.";
+
+/**
+ * Nouveau nom du technicien, sur la feuille d'astreinte puis sur le rapport : la fonction SQL installée ne le porte
+ * pas. Le rapport est écrit en dernier, pour qu'un second essai reprenne les deux.
+ */
+async function ecrireTechnicien(id: string, concessionId: string, auteur: string, nom: string): Promise<boolean> {
+  const feuille = await supabaseAdmin.from("on_call_entries").update({ tech_name: nom }).eq("intervention_id", id).eq("concession_id", concessionId);
+  const rapport = feuille.error ? feuille : await supabaseAdmin.from("interventions").update({ tech_name: nom }).eq("id", id).eq("concession_id", concessionId).eq("tech_id", auteur);
+  if (rapport.error) console.error("modifierIntervention (technicien):", rapport.error.message);
+  return !rapport.error;
+}
+
 const clePiece = (p: { part_ref: string; part_name: string; quantity: number; to_reorder: boolean; under_warranty: boolean; equipement_id: string | null; is_warranty_auto: boolean; warranty_previous_date: string | null }) =>
   JSON.stringify([p.part_ref, p.part_name, p.quantity, p.to_reorder, p.under_warranty, p.equipement_id, p.is_warranty_auto, p.warranty_previous_date]);
 
 export async function modifierRapport(supabase: Client, userId: string, data: SaisieModificationValidee): Promise<ResultatModification> {
   const [lue, acces] = await Promise.all([
-    supabase.from("interventions").select("id, tech_id, concession_id, equipement_id, ferme_id, date, duration_minutes, is_on_call, start_time, end_time, photo_urls, processed_erp, problem_description, work_done, maintenance_remarks, type, equipement_ids, other_equipment_label, preventive_visit_number, revision_brouillon").eq("id", data.id).maybeSingle(),
+    supabase.from("interventions").select("id, tech_id, concession_id, equipement_id, ferme_id, date, duration_minutes, is_on_call, start_time, end_time, photo_urls, processed_erp, problem_description, work_done, maintenance_remarks, type, equipement_ids, other_equipment_label, preventive_visit_number, revision_brouillon, tech_name").eq("id", data.id).maybeSingle(),
     supabase.rpc("etat_acces"),
   ]);
   if (lue.error || !lue.data) return { ok: false, erreur: INTROUVABLE };
@@ -103,7 +116,9 @@ export async function modifierRapport(supabase: Client, userId: string, data: Sa
   // Ce qui, hors pièces (comparées par la base), renvoie au secrétariat un rapport déjà saisi dans Codial.
   const texteAvant = texteCompteRendu({ probleme: separerTrajet(separerPresenceClient(avant.problem_description).texte).texte, travaux: separerTrajet(separerPresenceClient(avant.work_done).texte).texte });
   const heure = (h: string | null) => (h ?? "").slice(0, 5);
+  const technicien = data.technicien && data.technicien !== avant.tech_name ? data.technicien : null;
   const contenuChange =
+    technicien !== null ||
     identiteRapportChangee(
       { date: avant.date, type: avant.type, equipementIds: robotsAvant, autre: avant.other_equipment_label, astreinte: avant.is_on_call },
       { date: data.date, type: data.type, equipementIds: ids, autre: autreEnregistre, astreinte: data.astreinte },
@@ -148,13 +163,18 @@ export async function modifierRapport(supabase: Client, userId: string, data: Sa
     });
     if (!ecrit.error) resultat = ecrit.data as { a_resaisir: boolean };
     // Script pas encore lancé : la modification continue de fonctionner comme avant, sans transaction unique.
-    else if (ecrit.error.code === "PGRST202") return modifierSansTransaction(supabase, userId, data, { avant, concessionId, fermeId, ids, rapport, pieces, contenuChange, recalcul, horaires });
+    else if (ecrit.error.code === "PGRST202") {
+      const repli = await modifierSansTransaction(supabase, userId, data, { avant, concessionId, fermeId, ids, rapport, pieces, contenuChange, recalcul, horaires });
+      if (repli.ok && technicien && !(await ecrireTechnicien(data.id, concessionId, userId, technicien))) return { ok: false, erreur: ECHEC_TECHNICIEN };
+      return repli;
+    }
     else if (ecrit.error.message !== "ECHEANCE_CHANGEE" || essai > 0) {
       console.error("modifierIntervention:", ecrit.error.message);
       return { ok: false, erreur: REFUS[ecrit.error.message] ?? ECHEC };
     }
   }
   if (!resultat) return { ok: false, erreur: ECHEC };
+  if (technicien && !(await ecrireTechnicien(data.id, concessionId, userId, technicien))) return { ok: false, erreur: ECHEC_TECHNICIEN };
 
   // Le rapport est enregistré. Ce qui suit est hors transaction : fichiers des photos retirées et listes personnelles.
   const suites = await apresEnregistrement(supabase, userId, data, concessionId, anciennesPhotos, conseil);

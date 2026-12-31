@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Liste des techniciens, dictée non destructive, textes plus longs, nom d'Élodie Malherbe dans les tests.
+- [ ] (à lancer par le propriétaire) `renommer-elodie-malherbe.sql` dans Supabase.
+- [ ] (accès connecté indisponible) Vérifier liste des techniciens et dictée réelle sur un compte de la concession.
+
 - [x] Référentiel officiel des 12 kits V300/V310, résumés historique/préventifs et contenus détaillés avec options ; 818 tests et compilation réussis, aperçu vérifié sur téléphone/ordinateur avec données de test.
 - [ ] (accès connecté indisponible pour Supabase externe) Vérifier les kits sur les historiques et résumés réels de la concession.
 

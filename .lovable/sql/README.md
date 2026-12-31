@@ -44,6 +44,10 @@ Après exécution, vérifier les actions Équipe et le renvoi sur le téléphone
 
 Exécuter `messagerie-liste-conversations.sql` en entier dans l'éditeur SQL Supabase. Il ajoute une seule fonction, réservée au serveur, qui renvoie la liste des conversations avec leur dernier message et leurs non lus en une requête. Aucune table n'est modifiée. Tant qu'il n'est pas lancé, la messagerie fonctionne comme avant.
 
+## Nouveau nom d'Élodie Malherbe (31 décembre 2026)
+
+Exécuter `renommer-elodie-malherbe.sql` dans l'éditeur SQL Supabase : il vérifie puis renomme son seul compte.
+
 ## Archives — ne pas réexécuter pour cette mise à jour
 
 - `assistant-ia-depannage.sql` : tables et fonctions de l'assistant IA.
