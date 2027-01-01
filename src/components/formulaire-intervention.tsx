@@ -167,7 +167,7 @@ const memesElements = (gardes: readonly { id: string }[], attendus: readonly str
  * Le brouillon reste rattaché à la cible d'ouverture (robot ou ferme) et conserve toute la sélection sur l'appareil.
  */
 export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: string; equipementId: string | null }) {
-  const { equipements, tousEquipements, fermes, ajouterIntervention, verifierDoublonIntervention, envoyerPhoto, profil, catalogue, rappels, rappelsNonCharges, marquerRappelFait, suitesReprise, facturationDisponible } = useStore({ catalogue: true });
+  const { equipements, tousEquipements, fermes, equipe, ajouterIntervention, verifierDoublonIntervention, envoyerPhoto, profil, catalogue, rappels, rappelsNonCharges, marquerRappelFait, suitesReprise, facturationDisponible } = useStore({ catalogue: true });
   /** Cible du brouillon : l'équipement d'ouverture, ou la ferme pour « Autre (hors robot) ». */
   const cible = equipementId ?? cibleFerme(fermeId);
   // Champs obligatoires signalés en rouge après une tentative de validation.
@@ -242,7 +242,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
   }, [photos, photosChargees, charge, cible]);
   // Reprise du brouillon enregistré sur l'appareil.
   useEffect(() => {
-    let depart: Brouillon = { ...VIDE, ...precochage(), type: typeParDefaut, date: aujourdhui(), technicien: technicienParDefaut(profil), equipementIds: equipementId ? [equipementId] : [], autre: !equipementId };
+    let depart: Brouillon = { ...VIDE, ...precochage(), type: typeParDefaut, date: aujourdhui(), technicien: technicienParDefaut(profil, equipe), equipementIds: equipementId ? [equipementId] : [], autre: !equipementId };
     try {
       const brut = window.localStorage.getItem(cle(cible));
       if (brut && brouillonEnAttente(cible, JSON.parse(brut)) !== null) {
@@ -256,7 +256,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
         else if (depart.type !== "depannage") depart.type = "preventif";
         // Secrétariat : son propre nom n'a pu être posé qu'automatiquement (Liste dépannage, assistant) ; il faut choisir.
         if (profil.role === "secretaire" && depart.technicien === profil.nomComplet) depart.technicien = "";
-        if (!depart.technicien) depart.technicien = technicienParDefaut(profil);
+        if (!depart.technicien) depart.technicien = technicienParDefaut(profil, equipe);
         if (typeof depart.demande !== "string") depart.demande = "";
         if (typeof depart.autreLibelle !== "string") depart.autreLibelle = "";
         const ids = Array.isArray(depart.equipementIds) ? depart.equipementIds.filter((id): id is string => typeof id === "string") : equipementId ? [equipementId] : [];
@@ -869,7 +869,7 @@ export function FormulaireIntervention({ fermeId, equipementId }: { fermeId: str
           type="button"
           className={(b.dejaEnregistre ? "mb-48" : "mb-16") + " min-h-10 w-full text-sm text-muted-foreground underline underline-offset-4"}
           onClick={() => {
-            const vide = { ...VIDE, ...precochage(), type: typeParDefaut, date: aujourdhui(), technicien: technicienParDefaut(profil), equipementIds: equipementId ? [equipementId] : [], autre: !equipementId, demande: crypto.randomUUID() };
+            const vide = { ...VIDE, ...precochage(), type: typeParDefaut, date: aujourdhui(), technicien: technicienParDefaut(profil, equipe), equipementIds: equipementId ? [equipementId] : [], autre: !equipementId, demande: crypto.randomUUID() };
             departInitial.current = JSON.stringify(vide);
             setB(vide);
             for (const p of photos) URL.revokeObjectURL(p.apercu);

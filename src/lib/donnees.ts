@@ -26,7 +26,7 @@ export async function chargerProfil(userId: string): Promise<Profil | null> {
     etat.concessionEffectiveId
       ? supabase.from("concessions").select("id, name, logo_url, address, phone, secretary_email, alert_min_count, alert_days_window").eq("id", etat.concessionEffectiveId).maybeSingle()
       : Promise.resolve(null),
-    supabase.from("profiles").select("notification_prompt_shown, voir_valeur_pieces").eq("id", userId).maybeSingle(),
+    supabase.from("profiles").select("full_name, notification_prompt_shown, voir_valeur_pieces").eq("id", userId).maybeSingle(),
   ]);
   if (c?.error) throw new Error(c.error.message);
   // Lecture facultative : sans réponse, ne pas reposer l'invitation ; les droits sont revérifiés côté serveur.
@@ -34,7 +34,8 @@ export async function chargerProfil(userId: string): Promise<Profil | null> {
   const nom = c?.data?.name ?? etat.concessionNom;
   return {
     id: userId,
-    nomComplet: etat.nomComplet,
+    // Le nom du profil de ce compte fait foi ; etat_acces reste le secours si cette lecture est indisponible.
+    nomComplet: moi.data?.full_name?.trim() || etat.nomComplet,
     role: etat.role,
     concessionId,
     concessionNom: nom,

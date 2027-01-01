@@ -11,7 +11,7 @@ import { usePreferences } from "@/lib/preferences";
 import { useStockCamion } from "@/lib/stock-camion";
 import { cibleFerme, deposerDepannage, deposerIa } from "@/lib/brouillon";
 import { useStore } from "@/lib/store";
-import { ONGLETS_BARRE, positionPlus, reglageBarre, robotParDefaut, sansAccents, type OngletBarre } from "@/lib/traite";
+import { ONGLETS_BARRE, positionPlus, reglageBarre, robotParDefaut, sansAccents, technicienParDefaut, type OngletBarre } from "@/lib/traite";
 
 const ONGLET =
   "relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 font-semibold leading-none text-muted-foreground hover:text-foreground focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring data-[status=active]:text-primary-text";
@@ -155,12 +155,12 @@ export function BarreBasse() {
  * `prerempli` (Liste dépannage) : texte du dépannage repris comme compte-rendu.
  */
 export function useOuvrirIntervention(): (fermeId: string, prerempli?: string, equipementId?: string) => void {
-  const { equipements, profil } = useStore();
+  const { equipements, equipe, profil } = useStore();
   const navigate = useNavigate();
   return (fermeId, prerempli, equipementId) => {
     const robot = equipements.find((e) => e.id === equipementId && e.fermeId === fermeId) ?? robotParDefaut(equipements, fermeId);
     // Le formulaire s'ouvre de toute façon : si le texte n'a pas pu être déposé sur l'appareil, le technicien en est prévenu.
-    if (prerempli && !deposerDepannage(robot ? robot.id : cibleFerme(fermeId), prerempli, profil.nomComplet)) toast.warning("Le texte du dépannage n'a pas pu être repris : recopiez-le dans le compte-rendu.");
+    if (prerempli && !deposerDepannage(robot ? robot.id : cibleFerme(fermeId), prerempli, technicienParDefaut(profil, equipe))) toast.warning("Le texte du dépannage n'a pas pu être repris : recopiez-le dans le compte-rendu.");
     if (robot) void navigate({ to: "/equipements/$equipementId/intervention", params: { equipementId: robot.id } });
     else void navigate({ to: "/fermes/$fermeId/intervention", params: { fermeId } });
   };
@@ -176,12 +176,12 @@ export function NouvelleInterventionDialog({ open, onOpenChange, prerempli, ia }
     if (open) setRecherche("");
   }, [open]);
 
-  const { equipements, profil } = useStore();
+  const { equipements, equipe, profil } = useStore();
   const choisir = (id: string) => {
     onOpenChange(false);
     if (ia) {
       const robot = robotParDefaut(equipements, id);
-      if (!deposerIa(robot ? robot.id : cibleFerme(id), ia.resume, ia.pieces, profil.nomComplet)) toast.warning("La réponse n'a pas pu être reprise sur cet appareil.");
+      if (!deposerIa(robot ? robot.id : cibleFerme(id), ia.resume, ia.pieces, technicienParDefaut(profil, equipe))) toast.warning("La réponse n'a pas pu être reprise sur cet appareil.");
       ouvrirIntervention(id, undefined, robot?.id);
       return;
     }

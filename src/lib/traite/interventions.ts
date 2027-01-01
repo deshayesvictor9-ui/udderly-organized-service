@@ -300,8 +300,18 @@ export function techniciensProposes(equipe: readonly Pick<Membre, "id" | "nomCom
   return [...noms].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
 }
 
-/** Nom pré-sélectionné sur une nouvelle fiche : aucun pour le secrétariat, qui saisit pour un collègue. */
-export const technicienParDefaut = (p: { role: Role; nomComplet: string }): string => (p.role === "secretaire" ? "" : p.nomComplet);
+/**
+ * Nom pré-sélectionné sur une nouvelle fiche : celui du compte connecté, retrouvé dans l'équipe par son identifiant.
+ * Le nom de l'équipe fait foi si un ancien nom est encore présent dans le profil ; le secrétariat choisit son collègue.
+ */
+export function technicienParDefaut(
+  p: { id?: string; role: Role; nomComplet: string },
+  equipe: readonly Pick<Membre, "id" | "nomComplet">[] = [],
+): string {
+  if (p.role === "secretaire") return "";
+  const moi = p.id ? equipe.find((m) => m.id === p.id)?.nomComplet.trim() : "";
+  return moi || p.nomComplet;
+}
 
 /** Champs du formulaire d'intervention remplis par la dictée vocale. */
 export type ChampsDictes = {

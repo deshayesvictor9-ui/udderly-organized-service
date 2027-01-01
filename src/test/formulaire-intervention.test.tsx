@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const etat = vi.hoisted(() => ({ ajouter: vi.fn(), doublon: vi.fn(), naviguer: vi.fn(), historique: vi.fn(), clore: vi.fn(), blocage: vi.fn(), continuer: vi.fn(), rester: vi.fn(), bloque: false, routeurReel: false, facturation: false, role: "tech" as "tech" | "secretaire", dicte: null as unknown, rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[] }));
+const etat = vi.hoisted(() => ({ ajouter: vi.fn(), doublon: vi.fn(), naviguer: vi.fn(), historique: vi.fn(), clore: vi.fn(), blocage: vi.fn(), continuer: vi.fn(), rester: vi.fn(), bloque: false, routeurReel: false, facturation: false, role: "tech" as "tech" | "secretaire", nomProfil: "Victor Deshayes", dicte: null as unknown, rappels: [] as { id: string; equipementId: string; description: string; auteur: string; date: string }[] }));
 
 vi.mock("@tanstack/react-router", async () => {
   const reel = await vi.importActual<typeof import("@tanstack/react-router")>("@tanstack/react-router");
@@ -14,7 +14,7 @@ vi.mock("@tanstack/react-router", async () => {
 });
 vi.mock("@/lib/store", () => ({
   useStore: () => ({
-    profil: { id: "victor", nomComplet: "Victor Deshayes", role: etat.role, inspection: null },
+    profil: { id: "victor", nomComplet: etat.nomProfil, role: etat.role, inspection: null },
     equipe: [
       { id: "victor", nomComplet: "Victor Deshayes", role: etat.role, actif: true },
       { id: "andy", nomComplet: "Andy Viot", role: "tech", actif: true },
@@ -72,6 +72,7 @@ beforeEach(() => {
   etat.routeurReel = false;
   etat.facturation = false;
   etat.role = "tech";
+  etat.nomProfil = "Victor Deshayes";
   etat.dicte = null;
   etat.blocage.mockClear();
   etat.continuer.mockReset();
@@ -521,6 +522,12 @@ describe("Technicien", () => {
     render(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" />);
     await waitFor(() => expect(liste().value).toBe("Victor Deshayes"));
     expect(noms()).toEqual(["Choisir un technicien…", "Andy Viot", "Victor Deshayes"]);
+  });
+
+  it("reprend le nom du compte connecté dans l'équipe si le profil porte encore un ancien nom", async () => {
+    etat.nomProfil = "Dorian Hamel";
+    render(<FormulaireIntervention fermeId="ferme-1" equipementId="robot-1" />);
+    await waitFor(() => expect(liste().value).toBe("Victor Deshayes"));
   });
 
   it("laisse le secrétariat choisir : rien n'est pré-sélectionné, même sur un brouillon à son nom", async () => {
