@@ -42,7 +42,13 @@ vi.mock("@/lib/agenda", () => ({
   }),
   usePlanningAlobees: () => ({ etat: "non-configure" }),
 }));
-vi.mock("@/components/relais-astreinte", () => ({ CarteRelais: () => null, CarteTransfert: () => null }));
+vi.mock("@/components/relais-astreinte", () => ({ CarteRelais: () => null, CarteTransfert: () => null, useAlerteRelais: () => false }));
+vi.mock("@/components/planning-agenda", () => ({
+  usePlanningImporte: () => ({ evenements: [], bandeaux: [], dernierImport: null, baseAbsente: false, enEchec: false, present: false }),
+  useCreneauxManuels: () => ({ enregistrer: vi.fn(), supprimer: vi.fn() }),
+  BoutonImportPdf: () => null,
+  InfoDernierImport: () => null,
+}));
 vi.mock("@/components/agenda-tant-quon-y-est", () => ({ ApercuAgendaTantQuOnYEst: () => null, TantQuOnYEstRendezVous: () => null }));
 vi.mock("@/components/page", () => ({ Page: ({ children }: { children: React.ReactNode }) => <main>{children}</main> }));
 
@@ -78,6 +84,7 @@ describe("Envoi de la feuille d'astreinte", () => {
 describe("Changement du roulement d'astreinte", () => {
   it("montre les gardes modifiées avant d'enregistrer, et applique à partir de la date choisie", () => {
     render(<Agenda vue="astreintes" semaine="2026-12-28" tech={null} depuis={null} regler={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /Planning des tours/ }));
     fireEvent.click(within(screen.getByRole("region", { name: "Roulement" })).getByRole("button", { name: "Modifier" }));
     fireEvent.click(screen.getByRole("button", { name: "Retirer la semaine 2" }));
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));

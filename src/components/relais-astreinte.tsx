@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Activity, TriangleAlert, Check, PhoneCall, PhoneForwarded, RotateCcw, Settings2, UserRound } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
@@ -19,7 +19,7 @@ type RelaisOk = Extract<EtatRelais, { etat: "ok" }>;
  * Carte « Transfert d'appel », tout en haut d'Astreintes : qui reçoit les appels maintenant, et changement en un clic
  * (moi-même, un autre technicien, ou retour au planning). Le choix vaut pour la journée et prime sur le planning.
  */
-export function CarteTransfert() {
+export function CarteTransfert({ titre = "Transfert d'appel", entete, secours = null }: { titre?: string; /** Affiché sous le titre (équipe de la semaine). */ entete?: ReactNode; /** Affiché à la place tant que le relais n'est pas lu. */ secours?: ReactNode }) {
   const { profil } = useStore();
   const qc = useQueryClient();
   const charger = useServerFn(chargerRelais);
@@ -45,7 +45,7 @@ export function CarteTransfert() {
     };
   }, [canal, qc, cleTexte]);
 
-  if (!etat?.appels) return null;
+  if (!etat?.appels) return secours;
   const { appels } = etat;
   const modifiable = etat.ecriture && etat.transfertPossible;
   const voyant = voyantRelais(etat.configure, etat.confirmation, new Date(), etat.numero, etat.appels?.personne?.telephone);
@@ -82,17 +82,18 @@ export function CarteTransfert() {
   }
 
   return (
-    <section aria-label="Transfert d'appel" className="panel flex flex-col gap-2 border-2 border-primary p-3">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+    <section aria-label={titre} className="panel flex flex-col gap-2 border-2 border-primary p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-bold">
           <PhoneCall className="size-5 shrink-0" aria-hidden />
-          Transfert d'appel
+          {titre}
         </h2>
         <span role="status" className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
           <span aria-hidden className={"size-2.5 shrink-0 rounded-full " + VOYANT[voyant]} />
           <span className="min-w-0 break-words">{badge}</span>
         </span>
       </div>
+      {entete}
       <button
         type="button"
         className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border-2 border-border bg-background p-3 text-left hover:border-primary hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring disabled:cursor-default disabled:hover:border-border disabled:hover:bg-background"
@@ -162,11 +163,20 @@ function DialogueTransfert({ etat, envoi, fermer, choisir }: { etat: RelaisOk; e
   );
 }
 
+/** Le relais a une alerte en cours : signalée sur la section repliée. */
+export function useAlerteRelais(): boolean {
+  const { profil } = useStore();
+  const charger = useServerFn(chargerRelais);
+  const lecture = useQuery({ queryKey: ["agenda", profil.id, profil.concessionId, "relais"], queryFn: () => charger(), staleTime: 30_000, refetchInterval: 5 * 60_000 });
+  const etat: EtatRelais | undefined = lecture.data;
+  return etat?.etat === "ok" && Boolean(etat.alerte);
+}
+
 /**
- * Carte « Relais téléphonique d'astreinte » du sous-onglet Astreintes : état du renvoi d'appels assuré par le
+ * Carte « Relais téléphonique d'astreinte » du sous-onglet Astreinte : état du renvoi d'appels assuré par le
  * téléphone relais, bascule forcée, et réglage de son adresse (administrateurs).
  */
-export function CarteRelais() {
+export function CarteRelais({ integree = false }: { /** Dans une section déjà titrée : sans cadre ni titre visible. */ integree?: boolean }) {
   const { profil } = useStore();
   const qc = useQueryClient();
   const charger = useServerFn(chargerRelais);
@@ -206,8 +216,8 @@ export function CarteRelais() {
           : `Alerte : renvoi attendu vers ${etat.appels?.personne?.court || "non défini"}. Dernier renvoi confirmé : ${etat.nom || "inconnu"} ${telephoneLisible(etat.numero)} — ${libelleConfirmation(etat.confirmation)}`;
 
   return (
-    <section aria-label="Relais téléphonique d'astreinte" className={"panel flex flex-col gap-2 p-3 " + (configure ? "" : "bg-muted/50")}>
-      <h2 className="flex items-center gap-2 text-lg font-bold">
+    <section aria-label="Relais téléphonique d'astreinte" className={"flex flex-col gap-2 " + (integree ? "" : "panel p-3 " + (configure ? "" : "bg-muted/50"))}>
+      <h2 className={integree ? "sr-only" : "flex items-center gap-2 text-lg font-bold"}>
         <PhoneForwarded className="size-5 shrink-0" aria-hidden />
         Relais téléphonique d'astreinte
       </h2>

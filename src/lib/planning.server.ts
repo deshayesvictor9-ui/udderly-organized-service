@@ -4,8 +4,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { membresDe } from "./agenda.server";
-import { lirePlanningPdf, type CodeErreurPlanning } from "./planning-pdf.server";
-import { normaliserAnalyse, PDF_MAX_OCTETS, reperes, type BandeauPlanning, type CreneauPlanning, type TypeCreneau } from "./planning-regles";
+import { relierPersonne } from "./agenda-regles";
+import { extrairePage, lirePlanningPdf, type CodeErreurPlanning } from "./planning-pdf.server";
+import { normaliserAnalyse, normaliserType, PDF_MAX_OCTETS, peutGererCreneau, reperes, resumeParJour, type BandeauPlanning, type CreneauPlanning, type Reperes, type TypeCreneau } from "./planning-regles";
+import { lirePageVectorielle, type LectureVectorielle, type LegendeLue } from "./planning-vectoriel";
 import { prendreUneUnite } from "./quotas.server";
 import { jetonValide } from "./relais-regles";
 import { ajouterJours } from "./traite";
@@ -31,15 +33,15 @@ function verifier(erreur: Erreur, quoi: string): void {
 // Lecture pour l'Agenda
 // ---------------------------------------------------------------------------
 
-export type CreneauImporte = CreneauPlanning & { id: string };
+export type CreneauImporte = CreneauPlanning & { id: string; /** Saisi dans l'Agenda (bouton « + ») : modifiable, et jamais remplacé par un import. */ manuel: boolean };
 export type DernierImport = { fichier: string; le: string; nbEvenements: number; semaine: string; origine: "webhook" | "manuel" };
 export type PlanningSemaine = { evenements: CreneauImporte[]; bandeaux: BandeauPlanning[]; dernierImport: DernierImport | null };
 
-type LigneEvenement = { id: string; jour: string; heure_debut: string | null; heure_fin: string | null; technicien_id: string | null; technicien_nom: string; titre: string; ferme_id: string | null; type: TypeCreneau; couleur: string | null };
+type LigneEvenement = { id: string; jour: string; heure_debut: string | null; heure_fin: string | null; technicien_id: string | null; technicien_nom: string; titre: string; ferme_id: string | null; type: TypeCreneau; couleur: string | null; source: string };
 
 export async function lirePlanning(concessionId: string, semaine: string): Promise<PlanningSemaine> {
   const [evenements, imports, dernier] = await Promise.all([
-    base.from("planning_evenements").select("id, jour, heure_debut, heure_fin, technicien_id, technicien_nom, titre, ferme_id, type, couleur").eq("concession_id", concessionId).gte("jour", semaine).lte("jour", ajouterJours(semaine, 6)).order("jour").order("heure_debut").limit(500),
+    base.from("planning_evenements").select("id, jour, heure_debut, heure_fin, technicien_id, technicien_nom, titre, ferme_id, type, couleur, source").eq("concession_id", concessionId).gte("jour", semaine).lte("jour", ajouterJours(semaine, 6)).order("jour").order("heure_debut").limit(500),
     base.from("planning_imports").select("bandeaux").eq("concession_id", concessionId).eq("semaine_planning", semaine).maybeSingle(),
     base.from("planning_imports").select("nom_fichier, importe_le, nb_evenements, semaine_planning, origine").eq("concession_id", concessionId).order("importe_le", { ascending: false }).limit(1).maybeSingle(),
   ]);
@@ -59,10 +61,54 @@ export async function lirePlanning(concessionId: string, semaine: string): Promi
       fermeId: l.ferme_id,
       type: l.type,
       couleur: l.couleur,
+      manuel: l.source === "manuel",
     })),
     bandeaux: ((imports.data as { bandeaux: BandeauPlanning[] } | null)?.bandeaux ?? []) as BandeauPlanning[],
     dernierImport: d ? { fichier: d.nom_fichier, le: d.importe_le, nbEvenements: d.nb_evenements, semaine: d.semaine_planning, origine: d.origine } : null,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Créneaux saisis à la main
+// ---------------------------------------------------------------------------
+
+export type SaisieCreneau = { id?: string | undefined; jour: string; heureDebut: string | null; heureFin: string | null; technicienId: string; titre: string; fermeId: string | null };
+type Compte = { concessionId: string; userId: string; ecriture: boolean; gestion: boolean };
+export type ResultatCreneau = { ok: true } | { ok: false; erreur: string };
+
+const REFUS = "Vous ne pouvez modifier que vos propres créneaux.";
+
+/** La ligne manuelle de la concession, si ce compte a le droit d'y toucher. */
+async function creneauModifiable(compte: Compte, id: string): Promise<boolean> {
+  const lu = await base.from("planning_evenements").select("technicien_id").eq("concession_id", compte.concessionId).eq("source", "manuel").eq("id", id).maybeSingle();
+  verifier(lu.error, "créneau");
+  return lu.data !== null && peutGererCreneau(compte, (lu.data as { technicien_id: string | null }).technicien_id);
+}
+
+export async function enregistrerCreneauManuel(compte: Compte, s: SaisieCreneau): Promise<ResultatCreneau> {
+  if (!peutGererCreneau(compte, s.technicienId)) return { ok: false, erreur: REFUS };
+  const technicien = (await membresDe(compte.concessionId)).find((m) => m.id === s.technicienId && m.terrain);
+  if (!technicien) return { ok: false, erreur: "Ce technicien n'est pas dans l'équipe." };
+  let fermeId: string | null = null;
+  if (s.fermeId) {
+    const ferme = await supabaseAdmin.from("fermes").select("id").eq("concession_id", compte.concessionId).eq("id", s.fermeId).maybeSingle();
+    verifier(ferme.error, "ferme");
+    fermeId = ferme.data?.id ?? null;
+  }
+  const ligne = { jour: s.jour, heure_debut: s.heureDebut, heure_fin: s.heureFin, technicien_id: technicien.id, technicien_nom: technicien.nom, titre: s.titre, ferme_id: fermeId, type: normaliserType("", s.titre) };
+  if (!s.id) {
+    verifier((await base.from("planning_evenements").insert({ ...ligne, concession_id: compte.concessionId, source: "manuel" })).error, "nouveau créneau");
+    return { ok: true };
+  }
+  if (!(await creneauModifiable(compte, s.id))) return { ok: false, erreur: REFUS };
+  verifier((await base.from("planning_evenements").update(ligne).eq("concession_id", compte.concessionId).eq("source", "manuel").eq("id", s.id)).error, "modification");
+  return { ok: true };
+}
+
+export async function supprimerCreneauManuel(compte: Compte, id: string): Promise<ResultatCreneau> {
+  if (!(await creneauModifiable(compte, id))) return { ok: false, erreur: REFUS };
+  verifier((await base.from("planning_evenements").delete().eq("concession_id", compte.concessionId).eq("source", "manuel").eq("id", id)).error, "suppression");
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -78,8 +124,9 @@ export type DemandeImport = {
   objet?: string | null;
   recuLe?: Date;
 };
+export type Methode = "vectorielle" | "ia";
 export type ResultatImport =
-  | { ok: true; semaine: string; nbEvenements: number; bandeaux: BandeauPlanning[]; /** Un planning plus récent de cette semaine était déjà importé. */ ignore: boolean }
+  | { ok: true; semaine: string; nbEvenements: number; bandeaux: BandeauPlanning[]; /** Un planning plus récent de cette semaine était déjà importé. */ ignore: boolean; methode: Methode; legende: LegendeLue[]; resume: Record<string, string[]> }
   | { ok: false; statut: number; erreur: string };
 
 const echec = (statut: number, erreur: string): ResultatImport => ({ ok: false, statut, erreur });
@@ -99,27 +146,72 @@ export function pdfPropre(recu: string): { base64: string; octets: number } | nu
   return { base64, octets: Math.floor((base64.length * 3) / 4) - (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0) };
 }
 
+/** Les surnoms des agendas sont ceux du roulement d'astreinte : « Aurélien Leroy (Junior) ». */
+async function surnomsDe(concessionId: string, membres: readonly { id: string; nom: string }[]): Promise<Map<string, string[]>> {
+  const surnoms = new Map<string, string[]>();
+  const lu = await base.from("on_call_rotation").select("tech1_id, tech1_label, tech2_id, tech2_label").eq("concession_id", concessionId);
+  // Roulement pas encore activé ou illisible : la légende se lit alors par les seuls noms.
+  if (lu.error) return surnoms;
+  for (const l of (lu.data ?? []) as { tech1_id: string | null; tech1_label: string | null; tech2_id: string | null; tech2_label: string | null }[])
+    for (const [id, label] of [[l.tech1_id, l.tech1_label], [l.tech2_id, l.tech2_label]] as const) {
+      const surnom = /\(([^)]+)\)/.exec(label ?? "")?.[1]?.trim();
+      const compte = surnom ? relierPersonne({ id, nom: label ?? "" }, membres).id : null;
+      if (surnom && compte) surnoms.set(compte, [...new Set([...(surnoms.get(compte) ?? []), surnom])]);
+    }
+  return surnoms;
+}
+
+type Lecture = { ok: true; donnees: unknown; methode: Methode; legende: LegendeLue[] } | { ok: false; statut: number; erreur: string };
+
+const NON_RECONNU: Record<Extract<LectureVectorielle, { statut: "non-reconnu" }>["raison"], string> = {
+  jours: "Les colonnes des jours n'ont pas été trouvées dans ce PDF. Rien n'a été modifié.",
+  semaine: "La semaine du planning n'a pas été reconnue. Rien n'a été modifié.",
+  legende: "La légende en couleurs des techniciens n'a pas été trouvée. Rien n'a été modifié.",
+};
+
+/** Lecture exacte des formes du PDF ; l'IA (appel payant, plafonné) seulement pour un scan ou une image. */
+async function lireFichier(base64: string, refs: Reperes, concessionId: string): Promise<Lecture> {
+  let vectorielle: LectureVectorielle;
+  try {
+    vectorielle = lirePageVectorielle(await extrairePage(new Uint8Array(Buffer.from(base64, "base64"))), refs);
+  } catch (e) {
+    console.error("planning : PDF illisible", e instanceof Error ? e.message : e);
+    return { ok: false, statut: 422, erreur: "Ce PDF est illisible. Rien n'a été modifié." };
+  }
+  if (vectorielle.statut === "vectoriel") return { ok: true, donnees: vectorielle.brut, methode: "vectorielle", legende: vectorielle.legende };
+  if (vectorielle.statut === "non-reconnu") return { ok: false, statut: 422, erreur: NON_RECONNU[vectorielle.raison] };
+
+  const cle = process.env["GEMINI_API_KEY"];
+  if (!cle) return { ok: false, statut: 503, erreur: "Ce PDF est une image et la clé Gemini n'est pas enregistrée côté serveur." };
+  const prise = await prendreUneUnite("planning_pdf_consommer", "planning_pdf_rendre", { p_concession: concessionId }, LIMITE_ANALYSES_JOUR);
+  if (!prise.ok) return prise.atteint ? { ok: false, statut: 429, erreur: `Limite de ${LIMITE_ANALYSES_JOUR} analyses par jour atteinte. Réessayez demain.` } : { ok: false, statut: 503, erreur: "Import momentanément indisponible. Réessayez." };
+  const lu = await lirePlanningPdf(base64, refs, cle);
+  if (!lu.ok) {
+    await prise.rendre();
+    const [statut, erreur] = MESSAGES_IA[lu.erreur];
+    return { ok: false, statut, erreur };
+  }
+  return { ok: true, donnees: lu.donnees, methode: "ia", legende: [] };
+}
+
 export async function importerPlanning(demande: DemandeImport): Promise<ResultatImport> {
   const pdf = pdfPropre(demande.pdfBase64);
   if (!pdf) return echec(415, "Ce fichier n'est pas un PDF.");
   if (pdf.octets > PDF_MAX_OCTETS) return echec(413, "PDF trop lourd : 5 Mo au maximum.");
-  const cle = process.env["GEMINI_API_KEY"];
-  if (!cle) return echec(503, "La clé Gemini n'est pas enregistrée côté serveur.");
   const { concessionId } = demande;
   try {
-    // Vérifié avant l'appel payant.
+    // Vérifié avant toute analyse.
     verifier((await base.from("planning_imports").select("semaine_planning").eq("concession_id", concessionId).limit(1)).error, "tables");
     const [membres, fermes] = await Promise.all([membresDe(concessionId), supabaseAdmin.from("fermes").select("id, name").eq("concession_id", concessionId).order("name")]);
     verifier(fermes.error, "fermes");
-    const refs = { techniciens: reperes(membres.filter((m) => m.terrain), "T"), fermes: reperes((fermes.data ?? []).map((f) => ({ id: f.id, nom: f.name })), "F") };
+    const surnoms = await surnomsDe(concessionId, membres);
+    const refs = {
+      techniciens: reperes(membres.filter((m) => m.terrain).map((m) => ({ id: m.id, nom: m.nom, technicien: m.technicien === true, surnoms: surnoms.get(m.id) ?? [] })), "T"),
+      fermes: reperes((fermes.data ?? []).map((f) => ({ id: f.id, nom: f.name })), "F"),
+    };
 
-    const prise = await prendreUneUnite("planning_pdf_consommer", "planning_pdf_rendre", { p_concession: concessionId }, LIMITE_ANALYSES_JOUR);
-    if (!prise.ok) return prise.atteint ? echec(429, `Limite de ${LIMITE_ANALYSES_JOUR} imports par jour atteinte. Réessayez demain.`) : echec(503, "Import momentanément indisponible. Réessayez.");
-    const lu = await lirePlanningPdf(pdf.base64, refs, cle);
-    if (!lu.ok) {
-      await prise.rendre();
-      return echec(...MESSAGES_IA[lu.erreur]);
-    }
+    const lu = await lireFichier(pdf.base64, refs, concessionId);
+    if (!lu.ok) return echec(lu.statut, lu.erreur);
     const net = normaliserAnalyse(lu.donnees, refs);
     if (!net.ok) return echec(422, net.erreur === "semaine" ? "La semaine du planning n'a pas été reconnue. Rien n'a été modifié." : "Aucun créneau reconnu dans ce PDF. Rien n'a été modifié.");
 
@@ -137,7 +229,7 @@ export async function importerPlanning(demande: DemandeImport): Promise<Resultat
     });
     verifier(ecrit.error, "enregistrement");
     const bilan = ecrit.data as { ignore: boolean; nb: number };
-    return { ok: true, semaine, nbEvenements: bilan.nb, bandeaux, ignore: bilan.ignore };
+    return { ok: true, semaine, nbEvenements: bilan.nb, bandeaux, ignore: bilan.ignore, methode: lu.methode, legende: lu.legende, resume: resumeParJour(evenements) };
   } catch (e) {
     if (e instanceof BasePlanningAbsente) return echec(503, BASE_ABSENTE);
     console.error("planning (import):", e instanceof Error ? e.message : e);
@@ -202,7 +294,16 @@ export async function repondreImportPlanning(request: Request): Promise<Response
       ...(recuLe && !Number.isNaN(recuLe.getTime()) ? { recuLe } : {}),
     });
     if (!r.ok) return json({ ok: false, erreur: r.erreur }, r.statut);
-    return json({ ok: true, semaine: r.semaine, nbEvenements: r.nbEvenements, bandeaux: r.bandeaux.map((b) => ({ technicien: b.technicienNom, role: b.role })), ...(r.ignore ? { ignore: true } : {}) });
+    return json({
+      ok: true,
+      semaine: r.semaine,
+      nbEvenements: r.nbEvenements,
+      methode: r.methode,
+      legende: r.legende,
+      bandeaux: r.bandeaux.map((b) => ({ technicien: b.technicienNom, role: b.role, ...(b.jours ? { jours: b.jours } : {}) })),
+      resume: r.resume,
+      ...(r.ignore ? { ignore: true } : {}),
+    });
   } catch (e) {
     console.error("planning (webhook):", e instanceof Error ? e.message : e);
     return json({ ok: false, erreur: "Import indisponible." }, 503);

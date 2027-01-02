@@ -1,7 +1,13 @@
 # Roadmap
 
+## Agenda : lecture vectorielle du PDF et nouvel écran
+- [x] Lecture exacte des couleurs et des colonnes (sans IA), rôles jour par jour ; vérifiée sur le vrai PDF du 4 janvier 2027 (20 créneaux, 6 rôles).
+- [x] Écran Agenda refait : en-tête compact, grille Équipe, liste Moi, onglet Astreinte (avec feuille d'heures et relais), créneaux manuels « + ».
+- [x] 857 tests, compilation, essai sur téléphone et ordinateur avec le vrai planning.
+- [ ] (à faire par le propriétaire, après publication) Réimporter le PDF de la semaine du 4 janvier : l'import déjà enregistré vient de l'ancienne lecture par l'IA.
+
 - [x] Import du planning PDF (bouton Agenda et webhook), bandeaux et créneaux ; lecture testée sur un faux planning.
-- [ ] (à faire par le propriétaire) Lancer `planning-pdf.sql`, ajouter `PLANNING_IMPORT_TOKEN` dans Netlify, vérifier le premier vrai PDF.
+- [x] `planning-pdf.sql` en place et webhook réglé (un premier import reçu le 02/01/2027).
 
 - [x] Génération du robot déduite de la mise en route, et options de ferme agrégées depuis les robots ; 834 tests, compilation, essai téléphone avec données fictives.
 - [ ] (à vérifier par le propriétaire) Fiches FOSSEY, MARTI, AMAND SYLVAIN et Classic mis en route après 2018 ; options hors robot de FOSSEY à reporter.

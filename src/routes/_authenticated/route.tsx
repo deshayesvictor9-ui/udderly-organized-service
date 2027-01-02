@@ -63,7 +63,7 @@ function Espace() {
         <MenuProvider userId={userId}>
         <StockCamion>
           {/* Le bandeau Super-Admin et l'en-tête restent ensemble en haut de l'écran. */}
-          <div className="sticky top-0 z-40">
+          <div className="sticky top-0 z-40" data-entete-application>
             <Suspense fallback={null}>
               <BandeauSuperAdmin />
               <AlerteRelaisSuperAdmin />

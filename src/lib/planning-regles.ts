@@ -32,14 +32,15 @@ export type CreneauPlanning = {
   /** Couleur du technicien dans la légende du PDF (« #rrggbb »). */
   couleur: string | null;
 };
-export type BandeauPlanning = { technicienId: string | null; technicienNom: string; role: string; couleur: string | null };
+export type BandeauPlanning = { technicienId: string | null; technicienNom: string; role: string; couleur: string | null; /** Jours couverts ; absent (ancien import, lecture par l'IA) : toute la semaine ouvrée. */ jours?: string[] };
 export type PlanningAnalyse = { semaine: string; evenements: CreneauPlanning[]; bandeaux: BandeauPlanning[] };
 
 /** Technicien ou ferme proposés à l'IA sous une clé courte (« T1 », « F12 »), plus fiable qu'un identifiant long. */
-export type Repere = { cle: string; id: string; nom: string };
+export type Repere = { cle: string; id: string; nom: string; /** Compte au rôle technicien (prioritaire en cas d'homonymes). */ technicien?: boolean; /** Surnoms écrits dans les agendas (« Junior »). */ surnoms?: string[] };
 export type Reperes = { techniciens: Repere[]; fermes: Repere[] };
 
-export const reperes = (liste: readonly { id: string; nom: string }[], prefixe: "T" | "F"): Repere[] => liste.map((x, n) => ({ cle: `${prefixe}${n + 1}`, id: x.id, nom: x.nom }));
+export const reperes = (liste: readonly Omit<Repere, "cle">[], prefixe: "T" | "F"): Repere[] =>
+  liste.map((x, n) => ({ cle: `${prefixe}${n + 1}`, id: x.id, nom: x.nom, ...(x.technicien ? { technicien: true } : {}), ...(x.surnoms?.length ? { surnoms: x.surnoms } : {}) }));
 
 const texte = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const simple = (v: string) => sansAccents(v).replace(/[^a-z0-9]+/g, " ").trim();
@@ -184,17 +185,38 @@ export function normaliserAnalyse(brut: unknown, { techniciens, fermes }: Repere
   evenements.sort((a, b) => a.jour.localeCompare(b.jour) || (a.heureDebut ?? "").localeCompare(b.heureDebut ?? "") || a.technicienNom.localeCompare(b.technicienNom, "fr"));
 
   const bandeaux: BandeauPlanning[] = [];
-  const roles = new Set<string>();
+  const roles = new Map<string, BandeauPlanning>();
   for (const l of objets(racine["bandeaux"]).slice(0, 50)) {
     const role = texte(l["role"], 80);
     const { technicienId, technicienNom, repere } = personne(l);
     const signature = `${repere}|${simple(role)}`;
-    if (!role || !technicienNom || roles.has(signature)) continue;
-    roles.add(signature);
-    bandeaux.push({ technicienId, technicienNom, role, couleur: couleurs.get(repere) ?? null });
+    if (!role || !technicienNom) continue;
+    const jours = Array.isArray(l["jours"]) ? l["jours"].map((j) => normaliserJour(j, semaine)).filter((j): j is string => j !== null && j >= semaine && j <= fin) : null;
+    const deja = roles.get(signature);
+    if (deja) {
+      // Même rôle en plusieurs morceaux (lundi, puis mercredi) : les jours s'ajoutent.
+      if (jours && deja.jours) deja.jours = [...new Set([...deja.jours, ...jours])].sort();
+      else delete deja.jours;
+      continue;
+    }
+    const bandeau: BandeauPlanning = { technicienId, technicienNom, role, couleur: couleurs.get(repere) ?? null, ...(jours ? { jours: [...new Set(jours)].sort() } : {}) };
+    roles.set(signature, bandeau);
+    bandeaux.push(bandeau);
   }
 
   // Rien de reconnu (mauvais fichier) : on refuse, pour ne jamais vider une semaine déjà importée.
   if (evenements.length === 0) return { ok: false, erreur: "vide" };
   return { ok: true, analyse: { semaine, evenements, bandeaux } };
+}
+
+/** Résumé lisible des créneaux, jour par jour (réponse du webhook). */
+export function resumeParJour(evenements: readonly CreneauPlanning[]): Record<string, string[]> {
+  const jours: Record<string, string[]> = {};
+  for (const e of evenements) (jours[e.jour] ??= []).push(`${e.heureDebut ? `${e.heureDebut}–${e.heureFin ?? "?"}` : "Journée"} ${e.technicienNom || "Technicien non reconnu"} : ${e.titre}`);
+  return jours;
+}
+
+/** Créneaux saisis à la main : chacun pour soi, administrateurs et secrétariat pour tout le monde. */
+export function peutGererCreneau(compte: { userId: string; ecriture: boolean; gestion: boolean }, technicienId: string | null): boolean {
+  return compte.ecriture && (compte.gestion || technicienId === compte.userId);
 }

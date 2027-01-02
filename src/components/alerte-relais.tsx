@@ -18,7 +18,7 @@ function Bandeau({ id }: { id: string }) {
   if (alertes.length === 0) return null;
   return (
     <div role="alert" className="bg-destructive text-destructive-foreground">
-      <Link to="/agenda" className="mx-auto flex max-w-7xl items-start gap-2 px-4 py-2 font-bold leading-snug underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-ring">
+      <Link to="/agenda" search={{ vue: "astreintes" }} className="mx-auto flex max-w-7xl items-start gap-2 px-4 py-2 font-bold leading-snug underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-ring">
         <PhoneOff className="mt-0.5 size-5 shrink-0" aria-hidden />
         <span className="min-w-0">
           {alertes.map((a) => (

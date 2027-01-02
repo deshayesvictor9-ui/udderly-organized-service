@@ -15,7 +15,7 @@ const base = supabaseAdmin as unknown as SupabaseClient;
 
 /** `gestion` : administrateur, secrétariat ou Super-Admin, hors simple consultation d'une concession cliente. */
 export type AccesAgenda = { concessionId: string; userId: string; ecriture: boolean; gestion: boolean };
-export type MembreAgenda = { id: string; nom: string; /** Technicien ou administrateur : apparaît dans le planning de l'équipe. */ terrain: boolean };
+export type MembreAgenda = { id: string; nom: string; /** Technicien ou administrateur : apparaît dans le planning de l'équipe. */ terrain: boolean; /** Rôle technicien : a toujours sa ligne dans la grille. */ technicien?: boolean; /** Couleur choisie dans la Liste dépannage. */ couleur?: string | null };
 export type ContenuAgenda = { membres: MembreAgenda[]; creneaux: Creneau[]; surcharges: Surcharge[] };
 
 type Erreur = { code?: string; message: string } | null;
@@ -50,8 +50,14 @@ export async function membresDe(concessionId: string): Promise<MembreAgenda[]> {
   const ids = (profils.data ?? []).map((p) => p.id);
   const roles = ids.length ? await supabaseAdmin.from("user_roles").select("user_id, role").in("user_id", ids) : { data: [], error: null };
   verifier(roles.error, "rôles");
-  const terrain = new Set((roles.data ?? []).filter((r) => r.role === "tech" || r.role === "admin").map((r) => r.user_id));
-  return (profils.data ?? []).map((p) => ({ id: p.id, nom: p.full_name, terrain: terrain.has(p.id) && (p as unknown as { actif?: boolean }).actif !== false }));
+  const avecRole = (...voulus: string[]) => new Set((roles.data ?? []).filter((r) => voulus.includes(r.role)).map((r) => r.user_id));
+  const terrain = avecRole("tech", "admin");
+  const techniciens = avecRole("tech");
+  return (profils.data ?? []).map((p) => {
+    const plus = p as unknown as { actif?: boolean; list_color?: string | null };
+    const actif = plus.actif !== false;
+    return { id: p.id, nom: p.full_name, terrain: terrain.has(p.id) && actif, technicien: techniciens.has(p.id) && actif, couleur: plus.list_color ?? null };
+  });
 }
 
 const personnes = (l: { tech1_id: string | null; tech1_label: string | null; tech2_id: string | null; tech2_label: string | null }, membres: MembreAgenda[]): Personne[] =>

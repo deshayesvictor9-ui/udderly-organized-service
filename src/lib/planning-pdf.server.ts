@@ -1,5 +1,147 @@
-// Lecture visuelle du planning PDF par Google Gemini, avec la clé du propriétaire. Côté serveur uniquement.
+// Lecture du planning PDF, côté serveur. Un export vectoriel (Google Agenda) est lu exactement, forme par forme ;
+// l'IA de Google (clé du propriétaire) ne sert que pour un scan ou une image.
 import { TYPES_CRENEAU, type Reperes } from "./planning-regles";
+import type { Boite, PagePdf } from "./planning-vectoriel";
+
+type Matrice = [number, number, number, number, number, number];
+const UNITE: Matrice = [1, 0, 0, 1, 0, 0];
+/** `m` puis `base` : les coordonnées de `m` sont exprimées dans `base`. */
+const composer = (base: Matrice, m: Matrice): Matrice => [
+  base[0] * m[0] + base[2] * m[1],
+  base[1] * m[0] + base[3] * m[1],
+  base[0] * m[2] + base[2] * m[3],
+  base[1] * m[2] + base[3] * m[3],
+  base[0] * m[4] + base[2] * m[5] + base[4],
+  base[1] * m[4] + base[3] * m[5] + base[5],
+];
+const point = (m: Matrice, x: number, y: number) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]] as const;
+const matrice = (v: unknown): Matrice | null => {
+  const t = (Array.isArray(v) || ArrayBuffer.isView(v) ? Array.from(v as ArrayLike<unknown>) : []) as number[];
+  return t.length === 6 ? (t as Matrice) : null;
+};
+
+function boite(m: Matrice, x0: number, y0: number, x1: number, y1: number): Boite {
+  const coins = [point(m, x0, y0), point(m, x1, y0), point(m, x0, y1), point(m, x1, y1)];
+  const xs = coins.map((c) => c[0]);
+  const ys = coins.map((c) => c[1]);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+/** Les sous-tracés d'un chemin PDF.js (0 aller, 1 ligne, 2 courbe, 3 quadratique, 4 fermer) : un rectangle chacun. */
+function contours(donnees: ArrayLike<number>): [number, number, number, number][] {
+  const taille = [2, 2, 6, 4, 0];
+  const rendus: [number, number, number, number][] = [];
+  let b: [number, number, number, number] | null = null;
+  for (let i = 0; i < donnees.length; ) {
+    const op = donnees[i++]!;
+    const n = taille[op];
+    if (n === undefined) return [];
+    if (op === 0 && b) {
+      rendus.push(b);
+      b = null;
+    }
+    for (let k = 0; k < n; k += 2) {
+      const x = donnees[i + k]!;
+      const y = donnees[i + k + 1]!;
+      b = b ? [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)] : [x, y, x, y];
+    }
+    i += n;
+  }
+  if (b) rendus.push(b);
+  return rendus;
+}
+
+const hexa = (args: unknown[]): string | null => {
+  if (typeof args[0] === "string") return /^#[0-9a-f]{6}$/i.test(args[0]) ? args[0].toLowerCase() : null;
+  const rvb = args.slice(0, 3);
+  return rvb.length === 3 && rvb.every((v) => typeof v === "number") ? `#${(rvb as number[]).map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}` : null;
+};
+
+/** Formes remplies, traits et textes (avec leur couleur) de la première page, origine en haut à gauche. */
+export async function extrairePage(octets: Uint8Array): Promise<PagePdf> {
+  const { getResolvedPDFJS } = await import("unpdf");
+  const pdfjs = await getResolvedPDFJS();
+  const tache = pdfjs.getDocument({ data: octets, disableFontFace: true, verbosity: 0 });
+  try {
+    const page = await (await tache.promise).getPage(1);
+    const vue = page.getViewport({ scale: 1 });
+    const { fnArray, argsArray } = await page.getOperatorList();
+    const O = pdfjs.OPS;
+    const remplis = new Set<number>([O.fill, O.eoFill, O.fillStroke, O.eoFillStroke, O.closeFillStroke, O.closeEOFillStroke]);
+    const traces = new Set<number>([O.stroke, O.closeStroke]);
+    const resultat: PagePdf = { largeur: vue.width, hauteur: vue.height, formes: [], traits: [], textes: [] };
+
+    let etat = { ctm: (matrice(vue.transform) ?? UNITE) as Matrice, fond: "#000000" as string | null, corps: 0, interligne: 0, lettres: 0, espaces: 0, echelle: 1, montee: 0 };
+    const pile: (typeof etat)[] = [];
+    let texte: Matrice = UNITE;
+    let ligne: Matrice = UNITE;
+    const avancer = (x: number, y: number) => {
+      ligne = composer(ligne, [1, 0, 0, 1, x, y]);
+      texte = ligne;
+    };
+
+    for (let i = 0; i < fnArray.length; i++) {
+      const op = fnArray[i]!;
+      const args = (argsArray[i] ?? []) as unknown[];
+      const nombre = (n = 0) => Number(args[n] ?? 0);
+      if (op === O.save) pile.push({ ...etat });
+      else if (op === O.restore || op === O.paintFormXObjectEnd) etat = pile.pop() ?? etat;
+      else if (op === O.paintFormXObjectBegin) {
+        pile.push({ ...etat });
+        const m = matrice(args[0]);
+        if (m) etat.ctm = composer(etat.ctm, m);
+      } else if (op === O.transform) etat.ctm = composer(etat.ctm, matrice(args) ?? UNITE);
+      else if (op === O.setFillRGBColor) etat.fond = hexa(args);
+      else if (op === O.setFillColorN || op === O.setFillTransparent) etat.fond = null;
+      else if (op === O.beginText) texte = ligne = UNITE;
+      else if (op === O.setTextMatrix) texte = ligne = matrice(args[0]) ?? matrice(args) ?? UNITE;
+      else if (op === O.moveText) avancer(nombre(0), nombre(1));
+      else if (op === O.setLeading) etat.interligne = nombre();
+      else if (op === O.setLeadingMoveText) {
+        etat.interligne = -nombre(1);
+        avancer(nombre(0), nombre(1));
+      } else if (op === O.nextLine) avancer(0, -etat.interligne);
+      else if (op === O.setFont) etat.corps = nombre(1);
+      else if (op === O.setCharSpacing) etat.lettres = nombre();
+      else if (op === O.setWordSpacing) etat.espaces = nombre();
+      else if (op === O.setHScale) etat.echelle = nombre() / 100;
+      else if (op === O.setTextRise) etat.montee = nombre();
+      else if (op === O.showText) {
+        let lu = "";
+        let avance = 0;
+        for (const g of (args[0] ?? []) as (number | { unicode?: string; width?: number; isSpace?: boolean } | null)[]) {
+          if (typeof g === "number") {
+            if (g < -180 && lu && !lu.endsWith(" ")) lu += " ";
+            avance -= (g / 1000) * etat.corps * etat.echelle;
+          } else if (g) {
+            lu += g.unicode ?? "";
+            avance += (((g.width ?? 0) / 1000) * etat.corps + etat.lettres + (g.isSpace ? etat.espaces : 0)) * etat.echelle;
+          }
+        }
+        const m = composer(etat.ctm, texte);
+        const [x, y] = point(m, 0, etat.montee);
+        if (lu) resultat.textes.push({ x, y, l: Math.abs(avance) * Math.hypot(m[0], m[1]), taille: Math.abs(etat.corps) * Math.hypot(m[2], m[3]), texte: lu, couleur: etat.fond ?? "#000000" });
+        texte = composer(texte, [1, 0, 0, 1, avance, 0]);
+      } else if (op === O.constructPath) {
+        const peinture = nombre(0);
+        const plein = remplis.has(peinture) && etat.fond;
+        if (!plein && !traces.has(peinture)) continue;
+        const chemin = (args[1] as (ArrayLike<number> | null)[] | undefined)?.[0];
+        const limites = args[2] as ArrayLike<number> | null | undefined;
+        const boites = chemin ? contours(chemin) : [];
+        if (boites.length === 0 && limites) boites.push([limites[0]!, limites[1]!, limites[2]!, limites[3]!]);
+        for (const b of boites) {
+          const forme = boite(etat.ctm, ...b);
+          if (plein) resultat.formes.push({ ...forme, couleur: etat.fond! });
+          else resultat.traits.push(forme);
+        }
+      }
+    }
+    return resultat;
+  } finally {
+    await tache.destroy();
+  }
+}
 
 export const MODELE_PLANNING = "gemini-3.5-flash-lite";
 const SECOURS = "gemini-flash-latest";
