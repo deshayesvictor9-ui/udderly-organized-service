@@ -1950,6 +1950,155 @@ export type Database = {
           },
         ]
       }
+      planning_evenements: {
+        Row: {
+          concession_id: string
+          couleur: string | null
+          created_at: string
+          ferme_id: string | null
+          heure_debut: string | null
+          heure_fin: string | null
+          id: string
+          jour: string
+          semaine_planning: string | null
+          source: string
+          technicien_id: string | null
+          technicien_nom: string
+          titre: string
+          type: string
+        }
+        ComputedFields: never
+        Insert: {
+          concession_id: string
+          couleur?: string | null
+          created_at?: string
+          ferme_id?: string | null
+          heure_debut?: string | null
+          heure_fin?: string | null
+          id?: string
+          jour: string
+          semaine_planning?: string | null
+          source?: string
+          technicien_id?: string | null
+          technicien_nom?: string
+          titre: string
+          type?: string
+        }
+        Update: {
+          concession_id?: string
+          couleur?: string | null
+          created_at?: string
+          ferme_id?: string | null
+          heure_debut?: string | null
+          heure_fin?: string | null
+          id?: string
+          jour?: string
+          semaine_planning?: string | null
+          source?: string
+          technicien_id?: string | null
+          technicien_nom?: string
+          titre?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planning_evenements_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "planning_evenements_ferme_id_fkey"
+            columns: ["ferme_id"]
+            isOneToOne: false
+            referencedRelation: "fermes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "planning_evenements_technicien_id_fkey"
+            columns: ["technicien_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      planning_imports: {
+        Row: {
+          bandeaux: NonNullable<Json>
+          concession_id: string
+          expediteur: string | null
+          importe_le: string
+          nb_evenements: number
+          nom_fichier: string
+          objet: string | null
+          origine: string
+          recu_le: string
+          semaine_planning: string
+        }
+        ComputedFields: never
+        Insert: {
+          bandeaux?: NonNullable<Json>
+          concession_id: string
+          expediteur?: string | null
+          importe_le?: string
+          nb_evenements?: number
+          nom_fichier: string
+          objet?: string | null
+          origine: string
+          recu_le: string
+          semaine_planning: string
+        }
+        Update: {
+          bandeaux?: NonNullable<Json>
+          concession_id?: string
+          expediteur?: string | null
+          importe_le?: string
+          nb_evenements?: number
+          nom_fichier?: string
+          objet?: string | null
+          origine?: string
+          recu_le?: string
+          semaine_planning?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planning_imports_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      planning_pdf_usage: {
+        Row: {
+          appels: number
+          concession_id: string
+          jour: string
+        }
+        ComputedFields: never
+        Insert: {
+          appels?: number
+          concession_id: string
+          jour: string
+        }
+        Update: {
+          appels?: number
+          concession_id?: string
+          jour?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "planning_pdf_usage_concession_id_fkey"
+            columns: ["concession_id"]
+            isOneToOne: false
+            referencedRelation: "concessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           acces_onglet_conseil: boolean | null
@@ -2608,6 +2757,28 @@ export type Database = {
           p_rapport: Json
           p_revision: number
           p_suivi: Json
+        }
+        Returns: Json
+      }
+      planning_pdf_consommer: {
+        Args: { p_concession: string; p_jour: string; p_limite: number }
+        Returns: number
+      }
+      planning_pdf_rendre: {
+        Args: { p_concession: string; p_jour: string }
+        Returns: undefined
+      }
+      remplacer_planning_semaine: {
+        Args: {
+          p_bandeaux: Json
+          p_concession: string
+          p_evenements: Json
+          p_expediteur: string
+          p_fichier: string
+          p_objet: string
+          p_origine: string
+          p_recu_le: string
+          p_semaine: string
         }
         Returns: Json
       }
