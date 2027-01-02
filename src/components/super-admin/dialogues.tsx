@@ -7,11 +7,13 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   ajouterUtilisateur,
+  bilanSuppressionUtilisateur,
   changerRoleUtilisateur,
   creerConcession,
   listerUtilisateurs,
   modifierConcession,
   supprimerConcession,
+  supprimerDefinitivementUtilisateur,
   supprimerUtilisateur,
   reinitialiserMotDePasseUtilisateur,
   type ConcessionGeree,
@@ -170,7 +172,7 @@ export function ConcessionDialog({ concession, maConcessionId, onFerme }: { conc
   );
 }
 
-/** Utilisateurs d'une concession : liste, ajout, changement de rôle, suppression en deux temps. */
+/** Utilisateurs d'une concession : liste, ajout, changement de rôle, désactivation puis suppression définitive. */
 export function EquipeDialog({ concession, monId, onFerme }: { concession: ConcessionGeree; monId: string; onFerme: () => void }) {
   const qc = useQueryClient();
   const lister = useServerFn(listerUtilisateurs);
@@ -185,6 +187,7 @@ export function EquipeDialog({ concession, monId, onFerme }: { concession: Conce
   const [role, setRole] = useState<Role>("tech");
   const [erreur, setErreur] = useState("");
   const [aSupprimer, setASupprimer] = useState<string | null>(null);
+  const [aEffacer, setAEffacer] = useState<UtilisateurGere | null>(null);
   const rafraichir = () => {
     void qc.invalidateQueries({ queryKey: cle });
     void qc.invalidateQueries({ queryKey: CLE_CONCESSIONS });
@@ -255,7 +258,17 @@ export function EquipeDialog({ concession, monId, onFerme }: { concession: Conce
                   </span>
                   <span className="block break-all text-sm text-muted-foreground">{u.email || "E-mail inconnu"}</span>
                 </p>
-                {u.actif === false ? <p className="text-muted-foreground">Compte désactivé · historique conservé.</p> : moi ? (
+                {u.actif === false ? (
+                  <>
+                    <p className="text-muted-foreground">Compte désactivé · historique conservé.</p>
+                    {!moi && (
+                      <button type="button" className="tap tap-outline text-destructive" onClick={() => setAEffacer(u)}>
+                        <Trash2 className="size-5 shrink-0" aria-hidden />
+                        Supprimer définitivement
+                      </button>
+                    )}
+                  </>
+                ) : moi ? (
                   <p className="text-sm font-semibold">{LIBELLE_ROLE[u.role]} · votre compte ne se modifie pas ici.</p>
                 ) : aSupprimer === u.id ? (
                   <div className="flex flex-col gap-2">
@@ -296,6 +309,7 @@ export function EquipeDialog({ concession, monId, onFerme }: { concession: Conce
             );
           })}
         </ul>
+        {aEffacer && <EffacerDialog concessionId={concession.id} utilisateur={aEffacer} onFerme={() => setAEffacer(null)} onFait={rafraichir} />}
 
         <form onSubmit={valider} className="mt-2 flex flex-col gap-4 border-t pt-4">
           <h3 className="flex items-center gap-2 text-xl font-bold">
@@ -324,6 +338,77 @@ export function EquipeDialog({ concession, monId, onFerme }: { concession: Conce
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Avertissement avant d'effacer pour de bon un compte désactivé : ce qui disparaît et ce qui reste. */
+function EffacerDialog({ concessionId, utilisateur: u, onFerme, onFait }: { concessionId: string; utilisateur: UtilisateurGere; onFerme: () => void; onFait: () => void }) {
+  const lire = useServerFn(bilanSuppressionUtilisateur);
+  const effacer = useServerFn(supprimerDefinitivementUtilisateur);
+  const cible = { concessionId, id: u.id };
+  const lecture = useQuery({ queryKey: ["super-admin", "bilan-compte", u.id], queryFn: () => lire({ data: cible }), gcTime: 0 });
+  const [erreur, setErreur] = useState("");
+  const nom = u.nomComplet || "cet utilisateur";
+  const bilan = lecture.data?.ok ? lecture.data.bilan : null;
+  const illisible = lecture.isError ? messageEchec(lecture.error) : lecture.data && !lecture.data.ok ? lecture.data.erreur : "";
+  const suppression = useMutation({
+    mutationFn: () => effacer({ data: cible }),
+    onSuccess: (resultat) => {
+      if (!resultat.ok) return setErreur(resultat.erreur);
+      toast.success(`Compte de ${nom} supprimé définitivement`);
+      onFait();
+      onFerme();
+    },
+    onError: (e) => setErreur(messageEchec(e)),
+  });
+  return (
+    <AlertDialog open onOpenChange={(o) => !o && !suppression.isPending && onFerme()}>
+      <AlertDialogContent className="max-h-[90dvh] overflow-y-auto">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="font-display text-2xl">Supprimer définitivement {nom} ?</AlertDialogTitle>
+          <AlertDialogDescription className="break-words text-base">
+            Attention : cette action est irréversible. Le compte {u.email} disparaît et ne pourra plus être réactivé.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {bilan ? (
+          <div className={ERREUR + " flex flex-col gap-2"}>
+            <p>
+              Seront effacés : {bilan.astreintes} ligne(s) d'heures d'astreinte, {bilan.messages} message(s), {bilan.stock} ligne(s) de stock camion et de commandes, ses questions à l'IA et ses réglages.
+            </p>
+            <p className="text-foreground">Seront conservées : {bilan.interventions} intervention(s), avec son nom.</p>
+          </div>
+        ) : illisible ? (
+          <p role="alert" className={ERREUR}>
+            {illisible}
+          </p>
+        ) : (
+          <p role="status" className="text-muted-foreground">
+            Vérification de ce qui sera effacé…
+          </p>
+        )}
+        {erreur && (
+          <p role="alert" className={ERREUR}>
+            {erreur}
+          </p>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel className="tap tap-outline" disabled={suppression.isPending}>
+            Annuler
+          </AlertDialogCancel>
+          <AlertDialogAction
+            className="tap bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            disabled={!bilan || suppression.isPending}
+            onClick={(e) => {
+              e.preventDefault();
+              setErreur("");
+              suppression.mutate();
+            }}
+          >
+            {suppression.isPending ? "Suppression…" : "Supprimer définitivement"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

@@ -5,6 +5,7 @@ import { SUFFIXE_SUPPRIME } from "./traite";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { creerCompteRattache, type Resultat } from "./equipe.server";
+import type { BilanCompte } from "./equipe-securite.server";
 import type { Role } from "./traite";
 
 // Espace Super-Admin : chaque fonction vérifie d'abord, avec les droits de l'appelant, qu'il figure dans la liste
@@ -335,4 +336,28 @@ export const reinitialiserMotDePasseUtilisateur = createServerFn({ method: "POST
     if (r.error || !r.data.user?.email) return { ok: false, erreur: "E-mail du membre indisponible." };
     const envoi = await context.supabase.auth.resetPasswordForEmail(r.data.user.email, { redirectTo: "https://udderly-organized-service.lovable.app/reinitialiser-mot-de-passe" });
     return envoi.error ? { ok: false, erreur: "E-mail non envoyé. Réessayez." } : { ok: true };
+  });
+
+/** Ce qui serait effacé, affiché dans l'avertissement avant la suppression définitive. */
+export const bilanSuppressionUtilisateur = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => utilisateur.parse(d))
+  .handler(async ({ data, context }): Promise<{ ok: true; bilan: BilanCompte } | { ok: false; erreur: string }> => {
+    const admin = await exigerSuperAdmin(context.supabase);
+    const refus = await refusCible(admin, context.userId, data);
+    if (refus) return { ok: false, erreur: refus };
+    const { bilanCompte } = await import("./equipe-securite.server");
+    return { ok: true, bilan: await bilanCompte(admin, data.id) };
+  });
+
+/** Efface pour de bon un compte déjà désactivé (Super-Admin seulement). */
+export const supprimerDefinitivementUtilisateur = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => utilisateur.parse(d))
+  .handler(async ({ data, context }): Promise<Resultat> => {
+    const admin = await exigerSuperAdmin(context.supabase);
+    const refus = await refusCible(admin, context.userId, data);
+    if (refus) return { ok: false, erreur: refus };
+    const { supprimerCompteDefinitivement } = await import("./equipe-securite.server");
+    return supprimerCompteDefinitivement(admin, data.id, context.userId);
   });
