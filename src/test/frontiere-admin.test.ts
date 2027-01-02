@@ -72,6 +72,6 @@ describe("frontière du client d'administration", () => {
     expect(infractions("lib/x.functions.ts", admin)).toHaveLength(1);
     expect(infractions("lib/x.functions.ts", 'const m = await import("@/integrations/supabase/client.server");')).toEqual([]);
     expect(infractions("lib/x.server.ts", admin)).toEqual([]);
-    expect(infractions("components/x.tsx", 'import type { RendezVous } from "@/lib/alobees.server";')).toEqual([]);
+    expect(infractions("components/x.tsx", 'import type { DernierImport } from "@/lib/planning.server";')).toEqual([]);
   });
 });

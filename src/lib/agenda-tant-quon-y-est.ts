@@ -5,7 +5,7 @@
 import { ajouterJours, clesFermes, sansAccents, tantQueTuYEs, type Equipement, type Ferme, type Rappel } from "./traite";
 
 /**
- * Passe à `true` le jour où un agenda externe (Google, Outlook, Alobees…) est branché dans `agendaExterne()`
+ * Passe à `true` le jour où un agenda externe (Google, Outlook…) est branché dans `agendaExterne()`
  * (`agenda-tant-quon-y-est.server.ts`) : la synchro se lance alors à l'ouverture de l'Agenda et à chaque rappel
  * ajouté ou terminé.
  */

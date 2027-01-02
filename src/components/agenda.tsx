@@ -1,20 +1,19 @@
-import { ChevronLeft, ChevronRight, Lock, MoonStar, Plus, PlugZap } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock, MoonStar, Plus } from "lucide-react";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { OngletAstreinte } from "@/components/agenda-astreinte";
-import { BadgeRole, CarteCreneau, DetailJour, DetailSemaine, FormulaireCreneau, ListeRendezVous, dateSansAnnee, nomDuJour, useSemaine, type DonneesAgenda, type Saisie, type Semaine } from "@/components/agenda-semaine";
+import { BadgeRole, CarteCreneau, DetailJour, DetailSemaine, FormulaireCreneau, dateSansAnnee, nomDuJour, useSemaine, type DonneesAgenda, type Saisie, type Semaine } from "@/components/agenda-semaine";
 import { ApercuAgendaTantQuOnYEst } from "@/components/agenda-tant-quon-y-est";
 import { Page } from "@/components/page";
 import { BoutonImportPdf, InfoDernierImport } from "@/components/planning-agenda";
 import { useAgenda } from "@/lib/agenda";
 import { JOURS_COURTS, JOURS_LONGS, libelleSemaine, lundiDe, nomsEquipe, resumeAstreinte } from "@/lib/agenda-regles";
-import { clePorteur, horaireCourt, numeroSemaine, periodeCourte, titreCourt } from "@/lib/agenda-vue";
-import type { PlanningAlobees } from "@/lib/alobees.server";
+import { clePorteur, figureAuPlanning, horaireCourt, numeroSemaine, periodeCourte, titreCourt } from "@/lib/agenda-vue";
 import { useStore } from "@/lib/store";
 import { ajouterJours, aujourdhui } from "@/lib/traite";
 
 export type VueAgenda = "moi" | "equipe" | "astreintes";
-export type ReglageAgenda = { vue?: VueAgenda; s?: string | null; tech?: string | null; de?: string | null };
-type Proprietes = { vue: VueAgenda; /** Lundi de la semaine consultée. */ semaine: string; tech: string | null; /** Premier lundi du planning d'astreinte, null : la semaine dernière. */ depuis: string | null; regler: (r: ReglageAgenda) => void };
+export type ReglageAgenda = { vue?: VueAgenda; s?: string | null; tech?: string | null };
+type Proprietes = { vue: VueAgenda; /** Lundi de la semaine consultée. */ semaine: string; tech: string | null; regler: (r: ReglageAgenda) => void };
 
 const rangDe = (n: number) => JOURS_COURTS[n] ?? "";
 const enumerer = (noms: string[]) => (noms.length <= 1 ? (noms[0] ?? "") : `${noms.slice(0, -1).join(", ")} et ${noms[noms.length - 1]}`);
@@ -55,7 +54,7 @@ function Cadre({ children }: { children: ReactNode }) {
   );
 }
 
-function AgendaOuvert({ donnees, vue, semaine, tech, depuis, regler }: Proprietes & { donnees: DonneesAgenda }) {
+function AgendaOuvert({ donnees, vue, semaine, tech, regler }: Proprietes & { donnees: DonneesAgenda }) {
   const s = useSemaine(donnees, semaine);
   const [saisie, setSaisie] = useState<Saisie | null>(null);
   const [detail, setDetail] = useState<{ jour: string; cle: string; nom: string } | null>(null);
@@ -96,7 +95,7 @@ function AgendaOuvert({ donnees, vue, semaine, tech, depuis, regler }: Propriete
           </p>
         )}
         {vue === "astreintes" ? (
-          <OngletAstreinte donnees={donnees} semaine={semaine} depuis={depuis} regler={regler} />
+          <OngletAstreinte donnees={donnees} semaine={semaine} />
         ) : (
           <>
             {s.importe.enEchec && (
@@ -105,7 +104,6 @@ function AgendaOuvert({ donnees, vue, semaine, tech, depuis, regler }: Propriete
               </p>
             )}
             {vue === "moi" ? <MaSemaine donnees={donnees} s={s} ouvrir={ouvrir} /> : <GrilleEquipe donnees={donnees} s={s} voirJour={setDetail} voirTechnicien={(id) => regler({ tech: id })} />}
-            {!(s.importe.present && s.planning?.etat === "non-configure") && <AvisAlobees planning={s.planning} />}
             {(donnees.gestion || s.importe.baseAbsente) && <InfoDernierImport dernierImport={s.importe.dernierImport} baseAbsente={s.importe.baseAbsente} />}
             <ApercuAgendaTantQuOnYEst />
           </>
@@ -202,25 +200,6 @@ function EnTete({ vue, semaine, regler, actions }: { vue: VueAgenda; semaine: st
   );
 }
 
-/** Une ligne discrète tant que le planning Alobees n'arrive pas, sans rien bloquer. */
-function AvisAlobees({ planning }: { planning: PlanningAlobees | null }) {
-  if (planning?.etat === "ok") return null;
-  const texte =
-    planning === null
-      ? "Chargement du planning Alobees…"
-      : planning.etat === "non-configure"
-        ? "Connexion Alobees non configurée."
-        : planning.etat === "a-brancher"
-          ? "Clé Alobees enregistrée : la lecture du planning Alobees reste à brancher."
-          : "Alobees ne répond pas pour le moment.";
-  return (
-    <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-      <PlugZap className="size-4 shrink-0" aria-hidden />
-      {texte}
-    </p>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Moi
 // ---------------------------------------------------------------------------
@@ -248,17 +227,16 @@ function MonAstreinte({ donnees }: { donnees: DonneesAgenda }) {
 function MaSemaine({ donnees, s, ouvrir }: { donnees: DonneesAgenda; s: Semaine; ouvrir: (saisie: Saisie) => void }) {
   const { profil } = useStore();
   const aujourdHui = aujourdhui();
-  const planifie = s.importe.present || s.planning?.etat === "ok";
   // Le week-end ne s'affiche que s'il me concerne.
   const jours = s.jours
-    .map((jour) => ({ jour, creneaux: s.creneauxDe(jour, profil.id), rdv: s.rdvDe(jour, profil.id), roles: s.rolesDe(jour, profil.id), garde: s.gardeDe(jour, profil.id) }))
-    .filter((j, n) => n < 5 || j.creneaux.length > 0 || j.rdv.length > 0 || j.roles.length > 0 || j.garde === "garde");
+    .map((jour) => ({ jour, creneaux: s.creneauxDe(jour, profil.id), roles: s.rolesDe(jour, profil.id), garde: s.gardeDe(jour, profil.id) }))
+    .filter((j, n) => n < 5 || j.creneaux.length > 0 || j.roles.length > 0 || j.garde === "garde");
   return (
     <>
       <MonAstreinte donnees={donnees} />
       <ol className="flex flex-col gap-2" aria-label={`Ma semaine du ${libelleSemaine(s.semaine)}`}>
-        {jours.map(({ jour, creneaux, rdv, roles, garde }) => {
-          const rempli = creneaux.length > 0 || rdv.length > 0;
+        {jours.map(({ jour, creneaux, roles, garde }) => {
+          const rempli = creneaux.length > 0;
           const duJour = jour === aujourdHui;
           return (
             <li key={jour} aria-current={duJour ? "date" : undefined} className={"rounded-xl border px-2.5 py-2 " + (duJour ? "border-primary bg-secondary" : "border-border bg-card")}>
@@ -268,23 +246,18 @@ function MaSemaine({ donnees, s, ouvrir }: { donnees: DonneesAgenda; s: Semaine;
                   {duJour && <span className="ml-1.5 text-sm font-semibold text-primary-text">aujourd'hui</span>}
                 </h2>
                 {rempli && roles.map((r) => <BadgeRole key={r} role={r} />)}
-                {garde && <BadgeRole role={garde === "garde" ? "Astreinte : de garde" : "Astreinte : à définir"} />}
+                {garde && (s.consultee.binome || !roles.some((r) => r.includes("Astreinte"))) && <BadgeRole role={garde === "garde" ? "Astreinte : de garde" : "Astreinte : à définir"} />}
               </div>
               {rempli ? (
-                <div className="mt-1.5 flex flex-col gap-1.5">
-                  {creneaux.length > 0 && (
-                    <ul className="flex flex-col gap-1.5">
-                      {creneaux.map((c) => (
-                        <CarteCreneau key={c.id} creneau={c} s={s} ouvrir={ouvrir} />
-                      ))}
-                    </ul>
-                  )}
-                  {rdv.length > 0 && <ListeRendezVous liste={rdv} />}
-                </div>
+                <ul className="mt-1.5 flex flex-col gap-1.5">
+                  {creneaux.map((c) => (
+                    <CarteCreneau key={c.id} creneau={c} s={s} ouvrir={ouvrir} />
+                  ))}
+                </ul>
               ) : roles.length > 0 ? (
                 <p className="text-sm font-semibold">Journée {roles.join(" · ")}</p>
               ) : (
-                planifie && <p className="text-sm text-muted-foreground">Rien de planifié.</p>
+                s.importe.present && <p className="text-sm text-muted-foreground">Rien de planifié.</p>
               )}
             </li>
           );
@@ -302,16 +275,15 @@ const teinte = (couleur: string | undefined) => (couleur ? { borderLeftColor: co
 
 function Case({ s, jour, cle, nom, ouvrir }: { s: Semaine; jour: string; cle: string; nom: string; ouvrir: () => void }) {
   const creneaux = s.creneauxDe(jour, cle);
-  const rdv = s.rdvDe(jour, cle);
   const roles = s.rolesDe(jour, cle);
   const garde = s.consultee.binome ? s.gardeDe(jour, cle) : null;
   const premier = creneaux[0];
-  const titre = premier ? titreCourt(premier.titre) : rdv[0]?.titre;
-  const heures = premier ? horaireCourt(premier.heureDebut, premier.heureFin) : rdv[0] ? horaireCourt(rdv[0].debut.slice(11, 16) || null, rdv[0].fin.slice(11, 16) || null) : "";
-  const autres = creneaux.length + rdv.length - 1;
+  const titre = premier ? titreCourt(premier.titre) : null;
+  const heures = premier ? horaireCourt(premier.heureDebut, premier.heureFin) : "";
+  const autres = creneaux.length - 1;
   // Un rôle à ne pas manquer à côté d'un chantier.
   const micro = roles.some((r) => r.includes("Astreinte")) ? "Astr." : roles.some((r) => r.includes("Dépannage")) ? "Dép." : null;
-  const dit = [...creneaux.map((c) => `${c.titre} ${horaireCourt(c.heureDebut, c.heureFin)}`), ...rdv.map((r) => r.titre), ...roles, ...(garde ? [garde === "garde" ? "de garde" : "garde à définir"] : [])];
+  const dit = [...creneaux.map((c) => `${c.titre} ${horaireCourt(c.heureDebut, c.heureFin)}`), ...roles, ...(garde ? [garde === "garde" ? "de garde" : "garde à définir"] : [])];
   return (
     <button
       type="button"
@@ -343,8 +315,8 @@ function Case({ s, jour, cle, nom, ouvrir }: { s: Semaine; jour: string; cle: st
 
 function GrilleEquipe({ donnees, s, voirJour, voirTechnicien }: { donnees: DonneesAgenda; s: Semaine; voirJour: (d: { jour: string; cle: string; nom: string }) => void; voirTechnicien: (id: string) => void }) {
   const aujourdHui = aujourdhui();
-  const occupe = (cle: string) => s.jours.some((j) => s.creneauxDe(j, cle).length > 0 || s.rdvDe(j, cle).length > 0 || s.rolesDe(j, cle).length > 0);
-  const equipe = donnees.membres.filter((m) => m.terrain && (m.technicien || occupe(m.id) || s.consultee.techs.some((t) => t.id === m.id)));
+  const occupe = (cle: string) => s.jours.some((j) => s.creneauxDe(j, cle).length > 0 || s.rolesDe(j, cle).length > 0);
+  const equipe = donnees.membres.filter((m) => figureAuPlanning(m, donnees.creneaux, occupe(m.id) || s.consultee.techs.some((t) => t.id === m.id)));
   const lignes = equipe.map((m) => ({ cle: m.id, nom: m.nom, court: s.prenoms[m.id] ?? m.nom, membre: true }));
   // Nom du planning non reconnu : sa propre ligne, pour que rien ne disparaisse.
   for (const porteur of [...s.importe.evenements, ...s.importe.bandeaux]) {

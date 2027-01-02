@@ -3,7 +3,6 @@ import { useServerFn } from "@tanstack/react-start";
 import { AlertTriangle, ClipboardList, Copy } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import type { RendezVous } from "@/lib/alobees.server";
 import { AGENDA_EXTERNE_BRANCHE, blocTantQuOnYEst, planifierEvenement, type DonneesConcession, type PlanEvenement } from "@/lib/agenda-tant-quon-y-est";
 import { synchroniserAgendaTantQuOnYEst } from "@/lib/agenda-tant-quon-y-est.functions";
 import { useStore } from "@/lib/store";
@@ -136,25 +135,5 @@ export function ApercuAgendaTantQuOnYEst() {
         </div>
       )}
     </details>
-  );
-}
-
-/** Sous un rendez-vous préventif affiché dans l'Agenda : les points ouverts de la ferme, ou l'alerte « ambigu ». */
-export function TantQuOnYEstRendezVous({ rendezVous }: { rendezVous: Pick<RendezVous, "id" | "titre" | "lieu"> }) {
-  const donnees = useDonneesConcession();
-  const plan = planifierEvenement({ id: rendezVous.id, titre: rendezVous.titre, lieu: rendezVous.lieu, description: "" }, donnees);
-  if (plan.statut === "ambigu") return <Ambigu>{`Ferme à confirmer : ${nomsDe(plan)}.`}</Ambigu>;
-  if (plan.statut !== "ferme" || plan.points.length === 0) return null;
-  return (
-    <div role="note" aria-label="Tant que tu y es" className="mt-1 rounded-md border border-warning bg-warning-soft px-2 py-1 text-warning-soft-foreground">
-      <p className="text-xs font-bold">Tant que tu y es :</p>
-      <ul>
-        {plan.points.map((p, i) => (
-          <li key={i} className="break-words">
-            • {p}
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

@@ -2,14 +2,11 @@
 import { Link } from "@tanstack/react-router";
 import { MoonStar, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
-import { TantQuOnYEstRendezVous } from "@/components/agenda-tant-quon-y-est";
 import { useCreneauxManuels, usePlanningImporte } from "@/components/planning-agenda";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { usePlanningAlobees } from "@/lib/agenda";
 import { JOURS_LONGS, semaineAstreinte } from "@/lib/agenda-regles";
 import type { EtatAgenda } from "@/lib/agenda.functions";
-import { binomesDe, clePorteur, couleursDe, horaireCourt, joursAffiches, prenomsCourts, rolesDuJour } from "@/lib/agenda-vue";
-import type { RendezVous } from "@/lib/alobees.server";
+import { avecAstreinte, binomesDe, clePorteur, couleursDe, horaireCourt, joursAffiches, prenomsCourts, rolesDuJour } from "@/lib/agenda-vue";
 import { LIBELLES_TYPE, peutGererCreneau } from "@/lib/planning-regles";
 import type { CreneauImporte } from "@/lib/planning.server";
 import { useStore } from "@/lib/store";
@@ -26,17 +23,14 @@ export const dateSansAnnee = (jour: string) => formatDate(jour).replace(/ \d{4}$
 export function useSemaine(donnees: DonneesAgenda, semaine: string) {
   const { profil } = useStore();
   const consultee = semaineAstreinte(semaine, donnees.creneaux, donnees.surcharges);
-  const planning = usePlanningAlobees(semaine, donnees.alobees);
   const importe = usePlanningImporte(semaine);
   const prenoms = useMemo(() => prenomsCourts(donnees.membres, donnees.creneaux), [donnees.membres, donnees.creneaux]);
   const couleurs = couleursDe(donnees.membres, [...importe.bandeaux, ...importe.evenements]);
-  const rdv: RendezVous[] = planning?.etat === "ok" ? planning.rendezVous : [];
-  const jours = joursAffiches(semaine, [...importe.evenements.map((e) => e.jour), ...rdv.map((r) => r.debut.slice(0, 10)), ...importe.bandeaux.flatMap((b) => b.jours ?? [])]);
+  const jours = joursAffiches(semaine, [...importe.evenements.map((e) => e.jour), ...importe.bandeaux.flatMap((b) => b.jours ?? [])]);
   const compte = { userId: profil.id, ecriture: donnees.ecriture, gestion: donnees.gestion };
 
   const creneauxDe = (jour: string, cle: string) => importe.evenements.filter((c) => c.jour === jour && clePorteur(c) === cle);
-  const rolesDe = (jour: string, cle: string) => rolesDuJour(importe.bandeaux, semaine, jour, cle);
-  const rdvDe = (jour: string, cle: string) => rdv.filter((r) => r.techId === cle && r.debut.slice(0, 10) === jour).sort((a, b) => a.debut.localeCompare(b.debut));
+  const rolesDe = (jour: string, cle: string) => avecAstreinte(rolesDuJour(importe.bandeaux, semaine, jour, cle), consultee, jour, cle);
   /** « garde » ce jour-là, « a-definir » entre les deux du binôme, null : pas d'astreinte. */
   const gardeDe = (jour: string, id: string): "garde" | "a-definir" | null => {
     const rang = consultee.techs.findIndex((t) => t.id === id) + 1;
@@ -46,7 +40,7 @@ export function useSemaine(donnees: DonneesAgenda, semaine: string) {
   const prenomDe = (c: { technicienId: string | null; technicienNom: string }) => (c.technicienId ? prenoms[c.technicienId] : undefined) ?? c.technicienNom;
   const binomes = (c: CreneauImporte) => binomesDe(c, importe.evenements).map(prenomDe);
 
-  return { semaine, consultee, planning, importe, prenoms, couleurs, jours, compte, creneauxDe, rolesDe, rdvDe, gardeDe, prenomDe, binomes };
+  return { semaine, consultee, importe, prenoms, couleurs, jours, compte, creneauxDe, rolesDe, gardeDe, prenomDe, binomes };
 }
 export type Semaine = ReturnType<typeof useSemaine>;
 
@@ -55,24 +49,6 @@ export type Saisie = { creneau?: CreneauImporte; jour: string; technicienId: str
 export function BadgeRole({ role }: { role: string }) {
   const astreinte = role.includes("Astreinte");
   return <span className={"inline-block max-w-full rounded-full px-2 py-0.5 text-xs font-bold leading-tight " + (astreinte ? "bg-astreinte-soft text-astreinte-soft-foreground" : "bg-secondary text-secondary-foreground")}>{role}</span>;
-}
-
-export function ListeRendezVous({ liste }: { liste: RendezVous[] }) {
-  return (
-    <ul className="flex flex-col gap-1">
-      {liste.map((r) => (
-        <li key={r.id} className="rounded-lg bg-secondary px-2.5 py-1.5 text-sm text-secondary-foreground">
-          <span className="font-bold">
-            {r.debut.slice(11, 16)}
-            {r.fin.slice(11, 16) && `–${r.fin.slice(11, 16)}`}
-          </span>{" "}
-          {r.titre}
-          {r.lieu && <span className="block text-xs opacity-80">{r.lieu}</span>}
-          <TantQuOnYEstRendezVous rendezVous={r} />
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /** Carte d'un créneau : chantier, horaire, binôme, rappels de la ferme, et saisie manuelle modifiable. */
@@ -152,7 +128,6 @@ const LIGNE_AJOUT = "tap tap-outline min-h-12 w-full border-dashed text-base";
 /** Tout ce que fait une personne un jour donné. */
 export function DetailJour({ s, jour, cle, nom, ouvrir, fermer }: { s: Semaine; jour: string; cle: string; nom: string; ouvrir: (saisie: Saisie) => void; fermer: () => void }) {
   const creneaux = s.creneauxDe(jour, cle);
-  const rdv = s.rdvDe(jour, cle);
   const roles = s.rolesDe(jour, cle);
   const garde = s.gardeDe(jour, cle);
   return (
@@ -182,8 +157,7 @@ export function DetailJour({ s, jour, cle, nom, ouvrir, fermer }: { s: Semaine; 
           )}
           {/* Nom du PDF non reconnu : on montre de qui il s'agit. */}
           {creneaux.some((c) => !c.technicienId) && <p className="text-sm text-muted-foreground">Nom lu dans le planning : {[...new Set(creneaux.map((c) => c.technicienNom || "inconnu"))].join(", ")}</p>}
-          {rdv.length > 0 && <ListeRendezVous liste={rdv} />}
-          {creneaux.length === 0 && rdv.length === 0 && <p className="text-muted-foreground">Aucun créneau ce jour-là.</p>}
+          {creneaux.length === 0 && <p className="text-muted-foreground">Aucun créneau ce jour-là.</p>}
           {!cle.startsWith("nom:") && peutGererCreneau(s.compte, cle) && !s.importe.baseAbsente && (
             <button type="button" className={LIGNE_AJOUT} onClick={() => ouvrir({ jour, technicienId: cle })}>
               <Plus className="size-5" aria-hidden />

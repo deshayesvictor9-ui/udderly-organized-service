@@ -95,7 +95,6 @@
 
 - [x] Onglet Agenda (Mon agenda, Équipe, Astreintes) : roulement cyclique, remplacements, garde jour par jour, emplacement Alobees côté serveur ; tests du roulement.
 - [ ] (connexion de test indisponible) Vérification du planning d'astreinte en étant connecté
-- [ ] (attend le propriétaire : clé et documentation de l'API Alobees) Lecture des interventions planifiées dans `alobees.server.ts`.
 - [x] Dictée fiabilisée (température 0, lexique métier, rien d'inventé) et temps passé séparé du travail effectué
 - [x] Stats : valeur en € HT des pièces posées par robot, accès restreint (admins, Super-Admin, techniciens autorisés), case « Voir valeur des pièces » dans Équipe
 - [x] Agenda → Astreintes : carte « Transfert d'appel » en un clic, prioritaire sur le planning pour le téléphone relais
@@ -132,7 +131,7 @@
 - [x] Liste dépannage : retour à l'alerte orangée d'origine.
 - [x] Préventifs : points ouverts par ferme, clôture avec confirmation.
 - [x] Agenda : règles d'injection dans les rendez-vous préventifs, aperçu à copier, tests ; essayé dans le navigateur avec des données de test.
-- [ ] (attend le propriétaire : aucun agenda externe relié) Brancher `agendaExterne()` sur Google, Outlook ou Alobees.
+- [ ] (attend le propriétaire : aucun agenda externe relié) Brancher `agendaExterne()` sur Google ou Outlook.
 
 ## Refonte indexation PDF
 - [ ] File persistante, publication atomique et déduplication : script à exécuter (modifications Supabase désactivées).
@@ -194,3 +193,6 @@
 - [ ] (impossible ici) Retrait de `.env` de Git : `.gitignore` est géré par Lovable et non modifiable.
 - [x] Ouverture à froid sans réseau (mode Avion) : parc, historique récent et saisie en brouillon ; essayé en navigateur avec des données fictives.
 - [ ] (connexion de test indisponible) Vérification du hors ligne sur un vrai téléphone connecté
+
+## Agenda simplifié (02/01/2027)
+- [x] Équipe en premier, Dorian Hamel hors planning, « Astreinte + Dépannage » d'après le roulement, onglet Astreinte allégé, Alobees retiré.

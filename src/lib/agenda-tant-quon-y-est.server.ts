@@ -7,7 +7,7 @@ import { estSupprime } from "./traite";
 export type ResultatSynchro = ({ etat: "ok" } & BilanSynchro) | { etat: "non-connecte" } | { etat: "refuse" } | { etat: "erreur" };
 
 /**
- * Point de branchement de l'agenda externe (Google Calendar, Outlook, Alobees…) de la concession.
+ * Point de branchement de l'agenda externe (Google Calendar, Outlook…) de la concession.
  * Aucun n'est relié aujourd'hui : rendre ici un `AgendaExterne` avec les vrais accès du compte, lus dans cette
  * fonction, puis passer `AGENDA_EXTERNE_BRANCHE` à `true`.
  */

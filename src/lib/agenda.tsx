@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useMemo } from "react";
-import { attribuerJourAstreinte, chargerAgenda, chargerPlanningAlobees, definirRoulement, remplacerSemaineAstreinte, type EtatAgenda, type ResultatAgenda } from "./agenda.functions";
+import { attribuerJourAstreinte, chargerAgenda, definirRoulement, remplacerSemaineAstreinte, type EtatAgenda, type ResultatAgenda } from "./agenda.functions";
 import type { Garde, Personne, Surcharge } from "./agenda-regles";
 import { useStore } from "./store";
 
@@ -44,12 +44,4 @@ export function useAgenda() {
   );
 
   return { etat: lecture.data, charge: lecture.data !== undefined, erreur: lecture.isError, recharger: () => void lecture.refetch(), definir, remplacer, attribuer };
-}
-
-/** Interventions planifiées de la semaine : demandées au serveur seulement quand la clé Alobees est enregistrée. */
-export function usePlanningAlobees(semaine: string, configure: boolean) {
-  const { profil } = useStore();
-  const charger = useServerFn(chargerPlanningAlobees);
-  const lecture = useQuery({ queryKey: ["agenda-alobees", profil.id, profil.concessionId, semaine], queryFn: () => charger({ data: { semaine } }), enabled: configure, staleTime: 5 * 60_000 });
-  return configure ? (lecture.data ?? (lecture.isError ? ({ etat: "erreur" } as const) : null)) : ({ etat: "non-configure" } as const);
 }

@@ -3,15 +3,13 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { CYCLE_MAX, estLundi, lundiDe, NOM_MAX } from "./agenda-regles";
 import { accesAgenda, attribuerJour, BaseAgendaAbsente, enregistrerRoulement, lireAgenda, remplacerSemaine, type AccesAgenda, type ContenuAgenda } from "./agenda.server";
-import { accesAFaire } from "./a-faire.server";
-import { alobeesConfigure, lirePlanningAlobees, type PlanningAlobees } from "./alobees.server";
 import { jourParis, rangDuJour } from "./relais-regles";
 import { prevenirRelais } from "./relais.server";
 
 export type EtatAgenda =
-  | ({ etat: "ok"; ecriture: boolean; gestion: boolean; /** La clé Alobees est enregistrée côté serveur (jamais transmise). */ alobees: boolean } & ContenuAgenda)
+  | ({ etat: "ok"; ecriture: boolean; gestion: boolean } & ContenuAgenda)
   /** Les tables du planning d'astreinte ne sont pas encore créées dans la base. */
-  | { etat: "base-absente"; gestion: boolean; alobees: boolean }
+  | { etat: "base-absente"; gestion: boolean }
   | { etat: "indisponible" };
 export type ResultatAgenda = { ok: true } | { ok: false; erreur: string };
 
@@ -31,26 +29,10 @@ export const chargerAgenda = createServerFn({ method: "GET" })
     try {
       acces = await accesAgenda(context.supabase, context.userId);
       if (!acces) return { etat: "indisponible" };
-      return { etat: "ok", ecriture: acces.ecriture, gestion: acces.gestion, alobees: alobeesConfigure(), ...(await lireAgenda(acces)) };
+      return { etat: "ok", ecriture: acces.ecriture, gestion: acces.gestion, ...(await lireAgenda(acces)) };
     } catch (e) {
-      if (e instanceof BaseAgendaAbsente && acces) return { etat: "base-absente", gestion: acces.gestion, alobees: alobeesConfigure() };
+      if (e instanceof BaseAgendaAbsente && acces) return { etat: "base-absente", gestion: acces.gestion };
       return { etat: "indisponible" };
-    }
-  });
-
-/** Interventions planifiées de la semaine, lues chez Alobees par le serveur ; sans clé : « non configurée ». */
-export const chargerPlanningAlobees = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ semaine: lundi }).parse(d))
-  .handler(async ({ data, context }): Promise<PlanningAlobees> => {
-    try {
-      if (!(await accesAFaire(context.supabase))) return { etat: "erreur" };
-      const fin = new Date(`${data.semaine}T00:00:00Z`);
-      fin.setUTCDate(fin.getUTCDate() + 6);
-      return await lirePlanningAlobees({ debut: data.semaine, fin: fin.toISOString().slice(0, 10) });
-    } catch (e) {
-      console.error("planning Alobees:", e instanceof Error ? e.message : e);
-      return { etat: "erreur" };
     }
   });
 

@@ -16,10 +16,10 @@ const VOYANT = { attente: "bg-muted-foreground/40", vert: "bg-success", orange: 
 type RelaisOk = Extract<EtatRelais, { etat: "ok" }>;
 
 /**
- * Carte « Transfert d'appel », tout en haut d'Astreintes : qui reçoit les appels maintenant, et changement en un clic
- * (moi-même, un autre technicien, ou retour au planning). Le choix vaut pour la journée et prime sur le planning.
+ * Petite carte « Astreinte en cours », tout en haut de l'onglet : qui reçoit les appels maintenant, et changement en un
+ * clic (moi-même, un autre technicien, ou retour au planning). Le choix vaut pour la journée et prime sur le planning.
  */
-export function CarteTransfert({ titre = "Transfert d'appel", entete, secours = null }: { titre?: string; /** Affiché sous le titre (équipe de la semaine). */ entete?: ReactNode; /** Affiché à la place tant que le relais n'est pas lu. */ secours?: ReactNode }) {
+export function CarteTransfert({ secours = null }: { /** Affiché à la place tant que le relais n'est pas lu. */ secours?: ReactNode }) {
   const { profil } = useStore();
   const qc = useQueryClient();
   const charger = useServerFn(chargerRelais);
@@ -82,36 +82,31 @@ export function CarteTransfert({ titre = "Transfert d'appel", entete, secours = 
   }
 
   return (
-    <section aria-label={titre} className="panel flex flex-col gap-2 border-2 border-primary p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-lg font-bold">
-          <PhoneCall className="size-5 shrink-0" aria-hidden />
-          {titre}
-        </h2>
-        <span role="status" className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
-          <span aria-hidden className={"size-2.5 shrink-0 rounded-full " + VOYANT[voyant]} />
-          <span className="min-w-0 break-words">{badge}</span>
-        </span>
-      </div>
-      {entete}
-      <button
-        type="button"
-        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border-2 border-border bg-background p-3 text-left hover:border-primary hover:bg-secondary focus-visible:outline-3 focus-visible:outline-ring disabled:cursor-default disabled:hover:border-border disabled:hover:bg-background"
-        disabled={!modifiable || envoi}
-        onClick={() => setChoix(true)}
-      >
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold text-muted-foreground">{voyant === "vert" ? "Appels confirmés sur :" : "Renvoi demandé vers :"}</span>
-          <span className="block truncate font-display text-3xl font-bold leading-tight text-primary-text">{appels.personne ? appels.personne.court : "À définir"}</span>
-          <span className="block text-base">
+    <section aria-label="Astreinte en cours" className="panel flex flex-col gap-1 border-2 border-primary px-3 py-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-1.5 text-sm font-bold text-muted-foreground">
+            <PhoneCall className="size-4 shrink-0" aria-hidden />
+            Astreinte en cours
+          </h2>
+          <p className="truncate font-display text-xl font-bold leading-tight text-primary-text">{appels.personne ? appels.personne.court : "À définir"}</p>
+          <p className="text-sm">
             {appels.personne ? (appels.personne.telephone ? telephoneLisible(appels.personne.telephone) : "Numéro non renseigné") : "Personne n'est désigné pour aujourd'hui."}
-          </span>
-          <span className="mt-0.5 block text-sm text-muted-foreground">{appels.manuel ? `Transfert manuel${appels.prevu ? ` · planning : ${appels.prevu}` : ""}` : "D'après le planning d'astreinte"}</span>
-        </span>
-        {modifiable && <span className="tap-sm tap-primary">{envoi ? "Envoi…" : "Changer"}</span>}
-      </button>
-      {appels.manuel && appels.fin && <p className="font-semibold">Fin du transfert : {finLisible(appels.fin)}</p>}
-      {etat.ecriture && !etat.transfertPossible && <p className="text-sm text-muted-foreground">Le changement en un clic n'est pas encore activé dans la base.</p>}
+            {appels.manuel && <span className="text-muted-foreground"> · transfert manuel{appels.prevu ? ` (planning : ${appels.prevu})` : ""}</span>}
+          </p>
+        </div>
+        {modifiable && (
+          <button type="button" className="tap-sm tap-primary min-h-11" disabled={envoi} onClick={() => setChoix(true)}>
+            {envoi ? "Envoi…" : "Changer"}
+          </button>
+        )}
+      </div>
+      <p role="status" className="flex items-start gap-1.5 text-xs text-muted-foreground">
+        <span aria-hidden className={"mt-1 size-2 shrink-0 rounded-full " + VOYANT[voyant]} />
+        <span className="min-w-0 break-words">{badge}</span>
+      </p>
+      {appels.manuel && appels.fin && <p className="text-xs font-semibold">Fin du transfert : {finLisible(appels.fin)}</p>}
+      {etat.ecriture && !etat.transfertPossible && <p className="text-xs text-muted-foreground">Le changement en un clic n'est pas encore activé dans la base.</p>}
       {choix && <DialogueTransfert etat={etat} envoi={envoi} fermer={() => setChoix(false)} choisir={(id, nom, duree) => void choisir(id, nom, duree)} />}
     </section>
   );
@@ -163,7 +158,7 @@ function DialogueTransfert({ etat, envoi, fermer, choisir }: { etat: RelaisOk; e
   );
 }
 
-/** Le relais a une alerte en cours : signalée sur la section repliée. */
+/** Le relais a une alerte en cours : signalée sur le volet « Réglages » replié. */
 export function useAlerteRelais(): boolean {
   const { profil } = useStore();
   const charger = useServerFn(chargerRelais);
@@ -176,7 +171,7 @@ export function useAlerteRelais(): boolean {
  * Carte « Relais téléphonique d'astreinte » du sous-onglet Astreinte : état du renvoi d'appels assuré par le
  * téléphone relais, bascule forcée, et réglage de son adresse (administrateurs).
  */
-export function CarteRelais({ integree = false }: { /** Dans une section déjà titrée : sans cadre ni titre visible. */ integree?: boolean }) {
+export function CarteRelais({ integree = false }: { /** Dans le volet « Réglages » : sans cadre propre. */ integree?: boolean }) {
   const { profil } = useStore();
   const qc = useQueryClient();
   const charger = useServerFn(chargerRelais);
@@ -217,7 +212,7 @@ export function CarteRelais({ integree = false }: { /** Dans une section déjà 
 
   return (
     <section aria-label="Relais téléphonique d'astreinte" className={"flex flex-col gap-2 " + (integree ? "" : "panel p-3 " + (configure ? "" : "bg-muted/50"))}>
-      <h2 className={integree ? "sr-only" : "flex items-center gap-2 text-lg font-bold"}>
+      <h2 className={"flex items-center gap-2 font-bold " + (integree ? "" : "text-lg")}>
         <PhoneForwarded className="size-5 shrink-0" aria-hidden />
         Relais téléphonique d'astreinte
       </h2>

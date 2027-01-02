@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleNom, creneauDeLaSemaine, estLundi, gardeSuivante, libelleSemaine, lundiDe, nomCourt, personneDuJour, peutAttribuerJour, planningAstreinte, relierPersonne, resumeAstreinte, semaineAstreinte, type Creneau, type Surcharge } from "@/lib/agenda-regles";
+import { avecAstreinte, figureAuPlanning } from "@/lib/agenda-vue";
 import { menuAutorise, ongletsAutorises } from "@/lib/traite";
 
 const REF = "2026-12-14";
@@ -185,5 +186,28 @@ describe("affichage et menu", () => {
       expect(menuAutorise(compte)).toContain("agenda");
       expect(ongletsAutorises(compte)).toContain("agenda");
     }
+  });
+});
+
+describe("Astreinte posée d'après le roulement", () => {
+  // Semaine du 4 janvier 2027 : le tour de Christophe.
+  const semaine = semaineAstreinte("2027-01-04", CYCLE, []);
+
+  it("met l'équipe d'astreinte en « Astreinte + Dépannage » du lundi au vendredi, sans planning importé", () => {
+    expect(avecAstreinte([], semaine, "2027-01-04", "christophe")).toEqual(["Astreinte + Dépannage"]);
+    expect(avecAstreinte([], semaine, "2027-01-08", "christophe")).toEqual(["Astreinte + Dépannage"]);
+    expect(avecAstreinte([], semaine, "2027-01-09", "christophe")).toEqual([]);
+    expect(avecAstreinte([], semaine, "2027-01-04", "andy")).toEqual([]);
+  });
+
+  it("ne répète pas un rôle déjà lu dans le planning et garde les autres", () => {
+    expect(avecAstreinte(["Dépannage", "Entretien"], semaine, "2027-01-05", "christophe")).toEqual(["Astreinte + Dépannage", "Entretien"]);
+  });
+
+  it("ne liste pas au planning un technicien hors roulement sans rien cette semaine (Dorian Hamel)", () => {
+    const dorian = { id: "dorian", terrain: true, technicien: true };
+    expect(figureAuPlanning(dorian, CYCLE, false)).toBe(false);
+    expect(figureAuPlanning(dorian, CYCLE, true)).toBe(true);
+    expect(figureAuPlanning({ id: "andy", terrain: true, technicien: true }, CYCLE, false)).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 // Ce que l'Agenda affiche : jours, rôles, binômes, libellés courts. Règles pures.
-import { cleNom, nomCourt, type Creneau } from "./agenda-regles";
+import { cleNom, nomCourt, type Creneau, type SemaineAstreinte } from "./agenda-regles";
 import { libelleRole, type BandeauPlanning, type CreneauPlanning } from "./planning-regles";
 import { couleursEquipe } from "./traite/liste-depannage";
 import { ajouterJours, formatDate, sansAccents } from "./traite";
@@ -44,6 +44,29 @@ export const clePorteur = (p: Porteur): string => p.technicienId ?? `nom:${sansA
 export function rolesDuJour(bandeaux: readonly BandeauPlanning[], semaine: string, jour: string, cle: string): string[] {
   const ouvres = Array.from({ length: 5 }, (_, n) => ajouterJours(semaine, n));
   return [...new Set(bandeaux.filter((b) => clePorteur(b) === cle && (b.jours ?? ouvres).includes(jour)).map((b) => libelleRole(b.role)))];
+}
+
+/** Rôle posé d'office sur la semaine d'astreinte d'après le roulement. */
+export const ROLE_ASTREINTE = "Astreinte + Dépannage";
+
+/**
+ * Du lundi au vendredi, l'équipe d'astreinte de la semaine (roulement ou remplacement) est en « Astreinte + Dépannage »,
+ * avec ou sans planning importé. Un « Astreinte » ou « Dépannage » déjà lu dans le planning n'est pas répété.
+ */
+export function avecAstreinte(roles: readonly string[], semaine: Pick<SemaineAstreinte, "lundi" | "techs">, jour: string, id: string): string[] {
+  const ouvre = jour >= semaine.lundi && jour <= ajouterJours(semaine.lundi, 4);
+  if (!ouvre || !semaine.techs.some((t) => t.id === id)) return [...roles];
+  return [ROLE_ASTREINTE, ...roles.filter((r) => !r.split(" + ").every((p) => p === "Astreinte" || p === "Dépannage"))];
+}
+
+/**
+ * Une ligne dans le planning de l'équipe : les techniciens du roulement d'astreinte, plus quiconque a quelque chose
+ * cette semaine. Sans roulement réglé : tous les techniciens.
+ */
+export function figureAuPlanning(membre: { id: string; terrain: boolean; technicien?: boolean }, creneaux: readonly Creneau[], occupe: boolean): boolean {
+  if (!membre.terrain) return false;
+  if (occupe) return true;
+  return creneaux.length > 0 ? creneaux.some((c) => c.techs.some((t) => t.id === membre.id)) : Boolean(membre.technicien);
 }
 
 const simple = (v: string) => sansAccents(v.toLowerCase()).replace(/\([^)]*\)?/g, " ").replace(/[^a-z0-9]+/g, " ").trim();

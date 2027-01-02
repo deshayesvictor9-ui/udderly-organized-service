@@ -187,8 +187,7 @@ function Total({ titre, minutes, fort }: { titre: string; minutes: number; fort?
 
 export type ReglageFeuille = { du?: string; au?: string; tech?: string };
 
-/** `integree` : dans l'onglet Agenda, sans titre de page. */
-export function FeuilleAstreinte({ recherche: s, regler, integree = false }: { recherche: ReglageFeuille; regler: (r: ReglageFeuille) => void; integree?: boolean }) {
+export function FeuilleAstreinte({ recherche: s, regler }: { recherche: ReglageFeuille; regler: (r: ReglageFeuille) => void }) {
   const { profil, astreintes, astreintesChargees, equipe, concession, logoUrl, supprimerAstreinte, marquerAstreintesEnvoyees } = useStore();
   const [ajout, setAjout] = useState(false);
   const [enEdition, setEnEdition] = useState<string | null>(null);
@@ -240,8 +239,8 @@ export function FeuilleAstreinte({ recherche: s, regler, integree = false }: { r
 
   return (
     <>
-      {!integree && <h1 className="text-4xl font-bold leading-tight">Feuille d'astreinte</h1>}
-      <p className={integree ? "text-sm text-muted-foreground" : "mt-1 text-lg text-muted-foreground"}>Heures normales : lundi au vendredi, 8h–17h. Tout le reste est de l'astreinte.</p>
+      <h1 className="text-4xl font-bold leading-tight">Feuille d'astreinte</h1>
+      <p className="mt-1 text-lg text-muted-foreground">Heures normales : lundi au vendredi, 8h–17h. Tout le reste est de l'astreinte.</p>
 
       <section className="panel mt-4 flex flex-col gap-4 p-4" aria-label="Période">
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
