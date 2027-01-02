@@ -6,6 +6,7 @@ import { CarteRelais, CarteTransfert } from "@/components/relais-astreinte";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAgenda, usePlanningAlobees } from "@/lib/agenda";
 import { ApercuAgendaTantQuOnYEst, TantQuOnYEstRendezVous } from "@/components/agenda-tant-quon-y-est";
+import { BandeauxSemaine, ImportPlanning, ListeCreneaux, usePlanningImporte } from "@/components/planning-agenda";
 import type { EtatAgenda } from "@/lib/agenda.functions";
 import {
   CYCLE_MAX,
@@ -100,6 +101,7 @@ export function Agenda({ vue, semaine, tech, depuis, regler }: { vue: VueAgenda;
                 Mode Super-Admin : consultation seule.
               </p>
             )}
+            {vue !== "astreintes" && etat.gestion && <ImportPlanning semaine={semaine} voirSemaine={(s) => regler({ s })} />}
             {vue === "moi" && <MonAgenda donnees={etat} semaine={semaine} regler={regler} />}
             {vue === "equipe" && <AgendaEquipe donnees={etat} semaine={semaine} tech={tech} regler={regler} />}
             {vue === "astreintes" && <PlanningAstreintes donnees={etat} depuis={depuis} regler={regler} />}
@@ -204,6 +206,7 @@ function MonAgenda({ donnees, semaine, regler }: { donnees: Donnees; semaine: st
   const resume = resumeAstreinte(profil.id, jour, donnees.creneaux, donnees.surcharges);
   const consultee = semaineAstreinte(semaine, donnees.creneaux, donnees.surcharges);
   const planning = usePlanningAlobees(semaine, donnees.alobees);
+  const importe = usePlanningImporte(semaine);
   const moi = consultee.techs.findIndex((t) => t.id === profil.id) + 1;
 
   return (
@@ -237,13 +240,16 @@ function MonAgenda({ donnees, semaine, regler }: { donnees: Donnees; semaine: st
       </Bandeau>
 
       <NavSemaine semaine={semaine} regler={regler} />
-      <AvisAlobees planning={planning} />
+      <BandeauxSemaine bandeaux={importe.bandeaux} membres={donnees.membres} />
+      {importe.enEchec && <p className="text-sm font-semibold" role="status">Planning importé non chargé. Vérifiez le réseau.</p>}
+      {!(importe.present && planning?.etat === "non-configure") && <AvisAlobees planning={planning} />}
 
       <ol className="flex flex-col gap-2" aria-label={`Ma semaine du ${libelleSemaine(semaine)}`}>
         {JOURS_LONGS.map((nom, n) => {
           const date = ajouterJours(semaine, n);
           const garde = consultee.jours[n];
           const liste = rendezVousDu(planning, date, profil.id);
+          const creneaux = importe.evenements.filter((c) => c.jour === date && c.technicienId === profil.id);
           return (
             <li key={date} className={"panel px-3 py-2.5 " + (date === jour ? "border-primary ring-2 ring-primary" : "")}>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -259,7 +265,8 @@ function MonAgenda({ donnees, semaine, regler }: { donnees: Donnees; semaine: st
                 )}
                 {moi > 0 && consultee.binome && garde === null && <span className={PASTILLE + "border border-dashed border-input text-muted-foreground"}>Garde à définir</span>}
               </div>
-              {liste.length > 0 ? <ListeRendezVous liste={liste} /> : planning?.etat === "ok" && <p className="mt-1 text-sm text-muted-foreground">Aucune intervention planifiée.</p>}
+              {creneaux.length > 0 && <ListeCreneaux liste={creneaux} />}
+              {liste.length > 0 ? <ListeRendezVous liste={liste} /> : creneaux.length === 0 && (planning?.etat === "ok" || importe.present) && <p className="mt-1 text-sm text-muted-foreground">Aucune intervention planifiée.</p>}
             </li>
           );
         })}
@@ -276,8 +283,11 @@ function AgendaEquipe({ donnees, semaine, tech, regler }: { donnees: Donnees; se
   const jour = aujourdhui();
   const consultee = semaineAstreinte(semaine, donnees.creneaux, donnees.surcharges);
   const planning = usePlanningAlobees(semaine, donnees.alobees);
+  const importe = usePlanningImporte(semaine);
   const techniciens = donnees.membres.filter((m) => m.terrain);
   const affiches = techniciens.filter((m) => !tech || m.id === tech);
+  // Nom du PDF non reconnu (ou compte désactivé) : montré à part, pour que rien ne disparaisse.
+  const nonRattaches = tech ? [] : importe.evenements.filter((c) => !techniciens.some((m) => m.id === c.technicienId));
 
   return (
     <>
@@ -296,6 +306,8 @@ function AgendaEquipe({ donnees, semaine, tech, regler }: { donnees: Donnees; se
       </Bandeau>
 
       <NavSemaine semaine={semaine} regler={regler} />
+      <BandeauxSemaine bandeaux={importe.bandeaux} membres={donnees.membres} />
+      {importe.enEchec && <p className="text-sm font-semibold" role="status">Planning importé non chargé. Vérifiez le réseau.</p>}
 
       <label className="flex flex-col gap-1 text-sm font-semibold">
         Technicien
@@ -309,7 +321,7 @@ function AgendaEquipe({ donnees, semaine, tech, regler }: { donnees: Donnees; se
         </select>
       </label>
 
-      <AvisAlobees planning={planning} />
+      {!(importe.present && planning?.etat === "non-configure") && <AvisAlobees planning={planning} />}
 
       {affiches.length === 0 ? (
         <p className="panel p-5 text-center text-muted-foreground">Aucun technicien dans cette concession.</p>
@@ -332,13 +344,14 @@ function AgendaEquipe({ donnees, semaine, tech, regler }: { donnees: Donnees; se
                   {JOURS_COURTS.map((court, n) => {
                     const date = ajouterJours(semaine, n);
                     const garde = rang > 0 ? consultee.jours[n] : undefined;
-                    const nombre = rendezVousDu(planning, date, m.id).length;
+                    const nombre = rendezVousDu(planning, date, m.id).length + importe.evenements.filter((c) => c.jour === date && c.technicienId === m.id).length;
+                    const planifie = planning?.etat === "ok" || importe.present;
                     const deGarde = garde === rang;
                     const aDefinir = rang > 0 && garde === null;
                     return (
                       <li
                         key={date}
-                        aria-label={`${JOURS_LONGS[n]} ${jourMois(date)}${deGarde ? ", d'astreinte" : aDefinir ? ", garde à définir" : ""}${planning?.etat === "ok" ? `, ${nombre} intervention${nombre > 1 ? "s" : ""}` : ""}`}
+                        aria-label={`${JOURS_LONGS[n]} ${jourMois(date)}${deGarde ? ", d'astreinte" : aDefinir ? ", garde à définir" : ""}${planifie ? `, ${nombre} intervention${nombre > 1 ? "s" : ""}` : ""}`}
                         className={
                           "flex min-h-16 flex-col items-center justify-center rounded-lg border-2 px-0.5 py-1 text-center leading-tight " +
                           (deGarde ? "border-warning bg-warning-soft text-warning-soft-foreground" : aDefinir ? "border-dashed border-warning bg-card" : "border-border bg-background") +
@@ -348,28 +361,47 @@ function AgendaEquipe({ donnees, semaine, tech, regler }: { donnees: Donnees; se
                         <span className="text-xs font-semibold text-muted-foreground">{court}</span>
                         <span className="font-display text-lg font-bold">{Number(date.slice(8))}</span>
                         <span className="flex h-4 items-center text-xs font-bold" aria-hidden>
-                          {deGarde ? <MoonStar className="size-3.5" /> : aDefinir ? "?" : planning?.etat === "ok" && nombre > 0 ? nombre : ""}
+                          {deGarde ? <MoonStar className="size-3.5" /> : aDefinir ? "?" : planifie && nombre > 0 ? nombre : ""}
                         </span>
                       </li>
                     );
                   })}
                 </ol>
-                {planning?.etat === "ok" &&
-                  JOURS_COURTS.map((court, n) => {
-                    const liste = rendezVousDu(planning, ajouterJours(semaine, n), m.id);
-                    return liste.length > 0 ? (
-                      <div key={court} className="mt-2">
-                        <p className="text-sm font-bold">
-                          {JOURS_LONGS[n]} {jourMois(ajouterJours(semaine, n))}
-                        </p>
-                        <ListeRendezVous liste={liste} />
-                      </div>
-                    ) : null;
-                  })}
+                {JOURS_COURTS.map((court, n) => {
+                  const date = ajouterJours(semaine, n);
+                  const liste = rendezVousDu(planning, date, m.id);
+                  const creneaux = importe.evenements.filter((c) => c.jour === date && c.technicienId === m.id);
+                  return liste.length > 0 || creneaux.length > 0 ? (
+                    <div key={court} className="mt-2">
+                      <p className="text-sm font-bold">
+                        {JOURS_LONGS[n]} {jourMois(date)}
+                      </p>
+                      {creneaux.length > 0 && <ListeCreneaux liste={creneaux} />}
+                      {liste.length > 0 && <ListeRendezVous liste={liste} />}
+                    </div>
+                  ) : null;
+                })}
               </li>
             );
           })}
         </ul>
+      )}
+      {nonRattaches.length > 0 && (
+        <section className="panel px-3 py-2.5" aria-label="Créneaux sans technicien reconnu">
+          <h2 className="font-display text-lg font-bold leading-tight">Créneaux sans technicien reconnu</h2>
+          {JOURS_LONGS.map((nom, n) => {
+            const date = ajouterJours(semaine, n);
+            const creneaux = nonRattaches.filter((c) => c.jour === date);
+            return creneaux.length > 0 ? (
+              <div key={nom} className="mt-2">
+                <p className="text-sm font-bold">
+                  {nom} {jourMois(date)}
+                </p>
+                <ListeCreneaux liste={creneaux} avecNom />
+              </div>
+            ) : null;
+          })}
+        </section>
       )}
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1">

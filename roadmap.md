@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Import du planning PDF (bouton Agenda et webhook), bandeaux et créneaux ; lecture testée sur un faux planning.
+- [ ] (à faire par le propriétaire) Lancer `planning-pdf.sql`, ajouter `PLANNING_IMPORT_TOKEN` dans Netlify, vérifier le premier vrai PDF.
+
 - [x] Génération du robot déduite de la mise en route, et options de ferme agrégées depuis les robots ; 834 tests, compilation, essai téléphone avec données fictives.
 - [ ] (à vérifier par le propriétaire) Fiches FOSSEY, MARTI, AMAND SYLVAIN et Classic mis en route après 2018 ; options hors robot de FOSSEY à reporter.
 - [x] Liste des techniciens, dictée non destructive, textes plus longs, nom d'Élodie Malherbe dans les tests.

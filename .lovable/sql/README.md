@@ -1,5 +1,9 @@
 # Scripts SQL Lait's Track
 
+## Import du planning PDF dans l'Agenda (2 janvier 2027)
+
+Exécuter `planning-pdf.sql` en entier dans l'éditeur SQL Supabase. Transactionnel et réexécutable ; aucune donnée existante n'est modifiée. Il crée les créneaux de l'agenda, les bandeaux et le journal des imports, et un plafond de 30 analyses par jour et par concession. Tant qu'il n'est pas lancé, le bouton d'import est grisé et le reste de l'Agenda est inchangé.
+
 ## Facturation des pièces et de la main-d'œuvre (30 décembre 2026)
 
 Exécuter `facturation.sql` en entier dans l'éditeur SQL Supabase, après `rpc-modifier-intervention.sql`. Transactionnel et réexécutable ; aucune donnée n'est modifiée. Il ajoute deux colonnes à `intervention_parts`, quatre à `interventions`, et met à jour `modifier_intervention`. Tant qu'il n'est pas lancé, les écrans restent comme avant. Si `rpc-modifier-intervention.sql` est relancé un jour, relancer ensuite ce fichier.

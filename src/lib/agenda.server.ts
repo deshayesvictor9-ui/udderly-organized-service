@@ -44,7 +44,7 @@ export async function accesAgenda(supabase: Client, userId: string): Promise<Acc
   return { ...acces, userId, gestion };
 }
 
-async function membresDe(concessionId: string): Promise<MembreAgenda[]> {
+export async function membresDe(concessionId: string): Promise<MembreAgenda[]> {
   const profils = await supabaseAdmin.from("profiles").select("*").eq("concession_id", concessionId).order("full_name");
   verifier(profils.error, "équipe");
   const ids = (profils.data ?? []).map((p) => p.id);
