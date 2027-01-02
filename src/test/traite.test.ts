@@ -966,6 +966,25 @@ describe("astreinte (heures normales : lundi au vendredi 8h–17h)", async () =>
     expect(pdf).toContain("6h45");
     expect(pdf).not.toContain("Signature");
   });
+
+  it.each([
+    { date: "2026-12-15", trajet: 30, total: "1h30", semaine: 90, weekend: 0 },
+    { date: "2026-12-19", trajet: 30, total: "1h30", semaine: 0, weekend: 90 },
+    // Si le trajet est déjà inclus dans la saisie habituelle, ne rien ajouter.
+    { date: "2026-12-15", trajet: 0, total: "1h00", semaine: 60, weekend: 0 },
+  ])("le total du PDF inclut une seule fois le trajet séparé ($date, $trajet min)", async ({ date, trajet, total, semaine, weekend }) => {
+    const { lignesFeuilleAstreinte } = await import("@/lib/traite");
+    const { octetsAstreintePdf } = await import("@/lib/astreinte-pdf");
+    const feuille = lignesFeuilleAstreinte(date, "19:00", "20:00", 60, trajet).map((s, index) => ({
+      ...ligne(`trajet-${index}`, "t1", s.entry_date, s.duration_minutes, s.period_type),
+      debut: s.start_time, fin: s.end_time,
+      motif: s.start_time ? "Réparation" : "Temps de trajet (aller / retour)",
+    }));
+    expect(totauxAstreinte(feuille)).toEqual({ semaine, weekend, total: 60 + trajet });
+    const pdf = textePdf(octetsAstreintePdf({ concession: "Concession Ouest", adresse: "", telephone: "", technicien: "Julien Morel", debut: date, fin: date, lignes: feuille }));
+    expect(pdf).toContain(total);
+    if (trajet > 0) expect(pdf).toContain("Temps de trajet");
+  });
 });
 
 describe("chronologie, bilan annuel et stats", async () => {
